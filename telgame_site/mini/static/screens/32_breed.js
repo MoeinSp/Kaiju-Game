@@ -173,7 +173,7 @@
             '<div style="color:var(--bad)"><span class="ic">' + K.ic("flame") + '</span><span class="t">هر دو هیولا برای همیشه حذف می‌شن<small>و یه «' + K.esc(d.species) + "» " + K.n(d.next_star) + " ستاره ساخته می‌شه که هیولای فعالت می‌شه.</small></span></div>" +
             '<div style="color:var(--good)"><span class="ic">' + K.ic("up") + '</span><span class="t">سطحِ والدِ قوی‌تر و بهترین اعضای هر دو<small>هیولای جدید این‌ها رو می‌گیره و XP دو والد جمع می‌شه.</small></span></div>' +
             (mixed ? '<div style="color:var(--warn)"><span class="ic">' + K.ic("atom") + '</span><span class="t">عنصرش تصادفیه<small>' + K.esc(K.elLabel(c.element)) + " یا " + K.esc(K.elLabel(chosen.element)) + "؛ عنصرِ یکی از دو والد.</small></span></div>" : "") +
-            '<div style="color:var(--accent)"><span class="ic">' + K.ic("chest") + '</span><span class="t">تجهیزاتشون به کوله برمی‌گرده<small>با شانس ' + pct(d.inherit_pct) + " یکی از تجهیزاتِ پوشیده‌ی والدین به هیولای جدید به ارث می‌رسه.</small></span></div>" +
+            '<div style="color:var(--accent)"><span class="ic">' + K.ic("chest") + '</span><span class="t">تجهیزات قوی‌تر روی بچه می‌مونه<small>اگه هر دو والد توی یه اسلات تجهیز داشته باشن، قوی‌تره می‌مونه و ضعیف‌تر به انبار برمی‌گرده. هیچ تجهیزی پاک نمی‌شه.</small></span></div>" +
             '<div style="color:var(--coin)"><span class="ic">' + K.ic("coin") + '</span><span class="t">هزینه</span><span class="v">' + K.n(d.cost) + " طلا</span></div></div>" +
             (d.at_cap ? '<button class="btn ghost block mt" data-act="base">' + K.ic("hall") + "رفتن به پایگاه</button>" : "") +
             '<div class="br-foot"><button class="btn primary lg block" data-act="fuse"' + (d.ready && chosen ? "" : " disabled") + ">" + K.ic("merge") + 'ادغام کن<span class="cost">' + K.ic("coin") + K.short(d.cost) + "</span></button></div>";
@@ -206,8 +206,12 @@
               r.missions.forEach(function (m) { sum.coins += m.coins || 0; sum.dna += m.dna || 0; sum.diamonds += m.diamonds || 0; });
               var chips = extra.slice();
               if (sum.coins || sum.dna || sum.diamonds) chips.unshift(K.amounts(sum));
-              reveal({ title: "ادغام موفق بود!", creature: r.child, chips: chips, items: r.inherited ? [r.inherited] : [],
-                text: "والدین سوزانده شدن و یه هیولای " + r.child.star + " ستاره متولد شد" + (r.inherited ? "؛ یه تجهیزات هم از والدین به ارث رسید." : ".") }).then(function () {
+              var kept = r.kept || [], returned = r.returned || [];
+              var gearTxt = "";
+              if (kept.length) gearTxt += " · تجهیزات روی بچه موند";
+              if (returned.length) gearTxt += " · " + returned.length + " تجهیز ضعیف‌تر برگشت به انبار";
+              reveal({ title: "ادغام موفق بود!", creature: r.child, chips: chips, items: kept,
+                text: "والدین سوزانده شدن و یه هیولای " + r.child.star + " ستاره متولد شد" + gearTxt + "." }).then(function () {
                 if (!ctx.alive()) return;
                 K.back();
                 if (params.from === "creature") K.replace("creature", { id: r.child.id });

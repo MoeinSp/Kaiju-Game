@@ -2164,6 +2164,38 @@ def _player_log_text(d: dict) -> str:
                 if di:
                     bits.append(f"{di:,}💎")
                 lines.append(f"   ▫️ {SOURCE_LABELS.get(src, src)}: {' · '.join(bits)}")
+    mats = d.get("mat_gains")
+    if mats and mats.get("days"):
+        from game.ledger import MAT_SOURCE_LABELS
+
+        mt = mats["totals"]
+        if mt.get("metal_dust") or mt.get("star_shards") or mt.get("star_cores"):
+            lines.append("\n⚒ <b>مواد کوره (۳ روز اخیر):</b>")
+            lines.append(
+                f"  جمع: {get_emoji('metal_dust')} {mt['metal_dust']:,} · "
+                f"{get_emoji('star_shard')} {mt['star_shards']:,} · "
+                f"{get_emoji('star_core')} {mt['star_cores']:,}"
+            )
+            for day in mats["days"]:
+                b = mats["per_day"].get(day, {})
+                if not (b.get("metal_dust") or b.get("star_shards") or b.get("star_cores")):
+                    continue
+                lines.append(
+                    f"  <b>{day}</b> — {get_emoji('metal_dust')} {b['metal_dust']:,} · "
+                    f"{get_emoji('star_shard')} {b['star_shards']:,} · "
+                    f"{get_emoji('star_core')} {b['star_cores']:,}"
+                )
+                for src, dust, shards, cores in sorted(
+                    b.get("sources", []), key=lambda x: -(x[1] + x[2] * 100 + x[3] * 1000)
+                ):
+                    bits = []
+                    if dust:
+                        bits.append(f"{dust:,}خاکه")
+                    if shards:
+                        bits.append(f"{shards:,}خرده")
+                    if cores:
+                        bits.append(f"{cores:,}هسته")
+                    lines.append(f"   ▫️ {MAT_SOURCE_LABELS.get(src, src)}: {' · '.join(bits)}")
     if d["recent_activity"]:
         lines.append("\n🗒 <b>فعالیت اخیر:</b>")
         for day, action, count in d["recent_activity"]:

@@ -559,6 +559,7 @@ def user_info(identifier: str) -> dict:
     return {
         "user": user, "creatures": creatures, "creature_count": creature_count,
         "alliance_name": alliance_name, "gains": _recent_gains_safe(user),
+        "mat_gains": _recent_mat_gains_safe(user),
         "energy": energy, "max_energy": max_energy,
     }
 
@@ -594,6 +595,7 @@ def player_progress(identifier: str) -> dict:
         "recent_activity": [(r.day, r.action, r.count) for r in recent],
         "created_at": user.created_at,
         "gains": _recent_gains_safe(user),
+        "mat_gains": _recent_mat_gains_safe(user),
     }
 
 
@@ -604,6 +606,18 @@ def _recent_gains_safe(user) -> dict:
         return recent_gains(user, days=3)
     except Exception:  # noqa: BLE001 — diagnostics must never break the lookup
         return {"days": [], "per_day": {}, "totals": {"coins": 0, "dna": 0, "diamonds": 0}}
+
+
+def _recent_mat_gains_safe(user) -> dict:
+    try:
+        from game.ledger import recent_mat_gains
+
+        return recent_mat_gains(user, days=3)
+    except Exception:  # noqa: BLE001
+        return {
+            "days": [], "per_day": {},
+            "totals": {"metal_dust": 0, "star_shards": 0, "star_cores": 0},
+        }
 
 
 def weaken_creature(creature_id: int) -> Creature:

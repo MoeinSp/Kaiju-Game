@@ -171,7 +171,7 @@ EQUIP_SHARDS_PER_CORE = 25
 EQUIP_SHARD_TO_CORE_WEEKLY = 2
 EQUIP_NIGHTMARE_CORE_CHANCE = 0.10
 EQUIP_ASCEND_TITAN = {
-    "cores": 3, "dust": 20_000, "gold": 250_000,
+    "cores": 3, "dust": 20_000, "gold": 1_500_000,
     "need_rarity": "mythic", "need_level": 25, "sacrifices": 2,
 }
 EQUIP_ASCEND_COSMIC = {
@@ -741,7 +741,6 @@ BIOCRATE_TIERS = {
 BIOCRATE_TIER_ORDER = ["basic", "rare", "epic"]
 
 FUSION_GOLD_COST = 120  # legacy floor / fallback; real cost is fusion_cost() below
-FUSION_INHERIT_CHANCE = 0.5  # child inherits one random equipped item from a parent
 # Fusion is a major power spike (a strictly-stronger, higher-star creature), so its
 # price has to climb hard with what you're forging — a flat 120 gold made pushing to
 # 5★ almost free. Cost scales by the parents' shared STAR and their rarity.

@@ -2620,6 +2620,19 @@ async def select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+def _fusion_gear_note(child, gear: dict) -> str:
+    """Short Persian lines for kept / returned equipment after fusion."""
+    kept = gear.get("kept") or []
+    returned = gear.get("returned") or []
+    lines = []
+    if kept:
+        names = "، ".join(f"{it.name} +{it.level}" for it in kept)
+        lines.append(f"🛡 تجهیزات روی {creature_name(child)} موند: {names}")
+    if returned:
+        lines.append(f"🎒 {len(returned)} تجهیز ضعیف‌تر برگشت به انبارت")
+    return ("\n" + "\n".join(lines)) if lines else ""
+
+
 def _fusion_sync(tg_user, id_a, id_b):
     user, _ = get_or_create_user(tg_user)
     try:
@@ -2627,10 +2640,10 @@ def _fusion_sync(tg_user, id_a, id_b):
         parent_b = Creature.objects.get(id=id_b)
     except Creature.DoesNotExist:
         raise GameError("یکی از این شماره‌ها پیدا نشد.")
-    child, inherited_item = fuse(user, parent_a, parent_b)
+    child, gear = fuse(user, parent_a, parent_b)
     record_action(user, "fusion")
     completed_missions = check_missions(user, "fusion")
-    return user, child, completed_missions, get_equipped_items(child), inherited_item is not None
+    return user, child, completed_missions, get_equipped_items(child), gear
 
 
 async def fusion_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2641,16 +2654,16 @@ async def fusion_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
     try:
-        user, child, completed_missions, equipped_items, inherited = await run_db(
+        user, child, completed_missions, equipped_items, gear = await run_db(
             _fusion_sync, update.effective_user, int(context.args[0]), int(context.args[1])
         )
     except GameError as exc:
         await update.message.reply_text(alert_text(exc, 3500))
         return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
-    inherit_note = "\n🧬 یه تجهیزات از والدین به ارث رسید!" if inherited else ""
     await update.message.reply_text(
-        f"{get_emoji('lab')} <b>فیوژن موفق بود!</b> والدین سوزانده شدن و یه موجود جدید متولد شد:{inherit_note}\n\n"
+        f"{get_emoji('lab')} <b>فیوژن موفق بود!</b> والدین سوزانده شدن و یه موجود جدید متولد شد:"
+        f"{_fusion_gear_note(child, gear)}\n\n"
         + creature_card_text(user, child, equipped_items)
         + _mission_lines(completed_missions),
         parse_mode="HTML",
@@ -2965,7 +2978,7 @@ async def fusion_pick_b_callback(update: Update, context: ContextTypes.DEFAULT_T
         f"• {creature_name(par_b)} — {constants.RARITY_LABELS[par_b.rarity]} · {par_b.star_level}⭐ · سطح {par_b.level}"
         "</blockquote>\n"
         f"این دو هیولا <b>برای همیشه حذف می‌شن</b> و یک «{par_a.name}» <b>{par_a.star_level + 1}⭐</b> ساخته می‌شه "
-        "که هیولای فعالت می‌شه. تجهیزاتشون به کوله برمی‌گرده.\n"
+        "که هیولای فعالت می‌شه. تجهیزات قوی‌تر روی بچه می‌مونه؛ ضعیف‌تر به انبار برمی‌گرده.\n"
         f"{get_emoji('coin')} هزینه: <code>{cost:,}</code> طلا",
         parse_mode="HTML",
         reply_markup=keyboard,
@@ -2976,7 +2989,7 @@ async def fusion_confirm_callback(update: Update, context: ContextTypes.DEFAULT_
     query = update.callback_query
     _, a_id, b_id = query.data.split(":")
     try:
-        user, child, completed_missions, equipped_items, inherited = await run_db(
+        user, child, completed_missions, equipped_items, gear = await run_db(
             _fusion_sync, update.effective_user, int(a_id), int(b_id)
         )
     except GameError as exc:
@@ -2987,11 +3000,10 @@ async def fusion_confirm_callback(update: Update, context: ContextTypes.DEFAULT_
         await query.answer(alert_text(exc), show_alert=True)
         return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
-    inherit_note = "\n🧬 یه تجهیزات از والدین به ارث رسید!" if inherited else ""
     await query.answer("🟢 فیوژن موفق بود!")
     await safe_edit_message_text(query,
         f"{get_emoji('lab')} <b>فیوژن موفق بود!</b> والدین سوزانده شدن و یه موجود جدید متولد شد:\n\n"
-        f"<tg-spoiler>{constants.RARITY_LABELS[child.rarity]}{inherit_note}</tg-spoiler>\n\n"
+        f"<tg-spoiler>{constants.RARITY_LABELS[child.rarity]}{_fusion_gear_note(child, gear)}</tg-spoiler>\n\n"
         + creature_card_text(user, child, equipped_items)
         + _mission_lines(completed_missions),
         parse_mode="HTML",

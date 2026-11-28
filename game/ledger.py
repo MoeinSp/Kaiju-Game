@@ -2,6 +2,9 @@
 GAINED per day, per source, so the owner's player-search can surface a suspicious
 jump (e.g. a diamond balloon) at a glance.
 
+Also tracks forge-material income (dust / shards / cores) via record_mat_gain —
+melt used to call record_gain(coins=0) which wrote nothing.
+
 Deliberately best-effort and side-effect-free for the game itself: record_gain only
 writes the ledger, it never touches balances (the caller already credited them). A
 failure here must never break the action that earned the reward, so every write is
@@ -11,7 +14,7 @@ from __future__ import annotations
 
 from django.db.models import F
 
-from bio_lab.models import DailyResourceGain, User
+from bio_lab.models import DailyForgeMatGain, DailyResourceGain, User
 from game.daily import today_str
 
 
@@ -25,6 +28,32 @@ def record_gain(user: User, source: str, *, coins: int = 0, dna: int = 0, diamon
             coins=F("coins") + coins, dna=F("dna") + dna, diamonds=F("diamonds") + diamonds
         )
     except Exception:  # noqa: BLE001 — the ledger is diagnostic; never block a reward
+        pass
+
+
+def record_mat_gain(
+    user: User,
+    source: str,
+    *,
+    metal_dust: int = 0,
+    star_shards: int = 0,
+    star_cores: int = 0,
+) -> None:
+    metal_dust = max(0, int(metal_dust))
+    star_shards = max(0, int(star_shards))
+    star_cores = max(0, int(star_cores))
+    if not (metal_dust or star_shards or star_cores):
+        return
+    try:
+        row, _ = DailyForgeMatGain.objects.get_or_create(
+            user_id=user.id, day=today_str(), source=source,
+        )
+        DailyForgeMatGain.objects.filter(pk=row.pk).update(
+            metal_dust=F("metal_dust") + metal_dust,
+            star_shards=F("star_shards") + star_shards,
+            star_cores=F("star_cores") + star_cores,
+        )
+    except Exception:  # noqa: BLE001 — diagnostics must never block a reward
         pass
 
 
@@ -57,6 +86,16 @@ SOURCE_LABELS = {
     "other": "سایر",
 }
 
+MAT_SOURCE_LABELS = {
+    "melt": "ذوب تجهیزات",
+    "dungeon": "سیاه‌چال",
+    "worldboss": "غول سرگردان",
+    "arena_chest": "جعبه آرنا",
+    "alliance_war": "جعبه جنگ اتحاد",
+    "daily": "جایزه‌ی روزانه",
+    "other": "سایر",
+}
+
 
 def recent_gains(user: User, days: int = 3) -> dict:
     """Gains for the last `days` game-days: a per-day breakdown (with per-source rows)
@@ -80,6 +119,32 @@ def recent_gains(user: User, days: int = 3) -> dict:
         tot["coins"] += r.coins
         tot["dna"] += r.dna
         tot["diamonds"] += r.diamonds
+    return {"days": day_keys, "per_day": per_day, "totals": tot}
+
+
+def recent_mat_gains(user: User, days: int = 3) -> dict:
+    """Forge-material gains for the last `days` game-days. Newest day first."""
+    import datetime
+
+    from django.utils import timezone
+
+    day_keys = [
+        (timezone.localdate() - datetime.timedelta(days=i)).isoformat() for i in range(days)
+    ]
+    rows = DailyForgeMatGain.objects.filter(user_id=user.id, day__in=day_keys)
+    per_day: dict[str, dict] = {
+        d: {"metal_dust": 0, "star_shards": 0, "star_cores": 0, "sources": []} for d in day_keys
+    }
+    tot = {"metal_dust": 0, "star_shards": 0, "star_cores": 0}
+    for r in rows:
+        bucket = per_day[r.day]
+        bucket["metal_dust"] += r.metal_dust
+        bucket["star_shards"] += r.star_shards
+        bucket["star_cores"] += r.star_cores
+        bucket["sources"].append((r.source, r.metal_dust, r.star_shards, r.star_cores))
+        tot["metal_dust"] += r.metal_dust
+        tot["star_shards"] += r.star_shards
+        tot["star_cores"] += r.star_cores
     return {"days": day_keys, "per_day": per_day, "totals": tot}
 
 

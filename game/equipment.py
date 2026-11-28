@@ -552,7 +552,6 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
     """Melt every UNEQUIPPED piece in the group's rarities into dust (+ shards).
     Titan/cosmic are never melted. Batch delete — no per-row ORM loop for wipe."""
     from game import forge_mats
-    from game.ledger import record_gain
 
     rng = rng or random
     rarities = RECYCLE_GROUPS.get(group)
@@ -581,8 +580,7 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
     shards = mythic_shards + _binomial(legendary_n, constants.EQUIP_MELT_LEGENDARY_SHARD_CHANCE, rng)
     ids = [r[0] for r in rows]
     Equipment.objects.filter(id__in=ids, equipped_on__isnull=True).delete()
-    forge_mats.add(user, metal_dust=dust, star_shards=shards)
-    record_gain(user, "melt", coins=0)
+    forge_mats.add(user, metal_dust=dust, star_shards=shards, source="melt")
     mats = forge_mats.snapshot(user)
     return {
         "count": len(ids),

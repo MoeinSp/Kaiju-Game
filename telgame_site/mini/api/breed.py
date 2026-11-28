@@ -160,7 +160,6 @@ def fusion_pair(request, user):
         "self_busy": self_busy, "self_why": clean(creature_status(user, creature) or "مشغول") if self_busy else "",
         "cost": cost, "gold_ok": gold_ok, "missing_gold": max(0, cost - user.coins),
         "ready": state["built"] and not at_cap and bool(free_partners) and gold_ok and not self_busy,
-        "inherit_pct": _pct(constants.FUSION_INHERIT_CHANCE),
     }
 
 
@@ -173,15 +172,20 @@ def fusion_do(request, user, data):
     _gate(user, "fusion")
     parent_a = own_creature(user, need_int(data, "a"))
     parent_b = own_creature(user, need_int(data, "b"))
-    child, inherited = fuse(user, parent_a, parent_b)
+    child, gear = fuse(user, parent_a, parent_b)
     record_action(user, "fusion")
     completed = check_missions(user, "fusion")
+
+    def _item_view(it):
+        return {
+            "id": it.id, "name": it.name, "slot": it.slot, "rarity": it.rarity,
+            "level": it.level, "img": equipment_img(it),
+        }
+
     return {
         "child": creature_list(user, [Creature.objects.get(id=child.id)])[0],
-        "inherited": None if inherited is None else {
-            "id": inherited.id, "name": inherited.name, "slot": inherited.slot, "rarity": inherited.rarity,
-            "level": inherited.level, "img": equipment_img(inherited),
-        },
+        "kept": [_item_view(it) for it in gear.get("kept") or []],
+        "returned": [_item_view(it) for it in gear.get("returned") or []],
         "missions": _missions(completed),
     }
 

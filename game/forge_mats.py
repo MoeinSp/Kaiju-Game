@@ -80,6 +80,7 @@ def add(
     star_shards: int = 0,
     star_cores: int = 0,
     cosmic_fragments: int = 0,
+    source: str = "",
 ) -> ForgeMaterials:
     lock_row(user)
     row = ForgeMaterials.objects.select_for_update().filter(user_id=user.pk).first()
@@ -101,6 +102,13 @@ def add(
     if fields:
         row.save(update_fields=fields)
         row.refresh_from_db()
+    if source and (metal_dust or star_shards or star_cores):
+        from game.ledger import record_mat_gain
+
+        record_mat_gain(
+            user, source,
+            metal_dust=metal_dust, star_shards=star_shards, star_cores=star_cores,
+        )
     return row
 
 

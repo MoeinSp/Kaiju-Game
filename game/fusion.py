@@ -2,12 +2,12 @@ import random
 
 from django.db import transaction
 
-from bio_lab.models import Creature, User
+from bio_lab.models import Creature, Equipment, User
 from bio_lab.repository import lock_row
 from game import constants, lab
 from game.buildings import is_built, star_cap
 from game.creature import GameError, InsufficientGoldError
-from game.equipment import get_equipped_items
+from game.equipment import equipment_power, get_equipped_items, rarity_rank
 
 FUSION_BUILDING = "fusion_lab"
 
@@ -94,16 +94,56 @@ def fusion_partners(user: User, creature: Creature) -> list[Creature]:
     ]
 
 
+def _better_equip(a: Equipment, b: Equipment) -> Equipment:
+    """Stronger piece wins: power → rarity → level. Tie → keep `a`."""
+    pa, pb = equipment_power(a), equipment_power(b)
+    if pa != pb:
+        return a if pa > pb else b
+    ra, rb = rarity_rank(a.rarity), rarity_rank(b.rarity)
+    if ra != rb:
+        return a if ra > rb else b
+    return a if a.level >= b.level else b
+
+
+def _transfer_parent_gear(child: Creature, parent_a: Creature, parent_b: Creature) -> dict:
+    """Per-slot: sole wearer keeps it on the child; both wearing → stronger stays,
+    weaker returns to inventory. Nothing is deleted. Titan/cosmic transfer the same way."""
+    by_slot: dict[str, list[Equipment]] = {s: [] for s in constants.EQUIPMENT_SLOTS}
+    for item in get_equipped_items(parent_a) + get_equipped_items(parent_b):
+        if item.slot in by_slot:
+            by_slot[item.slot].append(item)
+    kept: list[Equipment] = []
+    returned: list[Equipment] = []
+    for slot in constants.EQUIPMENT_SLOTS:
+        items = by_slot[slot]
+        if not items:
+            continue
+        if len(items) == 1:
+            winner, losers = items[0], []
+        else:
+            # at most one piece per parent per slot
+            a, b = items[0], items[1]
+            winner = _better_equip(a, b)
+            losers = [b if winner is a else a]
+        winner.equipped_on = child
+        winner.save(update_fields=["equipped_on"])
+        kept.append(winner)
+        for loser in losers:
+            loser.equipped_on = None
+            loser.save(update_fields=["equipped_on"])
+            returned.append(loser)
+    return {"kept": kept, "returned": returned}
+
+
 @transaction.atomic
-def fuse(user: User, parent_a: Creature, parent_b: Creature) -> tuple[Creature, object | None]:
+def fuse(user: User, parent_a: Creature, parent_b: Creature) -> tuple[Creature, dict]:
     """Burns both parents (gold cost, permanent deletion) and forges one creature a
     star above them. Both parents must be the SAME species at the SAME star — that
     restriction is what makes 1★→5★ a collection goal instead of a side effect of
     fusing whatever's lying around. The child keeps both parents' XP.
 
-    Returns (child, inherited_item) — inherited_item is the Equipment moved onto the
-    child if the FUSION_INHERIT_CHANCE roll hit and either parent had gear equipped,
-    else None."""
+    Returns (child, gear) where gear is {"kept": [...], "returned": [...]} — every
+    equipped piece is either worn by the child or back in the player's inventory."""
     # lock the player and BOTH parents: two confirms at once used to forge two children
     # from one pair (and pay once). The loser of the race now finds the parents gone.
     lock_row(user)
@@ -200,13 +240,9 @@ def fuse(user: User, parent_a: Creature, parent_b: Creature) -> tuple[Creature, 
         add_xp(child, xp_refund)
         child.save()
 
-    inherited_item = None
-    if random.random() < constants.FUSION_INHERIT_CHANCE:
-        parent_items = get_equipped_items(parent_a) + get_equipped_items(parent_b)
-        if parent_items:
-            inherited_item = random.choice(parent_items)
-            inherited_item.equipped_on = child
-            inherited_item.save(update_fields=["equipped_on"])
+    # move gear BEFORE deleting parents — Equipment.equipped_on is SET_NULL on delete,
+    # which would dump everything to inventory and lose the "keep stronger" choice
+    gear = _transfer_parent_gear(child, parent_a, parent_b)
 
     lab.award(user, "fusion")
 
@@ -216,4 +252,4 @@ def fuse(user: User, parent_a: Creature, parent_b: Creature) -> tuple[Creature, 
     # is_active=True row per owner, so every other creature must yield the slot
     Creature.objects.filter(owner=user).exclude(id=child.id).update(is_active=False)
 
-    return child, inherited_item
+    return child, gear

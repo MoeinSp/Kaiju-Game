@@ -22,7 +22,7 @@ django.setup()
 from django.db import connection  # noqa: E402
 from django.test.utils import CaptureQueriesContext  # noqa: E402
 
-from bio_lab.models import Building, Creature, Equipment, User  # noqa: E402
+from bio_lab.models import Building, Creature, DailyForgeMatGain, Equipment, User  # noqa: E402
 from game import constants  # noqa: E402
 from game.blacksmith import ascend_to_cosmic, ascend_to_titan, forge, forge_preview  # noqa: E402
 from game.creature import GameError  # noqa: E402
@@ -34,6 +34,7 @@ from game.equipment import (  # noqa: E402
     upgrade_item,
 )
 from game import forge_mats  # noqa: E402
+from game.fusion import fuse  # noqa: E402
 
 UID = 9200000101
 FAILS = 0
@@ -58,10 +59,10 @@ def _user(**kw):
     return User.objects.create(**defaults)
 
 
-def _hall(user, level=5):
+def _hall(user, level=5, fusion_lab=5):
     Building.objects.create(owner=user, building_type="main_hall", level=level)
     Building.objects.create(owner=user, building_type="blacksmith", level=5)
-    Building.objects.create(owner=user, building_type="fusion_lab", level=1)
+    Building.objects.create(owner=user, building_type="fusion_lab", level=fusion_lab)
 
 
 def _gear(user, rarity="mythic", level=25, slot="weapon", equipped=False, name=None):
@@ -174,6 +175,9 @@ def test_melt():
     _ok("dust > 0", res["dust"] > 0, str(res["dust"]))
     mats = forge_mats.snapshot(user)
     _ok("dust in wallet", mats["metal_dust"] == res["dust"])
+    log = DailyForgeMatGain.objects.filter(user=user, source="melt").first()
+    _ok("melt logged dust", log is not None and log.metal_dust == res["dust"])
+    _ok("melt logged shards", log is not None and log.star_shards == res["shards"])
 
     # speed / query count on 5k
     Equipment.objects.filter(owner=user, equipped_on__isnull=True).delete()
@@ -212,6 +216,56 @@ def test_convert_caps():
         _ok("weekly cap blocks", False)
     except GameError:
         _ok("weekly cap blocks", True)
+    _wipe()
+
+
+def test_fusion_keeps_stronger_gear():
+    print("\n== fusion gear transfer ==")
+    _ok("titan gold is 1.5M", constants.EQUIP_ASCEND_TITAN["gold"] == 1_500_000)
+    user = _user()
+    _hall(user, fusion_lab=5)
+    a = Creature.objects.create(
+        owner=user, name="رخش", element="fire", rarity="common",
+        star_level=1, level=10, is_active=True,
+        base_hp=100, base_atk=20, base_def=10, base_spd=10,
+    )
+    b = Creature.objects.create(
+        owner=user, name="رخش", element="fire", rarity="common",
+        star_level=1, level=8, is_active=False,
+        base_hp=100, base_atk=20, base_def=10, base_spd=10,
+    )
+    # A: mythic +25 weapon; B: legendary +10 weapon → A wins weapon
+    w_a = Equipment.objects.create(
+        owner=user, slot="weapon", template_key="w", name="شمشیرA",
+        rarity="mythic", level=25, equipped_on=a,
+    )
+    w_b = Equipment.objects.create(
+        owner=user, slot="weapon", template_key="w", name="شمشیرB",
+        rarity="legendary", level=10, equipped_on=b,
+    )
+    # only B has armor → B's armor stays on child
+    arm_b = Equipment.objects.create(
+        owner=user, slot="armor", template_key="a", name="زرهB",
+        rarity="epic", level=5, equipped_on=b,
+    )
+    before_n = Equipment.objects.filter(owner=user).count()
+    child, gear = fuse(user, a, b)
+    _ok("kept weapon A", any(it.id == w_a.id for it in gear["kept"]))
+    _ok("returned weapon B", any(it.id == w_b.id for it in gear["returned"]))
+    _ok("kept armor B", any(it.id == arm_b.id for it in gear["kept"]))
+    w_a.refresh_from_db()
+    w_b.refresh_from_db()
+    arm_b.refresh_from_db()
+    _ok("A on child", w_a.equipped_on_id == child.id)
+    _ok("B in bag", w_b.equipped_on_id is None)
+    _ok("armor on child", arm_b.equipped_on_id == child.id)
+    _ok("no gear lost", Equipment.objects.filter(owner=user).count() == before_n)
+    # double-tap: parents gone → fuse raises
+    try:
+        fuse(user, a, b)
+        _ok("double fuse blocked", False)
+    except GameError:
+        _ok("double fuse blocked", True)
     _wipe()
 
 
@@ -366,6 +420,7 @@ def main():
     test_ascended_curve()
     test_melt()
     test_convert_caps()
+    test_fusion_keeps_stronger_gear()
     test_ascend_titan_cosmic()
     test_hard_upgrade()
     test_double_click_ascend()

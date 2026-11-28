@@ -1931,6 +1931,24 @@ class DailyResourceGain(models.Model):
         indexes = [models.Index(fields=["user", "day"], name="bio_lab_dai_user_id_day_idx")]
 
 
+class DailyForgeMatGain(models.Model):
+    """How much forge material (dust / shards / cores) a player GAINED on a given day,
+    per source (melt, dungeon, worldboss, …). Written by game.ledger.record_mat_gain."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    day = models.CharField(max_length=10)  # game.daily.today_str()
+    source = models.CharField(max_length=32)  # 'melt','dungeon','worldboss',…
+    metal_dust = models.BigIntegerField(default=0)
+    star_shards = models.IntegerField(default=0)
+    star_cores = models.IntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "day", "source"], name="uq_daily_forge_mat_gain")
+        ]
+        indexes = [models.Index(fields=["user", "day"], name="bio_lab_dfmg_user_day_idx")]
+
+
 class PurchaseRequest(models.Model):
     """One in-bot purchase: the player picks how much gold/DNA/diamonds to buy, the bot
     quotes a Toman price and shows the owner's card, the player uploads a receipt photo,
