@@ -510,9 +510,14 @@ def settings_notify(request, user, data):
 
 
 def _clean_lab_name(name) -> str:
+    from game.profanity import assert_clean
+
     text = " ".join(str(name).translate(_INVISIBLE_CHARS).split())
     text = re.sub(r"(?<![^\W\d_])‌|‌(?![^\W\d_])", "", text).strip()
-    return text[:LAB_NAME_MAX_LEN]
+    text = text[:LAB_NAME_MAX_LEN]
+    if text:
+        assert_clean(text, what="اسم آزمایشگاه")
+    return text
 
 
 @endpoint("POST")

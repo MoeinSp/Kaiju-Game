@@ -35,6 +35,8 @@ def validate_name(raw: str) -> str:
     """Clean and validate a proposed nickname; returns the trimmed name or raises
     GameError. Keeps names short, single-line, and free of HTML metacharacters so
     they're safe to interpolate into every card without escaping."""
+    from game.profanity import assert_clean
+
     name = (raw or "").strip()
     if not name:
         raise GameError("یه اسم بفرست (خالی نباشه).")
@@ -42,6 +44,7 @@ def validate_name(raw: str) -> str:
         raise GameError(f"اسم باید حداکثر {NAME_MAX_LEN} حرف باشه — یه اسم کوتاه‌تر بفرست.")
     if any(ch in _FORBIDDEN for ch in name):
         raise GameError("اسم نباید شامل کاراکترهای «< > &» یا خط جدید باشه.")
+    assert_clean(name, what="اسم هیولا")
     return name
 
 

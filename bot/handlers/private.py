@@ -1269,12 +1269,19 @@ _INVISIBLE_CHARS = dict.fromkeys(
 )
 
 
-def _clean_lab_name(name) -> str:
+def _clean_lab_name(name, *, check_profanity: bool = True) -> str:
     """Whitespace collapsed, invisible/direction-control characters dropped, a ZWNJ kept
-    only between letters (Persian half-space), then trimmed to the length limit."""
+    only between letters (Persian half-space), then trimmed to the length limit.
+    Profanity is rejected after cleaning (game.profanity) so dotted/spaced variants fail too.
+    Pass check_profanity=False for auto-naming from Telegram first_name (falls back instead)."""
+    from game.profanity import assert_clean
+
     text = " ".join(str(name).translate(_INVISIBLE_CHARS).split())
     text = re.sub(r"(?<![^\W\d_])\u200c|\u200c(?![^\W\d_])", "", text).strip()
-    return text[:LAB_NAME_MAX_LEN]
+    text = text[:LAB_NAME_MAX_LEN]
+    if text and check_profanity:
+        assert_clean(text, what="اسم آزمایشگاه")
+    return text
 
 
 def story_quest_card_text(quest: dict | None) -> str:
@@ -1448,17 +1455,27 @@ def _auto_lab_name(user, tg_user) -> None:
     people who pressed /start never got past «type a name» — the very first thing the bot
     asked. The name is unique like any other, and the first rename is free (lab_renames
     = -1 → constants.lab_rename_cost returns 0)."""
-    first = _clean_lab_name(getattr(tg_user, "first_name", "") or "")
+    from game.profanity import contains_profanity, random_lab_name
+
+    first = _clean_lab_name(getattr(tg_user, "first_name", "") or "", check_profanity=False)
     first = re.sub(r"[<>&]", "", first).strip()[:18]
-    base = f"آزمایشگاه {first}" if first else "آزمایشگاه"
-    candidates = ([base] if first else []) + [f"{base} {n}" for n in range(2, 6)] + [f"{base} {user.id}"]
+    if first and contains_profanity(first):
+        first = ""
+    base = f"آزمایشگاه {first}" if first else random_lab_name()
+    candidates = ([base] if first else [base]) + [f"{base} {n}" for n in range(2, 6)] + [f"{base} {user.id}"]
     for name in candidates:
         name = name[:LAB_NAME_MAX_LEN]
+        if contains_profanity(name):
+            continue
         if not lab_name_taken(name, exclude_user_id=user.id):
             user.lab_name = name
             user.lab_renames = -1
             user.save(update_fields=["lab_name", "lab_renames"])
             return
+    # last resort — always unique
+    user.lab_name = f"آزمایشگاه {user.id}"[:LAB_NAME_MAX_LEN]
+    user.lab_renames = -1
+    user.save(update_fields=["lab_name", "lab_renames"])
 
 
 def _start_sync(tg_user, referrer_id=None):

@@ -41,6 +41,8 @@ def _assert_name_safe(name: str) -> None:
     one name like «<b>» used to break the formatting of every public board."""
     if any(ch in name for ch in "<>&"):
         raise GameError("اسم اتحاد نمی‌تونه شامل < یا > یا & باشه. یه اسم دیگه بفرست.")
+    from game.profanity import assert_clean
+    assert_clean(name, what="اسم اتحاد")
 
 
 @transaction.atomic
