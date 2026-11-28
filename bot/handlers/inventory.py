@@ -5,7 +5,7 @@ from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Equipment
 from bio_lab.repository import get_active_creature, get_or_create_user
-from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, SHOP, back_btn, back_only_keyboard, btn
+from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import constants
 from game.blacksmith import forge, forge_preview
@@ -50,6 +50,12 @@ def _item_detail_text(item: Equipment) -> str:
     ]
     if item.rarity in constants.EQUIP_ASCENDED_RARITIES:
         lines.append("<i>تکامل‌یافته — فقط با مواد کوره ارتقا می‌شه.</i>")
+    from game.perks import format_item_perk_lines, slot_count
+
+    if slot_count(item.rarity):
+        lines.append("━━━━━━━━━━━━━━━━━━━━")
+        lines.append("<b>قدرت‌ها:</b>")
+        lines.extend(format_item_perk_lines(item))
     lines += ["━━━━━━━━━━━━━━━━━━━━", f"📌 <b>وضعیت:</b> {status}"]
     return "\n".join(lines)
 
@@ -559,6 +565,7 @@ def _forge_home_render(user, counts: dict) -> tuple[str, InlineKeyboardMarkup]:
         btn("تکامل", emoji_key="btn_rarity_titan", style=CONFIRM, callback_data="asc:home"),
     ])
     rows.append([
+        btn("قدرت‌ها", emoji_key="btn_perk", style=PRIMARY, callback_data="perk:home"),
         btn("تبدیل مواد", emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
     ])
     rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
@@ -1331,6 +1338,284 @@ async def asc_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
+# ── «✒️ قدرت‌ها» (phase 2) ───────────────────────────────────────────────────
+def _perk_eligible_qs(user):
+    return Equipment.objects.filter(
+        owner=user, rarity__in=list(constants.EQUIP_PERK_SLOTS.keys()),
+    ).order_by("-rarity", "-level", "id")
+
+
+def _perk_home_sync(tg_user):
+    from game import forge_mats, perks
+
+    user, _ = get_or_create_user(tg_user)
+    items = list(_perk_eligible_qs(user)[:20])
+    return user, items, forge_mats.snapshot(user), perks.guide_text()
+
+
+def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboardMarkup]:
+    lines = [
+        "✒️ <b>قدرت‌های تجهیز</b>", _RCY_DIV,
+        "<blockquote>حکاکی، بازحکاکی، ادغام سطح و ترکیب دورگه — فقط با مواد کوره. "
+        f"آهنگری سطح {constants.EQUIP_BLACKSMITH_PERK_LEVEL} لازمه.</blockquote>",
+        _RCY_DIV,
+        f"{get_emoji('metal_dust')} <code>{mats['metal_dust']:,}</code> · "
+        f"{get_emoji('star_shard')} <code>{mats['star_shards']:,}</code> · "
+        f"{get_emoji('star_core')} <code>{mats['star_cores']:,}</code>",
+        _RCY_DIV, guide, _RCY_DIV,
+    ]
+    rows = []
+    if not items:
+        lines.append("<i>تجهیز اساطیری/تایتان/کیهانی نداری.</i>")
+    for it in items:
+        rows.append([btn(
+            f"{it.name} +{it.level} · {constants.equip_rarity_label(it.rarity)}",
+            style=LIST, callback_data=f"perk:item:{it.id}",
+        )])
+    rows.append([back_btn("menu:blacksmith", "بازگشت به آهنگری")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def perk_home_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    try:
+        user, items, mats, guide = await run_db(_perk_home_sync, update.effective_user)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    text, kb = _perk_home_render(user, items, mats, guide)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _perk_item_sync(tg_user, item_id):
+    from game import forge_mats, perks
+
+    user, _ = get_or_create_user(tg_user)
+    item = Equipment.objects.filter(id=item_id, owner=user).first()
+    if item is None:
+        raise GameError("تجهیز پیدا نشد.")
+    perks.ensure_slots(item)
+    return user, item, forge_mats.snapshot(user), perks.hybrid_ready(item)
+
+
+def _perk_item_render(user, item, mats, hybrid_key) -> tuple[str, InlineKeyboardMarkup]:
+    from game.perks import format_item_perk_lines, HYBRIDS, perk_label
+
+    lines = [
+        "✒️ <b>قدرت‌ها</b>", _RCY_DIV, _item_line(item), _RCY_DIV,
+        *format_item_perk_lines(item), _RCY_DIV,
+        f"هزینه حکاکی: {constants.EQUIP_PERK_ENGRAVE['cores']} هسته · "
+        f"{constants.EQUIP_PERK_ENGRAVE['shards']} خرده · "
+        f"{constants.EQUIP_PERK_ENGRAVE['dust']:,} خاکه",
+    ]
+    rows = [
+        [btn("حکاکی جای خالی", emoji_key="btn_perk", style=BUILD, callback_data=f"perk:eng:{item.id}")],
+    ]
+    slots = list(item.perks or [])
+    for i, entry in enumerate(slots):
+        if entry is None:
+            continue
+        rows.append([btn(
+            f"بازحکاکی جای {i + 1} ({perk_label(entry['key'], entry.get('lvl', 1))})",
+            style=DANGER, callback_data=f"perk:refask:{item.id}:{i}",
+        )])
+    if hybrid_key:
+        rows.append([btn(
+            f"ترکیب قدرت‌ها → {HYBRIDS[hybrid_key]['name']}",
+            emoji_key="btn_perk", style=CONFIRM, callback_data=f"perk:hyb:{item.id}",
+        )])
+    rows.append([btn("ادغام سطح", style=NAV, callback_data=f"perk:merge:{item.id}")])
+    rows.append([back_btn("perk:home", "بازگشت")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def perk_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    item_id = int(query.data.split(":")[2])
+    try:
+        user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _perk_eng_sync(tg_user, item_id):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    return perks.engrave(user, item_id)
+
+
+async def perk_eng_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    item_id = int(query.data.split(":")[2])
+    try:
+        res = await run_db(_perk_eng_sync, update.effective_user, item_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    from game.perks import perk_label
+
+    await query.answer(f"⚡ {perk_label(res['key'], 1)}!")
+    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    note = f"✨ <b>حکاکی شد:</b> {perk_label(res['key'], 1)}\n\n"
+    await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
+
+
+async def perk_refask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, item_id, slot = query.data.split(":")
+    await query.answer()
+    text = (
+        "⚠️ <b>بازحکاکی</b>\n"
+        "<blockquote>قدرت فعلی این جا پاک می‌شه و یه قدرت تصادفی سطح I جاش می‌آد.</blockquote>"
+    )
+    rows = [[
+        btn("تأیید بازحکاکی", style=DANGER, callback_data=f"perk:ref:{item_id}:{slot}"),
+        back_btn(f"perk:item:{item_id}", "انصراف"),
+    ]]
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+
+
+def _perk_ref_sync(tg_user, item_id, slot):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    return perks.reforge(user, item_id, int(slot))
+
+
+async def perk_ref_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, item_id, slot = query.data.split(":")
+    try:
+        res = await run_db(_perk_ref_sync, update.effective_user, int(item_id), int(slot))
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    from game.perks import perk_label
+
+    await query.answer(f"🔄 {perk_label(res['key'], 1)}")
+    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(item_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    note = f"🔄 قدرت جدید: <b>{perk_label(res['key'], 1)}</b>\n\n"
+    await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
+
+
+def _perk_hyb_sync(tg_user, item_id):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    return perks.craft_hybrid(user, item_id)
+
+
+async def perk_hyb_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    item_id = int(query.data.split(":")[2])
+    try:
+        res = await run_db(_perk_hyb_sync, update.effective_user, item_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    from game.perks import HYBRIDS
+
+    name = HYBRIDS[res["hybrid"]]["name"]
+    await query.answer(f"🧬 {name}!")
+    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    note = f"🧬 <b>{name}</b> ساخته شد!" + (" (اولین کشف سرور!)" if res["first_ever"] else "") + "\n\n"
+    await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
+
+
+def _perk_merge_list_sync(tg_user, target_id):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    target = Equipment.objects.filter(id=target_id, owner=user).first()
+    if target is None:
+        raise GameError("تجهیز پیدا نشد.")
+    keys = {
+        e["key"]: int(e.get("lvl", 1))
+        for e in (target.perks or [])
+        if isinstance(e, dict) and e.get("key") and int(e.get("lvl", 1)) < 3
+    }
+    donors = []
+    if keys:
+        for d in Equipment.objects.filter(
+            owner=user, equipped_on__isnull=True, rarity__in=list(constants.EQUIP_PERK_SLOTS.keys()),
+        ).exclude(id=target_id)[:40]:
+            for e in (d.perks or []):
+                if not isinstance(e, dict):
+                    continue
+                k, lvl = e.get("key"), int(e.get("lvl", 1))
+                if k in keys and lvl == keys[k]:
+                    donors.append((d, k, lvl))
+                    break
+    return user, target, donors
+
+
+async def perk_merge_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    target_id = int(query.data.split(":")[2])
+    try:
+        user, target, donors = await run_db(_perk_merge_list_sync, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    from game.perks import perk_label
+
+    lines = [
+        "⬆️ <b>ادغام سطح قدرت</b>", _RCY_DIV,
+        f"هدف: <b>{target.name}</b> +{target.level}",
+        "<blockquote>اهداکننده باید همان قدرت با همان سطح را داشته باشد و پوشیده نباشد. "
+        "کل اهداکننده مصرف می‌شود.</blockquote>",
+    ]
+    rows = []
+    for d, key, lvl in donors:
+        dust = constants.EQUIP_PERK_MERGE_DUST_PER_LEVEL * lvl
+        rows.append([btn(
+            f"{d.name} +{d.level} · {perk_label(key, lvl)} → {lvl + 1} ({dust:,} خاکه)",
+            style=DANGER, callback_data=f"perk:mergedo:{target.id}:{d.id}:{key}",
+        )])
+    if not rows:
+        lines.append("<i>اهداکننده‌ی هم‌سطح پیدا نشد.</i>")
+    rows.append([back_btn(f"perk:item:{target_id}", "بازگشت")])
+    await safe_edit_message_text(
+        query, "\n".join(lines), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
+    )
+
+
+def _perk_mergedo_sync(tg_user, target_id, donor_id, key):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    return perks.merge_perk_level(user, int(target_id), int(donor_id), key)
+
+
+async def perk_mergedo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, target_id, donor_id, key = query.data.split(":", 4)
+    try:
+        res = await run_db(_perk_mergedo_sync, update.effective_user, target_id, donor_id, key)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    from game.perks import perk_label
+
+    await query.answer(f"⬆️ {perk_label(key, res['lvl'])}")
+    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(target_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    note = (
+        f"⬆️ <b>{perk_label(key, res['lvl'])}</b> — اهداکننده «{res['donor_name']}» مصرف شد.\n\n"
+    )
+    await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
+
+
 def register(application) -> None:
     application.add_handler(CommandHandler("inventory", inventory_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("blacksmith", hall_gated("blacksmith", blacksmith_panel), filters.ChatType.PRIVATE))
@@ -1349,6 +1634,14 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(asc_tog_callback, pattern=r"^asc:tog:(titan|cosmic):\d+:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(asc_confirm_callback, pattern=r"^asc:confirm:(titan|cosmic):\d+$"))
     application.add_handler(CallbackQueryHandler(asc_do_callback, pattern=r"^asc:do:(titan|cosmic):\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_home_callback, pattern=r"^perk:home$"))
+    application.add_handler(CallbackQueryHandler(perk_item_callback, pattern=r"^perk:item:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_eng_callback, pattern=r"^perk:eng:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_refask_callback, pattern=r"^perk:refask:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_ref_callback, pattern=r"^perk:ref:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_hyb_callback, pattern=r"^perk:hyb:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_merge_callback, pattern=r"^perk:merge:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_mergedo_callback, pattern=r"^perk:mergedo:\d+:\d+:[a-z_]+$"))
     application.add_handler(CallbackQueryHandler(forge_pick_callback, pattern=r"^forge_pick:"))
     application.add_handler(CallbackQueryHandler(forge_cat_callback, pattern=r"^forge_cat:"))
     application.add_handler(CallbackQueryHandler(forge_do_callback, pattern=r"^forge_do:"))

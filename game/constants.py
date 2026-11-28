@@ -189,6 +189,36 @@ EQUIP_ASCENDED_FAIL_END = 0.40
 EQUIP_ASCEND_ANNOUNCE = True
 EQUIP_BLACKSMITH_ASCEND_LEVEL = 5  # forge must be maxed for titan/cosmic work
 
+# ── Phase-2 mat drip (small steady sources beyond melt) ──────────────────────
+EQUIP_MAT_DUNGEON_SHARDS = {"normal": 1, "hard": 2, "nightmare": 3, "endless": 1}
+EQUIP_MAT_DUNGEON_DUST = (100, 300)  # inclusive roll on clear (WON)
+EQUIP_MAT_WORLDBOSS_SHARD = 1
+EQUIP_MAT_WORLDBOSS_TOP10_SHARD = 5
+EQUIP_MAT_WORLDBOSS_FIRST_SHARD = 10
+EQUIP_MAT_ARENA_CHEST_DUST = {
+    "silver": 50, "golden": 120, "magical": 200, "mega": 300,
+}
+EQUIP_MAT_ARENA_CHEST_SHARD_CHANCE = 0.05
+EQUIP_MAT_WAR_CHEST_DUST = {
+    "silver": 200, "golden": 400, "magical": 800,
+}
+EQUIP_MAT_DAILY_LOGIN_DUST = 100
+
+# ── Equipment perks (phase 2) ────────────────────────────────────────────────
+EQUIP_PERK_SLOTS = {"mythic": 1, "titan": 2, "cosmic": 3}
+EQUIP_PERK_ENGRAVE = {"cores": 1, "shards": 10, "dust": 5_000}
+EQUIP_PERK_REFORGE = {"cores": 1, "shards": 10, "dust": 10_000}
+EQUIP_PERK_REFORGE_LOCK_EXTRA_CORE = 1  # cosmic lock costs +1 core
+EQUIP_PERK_MERGE_DUST_PER_LEVEL = 5_000  # dust = this × current level n
+EQUIP_PERK_HYBRID_CORES = 2
+EQUIP_PERK_RARITY_WEIGHTS = {"common": 60, "rare": 28, "epic": 10, "legendary": 2}
+EQUIP_PERK_ANNOUNCE_LEGENDARY = True
+EQUIP_PERK_ANNOUNCE_HYBRID_FIRST = True
+EQUIP_PERK_CAP_DODGE = 0.25
+EQUIP_PERK_CAP_DR = 0.30
+EQUIP_PERK_CAP_REFLECT = 0.30
+EQUIP_BLACKSMITH_PERK_LEVEL = 5
+
 # ── The single power anchor the whole reward economy is balanced against ──────
 # This is the combat_rating of a FULLY-maxed kaiju: a mythic 5★ at max level, every
 # body part at its 140 cap, four mythic +25 pieces, and every research track maxed

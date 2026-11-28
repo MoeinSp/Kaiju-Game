@@ -282,6 +282,11 @@ def apply_daily_login(user: User) -> dict | None:
 
         record_gain(user, "login", coins=coins, dna=dna)
 
+    mat_dust = constants.EQUIP_MAT_DAILY_LOGIN_DUST
+    from game import forge_mats
+
+    forge_mats.add(user, metal_dust=mat_dust, source="daily")
+
     # a healthy daily chunk of Battle Pass points, so even a login-only player
     # ticks the pass forward. Lazy + guarded so it can never break /start.
     try:
@@ -291,7 +296,7 @@ def apply_daily_login(user: User) -> dict | None:
     except Exception:  # pragma: no cover
         pass
 
-    return {"streak": user.login_streak, "coins": coins, "dna": dna}
+    return {"streak": user.login_streak, "coins": coins, "dna": dna, "mat_dust": mat_dust}
 
 
 def group_event_available(group: Group, event_key: str) -> bool:

@@ -492,10 +492,25 @@ def grant_chest_contents(user: User, chest_type: str, cup: int, source: str = "a
     from game.ledger import record_gain
     record_gain(user, source, coins=coins, dna=dna, diamonds=diamonds)
 
+    # Phase 2 mat drip on arena / shared chests (war chests get dust at settle instead)
+    mat_dust = 0
+    mat_shards = 0
+    if source != "alliance_war":
+        from game import forge_mats
+
+        mat_dust = int(constants.EQUIP_MAT_ARENA_CHEST_DUST.get(cfg["key"], 50))
+        if random.random() < constants.EQUIP_MAT_ARENA_CHEST_SHARD_CHANCE:
+            mat_shards = 1
+        forge_mats.add(
+            user, metal_dust=mat_dust, star_shards=mat_shards,
+            source="arena_chest" if source == "arena_chest" else source,
+        )
+
     return {
         "cfg": cfg, "tier": cfg["key"], "name": cfg["name"], "emoji": cfg["emoji"],
         "coins": coins, "dna": dna, "diamonds": diamonds,
         "creature": creature, "item": item, "rarity": rarity,
+        "mat_dust": mat_dust, "mat_shards": mat_shards,
     }
 
 

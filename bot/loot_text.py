@@ -28,8 +28,11 @@ def _rarity(r: str) -> str:
     return constants.RARITY_LABELS.get(r, r)
 
 
-def loot_lines(coins: int = 0, dna: int = 0, diamonds: int = 0) -> list[str]:
-    """«💰 طلا: +X» / «🧬 دی‌ان‌ای: +X» / «💎 الماس: +X» — one line each, zero ones left out."""
+def loot_lines(
+    coins: int = 0, dna: int = 0, diamonds: int = 0,
+    *, mat_dust: int = 0, mat_shards: int = 0,
+) -> list[str]:
+    """«💰 طلا: +X» / … — one line each, zero ones left out. Optional forge mats."""
     out = []
     if coins:
         out.append(f"{get_emoji('coin')} طلا: <code>+{coins:,}</code>")
@@ -37,6 +40,10 @@ def loot_lines(coins: int = 0, dna: int = 0, diamonds: int = 0) -> list[str]:
         out.append(f"{get_emoji('dna')} دی‌ان‌ای: <code>+{dna:,}</code>")
     if diamonds:
         out.append(f"{get_emoji('diamond')} الماس: <code>+{diamonds:,}</code>")
+    if mat_dust:
+        out.append(f"{get_emoji('metal_dust')} خاکه: <code>+{mat_dust:,}</code>")
+    if mat_shards:
+        out.append(f"{get_emoji('star_shard')} خرده: <code>+{mat_shards}</code>")
     return out
 
 
@@ -76,7 +83,10 @@ def _chest_emoji(r: dict) -> str:
 def chest_card(r: dict, sub: str = "", footer: str = "") -> str:
     """One opened chest: title, its loot line by line, then the creature / gear it held."""
     lines = [f"{_chest_emoji(r)} <b>{_e(r['name'])} باز شد!</b>"] + ([sub] if sub else []) + [DIV]
-    lines += loot_lines(r.get("coins", 0), r.get("dna", 0), r.get("diamonds", 0))
+    lines += loot_lines(
+        r.get("coins", 0), r.get("dna", 0), r.get("diamonds", 0),
+        mat_dust=r.get("mat_dust", 0), mat_shards=r.get("mat_shards", 0),
+    )
     drop = drop_line(r.get("rarity"), r.get("creature"), r.get("item"))
     if drop:
         lines += ["", drop]
@@ -96,8 +106,13 @@ def chests_text(results: list[dict], what: str = "جعبه") -> str:
     tally = " · ".join(f"{_chest_emoji(r)} {_e(name.replace('جعبه‌ی ', '').replace('جعبه ', ''))} ×{n}"
                        for name, (r, n) in kinds.items())
     lines = [f"{get_emoji('gift')} <b>{len(results)} {what} باز شد!</b>", f"<i>{tally}</i>", DIV]
-    lines += loot_lines(sum(r.get("coins", 0) for r in results), sum(r.get("dna", 0) for r in results),
-                        sum(r.get("diamonds", 0) for r in results))
+    lines += loot_lines(
+        sum(r.get("coins", 0) for r in results),
+        sum(r.get("dna", 0) for r in results),
+        sum(r.get("diamonds", 0) for r in results),
+        mat_dust=sum(r.get("mat_dust", 0) for r in results),
+        mat_shards=sum(r.get("mat_shards", 0) for r in results),
+    )
     cr = grouped([(r["rarity"], r["creature"].name) for r in results if r.get("creature") is not None],
                  get_emoji("creature"), "هیولاها")
     it = grouped([(r["rarity"], _item_name(r["item"])) for r in results if r.get("item") is not None

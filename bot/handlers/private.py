@@ -317,6 +317,14 @@ def creature_card_text(user, creature, equipped_items: list | None = None, *, co
             level,
             power_line,
         ]
+        try:
+            from game.perks import format_creature_perk_summary
+
+            perk_sum = format_creature_perk_summary(equipped_items or [])
+            if perk_sum:
+                lines.append(perk_sum)
+        except Exception:  # noqa: BLE001
+            pass
         return "\n".join(lines)
 
     if energy >= max_energy:
@@ -1668,6 +1676,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         streak_line += f"{get_emoji('coin')} <b>{login_bonus['coins']:,}</b> طلا جایزه\n"
         if login_bonus.get("dna"):
             streak_line += f"{get_emoji('dna')} <b>{login_bonus['dna']:,}</b> دی‌ان‌ای جایزه\n"
+        if login_bonus.get("mat_dust"):
+            streak_line += f"{get_emoji('metal_dust')} <b>{login_bonus['mat_dust']:,}</b> خاکه\n"
         lines.append(f"<blockquote>{streak_line.strip()}</blockquote>\n")
 
     if getattr(user, "_story_note", ""):

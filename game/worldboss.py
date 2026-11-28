@@ -319,6 +319,8 @@ def _settle(boss_id: int) -> list[tuple]:
     chests = [tier for need, tier in MILESTONES if share >= need]
     top3 = TOP3_DIAMONDS if dead else TOP3_DIAMONDS_ESCAPED
     pct = round(100 * share)
+    from game import constants, forge_mats
+
     for rank, e in enumerate(entries, start=1):
         user = User.objects.select_for_update().get(id=e.user_id)
         for tier in chests:   # given UNOPENED — the message carries an «open» button
@@ -333,6 +335,14 @@ def _settle(boss_id: int) -> list[tuple]:
         full_hits = e.hits >= HITS_PER_PLAYER
         if full_hits:
             grant_speedup_card(user, FULL_HITS_SPEEDUP_MINUTES, count=1)
+        # Phase 2 mat drip: 1 shard everyone · top 10 get 5 · #1 gets 10
+        if rank == 1:
+            shards = constants.EQUIP_MAT_WORLDBOSS_FIRST_SHARD
+        elif rank <= 10:
+            shards = constants.EQUIP_MAT_WORLDBOSS_TOP10_SHARD
+        else:
+            shards = constants.EQUIP_MAT_WORLDBOSS_SHARD
+        forge_mats.add(user, star_shards=shards, source="worldboss")
         if not user.notifications_on:
             continue
         lines = [
@@ -349,6 +359,7 @@ def _settle(boss_id: int) -> list[tuple]:
         if diamonds:
             lines.append(f"💎 الماس: <code>{diamonds}</code>"
                          + (" (ضربه‌ی آخر مال تو بود!)" if dead and boss.killer_id == user.id else ""))
+        lines.append(f"✨ خرده‌ی ستاره: <code>+{shards}</code>")
         if full_hits:
             lines.append(f"⏱ کارت سرعت {FULL_HITS_SPEEDUP_MINUTES} دقیقه‌ای (هر {HITS_PER_PLAYER} ضربه رو زدی)")
         if not dead:

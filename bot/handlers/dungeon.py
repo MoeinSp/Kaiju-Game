@@ -225,6 +225,12 @@ def _finish_render(fin: dict, v: dict) -> tuple[str, InlineKeyboardMarkup]:
     ]
     if loot.get("cores"):
         lines.append(f"{_E('shadow_core')} هسته‌ی سایه: <code>+{loot['cores']}</code>")
+    if fin.get("mat_dust"):
+        lines.append(f"{_E('metal_dust')} خاکه: <code>+{fin['mat_dust']:,}</code>")
+    if fin.get("mat_shards"):
+        lines.append(f"{_E('star_shard')} خرده: <code>+{fin['mat_shards']}</code>")
+    if fin.get("star_core"):
+        lines.append(f"{_E('star_core')} هسته‌ی ستاره: <code>+1</code>")
     if fin.get("unlocked"):
         lines += [_DIV, f"🔓 <b>سختی «{html.escape(str(fin['unlocked']))}» باز شد!</b>"]
     if fin.get("badge"):

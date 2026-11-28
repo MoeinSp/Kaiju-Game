@@ -298,6 +298,25 @@ EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "star_shard": ("خرده‌ی ستاره", "✨", "new"),
     "star_core": ("هسته‌ی ستاره", "🌟", "new"),
     "cosmic_fragment": ("تکه‌ی کیهان", "🌌", "new"),
+    # Equipment perk icons (panel-tunable)
+    "perk_stone_skin": ("قدرت پوست سنگی", "🪨", "new"),
+    "perk_sharpness": ("قدرت تیزی", "🗡", "new"),
+    "perk_agility": ("قدرت چابکی", "💨", "new"),
+    "perk_double_strike": ("قدرت ضربه‌ی دوبل", "⚡", "new"),
+    "perk_reflect": ("قدرت بازتاب", "🪞", "new"),
+    "perk_dodge": ("قدرت جاخالی", "🛡", "new"),
+    "perk_bleed": ("قدرت خونریزی", "🩸", "new"),
+    "perk_stun": ("قدرت گیج‌کننده", "💫", "new"),
+    "perk_rage": ("قدرت خشم", "😡", "new"),
+    "perk_venom": ("قدرت زهر غلیظ", "☠️", "new"),
+    "perk_phoenix": ("قدرت ققنوس", "🔥", "new"),
+    "perk_execute": ("قدرت اعدام", "☠", "new"),
+    "perk_barrage": ("قدرت رگبار", "🌧", "new"),
+    "perk_undying": ("قدرت نامیرا", "🧬", "new"),
+    "perk_berserk_exec": ("قدرت جلاد خشمگین", "🪓", "new"),
+    "perk_thorn_venom": ("قدرت خار سمی", "🌵", "new"),
+    "perk_mirror_shade": ("قدرت سایه‌ی آینه", "👤", "new"),
+    "perk_thunder": ("قدرت صاعقه", "⛈", "new"),
 }
 
 # Keys used only through get_emoji(): their default glyph is shared with an older key (🔮 is

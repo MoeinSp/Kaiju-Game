@@ -36,22 +36,46 @@ class Fighter:
     dmg_dealt: float = 0.0
     crits: int = 0
     form: float = 1.0
+    perks: dict | None = None  # key → level
+    is_boss: bool = False
+    phoenix_used: bool = False
+    stunned: bool = False
+    undying_dr_rounds: int = 0
+    bleed_ticks: list | None = None  # [(dmg, rounds_left), ...]
+
+
+def _build_fighter(creature: Creature, *, is_boss: bool = False) -> Fighter:
+    from game.perks import aggregate_creature_perks, perk_value
+
+    items = get_equipped_items(creature) if getattr(creature, "pk", None) else []
+    stats = effective_stats(creature, items)
+    perks = aggregate_creature_perks(items)
+    # agility: permanent SPD%
+    if "agility" in perks:
+        stats["spd"] = round(stats["spd"] * (1 + perk_value("agility", perks["agility"])))
+    # venom: poison multiplier
+    if "venom" in perks and stats.get("poison", 0) > 0:
+        stats["poison"] = round(stats["poison"] * perk_value("venom", perks["venom"]))
+    # thunder: always act first
+    if "thunder" in perks:
+        stats["spd"] = stats["spd"] + 10_000
+    f = Fighter(creature, stats, 0, perks=perks, is_boss=is_boss, bleed_ticks=[])
+    f.hp = f.stats["hp"]
+    f.form = 1.0
+    return f
 
 
 def _simulate(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
-              power_a: int | None = None, power_b: int | None = None) -> tuple[Fighter, Fighter, Fighter, int, list[str]]:
+              power_a: int | None = None, power_b: int | None = None,
+              boss_b: bool = False) -> tuple[Fighter, Fighter, Fighter, int, list[str]]:
     """Play out one duel. Returns (fa, fb, winner, rounds, blow_by_blow).
     Single source of truth so every result view (compact, detailed, structured) is the
-    same fight rather than three copies of the loop that could drift apart."""
+    same fight rather than three copies of the loop that could drift apart.
+    `boss_b=True` marks creature_b as a boss (execute/stun/berserk_exec disabled)."""
     rng = random.Random(seed) if seed is not None else random.Random()
-    fa = Fighter(creature_a, effective_stats(creature_a, get_equipped_items(creature_a)), 0)
-    fa.hp = fa.stats["hp"]
-    fb = Fighter(creature_b, effective_stats(creature_b, get_equipped_items(creature_b)), 0)
-    fb.hp = fb.stats["hp"]
-    # no per-fight «form» any more: the result is fixed by the power rule below, the
-    # blow-by-blow is only its illustration
-    fa.form = 1.0
-    fb.form = 1.0
+    # wild / unsaved creatures (hunt targets, tower guardians) carry no gear
+    fa = _build_fighter(creature_a, is_boss=False)
+    fb = _build_fighter(creature_b, is_boss=boss_b or getattr(creature_b, "_is_boss", False))
 
     blow_by_blow: list[str] = []
     round_num = 0
@@ -60,12 +84,20 @@ def _simulate(creature_a: Creature, creature_b: Creature, *, seed: int | None = 
         if round_num > 1:
             blow_by_blow.append("")
         blow_by_blow.append(f"<b>راند {round_num}</b>")
+        _tick_bleed(fa, fb, blow_by_blow)
+        _tick_bleed(fb, fa, blow_by_blow)
         # faster attacks first; the tiny seeded tiebreak is deterministic
         order = sorted([fa, fb], key=lambda f: (f.stats["spd"], rng.random()), reverse=True)
         for attacker, defender in ((order[0], order[1]), (order[1], order[0])):
             if attacker.hp <= 0 or defender.hp <= 0:
                 continue
-            _attack(attacker, defender, blow_by_blow, rng)
+            if attacker.stunned:
+                attacker.stunned = False
+                blow_by_blow.append(f"💫 {creature_name(attacker.creature)} گیج شده — نوبت از دست رفت!")
+                continue
+            _attack(attacker, defender, blow_by_blow, rng, major_only=False)
+            if attacker.undying_dr_rounds > 0:
+                attacker.undying_dr_rounds -= 1
 
     winner = _decide_winner(fa, fb)
     # THE RULE (constants.duel_attacker_wins): the outcome is DETERMINISTIC — the side
@@ -157,12 +189,16 @@ def _detail_text(fa: Fighter, fb: Fighter, winner: Fighter, rounds: int, blow_by
 
 
 def resolve_battle(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
-                   power_a: int | None = None, power_b: int | None = None) -> dict:
+                   power_a: int | None = None, power_b: int | None = None,
+                   boss_b: bool = False) -> dict:
     """Rich core result for callers that want to slot rewards into the shared report
     themselves: structured sides, winner, round count, element multiplier, and the
-    ready-made compact / detail strings. Attacker is `creature_a`."""
-    fa, fb, winner, rounds, blow = _simulate(creature_a, creature_b, seed=seed, deterministic=deterministic,
-                                             power_a=power_a, power_b=power_b)
+    ready-made compact / detail strings. Attacker is `creature_a`.
+    `boss_b=True` disables execute/stun/berserk_exec against creature_b."""
+    fa, fb, winner, rounds, blow = _simulate(
+        creature_a, creature_b, seed=seed, deterministic=deterministic,
+        power_a=power_a, power_b=power_b, boss_b=boss_b,
+    )
     sa, sb = _side(fa), _side(fb)
     mult = constants.element_multiplier(fa.creature.element, fb.creature.element)
     return {
@@ -174,25 +210,30 @@ def resolve_battle(creature_a: Creature, creature_b: Creature, *, seed: int | No
 
 
 def resolve_duel(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
-                 power_a: int | None = None, power_b: int | None = None) -> tuple[Creature, str]:
+                 power_a: int | None = None, power_b: int | None = None,
+                 boss_b: bool = False) -> tuple[Creature, str]:
     """Simulates a duel, returning (winner, compact_log). For the full blow-by-blow
     too, call resolve_duel_detailed()."""
-    r = resolve_battle(creature_a, creature_b, seed=seed, deterministic=deterministic, power_a=power_a, power_b=power_b)
+    r = resolve_battle(
+        creature_a, creature_b, seed=seed, deterministic=deterministic,
+        power_a=power_a, power_b=power_b, boss_b=boss_b,
+    )
     return r["winner"], r["compact"]
 
 
-def resolve_duel_detailed(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False) -> tuple[Creature, str, str]:
+def resolve_duel_detailed(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
+                          boss_b: bool = False) -> tuple[Creature, str, str]:
     """Like resolve_duel but also returns a detailed blow-by-blow log (one line per
     hit) for the optional «جزییات حمله» view."""
-    r = resolve_battle(creature_a, creature_b, seed=seed, deterministic=deterministic)
+    r = resolve_battle(creature_a, creature_b, seed=seed, deterministic=deterministic, boss_b=boss_b)
     return r["winner"], r["compact"], r["detail"]
 
 
-def resolve_duel_report(creature_a: Creature, creature_b: Creature) -> dict:
+def resolve_duel_report(creature_a: Creature, creature_b: Creature, *, boss_b: bool = False) -> dict:
     """Structured result for rich battle cards — winner, round count, and each side's
     final/max HP + element + crits. Rolls fresh like resolve_duel (probabilistic), so
     it's one independent play-out of the matchup, not a fixed outcome."""
-    fa, fb, winner, rounds, _blow = _simulate(creature_a, creature_b)
+    fa, fb, winner, rounds, _blow = _simulate(creature_a, creature_b, boss_b=boss_b)
     return {
         "winner": winner.creature, "rounds": rounds,
         "a": _side(fa), "b": _side(fb),
@@ -200,21 +241,118 @@ def resolve_duel_report(creature_a: Creature, creature_b: Creature) -> dict:
     }
 
 
-def _attack(attacker: Fighter, defender: Fighter, detail: list[str], rng: random.Random) -> None:
-    """Resolves one hit: folds the result into the attacker's running totals (for the
-    compact scoreboard) and appends one blow-by-blow line to `detail`. All randomness
-    comes from the seeded `rng`, so the fight is deterministic per matchup."""
+def _perk_lvl(f: Fighter, key: str) -> int:
+    return int((f.perks or {}).get(key, 0) or 0)
+
+
+def _tick_bleed(source: Fighter, target: Fighter, detail: list[str]) -> None:
+    if not source.bleed_ticks:
+        return
+    left = []
+    for dmg, rounds in source.bleed_ticks:
+        if target.hp <= 0:
+            left.append((dmg, rounds))
+            continue
+        target.hp -= dmg
+        source.dmg_dealt += dmg
+        detail.append(f"      🩸 خونریزی <b>{dmg:,}</b>")
+        if rounds > 1:
+            left.append((dmg, rounds - 1))
+    source.bleed_ticks = left
+
+
+def _try_revive(f: Fighter, detail: list[str], *, major: bool = True) -> bool:
+    """Phoenix / undying — once per fight. Returns True if revived."""
+    from game.perks import perk_value
+
+    if f.phoenix_used or f.hp > 0:
+        return False
+    # undying beats phoenix if both present
+    if _perk_lvl(f, "undying"):
+        f.hp = max(1, round(f.stats["hp"] * 0.30))
+        f.phoenix_used = True
+        f.undying_dr_rounds = 3
+        if major:
+            detail.append(f"🧬 نامیرا فعال شد! ({creature_name(f.creature)})")
+        return True
+    lvl = _perk_lvl(f, "phoenix")
+    if lvl:
+        f.hp = max(1, round(f.stats["hp"] * perk_value("phoenix", lvl)))
+        f.phoenix_used = True
+        if major:
+            detail.append(f"🔥 ققنوس فعال شد! ({creature_name(f.creature)})")
+        return True
+    return False
+
+
+def _defense_mods(defender: Fighter) -> tuple[float, float, float]:
+    """(damage_reduction, dodge_chance, reflect_frac) after caps."""
+    from game.perks import perk_value
+
+    dr = 0.0
+    dodge = 0.0
+    reflect = 0.0
+    if _perk_lvl(defender, "stone_skin"):
+        dr += perk_value("stone_skin", _perk_lvl(defender, "stone_skin"))
+    if defender.undying_dr_rounds > 0:
+        dr += 0.20
+    if _perk_lvl(defender, "dodge"):
+        dodge += perk_value("dodge", _perk_lvl(defender, "dodge"))
+    if _perk_lvl(defender, "mirror_shade"):
+        dodge = max(dodge, 0.10)
+    if _perk_lvl(defender, "reflect"):
+        reflect += perk_value("reflect", _perk_lvl(defender, "reflect"))
+    if _perk_lvl(defender, "thorn_venom"):
+        reflect = max(reflect, 0.20)
+    dr = min(dr, constants.EQUIP_PERK_CAP_DR)
+    dodge = min(dodge, constants.EQUIP_PERK_CAP_DODGE)
+    reflect = min(reflect, constants.EQUIP_PERK_CAP_REFLECT)
+    return dr, dodge, reflect
+
+
+def _attack(
+    attacker: Fighter, defender: Fighter, detail: list[str], rng: random.Random,
+    *, major_only: bool = False, force_crit: bool = False, is_extra: bool = False,
+) -> None:
+    """Resolves one hit. All randomness comes from the seeded `rng`.
+    `major_only` keeps the log to phoenix/execute/stun only (compact reports)."""
+    from game.perks import perk_value
+
     mult = constants.element_multiplier(attacker.creature.element, defender.creature.element)
-    base = max(1.0, attacker.stats["atk"] * attacker.form - defender.stats["def"] * 0.5)
-    is_crit = rng.random() < attacker.stats["crit_rate"]
-    dmg = round(base * mult * rng.uniform(*DMG_VARIANCE) * (CRIT_MULTIPLIER if is_crit else 1.0))
+    atk = attacker.stats["atk"] * attacker.form
+    # rage / berserk: under 30% HP
+    if attacker.hp / max(1.0, attacker.stats["hp"]) < 0.30:
+        if _perk_lvl(attacker, "rage"):
+            atk *= 1 + perk_value("rage", _perk_lvl(attacker, "rage"))
+    base = max(1.0, atk - defender.stats["def"] * 0.5)
+
+    dr, dodge_chance, reflect_frac = _defense_mods(defender)
+    if dodge_chance and rng.random() < dodge_chance:
+        if not major_only:
+            detail.append(f"🛡 {creature_name(defender.creature)} جاخالی داد!")
+        if _perk_lvl(defender, "mirror_shade"):
+            # full reflect of the would-be hit
+            mirror = round(base * mult * rng.uniform(*DMG_VARIANCE))
+            attacker.hp -= mirror
+            defender.dmg_dealt += mirror
+            if not major_only:
+                detail.append(f"      🪞 سایه‌ی آینه <b>{mirror:,}</b>")
+            if attacker.hp <= 0:
+                _try_revive(attacker, detail, major=True)
+        return
+
+    is_crit = force_crit or rng.random() < attacker.stats["crit_rate"]
+    crit_mult = CRIT_MULTIPLIER
+    if is_crit and _perk_lvl(attacker, "sharpness"):
+        crit_mult *= 1 + perk_value("sharpness", _perk_lvl(attacker, "sharpness"))
+    dmg = round(base * mult * rng.uniform(*DMG_VARIANCE) * (crit_mult if is_crit else 1.0))
+    dmg = max(1, round(dmg * (1.0 - dr)))
+
     defender.hp -= dmg
     attacker.dmg_dealt += dmg
     if is_crit:
         attacker.crits += 1
 
-    # two short lines per hit, every number after its word-free icon, no glued sign:
-    #   «🌑 الماسگون ← زبرجد» / «      💥 1,235 آسیب · بحرانی» / «      🩸 341 مکش جون · ☠️ 198 سم»
     tags = ["بحرانی"] if is_crit else []
     if mult > 1:
         tags.append("بسیار مؤثر")
@@ -235,12 +373,71 @@ def _attack(attacker: Fighter, defender: Fighter, detail: list[str], rng: random
         attacker.dmg_dealt += poison_dmg
         extra.append(f"{get_emoji('poison')} {poison_dmg:,} سم")
 
-    key = constants.ELEMENT_EMOJI_KEYS.get(attacker.creature.element)
-    icon = get_emoji(key) if key else "•"
-    detail.append(f"{icon} {creature_name(attacker.creature)} ← {creature_name(defender.creature)}")
-    detail.append(f"      {hit}")
-    if extra:
-        detail.append("      " + " · ".join(extra))
+    if reflect_frac > 0 and dmg > 0:
+        reflected = round(dmg * reflect_frac)
+        attacker.hp -= reflected
+        defender.dmg_dealt += reflected
+        if not major_only:
+            extra.append(f"🪞 بازتاب {reflected:,}")
+        if _perk_lvl(defender, "thorn_venom") and attacker.hp > 0:
+            thorn = max(1, round(reflected * 0.25))
+            attacker.hp -= thorn
+            if not major_only:
+                extra.append(f"☠️ خار سمی {thorn:,}")
+
+    if _perk_lvl(attacker, "bleed") and dmg > 0 and defender.hp > 0:
+        tick = max(1, round(dmg * perk_value("bleed", _perk_lvl(attacker, "bleed"))))
+        attacker.bleed_ticks = list(attacker.bleed_ticks or []) + [(tick, 2)]
+
+    # execute / berserk_exec (not on bosses)
+    if not defender.is_boss and defender.hp > 0:
+        hp_pct = defender.hp / max(1.0, defender.stats["hp"])
+        exec_thresh = 0.0
+        if _perk_lvl(attacker, "execute"):
+            exec_thresh = max(exec_thresh, perk_value("execute", _perk_lvl(attacker, "execute")))
+        if (
+            _perk_lvl(attacker, "berserk_exec")
+            and attacker.hp / max(1.0, attacker.stats["hp"]) < 0.30
+        ):
+            exec_thresh = max(exec_thresh, 0.15)
+        if exec_thresh and hp_pct < exec_thresh:
+            defender.hp = 0
+            detail.append(f"☠ اعدام! ({creature_name(defender.creature)})")
+
+    # stun / thunder (not on bosses); no two stuns in a row (defender.stunned cleared on skip)
+    if not defender.is_boss and defender.hp > 0 and not defender.stunned:
+        stun_chance = 0.0
+        if _perk_lvl(attacker, "stun"):
+            stun_chance = max(stun_chance, perk_value("stun", _perk_lvl(attacker, "stun")))
+        if _perk_lvl(attacker, "thunder"):
+            stun_chance = max(stun_chance, 0.10)
+        if stun_chance and rng.random() < stun_chance:
+            defender.stunned = True
+            detail.append(f"💫 گیج! ({creature_name(defender.creature)})")
+
+    if not major_only and not is_extra:
+        key = constants.ELEMENT_EMOJI_KEYS.get(attacker.creature.element)
+        icon = get_emoji(key) if key else "•"
+        detail.append(f"{icon} {creature_name(attacker.creature)} ← {creature_name(defender.creature)}")
+        detail.append(f"      {hit}")
+        if extra:
+            detail.append("      " + " · ".join(extra))
+    elif not major_only and is_extra:
+        detail.append(f"      ⚡ رگبار {hit}")
+
+    if defender.hp <= 0:
+        _try_revive(defender, detail, major=True)
+    if attacker.hp <= 0:
+        _try_revive(attacker, detail, major=True)
+
+    # double strike / barrage — one extra hit (no chain)
+    if not is_extra and defender.hp > 0 and attacker.hp > 0:
+        if _perk_lvl(attacker, "barrage") and rng.random() < 0.16:
+            _attack(attacker, defender, detail, rng, major_only=major_only, force_crit=True, is_extra=True)
+        elif _perk_lvl(attacker, "double_strike"):
+            chance = perk_value("double_strike", _perk_lvl(attacker, "double_strike"))
+            if rng.random() < chance:
+                _attack(attacker, defender, detail, rng, major_only=major_only, is_extra=True)
 
 
 def _power(f: Fighter) -> float:

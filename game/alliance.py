@@ -1405,6 +1405,8 @@ def _grant_war_rewards(war, winner) -> dict[int, dict]:
 
     from game import reward_chests
 
+    from game import constants, forge_mats
+
     for h in hits:
         won = winner is not None and h.user.alliance_id == winner.id
         tier, n_chests = WAR_CHESTS["win" if won else "draw" if winner is None else "lose"]
@@ -1421,9 +1423,13 @@ def _grant_war_rewards(war, winner) -> dict[int, dict]:
             coins=F("coins") + coins,
             dna_fragments=F("dna_fragments") + dna,
         )
+        mat_dust = int(constants.EQUIP_MAT_WAR_CHEST_DUST.get(tier, 200)) * n_chests
+        if mat_dust:
+            forge_mats.add(h.user, metal_dust=mat_dust, source="alliance_war")
         personal[h.user_id] = {
             "coins": coins, "dna": dna, "diamonds": 0,
             "mvp": False, "participated": True, "chests": (tier, n_chests),
+            "mat_dust": mat_dust,
         }
     return personal
 
@@ -1495,6 +1501,8 @@ def settle_due_wars() -> list[tuple]:
                     reward_bits = [f"{pers['coins']:,} طلا", f"{pers['dna']:,} دی‌ان‌ای"]
                     if pers["diamonds"]:
                         reward_bits.append(f"{pers['diamonds']} 💎")
+                    if pers.get("mat_dust"):
+                        reward_bits.append(f"{pers['mat_dust']:,} خاکه")
                     line = "\n\n🎁 <b>پاداش مشارکتت:</b> " + " + ".join(reward_bits)
                     line += (f"\n📦 <b>جعبه‌ی جایزه:</b> {war_chest_text(*pers['chests'])}"
                              "\n<i>با دکمه‌ی زیر بازشون کن (یا بعداً از «انبار»).</i>")

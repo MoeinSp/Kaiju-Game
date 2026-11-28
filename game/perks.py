@@ -1,0 +1,524 @@
+"""Equipment special powers (phase 2): engrave / reforge / level-merge / hybrids.
+
+Perk slots live on Equipment.perks as a list like
+[{"key": "double_strike", "lvl": 2}, null] — length = EQUIP_PERK_SLOTS[rarity].
+Combat reads the aggregated best-of-each-key across all worn gear.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+
+from django.db import IntegrityError, transaction
+
+from bio_lab.models import Equipment, PerkDiscovery, User
+from bio_lab.repository import lock_row
+from game import constants
+from game.creature import GameError
+
+# key → (fa_name, rarity, (v1, v2, v3), kind, boss_ok)
+# values are fractions unless noted in comments
+PERKS: dict[str, dict[str, Any]] = {
+    "stone_skin": {
+        "name": "پوست سنگی", "rarity": "common",
+        "values": (0.04, 0.06, 0.08), "kind": "defense", "boss_ok": True,
+        "desc": "آسیب دریافتی {pct}٪ کمتر",
+    },
+    "sharpness": {
+        "name": "تیزی", "rarity": "common",
+        "values": (0.15, 0.25, 0.35), "kind": "on_hit", "boss_ok": True,
+        "desc": "آسیب بحرانی {pct}٪ بیشتر",
+    },
+    "agility": {
+        "name": "چابکی", "rarity": "common",
+        "values": (0.05, 0.08, 0.12), "kind": "defense", "boss_ok": True,
+        "desc": "سرعت {pct}٪ بیشتر",
+    },
+    "double_strike": {
+        "name": "ضربه‌ی دوبل", "rarity": "rare",
+        "values": (0.06, 0.09, 0.12), "kind": "on_hit", "boss_ok": True,
+        "desc": "{pct}٪ شانس یه ضربه‌ی اضافه",
+    },
+    "reflect": {
+        "name": "بازتاب", "rarity": "rare",
+        "values": (0.08, 0.12, 0.16), "kind": "defense", "boss_ok": True,
+        "desc": "{pct}٪ آسیب دریافتی برمی‌گرده",
+    },
+    "dodge": {
+        "name": "جاخالی", "rarity": "rare",
+        "values": (0.04, 0.06, 0.08), "kind": "defense", "boss_ok": True,
+        "desc": "{pct}٪ شانس اینکه ضربه نخوره",
+    },
+    "bleed": {
+        "name": "خونریزی", "rarity": "rare",
+        "values": (0.03, 0.05, 0.07), "kind": "on_hit", "boss_ok": True,
+        "desc": "هر ضربه {pct}٪ آسیبش رو دوباره در دو نوبت بعد می‌زنه",
+    },
+    "stun": {
+        "name": "گیج‌کننده", "rarity": "epic",
+        "values": (0.04, 0.06, 0.08), "kind": "on_hit", "boss_ok": False,
+        "desc": "{pct}٪ شانس اینکه حریف نوبت بعدش رو از دست بده",
+    },
+    "rage": {
+        "name": "خشم", "rarity": "epic",
+        "values": (0.15, 0.25, 0.35), "kind": "conditional", "boss_ok": True,
+        "desc": "زیر ۳۰٪ جان، حمله {pct}٪ بیشتر",
+    },
+    "venom": {
+        "name": "زهر غلیظ", "rarity": "epic",
+        "values": (1.5, 2.0, 2.5), "kind": "on_hit", "boss_ok": True,
+        "desc": "زهر {x} برابر",
+    },
+    "phoenix": {
+        "name": "ققنوس", "rarity": "legendary",
+        "values": (0.15, 0.20, 0.25), "kind": "once", "boss_ok": True,
+        "desc": "یه بار در هر نبرد با {pct}٪ جان زنده می‌شه",
+    },
+    "execute": {
+        "name": "اعدام", "rarity": "legendary",
+        "values": (0.06, 0.08, 0.10), "kind": "on_hit", "boss_ok": False,
+        "desc": "حریف زیر {pct}٪ جان همون لحظه می‌میره",
+    },
+}
+
+# formula (frozenset of two base keys) → hybrid key
+HYBRID_FORMULAS: dict[frozenset[str], str] = {
+    frozenset({"double_strike", "sharpness"}): "barrage",
+    frozenset({"phoenix", "stone_skin"}): "undying",
+    frozenset({"rage", "execute"}): "berserk_exec",
+    frozenset({"reflect", "venom"}): "thorn_venom",
+    frozenset({"dodge", "reflect"}): "mirror_shade",
+    frozenset({"stun", "agility"}): "thunder",
+}
+
+HYBRIDS: dict[str, dict[str, Any]] = {
+    "barrage": {
+        "name": "رگبار", "rarity": "legendary", "kind": "on_hit", "boss_ok": True,
+        "desc": "۱۶٪ ضربه‌ی اضافه که همیشه بحرانیه",
+        "parents": ("double_strike", "sharpness"),
+    },
+    "undying": {
+        "name": "نامیرا", "rarity": "legendary", "kind": "once", "boss_ok": True,
+        "desc": "با ۳۰٪ جان زنده می‌شه و تا ۳ نوبت آسیب دریافتی ۲۰٪ کمتره",
+        "parents": ("phoenix", "stone_skin"),
+    },
+    "berserk_exec": {
+        "name": "جلاد خشمگین", "rarity": "legendary", "kind": "on_hit", "boss_ok": False,
+        "desc": "زیر ۳۰٪ جان، حریف زیر ۱۵٪ جان رو اعدام می‌کنه",
+        "parents": ("rage", "execute"),
+    },
+    "thorn_venom": {
+        "name": "خار سمی", "rarity": "legendary", "kind": "defense", "boss_ok": True,
+        "desc": "۲۰٪ بازتاب، و آسیب برگشتی زهر هم می‌ذاره",
+        "parents": ("reflect", "venom"),
+    },
+    "mirror_shade": {
+        "name": "سایه‌ی آینه", "rarity": "legendary", "kind": "defense", "boss_ok": True,
+        "desc": "۱۰٪ جاخالی، و ضربه‌ی جاخالی‌شده کامل برمی‌گرده",
+        "parents": ("dodge", "reflect"),
+    },
+    "thunder": {
+        "name": "صاعقه", "rarity": "legendary", "kind": "on_hit", "boss_ok": False,
+        "desc": "همیشه اول می‌زنه و ۱۰٪ شانس گیج کردن داره",
+        "parents": ("stun", "agility"),
+    },
+}
+
+# Estimated power added to combat_rating per perk level (tuned via sim; see report).
+PERK_POWER_VALUE: dict[str, tuple[int, int, int]] = {
+    "stone_skin": (18, 28, 38),
+    "sharpness": (12, 20, 28),
+    "agility": (14, 22, 32),
+    "double_strike": (22, 34, 46),
+    "reflect": (16, 24, 32),
+    "dodge": (20, 30, 40),
+    "bleed": (14, 22, 30),
+    "stun": (24, 36, 48),
+    "rage": (18, 30, 42),
+    "venom": (16, 26, 36),
+    "phoenix": (40, 55, 70),
+    "execute": (35, 50, 65),
+    "barrage": (70, 70, 70),
+    "undying": (85, 85, 85),
+    "berserk_exec": (80, 80, 80),
+    "thorn_venom": (65, 65, 65),
+    "mirror_shade": (75, 75, 75),
+    "thunder": (70, 70, 70),
+}
+
+_PERK_BY_RARITY: dict[str, list[str]] = {}
+for _k, _d in PERKS.items():
+    _PERK_BY_RARITY.setdefault(_d["rarity"], []).append(_k)
+
+
+def slot_count(rarity: str) -> int:
+    return int(constants.EQUIP_PERK_SLOTS.get(rarity, 0))
+
+
+def ensure_slots(item: Equipment, *, save: bool = True) -> list:
+    """Pad/truncate item.perks to the rarity's slot count. Preserves filled entries."""
+    n = slot_count(item.rarity)
+    raw = list(item.perks or [])
+    # keep only valid entries; pad with None
+    cleaned: list = []
+    for entry in raw:
+        if entry is None:
+            cleaned.append(None)
+        elif isinstance(entry, dict) and entry.get("key"):
+            cleaned.append({"key": entry["key"], "lvl": max(1, min(3, int(entry.get("lvl", 1))))})
+        else:
+            cleaned.append(None)
+    if len(cleaned) < n:
+        cleaned.extend([None] * (n - len(cleaned)))
+    elif len(cleaned) > n:
+        cleaned = cleaned[:n]
+    if cleaned != list(item.perks or []) or (item.perks is None and n):
+        item.perks = cleaned
+        if save and item.pk:
+            item.save(update_fields=["perks"])
+    return cleaned
+
+
+def filled_keys(item: Equipment) -> set[str]:
+    return {e["key"] for e in (item.perks or []) if isinstance(e, dict) and e.get("key")}
+
+
+def perk_value(key: str, lvl: int) -> float:
+    data = PERKS.get(key) or HYBRIDS.get(key)
+    if not data:
+        return 0.0
+    vals = data.get("values")
+    if not vals:
+        return 0.0
+    return float(vals[max(0, min(2, lvl - 1))])
+
+
+def perk_label(key: str, lvl: int | None = None) -> str:
+    data = PERKS.get(key) or HYBRIDS.get(key)
+    if not data:
+        return key
+    name = data["name"]
+    if lvl is None:
+        return name
+    roman = {1: "I", 2: "II", 3: "III"}.get(lvl, str(lvl))
+    return f"{name} {roman}"
+
+
+def perk_desc(key: str, lvl: int) -> str:
+    data = PERKS.get(key) or HYBRIDS.get(key)
+    if not data:
+        return ""
+    desc = data.get("desc", "")
+    if key in HYBRIDS:
+        return desc
+    v = perk_value(key, lvl)
+    if key == "venom":
+        return desc.format(x=f"{v:g}")
+    return desc.format(pct=f"{v * 100:.0f}" if v <= 1 else f"{v:g}")
+
+
+def aggregate_creature_perks(equipped_items: list[Equipment]) -> dict[str, int]:
+    """Best level per perk key across all worn gear (identical keys do not stack)."""
+    best: dict[str, int] = {}
+    for item in equipped_items or []:
+        for entry in (item.perks or []):
+            if not isinstance(entry, dict) or not entry.get("key"):
+                continue
+            key, lvl = entry["key"], int(entry.get("lvl", 1))
+            if key not in PERKS and key not in HYBRIDS:
+                continue
+            if lvl > best.get(key, 0):
+                best[key] = lvl
+    return best
+
+
+def perk_power_bonus(equipped_items: list[Equipment]) -> int:
+    total = 0
+    for key, lvl in aggregate_creature_perks(equipped_items).items():
+        vals = PERK_POWER_VALUE.get(key)
+        if vals:
+            total += vals[max(0, min(2, lvl - 1))]
+    return total
+
+
+def format_item_perk_lines(item: Equipment) -> list[str]:
+    """Bot/Mini lines for an item's perk slots."""
+    from game.emoji import get_emoji
+
+    slots = ensure_slots(item, save=False)
+    if not slots and slot_count(item.rarity) == 0:
+        return []
+    lines = []
+    n = max(len(slots), slot_count(item.rarity))
+    while len(slots) < n:
+        slots.append(None)
+    for entry in slots:
+        if entry is None:
+            lines.append("▫️ جای خالی قدرت")
+            continue
+        key, lvl = entry["key"], int(entry.get("lvl", 1))
+        data = PERKS.get(key) or HYBRIDS.get(key) or {}
+        icon = get_emoji(f"perk_{key}", "⚡")
+        lines.append(f"{icon} {perk_label(key, lvl)} — {perk_desc(key, lvl)}")
+        _ = data  # silence unused in some builds
+    return lines
+
+
+def format_creature_perk_summary(equipped_items: list[Equipment]) -> str:
+    best = aggregate_creature_perks(equipped_items)
+    if not best:
+        return ""
+    bits = [perk_label(k, lvl) for k, lvl in sorted(best.items(), key=lambda x: -x[1])]
+    return "⚡ " + " · ".join(bits[:6])
+
+
+def _roll_perk_key(exclude: set[str], rng: random.Random) -> str:
+    weights = constants.EQUIP_PERK_RARITY_WEIGHTS
+    rarities = list(weights.keys())
+    w = [weights[r] for r in rarities]
+    # retry a few times if the rolled rarity's pool is fully excluded
+    for _ in range(20):
+        rarity = rng.choices(rarities, weights=w, k=1)[0]
+        pool = [k for k in _PERK_BY_RARITY.get(rarity, []) if k not in exclude]
+        if pool:
+            return rng.choice(pool)
+    # fallback: any non-excluded base perk
+    all_keys = [k for k in PERKS if k not in exclude]
+    if not all_keys:
+        raise GameError("قدرت جدیدی برای حکاکی باقی نمونده.")
+    return rng.choice(all_keys)
+
+
+def assert_perk_forge(user: User) -> None:
+    from game.buildings import building_level
+
+    if building_level(user, "blacksmith") < constants.EQUIP_BLACKSMITH_PERK_LEVEL:
+        raise GameError(
+            f"برای قدرت‌ها باید آهنگری سطح {constants.EQUIP_BLACKSMITH_PERK_LEVEL} باشه."
+        )
+
+
+def _load_item(user: User, item_id: int, *, must_unequipped: bool = False) -> Equipment:
+    item = Equipment.objects.select_for_update().filter(id=item_id, owner=user).first()
+    if item is None:
+        raise GameError("این تجهیزات پیدا نشد.")
+    if must_unequipped and item.equipped_on_id is not None:
+        raise GameError("اول تجهیز اهداکننده رو از تنش دربیار.")
+    if slot_count(item.rarity) <= 0:
+        raise GameError("فقط تجهیزات اساطیری، تایتان و کیهانی جای قدرت دارن.")
+    ensure_slots(item)
+    return item
+
+
+@transaction.atomic
+def engrave(user: User, item_id: int, *, rng: random.Random | None = None) -> dict:
+    """Fill one empty perk slot with a random level-I power."""
+    from game import forge_mats
+
+    rng = rng or random.Random()
+    lock_row(user)
+    assert_perk_forge(user)
+    item = _load_item(user, item_id)
+    slots = list(item.perks or [])
+    try:
+        empty_i = next(i for i, e in enumerate(slots) if e is None)
+    except StopIteration:
+        raise GameError("جای خالی قدرت نداری — اول بازحکاکی کن یا سطح بالا ببر.")
+    cost = constants.EQUIP_PERK_ENGRAVE
+    forge_mats.spend(user, star_cores=cost["cores"], star_shards=cost["shards"], metal_dust=cost["dust"])
+    key = _roll_perk_key(filled_keys(item), rng)
+    slots[empty_i] = {"key": key, "lvl": 1}
+    item.perks = slots
+    item.save(update_fields=["perks"])
+    announce = None
+    if (
+        constants.EQUIP_PERK_ANNOUNCE_LEGENDARY
+        and PERKS.get(key, {}).get("rarity") == "legendary"
+    ):
+        announce = _announce_legendary(user, item, key)
+    return {"item": item, "key": key, "lvl": 1, "slot": empty_i, "announce": announce}
+
+
+@transaction.atomic
+def reforge(
+    user: User, item_id: int, slot_index: int,
+    *, lock_slot: int | None = None, rng: random.Random | None = None,
+) -> dict:
+    """Replace the perk at slot_index with a new level-I roll. Cosmic may lock one other slot."""
+    from game import forge_mats
+
+    rng = rng or random.Random()
+    lock_row(user)
+    assert_perk_forge(user)
+    item = _load_item(user, item_id)
+    slots = list(item.perks or [])
+    if slot_index < 0 or slot_index >= len(slots) or slots[slot_index] is None:
+        raise GameError("این جای قدرت خالیه یا وجود نداره.")
+    if lock_slot is not None:
+        if item.rarity != "cosmic":
+            raise GameError("قفل فقط روی تجهیزات کیهانی کار می‌کنه.")
+        if lock_slot == slot_index:
+            raise GameError("نمی‌تونی همون جایی که بازحکاکی می‌کنی رو قفل کنی.")
+        if lock_slot < 0 or lock_slot >= len(slots) or slots[lock_slot] is None:
+            raise GameError("جای قفل باید یه قدرت پر باشه.")
+    cost = dict(constants.EQUIP_PERK_REFORGE)
+    if lock_slot is not None:
+        cost["cores"] += constants.EQUIP_PERK_REFORGE_LOCK_EXTRA_CORE
+    forge_mats.spend(user, star_cores=cost["cores"], star_shards=cost["shards"], metal_dust=cost["dust"])
+    old = slots[slot_index]
+    exclude = filled_keys(item) - {old["key"]}
+    key = _roll_perk_key(exclude, rng)
+    slots[slot_index] = {"key": key, "lvl": 1}
+    item.perks = slots
+    item.save(update_fields=["perks"])
+    return {"item": item, "old": old, "key": key, "lvl": 1, "slot": slot_index, "cost": cost}
+
+
+@transaction.atomic
+def merge_perk_level(user: User, target_id: int, donor_id: int, key: str) -> dict:
+    """Consume donor (unequipped) that has the same perk at the same level → target level+1."""
+    from game import forge_mats
+
+    lock_row(user)
+    assert_perk_forge(user)
+    if target_id == donor_id:
+        raise GameError("اهداکننده باید یه تجهیز دیگه باشه.")
+    target = _load_item(user, target_id)
+    donor = _load_item(user, donor_id, must_unequipped=True)
+    if key not in PERKS and key not in HYBRIDS:
+        raise GameError("این قدرت وجود نداره.")
+    t_slots = list(target.perks or [])
+    d_slots = list(donor.perks or [])
+    t_i = next((i for i, e in enumerate(t_slots) if isinstance(e, dict) and e.get("key") == key), None)
+    d_i = next((i for i, e in enumerate(d_slots) if isinstance(e, dict) and e.get("key") == key), None)
+    if t_i is None or d_i is None:
+        raise GameError("هر دو تجهیز باید همین قدرت رو داشته باشن.")
+    t_lvl = int(t_slots[t_i]["lvl"])
+    d_lvl = int(d_slots[d_i]["lvl"])
+    if t_lvl != d_lvl:
+        raise GameError("سطح قدرت روی هر دو تجهیز باید یکسان باشه.")
+    if t_lvl >= 3:
+        raise GameError("این قدرت همین الان سطح III ـه.")
+    dust = constants.EQUIP_PERK_MERGE_DUST_PER_LEVEL * t_lvl
+    forge_mats.spend(user, metal_dust=dust)
+    t_slots[t_i] = {"key": key, "lvl": t_lvl + 1}
+    target.perks = t_slots
+    target.save(update_fields=["perks"])
+    donor_name = donor.name
+    donor.delete()
+    return {
+        "item": target, "key": key, "lvl": t_lvl + 1,
+        "dust": dust, "donor_name": donor_name,
+    }
+
+
+def hybrid_ready(item: Equipment) -> str | None:
+    """If two level-III base perks on this item match a formula, return the hybrid key."""
+    lvl3 = {
+        e["key"] for e in (item.perks or [])
+        if isinstance(e, dict) and int(e.get("lvl", 0)) >= 3 and e["key"] in PERKS
+    }
+    for pair, hybrid in HYBRID_FORMULAS.items():
+        if pair <= lvl3:
+            return hybrid
+    return None
+
+
+@transaction.atomic
+def craft_hybrid(user: User, item_id: int) -> dict:
+    from game import forge_mats
+
+    lock_row(user)
+    assert_perk_forge(user)
+    item = _load_item(user, item_id)
+    hybrid = hybrid_ready(item)
+    if not hybrid:
+        raise GameError("فرمولی آماده نیست — دو قدرت سطح III که با هم ترکیب بشن لازم داری.")
+    parents = set(HYBRIDS[hybrid]["parents"])
+    forge_mats.spend(user, star_cores=constants.EQUIP_PERK_HYBRID_CORES)
+    slots = list(item.perks or [])
+    # replace first parent slot with hybrid; clear second parent slot
+    parent_indices = [
+        i for i, e in enumerate(slots)
+        if isinstance(e, dict) and e.get("key") in parents and int(e.get("lvl", 0)) >= 3
+    ]
+    if len(parent_indices) < 2:
+        raise GameError("فرمولی آماده نیست.")
+    first, second = parent_indices[0], parent_indices[1]
+    slots[first] = {"key": hybrid, "lvl": 3}
+    slots[second] = None
+    item.perks = slots
+    item.save(update_fields=["perks"])
+    first_ever, discoverer = _record_discovery(user, hybrid)
+    announce = None
+    if first_ever and constants.EQUIP_PERK_ANNOUNCE_HYBRID_FIRST:
+        announce = _announce_hybrid(user, item, hybrid)
+    return {
+        "item": item, "hybrid": hybrid, "first_ever": first_ever,
+        "discoverer": discoverer, "announce": announce,
+    }
+
+
+def _record_discovery(user: User, hybrid: str) -> tuple[bool, User | None]:
+    # nested atomic → IntegrityError stays in a savepoint and doesn't poison the outer txn
+    try:
+        with transaction.atomic():
+            PerkDiscovery.objects.create(perk_key=hybrid, discoverer=user)
+            return True, user
+    except IntegrityError:
+        row = PerkDiscovery.objects.filter(perk_key=hybrid).select_related("discoverer").first()
+        return False, row.discoverer if row else None
+
+
+def discoveries() -> dict[str, dict]:
+    """{hybrid_key: {lab_name, user_id, at}} for all discovered hybrids."""
+    out = {}
+    for row in PerkDiscovery.objects.select_related("discoverer").all():
+        out[row.perk_key] = {
+            "user_id": row.discoverer_id,
+            "lab_name": row.discoverer.lab_name or row.discoverer.first_name,
+            "at": row.discovered_at,
+        }
+    return out
+
+
+def guide_text() -> str:
+    found = discoveries()
+    n = len(found)
+    lines = [
+        "✒️ <b>قدرت‌های تجهیز</b>",
+        "اساطیری ۱ · تایتان ۲ · کیهانی ۳ جای قدرت دارن.",
+        f"۶ قدرت دورگه‌ی مخفی وجود داره · کشف‌شده: <code>{n}</code> از <code>۶</code>",
+    ]
+    for key, meta in HYBRIDS.items():
+        if key in found:
+            a, b = meta["parents"]
+            lines.append(
+                f"🧬 <b>{meta['name']}</b> = {perk_label(a)} III + {perk_label(b)} III"
+                f"\n   کاشف: {found[key]['lab_name']}"
+            )
+    return "\n".join(lines)
+
+
+def _announce_legendary(user: User, item: Equipment, key: str) -> str:
+    import html
+
+    from bio_lab.repository import lab_mention
+
+    return (
+        f"⚡ <b>قدرت افسانه‌ای حکاکی شد!</b>\n"
+        f"{lab_mention(user)} «{html.escape(item.name)}» گرفت: "
+        f"<b>{perk_label(key, 1)}</b>"
+    )
+
+
+def _announce_hybrid(user: User, item: Equipment, hybrid: str) -> str:
+    import html
+
+    from bio_lab.repository import lab_mention
+
+    return (
+        f"🧬 <b>اولین {HYBRIDS[hybrid]['name']} سرور ساخته شد!</b>\n"
+        f"{lab_mention(user)} روی «{html.escape(item.name)}» کشف کرد."
+    )

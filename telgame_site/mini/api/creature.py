@@ -95,9 +95,22 @@ def _item_row(it: Equipment) -> dict:
 def _item_dict(it: Equipment) -> dict:
     """Same shape as a row of /app/api/profile/equipment/."""
     from game.equipment import bonus_text, equipment_power
+    from game.perks import format_item_perk_lines, perk_label, slot_count
 
     out = _item_row(it)
-    out.update({"power": equipment_power(it), "bonus": clean(bonus_text(it))})
+    perk_lines = []
+    if slot_count(it.rarity):
+        # Mini App is emoji-free — strip leading icons from bot lines
+        for line in format_item_perk_lines(it):
+            text = line.lstrip()
+            # drop leading emoji / symbols before the Persian text
+            while text and not (text[0].isalnum() or "\u0600" <= text[0] <= "\u06ff" or text[0] in "▫️"):
+                text = text[1:].lstrip()
+            perk_lines.append(clean(text) if text else clean(line))
+    out.update({
+        "power": equipment_power(it), "bonus": clean(bonus_text(it)),
+        "perks": perk_lines,
+    })
     return out
 
 

@@ -263,6 +263,7 @@ def fight_mugen_floor(user: User, player_creature: Creature) -> dict:
         seed=floor * 10007 + player_creature.id,
         deterministic=True,
         power_b=floor_guardian_power(floor),
+        boss_b=True,  # tower guardians: no execute/stun/berserk_exec
     )
     won = winner is player_creature
     rew = floor_rewards(floor)

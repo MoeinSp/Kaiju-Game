@@ -731,6 +731,8 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
     prof.best_room = max(prof.best_room, reached)
     unlocked_tier = None
     star_core_drop = False
+    mat_dust = 0
+    mat_shards = 0
     if status == DungeonRun.WON:
         prof.clears += 1
         rank = _DIFF_RANK.get(run.difficulty, 1)
@@ -738,12 +740,14 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
             prof.best_difficulty = rank
             nxt = [k for k, d in DIFFICULTIES.items() if d["need"] == rank]
             unlocked_tier = DIFFICULTIES[nxt[0]]["label"] if nxt else None
-        # Phase 1: 10% star-core drip on nightmare clear. Cosmic fragments stay
-        # admin/season-only — see forge_mats.grant_cosmic_fragment.
-        # TODO(phase3): hook cosmic fragments into season / world-boss rewards.
-        if run.difficulty == "nightmare":
-            from game import forge_mats
+        from game import forge_mats
 
+        # Phase 2 mat drip: shards by difficulty + rolled dust; nightmare keeps 10% core.
+        mat_shards = int(constants.EQUIP_MAT_DUNGEON_SHARDS.get(run.difficulty, 1))
+        lo, hi = constants.EQUIP_MAT_DUNGEON_DUST
+        mat_dust = random.randint(lo, hi)
+        forge_mats.add(user, metal_dust=mat_dust, star_shards=mat_shards, source="dungeon")
+        if run.difficulty == "nightmare":
             star_core_drop = forge_mats.maybe_nightmare_core(user)
     prof.save(update_fields=["black_runes", "shadow_cores", "best_room", "clears", "best_difficulty"])
     run.status = status
@@ -756,7 +760,7 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
         lab.award(user, "campaign_win")
     out = {"status": status, "loot": loot, "relic": relic, "room": reached, "share": share,
            "difficulty": run.difficulty, "badge": badge, "unlocked": unlocked_tier, "endless": endless,
-           "star_core": star_core_drop}
+           "star_core": star_core_drop, "mat_dust": mat_dust, "mat_shards": mat_shards}
     if endless:
         out["floor"] = state["room"] if (status == DungeonRun.WON or state.get("phase") == "rune") else max(0, state["room"] - 1)
         out.update(record_floor(user, out["floor"]))

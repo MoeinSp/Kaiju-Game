@@ -310,7 +310,11 @@ def _ascend(user: User, kind: str, base_id: int, sac_ids: list[int]) -> dict:
     Equipment.objects.filter(id__in=[s.id for s in sacs]).delete()
     base.rarity = kind
     base.level = 1
+    # keep existing perks and pad empty slots for the new rarity (mythic→titan→cosmic)
+    from game import perks as perk_mod
+
     base.save(update_fields=["rarity", "level"])
+    perk_mod.ensure_slots(base, save=True)
     after = equipment_power(base)
     record_gain(user, f"ascend_{kind}", coins=0)
     announce = _maybe_announce(user, base, kind)

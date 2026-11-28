@@ -511,6 +511,17 @@ class ForgeMaterials(models.Model):
     shard_converts = models.IntegerField(default=0)
 
 
+class PerkDiscovery(models.Model):
+    """First server-wide discovery of a hybrid perk formula (game/perks.py)."""
+
+    perk_key = models.CharField(max_length=32, unique=True)
+    discoverer = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    discovered_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.perk_key} by {self.discoverer_id}"
+
+
 class Building(models.Model):
     """One idle-production building the player owns. Production is computed lazily
     from `last_collected_at` (same pattern as game/energy.py's stamina regen) —

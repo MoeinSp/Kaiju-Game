@@ -238,5 +238,5 @@ def maybe_nightmare_core(user: User) -> bool:
 
     if random.random() >= constants.EQUIP_NIGHTMARE_CORE_CHANCE:
         return False
-    add(user, star_cores=1)
+    add(user, star_cores=1, source="dungeon")
     return True
