@@ -1,0 +1,378 @@
+"""Phase-1 equipment ascension checks.
+
+Run: python -m game.equip_ascension_selftest
+Deletes the users it creates. Does NOT deploy.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+import random
+
+# Force async-unsafe off — handlers must stay inside run_db.
+os.environ.pop("DJANGO_ALLOW_ASYNC_UNSAFE", None)
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "telgame_site.settings")
+
+import django
+
+django.setup()
+
+from django.db import connection  # noqa: E402
+from django.test.utils import CaptureQueriesContext  # noqa: E402
+
+from bio_lab.models import Building, Creature, Equipment, User  # noqa: E402
+from game import constants  # noqa: E402
+from game.blacksmith import ascend_to_cosmic, ascend_to_titan, forge, forge_preview  # noqa: E402
+from game.creature import GameError  # noqa: E402
+from game.equipment import (  # noqa: E402
+    equipment_bonus,
+    equipment_power,
+    melt_to_mats,
+    roll_equipment,
+    upgrade_item,
+)
+from game import forge_mats  # noqa: E402
+
+UID = 9200000101
+FAILS = 0
+
+
+def _ok(name: str, cond: bool, detail: str = "") -> None:
+    global FAILS
+    if cond:
+        print(f"  OK  {name}" + (f" — {detail}" if detail else ""))
+    else:
+        FAILS += 1
+        print(f" FAIL {name}" + (f" — {detail}" if detail else ""))
+
+
+def _wipe():
+    User.objects.filter(id=UID).delete()
+
+
+def _user(**kw):
+    defaults = dict(id=UID, first_name="asc", coins=10_000_000, dna_fragments=0, diamonds=0)
+    defaults.update(kw)
+    return User.objects.create(**defaults)
+
+
+def _hall(user, level=5):
+    Building.objects.create(owner=user, building_type="main_hall", level=level)
+    Building.objects.create(owner=user, building_type="blacksmith", level=5)
+    Building.objects.create(owner=user, building_type="fusion_lab", level=1)
+
+
+def _gear(user, rarity="mythic", level=25, slot="weapon", equipped=False, name=None):
+    tpl = constants.EQUIPMENT_TEMPLATES[slot][0]
+    c = None
+    if equipped:
+        c = Creature.objects.create(
+            owner=user, name="تست", element="fire", rarity="common",
+            is_active=True, level=1,
+        )
+    return Equipment.objects.create(
+        owner=user, slot=slot, template_key=tpl, name=name or tpl,
+        rarity=rarity, level=level, equipped_on=c,
+    )
+
+
+def test_no_drop_ascended():
+    print("\n== drops never make titan/cosmic ==")
+    user = _user()
+    _hall(user)
+    bad = 0
+    for _ in range(200):
+        for r in constants.RARITY_ORDER:
+            it = roll_equipment(user, r)
+            if it.rarity not in constants.RARITY_ORDER:
+                bad += 1
+    _ok("1000 rolls stay in RARITY_ORDER", bad == 0, f"bad={bad}")
+    blocked = 0
+    for _ in range(50):
+        try:
+            roll_equipment(user, "titan")
+        except GameError:
+            blocked += 1
+        try:
+            roll_equipment(user, "cosmic")
+        except GameError:
+            blocked += 1
+    _ok("titan/cosmic roll blocked", blocked == 100, f"{blocked}/100")
+    # creature rarities stay in RARITY_ORDER
+    _ok("kaiju order has no titan", "titan" not in constants.RARITY_ORDER)
+    _ok("kaiju order has no cosmic", "cosmic" not in constants.RARITY_ORDER)
+    _wipe()
+
+
+def test_power_not_nerfed():
+    print("\n== existing gear power unchanged ==")
+    user = _user()
+    _hall(user)
+    samples = []
+    for rarity in constants.RARITY_ORDER:
+        for level in (1, 10, 20, 25):
+            it = _gear(user, rarity=rarity, level=level)
+            samples.append((rarity, level, equipment_power(it), equipment_bonus(it)))
+    # recompute with old formula
+    for rarity, level, power, bonus in samples:
+        base = constants.EQUIPMENT_BASE_BONUS["weapon"]
+        old_mult = constants.RARITY_STAT_MULTIPLIER[rarity] * (
+            1 + (level - 1) * constants.EQUIPMENT_UPGRADE_BONUS_PCT
+        )
+        old_bonus = {k: v * old_mult for k, v in base.items()}
+        old_power = round(
+            old_bonus.get("hp", 0) * 0.45
+            + old_bonus.get("atk", 0) * 4.0
+            + old_bonus.get("def", 0) * 2.0
+            + old_bonus.get("spd", 0) * 1.4
+            + old_bonus.get("poison", 0) * 6.0
+            + old_bonus.get("crit_rate", 0) * 100.0
+            + old_bonus.get("lifesteal", 0) * 200.0
+        )
+        _ok(f"{rarity}+{level} power", power == old_power, f"{power} vs {old_power}")
+    _wipe()
+
+
+def test_ascended_curve():
+    print("\n== ascended curve vs mythic+25 ==")
+    user = _user()
+    mythic = _gear(user, rarity="mythic", level=25)
+    base_p = equipment_power(mythic)
+    titan1 = Equipment(slot="weapon", template_key="x", name="x", rarity="titan", level=1)
+    titan10 = Equipment(slot="weapon", template_key="x", name="x", rarity="titan", level=10)
+    cosmic1 = Equipment(slot="weapon", template_key="x", name="x", rarity="cosmic", level=1)
+    cosmic10 = Equipment(slot="weapon", template_key="x", name="x", rarity="cosmic", level=10)
+    ratios = {
+        "titan+1": equipment_power(titan1) / base_p,
+        "titan+10": equipment_power(titan10) / base_p,
+        "cosmic+1": equipment_power(cosmic1) / base_p,
+        "cosmic+10": equipment_power(cosmic10) / base_p,
+    }
+    _ok("titan+1 ~110%", 1.08 <= ratios["titan+1"] <= 1.12, f"{ratios['titan+1']:.3f}")
+    _ok("titan+10 ~140%", 1.38 <= ratios["titan+10"] <= 1.42, f"{ratios['titan+10']:.3f}")
+    _ok("cosmic+1 ~155%", 1.53 <= ratios["cosmic+1"] <= 1.57, f"{ratios['cosmic+1']:.3f}")
+    _ok("cosmic+10 ~200%", 1.98 <= ratios["cosmic+10"] <= 2.02, f"{ratios['cosmic+10']:.3f}")
+    _wipe()
+
+
+def test_melt():
+    print("\n== melt ==")
+    user = _user()
+    _hall(user)
+    worn = _gear(user, rarity="common", level=1, equipped=True)
+    for _ in range(10):
+        _gear(user, rarity="common", level=1)
+    _gear(user, rarity="mythic", level=20)
+    _gear(user, rarity="titan", level=1)  # must not melt
+    before = Equipment.objects.filter(owner=user).count()
+    res = melt_to_mats(user, "common")
+    _ok("melted commons", res["count"] == 10, str(res["count"]))
+    _ok("worn left", Equipment.objects.filter(id=worn.id).exists())
+    _ok("titan left", Equipment.objects.filter(owner=user, rarity="titan").exists())
+    _ok("dust > 0", res["dust"] > 0, str(res["dust"]))
+    mats = forge_mats.snapshot(user)
+    _ok("dust in wallet", mats["metal_dust"] == res["dust"])
+
+    # speed / query count on 5k
+    Equipment.objects.filter(owner=user, equipped_on__isnull=True).delete()
+    Equipment.objects.bulk_create([
+        Equipment(
+            owner=user, slot="armor", template_key="z", name="z",
+            rarity="rare", level=1 + (i % 5),
+        )
+        for i in range(5000)
+    ])
+    t0 = time.perf_counter()
+    with CaptureQueriesContext(connection) as ctx:
+        res2 = melt_to_mats(user, "rare")
+    elapsed = time.perf_counter() - t0
+    _ok("5k melt <1s", elapsed < 1.0, f"{elapsed:.3f}s")
+    _ok("5k melt count", res2["count"] == 5000)
+    _ok("query count bounded", len(ctx) < 40, f"{len(ctx)} queries")
+    _wipe()
+
+
+def test_convert_caps():
+    print("\n== dust/shard convert caps ==")
+    user = _user()
+    forge_mats.add(user, metal_dust=50_000, star_shards=100)
+    for i in range(constants.EQUIP_DUST_TO_SHARD_DAILY):
+        forge_mats.convert_dust_to_shard(user, 1)
+    try:
+        forge_mats.convert_dust_to_shard(user, 1)
+        _ok("daily cap blocks", False)
+    except GameError:
+        _ok("daily cap blocks", True)
+    for i in range(constants.EQUIP_SHARD_TO_CORE_WEEKLY):
+        forge_mats.convert_shard_to_core(user, 1)
+    try:
+        forge_mats.convert_shard_to_core(user, 1)
+        _ok("weekly cap blocks", False)
+    except GameError:
+        _ok("weekly cap blocks", True)
+    _wipe()
+
+
+def test_ascend_titan_cosmic():
+    print("\n== ascend titan / cosmic ==")
+    user = _user()
+    _hall(user)
+    forge_mats.add(user, metal_dust=200_000, star_cores=20, cosmic_fragments=2)
+    base = _gear(user, rarity="mythic", level=25, slot="weapon", equipped=True, name="پایه")
+    sac1 = _gear(user, rarity="mythic", level=25, slot="weapon", name="قربانی۱")
+    sac2 = _gear(user, rarity="mythic", level=25, slot="weapon", name="قربانی۲")
+    # missing gold path
+    user.coins = 100
+    user.save(update_fields=["coins"])
+    try:
+        ascend_to_titan(user, base.id, [sac1.id, sac2.id])
+        _ok("ascend blocks low gold", False)
+    except GameError:
+        _ok("ascend blocks low gold", True)
+        user.refresh_from_db()
+        _ok("nothing spent on fail", user.coins == 100)
+        _ok("sacs remain", Equipment.objects.filter(id__in=[sac1.id, sac2.id]).count() == 2)
+
+    user.coins = 10_000_000
+    user.save(update_fields=["coins"])
+    # wrong level
+    bad = _gear(user, rarity="mythic", level=24, slot="weapon")
+    try:
+        ascend_to_titan(user, base.id, [sac1.id, bad.id])
+        _ok("rejects +24", False)
+    except GameError:
+        _ok("rejects +24", True)
+
+    # success
+    res = ascend_to_titan(user, base.id, [sac1.id, sac2.id])
+    base.refresh_from_db()
+    _ok("became titan", base.rarity == "titan" and base.level == 1)
+    _ok("still equipped", base.equipped_on_id is not None)
+    _ok("sacs gone", Equipment.objects.filter(id__in=[sac1.id, sac2.id]).count() == 0)
+    _ok("power up", res["power_after"] > res["power_before"])
+
+    # cosmic
+    forge_mats.add(user, metal_dust=200_000, star_cores=20, cosmic_fragments=2)
+    base.rarity = "titan"
+    base.level = 10
+    base.save(update_fields=["rarity", "level"])
+    t1 = _gear(user, rarity="titan", level=10, slot="weapon")
+    t2 = _gear(user, rarity="titan", level=10, slot="weapon")
+    res2 = ascend_to_cosmic(user, base.id, [t1.id, t2.id])
+    base.refresh_from_db()
+    _ok("became cosmic", base.rarity == "cosmic" and base.level == 1)
+    _ok("cosmic power up", res2["power_after"] > res2["power_before"])
+    _wipe()
+
+
+def test_hard_upgrade():
+    print("\n== hard upgrade +21..+25 ==")
+    user = _user()
+    _hall(user)
+    forge_mats.add(user, star_shards=100)
+    item = _gear(user, rarity="mythic", level=24)
+    dupe = _gear(user, rarity="mythic", level=1, name="dupe")
+    # force failure with seed
+    rng = random.Random(1)
+    # find a seed that fails
+    fail_seed = None
+    for s in range(500):
+        r = random.Random(s)
+        if r.random() < constants.hard_upgrade_fail_chance(25):
+            fail_seed = s
+            break
+    _ok("found fail seed", fail_seed is not None, str(fail_seed))
+    shards_before = forge_mats.snapshot(user)["star_shards"]
+    coins_before = user.coins
+    result = upgrade_item(user, item.id, dupe.id, rng=random.Random(fail_seed))
+    item.refresh_from_db()
+    _ok("hard fail keeps level", not result["success"] and item.level == 24)
+    _ok("dupe survives fail", Equipment.objects.filter(id=dupe.id).exists())
+    user.refresh_from_db()
+    _ok("gold burned on fail", user.coins < coins_before)
+    _ok("shards burned on fail", forge_mats.snapshot(user)["star_shards"] < shards_before)
+
+    # success path
+    forge_mats.add(user, star_shards=50)
+    rng_ok = None
+    for s in range(500):
+        r = random.Random(s)
+        if r.random() >= constants.hard_upgrade_fail_chance(25):
+            rng_ok = s
+            break
+    result2 = upgrade_item(user, item.id, dupe.id, rng=random.Random(rng_ok))
+    item.refresh_from_db()
+    _ok("hard success levels", result2["success"] and item.level == 25)
+    _ok("dupe consumed on success", not Equipment.objects.filter(id=dupe.id).exists())
+    # existing +25 untouched by new rules (already at cap)
+    _ok("+25 stays", item.level == 25)
+    _wipe()
+
+
+def test_double_click_ascend():
+    print("\n== double-click ascend ==")
+    user = _user()
+    _hall(user)
+    forge_mats.add(user, metal_dust=200_000, star_cores=20)
+    base = _gear(user, rarity="mythic", level=25, slot="armor")
+    a = _gear(user, rarity="mythic", level=25, slot="armor")
+    b = _gear(user, rarity="mythic", level=25, slot="armor")
+    ascend_to_titan(user, base.id, [a.id, b.id])
+    try:
+        ascend_to_titan(user, base.id, [a.id, b.id])
+        _ok("second ascend blocked", False)
+    except GameError:
+        _ok("second ascend blocked", True)
+    _wipe()
+
+
+def print_power_table():
+    print("\n== power table (weapon slot) ==")
+    rows = [
+        ("mythic", 25),
+        ("titan", 1), ("titan", 5), ("titan", 10),
+        ("cosmic", 1), ("cosmic", 5), ("cosmic", 10),
+    ]
+    mythic_p = None
+    print(f"{'rarity':10} {'lvl':>4} {'power':>8} {'vs mythic+25':>14}")
+    for rarity, level in rows:
+        it = Equipment(slot="weapon", template_key="x", name="x", rarity=rarity, level=level)
+        p = equipment_power(it)
+        if rarity == "mythic":
+            mythic_p = p
+        pct = (p / mythic_p * 100) if mythic_p else 0
+        print(f"{rarity:10} +{level:<3} {p:8d} {pct:13.1f}%")
+    print("\nAll slots:")
+    for slot in constants.EQUIPMENT_SLOTS:
+        mythic = equipment_power(Equipment(slot=slot, template_key="x", name="x", rarity="mythic", level=25))
+        t1 = equipment_power(Equipment(slot=slot, template_key="x", name="x", rarity="titan", level=1))
+        t10 = equipment_power(Equipment(slot=slot, template_key="x", name="x", rarity="titan", level=10))
+        c1 = equipment_power(Equipment(slot=slot, template_key="x", name="x", rarity="cosmic", level=1))
+        c10 = equipment_power(Equipment(slot=slot, template_key="x", name="x", rarity="cosmic", level=10))
+        print(
+            f"  {slot:8} M+25={mythic:5d}  T+1={t1:5d} ({t1/mythic*100:.0f}%)  "
+            f"T+10={t10:5d} ({t10/mythic*100:.0f}%)  "
+            f"C+1={c1:5d} ({c1/mythic*100:.0f}%)  C+10={c10:5d} ({c10/mythic*100:.0f}%)"
+        )
+
+
+def main():
+    print("equip ascension phase-1 selftest")
+    _wipe()
+    test_no_drop_ascended()
+    test_power_not_nerfed()
+    test_ascended_curve()
+    test_melt()
+    test_convert_caps()
+    test_ascend_titan_cosmic()
+    test_hard_upgrade()
+    test_double_click_ascend()
+    print_power_table()
+    print(f"\n{'ALL PASSED' if FAILS == 0 else f'{FAILS} FAILURES'}")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

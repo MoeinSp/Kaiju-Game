@@ -9,6 +9,16 @@ from game import constants
 from game.creature import GameError, InsufficientGoldError
 
 
+def _is_ascended(rarity: str) -> bool:
+    return rarity in constants.EQUIP_ASCENDED_RARITIES
+
+
+def _assert_not_ascended(item: Equipment, verb: str = "مصرف") -> None:
+    if _is_ascended(item.rarity):
+        label = constants.equip_rarity_label(item.rarity)
+        raise GameError(f"تجهیزات {label} رو نمی‌شه {verb} کرد.")
+
+
 def get_equipped_items(creature: Creature) -> list[Equipment]:
     """Returns [] for an unsaved (pk-less) creature — e.g. hunt.py's ephemeral wild
     opponents, which only ever exist in memory for combat math and never own gear."""
@@ -65,11 +75,14 @@ def recycle_to_gold(user: User, group: str) -> dict:
 
 
 def rarity_rank(rarity: str) -> int:
-    """Position of a rarity key in constants.RARITY_ORDER (common = 0 … mythic = 4)."""
+    """Position in EQUIP_RARITY_ORDER (common = 0 … cosmic = 6). Falls back to 0."""
     try:
-        return constants.RARITY_ORDER.index(rarity)
+        return constants.EQUIP_RARITY_ORDER.index(rarity)
     except ValueError:
-        return 0
+        try:
+            return constants.RARITY_ORDER.index(rarity)
+        except ValueError:
+            return 0
 
 
 def equipped_items_map(creatures) -> dict[int, list[Equipment]]:
@@ -174,9 +187,16 @@ def slot_candidates(user: User, creature: Creature, slot: str, rarity: str | Non
 
 def equipment_bonus(item: Equipment) -> dict[str, float]:
     base = constants.EQUIPMENT_BASE_BONUS[item.slot]
-    rarity_mult = constants.RARITY_STAT_MULTIPLIER[item.rarity]
-    level_mult = 1 + (item.level - 1) * constants.EQUIPMENT_UPGRADE_BONUS_PCT
-    return {stat: value * rarity_mult * level_mult for stat, value in base.items()}
+    curve = constants.EQUIP_ASCENDED_CURVE.get(item.rarity)
+    if curve:
+        start, growth, _cap = curve
+        mult = start * (1 + (item.level - 1) * growth)
+    else:
+        rarity_mult = constants.EQUIP_RARITY_STAT_MULTIPLIER.get(
+            item.rarity, constants.RARITY_STAT_MULTIPLIER.get(item.rarity, 1.0)
+        )
+        mult = rarity_mult * (1 + (item.level - 1) * constants.EQUIPMENT_UPGRADE_BONUS_PCT)
+    return {stat: value * mult for stat, value in base.items()}
 
 
 def bonus_text(item: Equipment) -> str:
@@ -220,7 +240,12 @@ def creature_equipment_bonus(equipped_items: list[Equipment]) -> dict[str, float
 
 def roll_equipment(owner: User, rarity: str) -> Equipment:
     """Creates a brand-new equipment piece of a given rarity with a random slot/template.
-    Used by the Bio-Crate lootbox and by Fusion's equipment-inheritance roll."""
+    Used by the Bio-Crate lootbox and by Fusion's equipment-inheritance roll.
+    Titan/cosmic NEVER drop — they are ascension-only."""
+    if rarity in constants.EQUIP_ASCENDED_RARITIES:
+        raise GameError("رده‌ی تایتان/کیهانی فقط از تکامل ساخته می‌شه، نه از دراپ.")
+    if rarity not in constants.RARITY_ORDER:
+        raise GameError("نایابی نامعتبر برای تجهیزات.")
     slot = random.choice(constants.EQUIPMENT_SLOTS)
     template = random.choice(constants.EQUIPMENT_TEMPLATES[slot])
     return Equipment.objects.create(owner=owner, slot=slot, template_key=template, name=template, rarity=rarity)
@@ -253,8 +278,22 @@ def unequip_item(user: User, item_id: int) -> Equipment:
     return item
 
 
+def upgrade_preview(item: Equipment) -> dict:
+    """Cost/risk for the next +level via the duplicate path (shown before confirm)."""
+    target = item.level + 1
+    return {
+        "target_level": target,
+        "gold": constants.EQUIPMENT_UPGRADE_GOLD_COST * item.level,
+        "shards": constants.hard_upgrade_shard_cost(target),
+        "fail_chance": constants.hard_upgrade_fail_chance(target),
+    }
+
+
 @transaction.atomic
-def upgrade_item(user: User, item_id: int, dupe_item_id: int) -> Equipment:
+def upgrade_item(user: User, item_id: int, dupe_item_id: int, *, rng: random.Random | None = None) -> dict:
+    """Upgrade with an exact duplicate. Returns {success, item, ...}. On a hard-tier
+    failure (+21…+25) gold+shards burn but the item AND the duplicate stay intact."""
+    rng = rng or random
     lock_row(user)
     try:
         item = Equipment.objects.select_for_update().get(id=item_id)
@@ -265,10 +304,11 @@ def upgrade_item(user: User, item_id: int, dupe_item_id: int) -> Equipment:
         raise GameError("این تجهیزات مال تو نیست.")
     if item.id == dupe.id:
         raise GameError("باید یه تجهیزات تکراری متفاوت انتخاب کنی.")
+    if _is_ascended(item.rarity) or _is_ascended(dupe.rarity):
+        raise GameError("تایتان و کیهانی فقط با طلا و مواد کوره ارتقا می‌شن — از آهنگری استفاده کن.")
 
-    # the blacksmith gates BOTH upgrade paths — this one (consume a duplicate) and
-    # game.blacksmith.forge (pay gold) — so a forge-less player can't sidestep it
     from game.blacksmith import assert_forge_available, equipment_cap
+    from game import forge_mats
 
     assert_forge_available(user)
     cap = equipment_cap(user)
@@ -276,18 +316,34 @@ def upgrade_item(user: User, item_id: int, dupe_item_id: int) -> Equipment:
         raise GameError(f"این تجهیزات به سقف فعلی (+{cap}) رسیده — اول ⚒ آهنگری رو ارتقا بده.")
     if dupe.slot != item.slot or dupe.template_key != item.template_key or dupe.rarity != item.rarity:
         raise GameError("تجهیزات دوم باید هم‌نوع (اسلات/مدل/نایابی یکسان) باشه.")
-    cost = constants.EQUIPMENT_UPGRADE_GOLD_COST * item.level
+    preview = upgrade_preview(item)
+    cost = preview["gold"]
+    shards = preview["shards"]
+    fail_chance = preview["fail_chance"]
     if user.coins < cost:
         raise InsufficientGoldError(
             f"طلا کافی نداری! ارتقا <b>{cost:,}</b> طلا می‌خواد (الان {user.coins:,} داری).",
             need=cost, have=user.coins,
         )
+    if shards:
+        forge_mats.spend(user, star_shards=shards)
     user.coins -= cost
     user.save(update_fields=["coins"])
+
+    if fail_chance and rng.random() < fail_chance:
+        # gold + shards burned; item and dupe untouched
+        return {
+            "success": False, "item": item, "dupe": dupe,
+            "cost": cost, "shards": shards, "fail_chance": fail_chance,
+        }
+
     dupe.delete()
     item.level += 1
     item.save(update_fields=["level"])
-    return item
+    return {
+        "success": True, "item": item,
+        "cost": cost, "shards": shards, "fail_chance": fail_chance,
+    }
 
 
 def _fuse_fail_chance(target: Equipment, sacrifice: Equipment) -> float:
@@ -297,16 +353,22 @@ def _fuse_fail_chance(target: Equipment, sacrifice: Equipment) -> float:
     order = constants.RARITY_ORDER
     chance = constants.EQUIPMENT_FUSE_FAIL_CHANCE
     # scales with the sacrifice's rarity: common 0, … mythic −0.40
-    chance -= 0.10 * order.index(sacrifice.rarity)
+    try:
+        chance -= 0.10 * order.index(sacrifice.rarity)
+    except ValueError:
+        chance -= 0.40  # ascended sacrifice would be broken; blocked earlier
     chance -= 0.04 * max(0, sacrifice.level - 1)
     return max(0.03, min(0.6, chance))
 
 
 @transaction.atomic
-def fuse_equipment(user: User, target_id: int, sacrifice_id: int) -> dict:
+def fuse_equipment(user: User, target_id: int, sacrifice_id: int, *, rng: random.Random | None = None) -> dict:
     """Sacrifice a SAME-SLOT item (sword into sword) to try to raise another by one
     level. Flexible (no exact-duplicate needed) but risky: on failure the sacrifice
-    is still consumed and the level doesn't go up. Returns the outcome."""
+    is still consumed and the level doesn't go up. Hard-tier (+21+) also burns shards
+    and can fail without consuming the sacrifice. Returns the outcome."""
+    rng = rng or random
+    lock_row(user)
     try:
         target = Equipment.objects.select_for_update().get(id=target_id)
         sacrifice = Equipment.objects.select_for_update().get(id=sacrifice_id)
@@ -318,21 +380,41 @@ def fuse_equipment(user: User, target_id: int, sacrifice_id: int) -> dict:
         raise GameError("باید دو تجهیزات متفاوت انتخاب کنی.")
     if sacrifice.slot != target.slot:
         raise GameError("باید هم‌نوع باشن — مثلاً شمشیر با شمشیر.")
+    _assert_not_ascended(target, "ترکیب")
+    _assert_not_ascended(sacrifice, "قربانی")
 
     from game.blacksmith import assert_forge_available, equipment_cap
+    from game import forge_mats
 
     assert_forge_available(user)
     cap = equipment_cap(user)
     if target.level >= cap:
         raise GameError(f"این تجهیزات به سقف فعلی (+{cap}) رسیده — اول ⚒ آهنگری رو ارتقا بده.")
 
-    fail_chance = _fuse_fail_chance(target, sacrifice)
-    sacrifice.delete()  # the sacrifice is consumed whether it works or not
-    success = random.random() >= fail_chance
+    target_level = target.level + 1
+    shards = constants.hard_upgrade_shard_cost(target_level)
+    hard_fail = constants.hard_upgrade_fail_chance(target_level)
+    fuse_fail = _fuse_fail_chance(target, sacrifice)
+    fail_chance = max(fuse_fail, hard_fail)
+    if shards:
+        forge_mats.spend(user, star_shards=shards)
+
+    if hard_fail and rng.random() < hard_fail:
+        # hard-tier failure: shards burned, sacrifice AND target stay
+        return {
+            "success": False, "target": target, "fail_chance": fail_chance,
+            "new_level": target.level, "shards": shards, "kept_sacrifice": True,
+        }
+
+    sacrifice.delete()  # normal fuse: sacrifice is consumed either way
+    success = rng.random() >= fuse_fail
     if success:
         target.level += 1
         target.save(update_fields=["level"])
-    return {"success": success, "target": target, "fail_chance": fail_chance, "new_level": target.level}
+    return {
+        "success": success, "target": target, "fail_chance": fail_chance,
+        "new_level": target.level, "shards": shards, "kept_sacrifice": False,
+    }
 
 
 @transaction.atomic
@@ -380,7 +462,9 @@ def fuse_equipment_many(user: User, target_id: int, sacrifice_ids: list[int]) ->
 
 def ticket_value(item: Equipment) -> int:
     """Genetic-box tickets a piece is worth when exchanged (0 for anything below
-    legendary)."""
+    legendary). Titan/cosmic are never ticket-worthy."""
+    if _is_ascended(item.rarity):
+        return 0
     return constants.EQUIP_TICKET_VALUE.get(item.rarity, 0)
 
 
@@ -415,6 +499,97 @@ def exchange_for_tickets(user: User, equip_ids: list[int]) -> dict:
     user.biocrate_tickets += tickets
     user.save(update_fields=["biocrate_tickets"])
     return {"tickets": tickets, "count": count, "total": user.biocrate_tickets}
+
+
+def _binomial(n: int, p: float, rng: random.Random) -> int:
+    """One aggregate binomial sample — no per-item Python loop for large n."""
+    if n <= 0 or p <= 0:
+        return 0
+    if p >= 1:
+        return n
+    if n > 40:
+        mean = n * p
+        std = (n * p * (1 - p)) ** 0.5
+        return max(0, min(n, int(round(rng.gauss(mean, std)))))
+    return sum(1 for _ in range(n) if rng.random() < p)
+
+
+def melt_summary(user: User) -> dict[str, tuple[int, int, int]]:
+    """{group: (pieces, dust, expected_shards)} over UNEQUIPPED non-ascended gear."""
+    per_rarity: dict[str, list[int]] = {r: [0, 0, 0] for r in constants.RARITY_ORDER}
+    qs = (
+        Equipment.objects.filter(owner=user, equipped_on__isnull=True)
+        .exclude(rarity__in=constants.EQUIP_ASCENDED_RARITIES)
+        .values_list("rarity", "level")
+    )
+    for rarity, level in qs:
+        if rarity not in per_rarity:
+            continue
+        per_rarity[rarity][0] += 1
+        per_rarity[rarity][1] += constants.melt_dust_for(rarity, level)
+        if rarity == "mythic":
+            per_rarity[rarity][2] += constants.EQUIP_MELT_MYTHIC_SHARDS + (
+                1 if level >= constants.EQUIP_MELT_MYTHIC_SHARD_BONUS_AT else 0
+            )
+        elif rarity == "legendary":
+            # expected value for preview (actual melt rolls)
+            per_rarity[rarity][2] += 0  # filled as expected below
+    # legendary expected shards for preview
+    leg_n = per_rarity["legendary"][0]
+    per_rarity["legendary"][2] = int(round(leg_n * constants.EQUIP_MELT_LEGENDARY_SHARD_CHANCE))
+    return {
+        key: (
+            sum(per_rarity[r][0] for r in rars),
+            sum(per_rarity[r][1] for r in rars),
+            sum(per_rarity[r][2] for r in rars),
+        )
+        for key, rars in RECYCLE_GROUPS.items()
+    }
+
+
+@transaction.atomic
+def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) -> dict:
+    """Melt every UNEQUIPPED piece in the group's rarities into dust (+ shards).
+    Titan/cosmic are never melted. Batch delete — no per-row ORM loop for wipe."""
+    from game import forge_mats
+    from game.ledger import record_gain
+
+    rng = rng or random
+    rarities = RECYCLE_GROUPS.get(group)
+    if not rarities:
+        raise GameError("این دسته وجود نداره.")
+    user = User.objects.select_for_update().get(pk=user.pk)
+    qs = (
+        Equipment.objects.select_for_update()
+        .filter(owner=user, equipped_on__isnull=True, rarity__in=rarities)
+        .exclude(rarity__in=constants.EQUIP_ASCENDED_RARITIES)
+    )
+    rows = list(qs.values_list("id", "rarity", "level"))
+    if not rows:
+        raise GameError("تجهیزات پوشیده‌نشده‌ای از این دسته نداری.")
+    dust = 0
+    mythic_shards = 0
+    legendary_n = 0
+    for _id, rarity, level in rows:
+        dust += constants.melt_dust_for(rarity, level)
+        if rarity == "mythic":
+            mythic_shards += constants.EQUIP_MELT_MYTHIC_SHARDS
+            if level >= constants.EQUIP_MELT_MYTHIC_SHARD_BONUS_AT:
+                mythic_shards += 1
+        elif rarity == "legendary":
+            legendary_n += 1
+    shards = mythic_shards + _binomial(legendary_n, constants.EQUIP_MELT_LEGENDARY_SHARD_CHANCE, rng)
+    ids = [r[0] for r in rows]
+    Equipment.objects.filter(id__in=ids, equipped_on__isnull=True).delete()
+    forge_mats.add(user, metal_dust=dust, star_shards=shards)
+    record_gain(user, "melt", coins=0)
+    mats = forge_mats.snapshot(user)
+    return {
+        "count": len(ids),
+        "dust": dust,
+        "shards": shards,
+        "mats": mats,
+    }
 
 
 def same_slot_candidates(user: User, target_id: int) -> list[Equipment]:

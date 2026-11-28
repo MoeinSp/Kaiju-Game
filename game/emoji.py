@@ -294,6 +294,10 @@ EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "ally_recruit": ("جذب و آگهی اتحاد", "📣", "new"),
     "ally_invite": ("دعوت به اتحاد", "✉️", "new"),
     "ally_link": ("لینک دعوت اتحاد", "🔗", "new"),
+    "metal_dust": ("خاکه‌ی فلز", "🪙", "new"),
+    "star_shard": ("خرده‌ی ستاره", "✨", "new"),
+    "star_core": ("هسته‌ی ستاره", "🌟", "new"),
+    "cosmic_fragment": ("تکه‌ی کیهان", "🌌", "new"),
 }
 
 # Keys used only through get_emoji(): their default glyph is shared with an older key (🔮 is

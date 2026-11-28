@@ -547,7 +547,7 @@ def loot_nav_rows(user, *, skip: set[str] | None = None, backpack: bool = True) 
 
 def _bp_sync(tg_user):
     from bio_lab.models import SerumLab
-    from game import creature_pick, reward_chests
+    from game import creature_pick, forge_mats, reward_chests
     from game.buildings import list_speedup_cards
 
     user, _ = get_or_create_user(tg_user)
@@ -562,6 +562,7 @@ def _bp_sync(tg_user):
         "next_rarity": creature_pick.next_rarity(user),
         "cards": [(c.minutes, c.count) for c in list_speedup_cards(user)],
         "serums": [(k, SR.KINDS[k]["label"], int((row.stock or {}).get(k, 0))) for k in SR.ORDER if row and int((row.stock or {}).get(k, 0)) > 0],
+        "mats": forge_mats.snapshot(user),
     }
 
 
@@ -569,8 +570,17 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     """Every box button carries «:bp», so the box screen comes back here, not to its own section."""
     lines = [
         f"{get_emoji('backpack')} <b>انبار</b>", _DIV,
-        "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت و سرم — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
+        "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم و مواد کوره — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
     ]
+    mats = v.get("mats") or {}
+    if any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments")):
+        lines.append(
+            f"{get_emoji('metal_dust')} خاکه <code>{mats.get('metal_dust', 0):,}</code> · "
+            f"{get_emoji('star_shard')} خرده <code>{mats.get('star_shards', 0):,}</code> · "
+            f"{get_emoji('star_core')} هسته <code>{mats.get('star_cores', 0):,}</code> · "
+            f"{get_emoji('cosmic_fragment')} تکه <code>{mats.get('cosmic_fragments', 0):,}</code>"
+        )
+        lines.append(_DIV)
     rows = []
     if not (v["boss"] or v["cup"] or v["war"] or v["offer"] or v["picks"]):
         lines.append("📦 چیزی برای باز کردن: <i>نداری</i>")

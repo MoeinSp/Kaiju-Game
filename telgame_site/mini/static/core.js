@@ -158,7 +158,13 @@ window.K = (function () {
     return (h ? p(h) + ":" : "") + p(m) + ":" + p(s);
   };
   K.stars = function (k) { var s = '<span class="stars">'; for (var i = 1; i <= 5; i++) s += '<svg class="i f' + (i <= k ? " on" : "") + '" viewBox="0 0 24 24">' + ICONS.star + "</svg>"; return s + "</span>"; };
-  K.rarLabel = function (r) { var m = K.meta && K.meta.rarities[r]; return m ? m.label : r; };
+  K.rarLabel = function (r) {
+    var m = K.meta && ((K.meta.equip_rarities && K.meta.equip_rarities[r]) || (K.meta.rarities && K.meta.rarities[r]));
+    return m ? m.label : r;
+  };
+  K.equipRarityOrder = function () {
+    return (K.meta && (K.meta.equip_rarity_order || K.meta.rarity_order)) || [];
+  };
   K.elLabel = function (e) { var m = K.meta && K.meta.elements[e]; return m ? m.label : e; };
   K.slotLabel = function (s) { var m = K.meta && K.meta.slots[s]; return m ? m.label : s; };
   K.rarTag = function (r) { return '<span class="tag c-' + r + '">' + K.ic("gem") + K.esc(K.rarLabel(r)) + "</span>"; };

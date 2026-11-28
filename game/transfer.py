@@ -253,13 +253,17 @@ def preview_equip_transfer(sender: User, receiver: User, equip_id: int) -> dict:
     item = Equipment.objects.filter(id=equip_id, owner=sender).first()
     if item is None:
         raise GameError("همچین تجهیزاتی با این کد توی انبارت نیست.")
+    if item.rarity in constants.EQUIP_ASCENDED_RARITIES:
+        raise GameError(
+            f"تجهیزات {constants.equip_rarity_label(item.rarity)} قابل انتقال نیست."
+        )
     _check_trade_hall_built(sender, "فرستنده")
     _check_trade_hall_built(receiver, "گیرنده")
     mh_req = constants.EQUIP_TRANSFER_MAIN_HALL_REQ.get(item.rarity, 1)
     mh = building_level(receiver, "main_hall")
     if mh < mh_req:
         raise GameError(
-            f"گیرنده برای گرفتن تجهیزاتِ {constants.RARITY_LABELS[item.rarity]} باید تالار مِهر سطح "
+            f"گیرنده برای گرفتن تجهیزاتِ {constants.equip_rarity_label(item.rarity)} باید تالار مِهر سطح "
             f"{mh_req} داشته باشه (الان {mh})."
         )
     _check_equip_blacksmith(receiver, item)
@@ -400,6 +404,10 @@ def transfer_equipment(sender: User, receiver: User, equip_id: int, price: int =
     item = Equipment.objects.select_for_update().filter(id=equip_id, owner=sender).first()
     if item is None:
         raise GameError("همچین تجهیزاتی با این کد توی انبارت نیست.")
+    if item.rarity in constants.EQUIP_ASCENDED_RARITIES:
+        raise GameError(
+            f"تجهیزات {constants.equip_rarity_label(item.rarity)} قابل انتقال نیست."
+        )
     _check_trade_hall_built(sender, "فرستنده")
     _check_trade_hall_built(receiver, "گیرنده")
 
@@ -407,7 +415,7 @@ def transfer_equipment(sender: User, receiver: User, equip_id: int, price: int =
     mh = building_level(receiver, "main_hall")
     if mh < mh_req:
         raise GameError(
-            f"گیرنده برای گرفتن تجهیزاتِ {constants.RARITY_LABELS[item.rarity]} باید تالار مِهر سطح "
+            f"گیرنده برای گرفتن تجهیزاتِ {constants.equip_rarity_label(item.rarity)} باید تالار مِهر سطح "
             f"{mh_req} داشته باشه (الان {mh})."
         )
     _check_equip_blacksmith(receiver, item)

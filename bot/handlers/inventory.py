@@ -23,10 +23,12 @@ def _item_line(item: Equipment) -> str:
     from game.equipment import equipment_power
 
     status = " <i>(تجهیز شده)</i>" if item.equipped_on_id else ""
+    cap = constants.equip_level_cap(item.rarity)
+    ascended = " · <i>تکامل‌یافته</i>" if item.rarity in constants.EQUIP_ASCENDED_RARITIES else ""
     return (
         f"{constants.EQUIPMENT_SLOT_LABELS[item.slot]} <b>{item.name}</b> <code>#{item.id}</code>{status}\n"
-        f"✨ نایابی: {constants.RARITY_LABELS[item.rarity]}\n"
-        f"🎖 سطح: <code>+{item.level}</code>\n"
+        f"✨ نایابی: {constants.equip_rarity_label(item.rarity)}{ascended}\n"
+        f"🎖 سطح: <code>+{item.level}/{cap}</code>\n"
         f"💪 توان: <code>+{equipment_power(item):,}</code>"
     )
 
@@ -35,24 +37,26 @@ def _item_detail_text(item: Equipment) -> str:
     from game.equipment import equipment_power
 
     status = "🟢 <i>تجهیز شده روی موجود فعال</i>" if item.equipped_on_id else "⚪️ <i>در کوله‌پشتی</i>"
+    cap = constants.equip_level_cap(item.rarity)
     lines = [
         "🎒 <b>مشخصات تجهیزات</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🏷 <b>نام:</b> {item.name}",
         f"🆔 <b>کد تجهیز:</b> <code>#{item.id}</code>",
         f"📦 <b>جایگاه:</b> {constants.EQUIPMENT_SLOT_LABELS[item.slot]}",
-        f"✨ <b>نایابی:</b> {constants.RARITY_LABELS[item.rarity]}",
-        f"🎖 <b>سطح ارتقا:</b> <code>+{item.level}</code> / <code>{constants.EQUIPMENT_MAX_LEVEL}</code>",
+        f"✨ <b>نایابی:</b> {constants.equip_rarity_label(item.rarity)}",
+        f"🎖 <b>سطح ارتقا:</b> <code>+{item.level}</code> / <code>{cap}</code>",
         f"💪 <b>قدرت افزوده:</b> <code>+{equipment_power(item):,}</code> توان",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"📌 <b>وضعیت:</b> {status}",
     ]
+    if item.rarity in constants.EQUIP_ASCENDED_RARITIES:
+        lines.append("<i>تکامل‌یافته — فقط با مواد کوره ارتقا می‌شه.</i>")
+    lines += ["━━━━━━━━━━━━━━━━━━━━", f"📌 <b>وضعیت:</b> {status}"]
     return "\n".join(lines)
 
 
 PAGE_SIZE = 10
 
-_RARITY_RANK = {r: i for i, r in enumerate(constants.RARITY_ORDER)}
+_RARITY_RANK = {r: i for i, r in enumerate(constants.EQUIP_RARITY_ORDER)}
 
 
 def _slot_counts(qs) -> dict:
@@ -84,9 +88,18 @@ def _gear_page(qs, filt: str, page) -> tuple[dict, list, int, int]:
 
 
 def _forgeable_qs(user):
-    from game.blacksmith import equipment_cap
+    from django.db.models import Q
 
-    return Equipment.objects.filter(owner=user, level__lt=equipment_cap(user))
+    from game.blacksmith import equipment_cap
+    from game.buildings import building_level
+
+    cap = equipment_cap(user)
+    normal = Q(level__lt=cap) & ~Q(rarity__in=constants.EQUIP_ASCENDED_RARITIES)
+    ascended_q = Q(pk__in=[])  # empty
+    if building_level(user, "blacksmith") >= constants.EQUIP_BLACKSMITH_ASCEND_LEVEL:
+        for rarity, (_s, _g, max_lvl) in constants.EQUIP_ASCENDED_CURVE.items():
+            ascended_q |= Q(rarity=rarity, level__lt=max_lvl)
+    return Equipment.objects.filter(owner=user).filter(normal | ascended_q)
 
 
 def _inv_home_sync(tg_user):
@@ -110,7 +123,10 @@ def _inv_home_render(counts: dict, is_group: bool = False) -> tuple[str, InlineK
         rows.append(row)
     rows.append([btn("آهنگری", emoji_key="btn_forge", style=SHOP, callback_data="menu:blacksmith")])
     if not is_group:
-        rows.append([btn("بازیافت به طلا", emoji_key="btn_recycle", style=SHOP, callback_data="rcy:menu")])
+        rows.append([
+            btn("بازیافت به طلا", emoji_key="btn_recycle", style=SHOP, callback_data="rcy:menu"),
+            btn("ذوب در کوره", emoji_key="btn_forge", style=BUILD, callback_data="melt:menu"),
+        ])
         rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
     return text, InlineKeyboardMarkup(rows)
 
@@ -217,10 +233,11 @@ def _rarity_tab_rows(slot, counts, filt):
     plus «همه», exactly like the collection picker so gear is split by نایابی."""
     tabs = [btn(("• " if filt == "all" else "") + f"همه ({sum(counts.values())})",
                 style=NAV, callback_data=f"inv_cat:{slot}:all:0")]
-    for r in reversed(constants.RARITY_ORDER):
+    for r in reversed(constants.EQUIP_RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
-            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+            label = constants.equip_rarity_label(r).split()[-1]
+            tabs.append(btn(f"{mark}{label} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
                             style=NAV, callback_data=f"inv_cat:{slot}:{r}:0"))
     return [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
@@ -309,8 +326,11 @@ def _item_detail_keyboard(item: Equipment, dupe_count: int) -> InlineKeyboardMar
         rows.append([btn("خروج از تجهیز", emoji_key="btn_cancel", style=DANGER, callback_data=f"inv_unequip:{item.id}")])
     else:
         rows.append([btn("تجهیز روی موجود", emoji_key="btn_attack", style=BUILD, callback_data=f"inv_equip:{item.id}")])
-    if item.level < constants.EQUIPMENT_MAX_LEVEL and dupe_count > 0:
+    cap = constants.equip_level_cap(item.rarity)
+    if item.rarity not in constants.EQUIP_ASCENDED_RARITIES and item.level < cap and dupe_count > 0:
         rows.append([btn("ارتقا با مشابه", emoji_key="btn_upgrade", style=BUILD, callback_data=f"inv_upgrade:{item.id}")])
+    if item.rarity in constants.EQUIP_ASCENDED_RARITIES and item.level < cap:
+        rows.append([btn("ارتقا در آهنگری", emoji_key="btn_forge", style=BUILD, callback_data=f"forge_pick:{item.id}")])
     rows.append([back_btn("menu:inventory", "بازگشت به کوله‌پشتی")])
     return InlineKeyboardMarkup(rows)
 
@@ -420,18 +440,27 @@ async def inventory_upgrade_do_callback(update: Update, context: ContextTypes.DE
     query = update.callback_query
     _, item_id, dupe_id = query.data.split(":")
     try:
-        item = await run_db(_upgrade_item_sync, update.effective_user, int(item_id), int(dupe_id))
+        result = await run_db(_upgrade_item_sync, update.effective_user, int(item_id), int(dupe_id))
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
+    item = result["item"]
     _, dupes = await run_db(_item_detail_sync, update.effective_user, int(item_id))
-    await query.answer("✨ ارتقا یافت!")
     from game.media import get_equipment_image_path
     photo_path = get_equipment_image_path(item)
+    if result["success"]:
+        await query.answer("✨ ارتقا یافت!")
+        head = f"✨ <b>{item.name}</b> به سطح <code>+{item.level}</code> ارتقا یافت!"
+    else:
+        fail_pct = round(result.get("fail_chance", 0) * 100)
+        await query.answer("ارتقای سخت شکست خورد — تجهیزات سالم موند.", show_alert=True)
+        head = (
+            f"💥 ارتقا به <code>+{result.get('cost') and item.level + 1}</code> شکست خورد "
+            f"(شانس شکست {fail_pct}٪).\n"
+            f"طلا و خرده سوخت، ولی <b>{item.name}</b> و نمونه‌ی تکراری سالم موندن."
+        )
     await safe_edit_message_text(query,
-        f"✨ <b>{item.name}</b> به سطح <code>+{item.level}</code> ارتقا یافت!\n\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        + _item_line(item),
+        f"{head}\n\n━━━━━━━━━━━━━━━━━━━━\n" + _item_line(item),
         photo=photo_path,
         parse_mode="HTML",
         reply_markup=_item_detail_keyboard(item, len(dupes)),
@@ -476,13 +505,21 @@ async def upgrade_item_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text(f"{get_emoji('collection')} برای ارتقا از /inventory استفاده کن.", parse_mode="HTML")
         return
     try:
-        item = await run_db(
+        result = await run_db(
             _upgrade_item_sync, update.effective_user, int(context.args[0]), int(context.args[1])
         )
     except GameError as exc:
         await update.message.reply_text(alert_text(exc, 3500))
         return
-    await update.message.reply_text(f"✨ <b>{item.name}</b> به سطح <code>+{item.level}</code> ارتقا یافت!", parse_mode="HTML")
+    item = result["item"]
+    if result["success"]:
+        await update.message.reply_text(
+            f"✨ <b>{item.name}</b> به سطح <code>+{item.level}</code> ارتقا یافت!", parse_mode="HTML",
+        )
+    else:
+        await update.message.reply_text(
+            f"💥 ارتقا شکست خورد — <b>{item.name}</b> و تکراری سالم موندن.", parse_mode="HTML",
+        )
 
 
 def _forge_home_sync(tg_user):
@@ -491,16 +528,22 @@ def _forge_home_sync(tg_user):
 
 
 def _forge_home_render(user, counts: dict) -> tuple[str, InlineKeyboardMarkup]:
+    from game import forge_mats
+
+    mats = forge_mats.snapshot(user)
     text = (
         "⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "<blockquote>با <b>طلا</b> سطح تجهیزات را ارتقا دهید، یا با «🔗 ترکیب هم‌نوع» یک تجهیزات را "
-        "قربانی دیگری کنید (ریسک شکست دارد).</blockquote>\n\n"
-        f"💰 طلای شما: <code>{user.coins:,} طلا</code>\n"
+        "قربانی دیگری کنید (ریسک شکست دارد). از +۲۱ خردهٔ ستاره هم لازم است.</blockquote>\n\n"
+        f"💰 طلا: <code>{user.coins:,}</code>\n"
+        f"{get_emoji('metal_dust')} خاکه: <code>{mats['metal_dust']:,}</code> · "
+        f"{get_emoji('star_shard')} خرده: <code>{mats['star_shards']:,}</code>\n"
+        f"{get_emoji('star_core')} هسته: <code>{mats['star_cores']:,}</code> · "
+        f"{get_emoji('cosmic_fragment')} تکه کیهان: <code>{mats['cosmic_fragments']:,}</code>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "یک دسته را انتخاب کنید:"
     )
-    # a 2×2 grid of the four equipment types, each showing how many are upgradeable
     slots = constants.EQUIPMENT_SLOTS
     rows = []
     for i in range(0, len(slots), 2):
@@ -511,6 +554,13 @@ def _forge_home_render(user, counts: dict) -> tuple[str, InlineKeyboardMarkup]:
                 style=NAV, callback_data=f"forge_cat:{slot}:all:0",
             ))
         rows.append(row)
+    rows.append([
+        btn("ذوب در کوره", emoji_key="btn_forge", style=BUILD, callback_data="melt:menu"),
+        btn("تکامل", emoji_key="btn_rarity_titan", style=CONFIRM, callback_data="asc:home"),
+    ])
+    rows.append([
+        btn("تبدیل مواد", emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
+    ])
     rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
     return text, InlineKeyboardMarkup(rows)
 
@@ -531,15 +581,16 @@ def _forge_cat_render(user, slot, counts: dict, chunk: list, filt: str, page: in
     # rarity tabs (only what the player owns in this slot) + «همه», like the collection
     tabs = [btn(("• " if filt == "all" else "") + f"همه ({sum(counts.values())})",
                 style=NAV, callback_data=f"forge_cat:{slot}:all:0")]
-    for r in reversed(constants.RARITY_ORDER):
+    for r in reversed(constants.EQUIP_RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
-            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+            label = constants.equip_rarity_label(r).split()[-1]
+            tabs.append(btn(f"{mark}{label} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
                             style=NAV, callback_data=f"forge_cat:{slot}:{r}:0"))
     rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
     for i in chunk:
         rows.append([btn(
-            f"{constants.RARITY_LABELS[i.rarity]} {i.name} +{i.level}",
+            f"{constants.equip_rarity_label(i.rarity)} {i.name} +{i.level}",
             style=LIST, callback_data=f"forge_pick:{i.id}",
         )])
     nav = []
@@ -551,7 +602,7 @@ def _forge_cat_render(user, slot, counts: dict, chunk: list, filt: str, page: in
         rows.append(nav)
     rows.append([back_btn("menu:blacksmith", "بازگشت به دسته‌ها")])
     page_note = f"  (صفحه {page + 1}/{total_pages})" if total_pages > 1 else ""
-    rarity_note = "" if filt == "all" else f" · {constants.RARITY_LABELS[filt]}"
+    rarity_note = "" if filt == "all" else f" · {constants.equip_rarity_label(filt)}"
     text = f"⚒ <b>آهنگری — {label}</b>{rarity_note}{page_note}\nنایابی رو انتخاب کن، بعد رو آیتم بزن:"
     return text, InlineKeyboardMarkup(rows)
 
@@ -590,17 +641,29 @@ def _forge_detail_sync(tg_user, item_id):
 def _forge_detail_text(user, item, preview) -> str:
     fail_pct = round(preview["fail_chance"] * 100)
     risk = "بدون ریسک ✅" if fail_pct == 0 else f"شانس شکست: <code>{fail_pct}٪</code> ⚠️"
+    mat_bits = []
+    if preview.get("shards"):
+        mat_bits.append(f"{get_emoji('star_shard')} خرده: <code>{preview['shards']}</code>")
+    if preview.get("dust"):
+        mat_bits.append(f"{get_emoji('metal_dust')} خاکه: <code>{preview['dust']:,}</code>")
+    if preview.get("cores"):
+        mat_bits.append(f"{get_emoji('star_core')} هسته: <code>{preview['cores']}</code>")
+    mats_line = ("\n" + " · ".join(mat_bits)) if mat_bits else ""
+    tip = (
+        "در صورت شکست، طلا و مواد می‌سوزه ولی سطح بالا نمی‌ره."
+        if preview.get("ascended") or preview.get("shards")
+        else "در صورت شکست، طلا خرج می‌شه ولی سطح بالا نمی‌ره.\nراه بی‌ریسک، ارتقا با نمونه‌ی تکراری از «🎒 تجهیزات» است."
+    )
     return (
         f"⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"{_item_line(item)}\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"🎯 ارتقا به سطح: <code>+{preview['target_level']}</code>\n"
-        f"💰 هزینه ارتقا: <code>{preview['cost']:,} طلا</code>\n"
-        f"💼 موجودی شما: <code>{user.coins:,} طلا</code>\n"
+        f"💰 هزینه: <code>{preview['cost']:,} طلا</code>{mats_line}\n"
+        f"💼 طلای شما: <code>{user.coins:,}</code>\n"
         f"🎲 وضعیت ریسک: {risk}\n\n"
-        "<blockquote>در صورت شکست، طلا خرج می‌شه ولی سطح بالا نمی‌ره.\n"
-        "راه بی‌ریسک، ارتقا با نمونه‌ی تکراری از «🎒 تجهیزات» است.</blockquote>"
+        f"<blockquote>{tip}</blockquote>"
     )
 
 
@@ -827,12 +890,465 @@ async def forge_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
 
 
+# ── «ذوب در کوره» ─────────────────────────────────────────────────────────────
+_MELT_LABELS = _RCY_LABELS
+
+
+def _melt_summary_sync(tg_user):
+    from game.equipment import melt_summary
+
+    user, _ = get_or_create_user(tg_user)
+    return melt_summary(user)
+
+
+def _melt_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
+    lines = ([note, ""] if note else []) + [
+        f"🔥 <b>ذوب در کوره</b>", _RCY_DIV,
+        "<blockquote>تجهیزاتِ پوشیده‌نشده رو به "
+        f"{get_emoji('metal_dust')} خاکه‌ی فلز و {get_emoji('star_shard')} خرده‌ی ستاره تبدیل کن. "
+        "تایتان و کیهانی ذوب نمی‌شن.</blockquote>",
+        _RCY_DIV,
+        "<b>خاکه‌ی هر تجهیزات (+۱):</b>",
+    ]
+    for rarity in constants.RARITY_ORDER:
+        lines.append(
+            f"{constants.RARITY_LABELS[rarity]}: <code>{constants.EQUIP_MELT_DUST[rarity]}</code> خاکه"
+        )
+    lines.append(_RCY_DIV)
+    rows = []
+    for key in ("low", "common", "rare", "epic", "legendary", "mythic"):
+        count, dust, shards = summary.get(key, (0, 0, 0))
+        if count:
+            shard_bit = f" · ~{shards} خرده" if shards else ""
+            rows.append([btn(
+                f"{_MELT_LABELS[key]} ({count}) · {dust:,} خاکه{shard_bit}",
+                style=BUILD, callback_data=f"melt:ask:{key}",
+            )])
+    if not rows:
+        lines.append("<i>تجهیزات پوشیده‌نشده‌ای برای ذوب نداری.</i>")
+    rows.append([btn("تبدیل مواد", emoji_key="btn_forge", style=SHOP, callback_data="melt:craft")])
+    rows.append([back_btn("menu:blacksmith", "بازگشت به آهنگری")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def melt_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    summary = await run_db(_melt_summary_sync, update.effective_user)
+    text, keyboard = _melt_menu_render(summary)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
+
+async def melt_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    key = query.data.split(":")[2]
+    summary = await run_db(_melt_summary_sync, update.effective_user)
+    count, dust, shards = summary.get(key, (0, 0, 0))
+    if not count:
+        await query.answer("تجهیزات پوشیده‌نشده‌ای از این دسته نداری.", show_alert=True)
+        return
+    await query.answer()
+    shard_line = f"\n{get_emoji('star_shard')} خرده‌ی تخمینی: <code>~{shards}</code>" if shards else ""
+    text = "\n".join([
+        "🔥 <b>ذوب در کوره</b>", _RCY_DIV,
+        f"دسته: <b>{_MELT_LABELS.get(key, key)}</b>",
+        f"🛡 تعداد: <code>{count:,}</code> تجهیزات پوشیده‌نشده",
+        f"{get_emoji('metal_dust')} خاکه: <code>{dust:,}</code>{shard_line}",
+        _RCY_DIV,
+        "⚠️ این کار برگشت‌پذیر نیست؛ تجهیزات ذوب‌شده پاک می‌شن.",
+    ])
+    keyboard = InlineKeyboardMarkup([
+        [btn(f"ذوب ({count:,})", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"melt:do:{key}")],
+        [back_btn("melt:menu", "انصراف")],
+    ])
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
+
+def _melt_do_sync(tg_user, key):
+    from game.equipment import melt_summary, melt_to_mats
+
+    user, _ = get_or_create_user(tg_user)
+    res = melt_to_mats(user, key)
+    return res, melt_summary(user)
+
+
+async def melt_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    key = query.data.split(":")[2]
+    try:
+        res, summary = await run_db(_melt_do_sync, update.effective_user, key)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("✅ ذوب شد!")
+    note = (
+        f"✅ <b>{res['count']:,}</b> تجهیز ذوب شد → "
+        f"<code>{res['dust']:,}</code> خاکه"
+        + (f"، <code>{res['shards']}</code> خرده" if res["shards"] else "")
+        + "."
+    )
+    text, keyboard = _melt_menu_render(summary, note)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
+
+def _melt_craft_sync(tg_user):
+    from game import forge_mats
+
+    user, _ = get_or_create_user(tg_user)
+    return forge_mats.snapshot(user)
+
+
+def _melt_craft_render(mats: dict) -> tuple[str, InlineKeyboardMarkup]:
+    text = "\n".join([
+        f"🧪 <b>تبدیل مواد کوره</b>", _RCY_DIV,
+        f"{get_emoji('metal_dust')} خاکه: <code>{mats['metal_dust']:,}</code>",
+        f"{get_emoji('star_shard')} خرده: <code>{mats['star_shards']:,}</code>",
+        f"{get_emoji('star_core')} هسته: <code>{mats['star_cores']:,}</code>",
+        f"{get_emoji('cosmic_fragment')} تکه کیهان: <code>{mats['cosmic_fragments']:,}</code>",
+        _RCY_DIV,
+        f"۵۰۰ خاکه → ۱ خرده (امروز: <code>{mats['dust_converts_left']}</code> باقی)",
+        f"۲۵ خرده → ۱ هسته (این هفته: <code>{mats['shard_converts_left']}</code> باقی)",
+    ])
+    rows = [
+        [btn("خاکه → خرده", emoji_key="btn_forge", style=BUILD, callback_data="melt:c2s")],
+        [btn("خرده → هسته", emoji_key="btn_forge", style=BUILD, callback_data="melt:s2c")],
+        [back_btn("melt:menu", "بازگشت")],
+    ]
+    return text, InlineKeyboardMarkup(rows)
+
+
+async def melt_craft_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    mats = await run_db(_melt_craft_sync, update.effective_user)
+    text, kb = _melt_craft_render(mats)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _melt_convert_sync(tg_user, kind):
+    from game import forge_mats
+
+    user, _ = get_or_create_user(tg_user)
+    if kind == "c2s":
+        return forge_mats.convert_dust_to_shard(user)
+    return forge_mats.convert_shard_to_core(user)
+
+
+async def melt_convert_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    kind = query.data.split(":")[1]
+    try:
+        res = await run_db(_melt_convert_sync, update.effective_user, kind)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("✅ تبدیل شد!")
+    text, kb = _melt_craft_render(res["mats"])
+    note = (
+        f"✅ {res['times']}× تبدیل شد."
+        if kind == "c2s"
+        else f"✅ {res['times']}× هسته ساخته شد."
+    )
+    await safe_edit_message_text(query, note + "\n\n" + text, parse_mode="HTML", reply_markup=kb)
+
+
+# ── «تکامل» تایتان / کیهانی ───────────────────────────────────────────────────
+_ASC_SEL = "asc_sel"
+
+
+def _asc_home_sync(tg_user):
+    from game.blacksmith import ascend_bases
+    from game import forge_mats
+
+    user, _ = get_or_create_user(tg_user)
+    return {
+        "user": user,
+        "mats": forge_mats.snapshot(user),
+        "titan_bases": ascend_bases(user, "titan"),
+        "cosmic_bases": ascend_bases(user, "cosmic"),
+    }
+
+
+def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
+    mats = data["mats"]
+    t_cfg, c_cfg = constants.EQUIP_ASCEND_TITAN, constants.EQUIP_ASCEND_COSMIC
+    lines = [
+        "🔱 <b>تکامل تجهیزات</b>", _RCY_DIV,
+        "<blockquote>۳ اساطیری +۲۵ → تایتان · ۳ تایتان +۱۰ + تکه کیهان → کیهانی. "
+        "۱۰۰٪ موفق، برگشت‌پذیر نیست.</blockquote>",
+        _RCY_DIV,
+        f"{get_emoji('metal_dust')} خاکه <code>{mats['metal_dust']:,}</code> · "
+        f"{get_emoji('star_core')} هسته <code>{mats['star_cores']:,}</code> · "
+        f"{get_emoji('cosmic_fragment')} تکه <code>{mats['cosmic_fragments']:,}</code>",
+        f"💰 طلا: <code>{data['user'].coins:,}</code>",
+        _RCY_DIV,
+        f"تایتان نیاز: {t_cfg['cores']} هسته، {t_cfg['dust']:,} خاکه، {t_cfg['gold']:,} طلا",
+        f"کیهانی نیاز: {c_cfg['fragments']} تکه، {c_cfg['cores']} هسته، "
+        f"{c_cfg['dust']:,} خاکه، {c_cfg['gold']:,} طلا",
+    ]
+    rows = [
+        [btn(
+            f"تکامل به تایتان ({len(data['titan_bases'])} پایه)",
+            emoji_key="btn_rarity_titan", style=CONFIRM, callback_data="asc:pick:titan",
+        )],
+        [btn(
+            f"تکامل به کیهانی ({len(data['cosmic_bases'])} پایه)",
+            emoji_key="btn_rarity_cosmic", style=CONFIRM, callback_data="asc:pick:cosmic",
+        )],
+        [back_btn("menu:blacksmith", "بازگشت به آهنگری")],
+    ]
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def asc_home_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    data = await run_db(_asc_home_sync, update.effective_user)
+    text, kb = _asc_home_render(data)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _asc_pick_sync(tg_user, kind):
+    from game.blacksmith import ascend_bases
+
+    user, _ = get_or_create_user(tg_user)
+    return user, ascend_bases(user, kind)
+
+
+async def asc_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    kind = query.data.split(":")[2]
+    user, bases = await run_db(_asc_pick_sync, update.effective_user, kind)
+    if not bases:
+        await query.answer(
+            "هیچ پایه‌ی مناسبی نداری (اساطیری +۲۵ یا تایتان +۱۰).", show_alert=True,
+        )
+        return
+    await query.answer()
+    context.user_data[_ASC_SEL] = {"kind": kind, "base": None, "sacs": []}
+    label = "تایتان" if kind == "titan" else "کیهانی"
+    rows = [[btn(
+        f"{constants.EQUIPMENT_SLOT_LABELS[b.slot]} {b.name} +{b.level}"
+        + (" ✓" if b.equipped_on_id else ""),
+        style=LIST, callback_data=f"asc:base:{kind}:{b.id}",
+    )] for b in bases[:20]]
+    rows.append([back_btn("asc:home", "بازگشت")])
+    await safe_edit_message_text(
+        query,
+        f"🔱 پایهٔ تکامل به <b>{label}</b> را انتخاب کن "
+        f"(پایه می‌تونه پوشیده باشه):",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+
+
+def _asc_sac_page_sync(tg_user, kind, base_id, page):
+    from game.blacksmith import ascend_sacrifice_page
+
+    user, _ = get_or_create_user(tg_user)
+    base, chunk, total = ascend_sacrifice_page(user, base_id, offset=page * 8, limit=8)
+    return user, base, chunk, total, page
+
+
+async def asc_base_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, kind, base_id = query.data.split(":")
+    base_id = int(base_id)
+    store = context.user_data.setdefault(_ASC_SEL, {"kind": kind, "base": None, "sacs": []})
+    store["kind"] = kind
+    store["base"] = base_id
+    store["sacs"] = []
+    try:
+        user, base, chunk, total, page = await run_db(
+            _asc_sac_page_sync, update.effective_user, kind, base_id, 0,
+        )
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _asc_sac_render(kind, base, chunk, total, page, store["sacs"])
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _asc_sac_render(kind, base, chunk, total, page, selected: list[int]):
+    need = 2
+    lines = [
+        f"🔱 قربانی‌ها برای «{base.name}»",
+        f"اسلات: {constants.EQUIPMENT_SLOT_LABELS[base.slot]} · انتخاب‌شده: <code>{len(selected)}/{need}</code>",
+        _RCY_DIV,
+        "دو تجهیز پوشیده‌نشده‌ی هم‌اسلات را انتخاب کن:",
+    ]
+    rows = []
+    for it in chunk:
+        mark = "✅ " if it.id in selected else ""
+        rows.append([btn(
+            f"{mark}{it.name} +{it.level} #{it.id}",
+            style=CONFIRM if it.id in selected else LIST,
+            callback_data=f"asc:tog:{kind}:{base.id}:{it.id}:{page}",
+        )])
+    nav = []
+    pages = max(1, (total + 7) // 8)
+    if page > 0:
+        nav.append(btn("قبلی", emoji_key="btn_prev", style=NAV,
+                       callback_data=f"asc:sac:{kind}:{base.id}:{page - 1}"))
+    if page + 1 < pages:
+        nav.append(btn("بعدی", emoji_key="btn_next", style=NAV,
+                       callback_data=f"asc:sac:{kind}:{base.id}:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    if len(selected) == need:
+        rows.append([btn("ادامه — تأیید", emoji_key="btn_confirm", style=CONFIRM,
+                         callback_data=f"asc:confirm:{kind}:{base.id}")])
+    rows.append([back_btn(f"asc:pick:{kind}", "عوض کردن پایه")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def asc_sac_page_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, kind, base_id, page = query.data.split(":")
+    store = context.user_data.get(_ASC_SEL) or {"sacs": []}
+    try:
+        user, base, chunk, total, page = await run_db(
+            _asc_sac_page_sync, update.effective_user, kind, int(base_id), int(page),
+        )
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _asc_sac_render(kind, base, chunk, total, page, store.get("sacs", []))
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+async def asc_tog_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, kind, base_id, item_id, page = query.data.split(":")
+    item_id, base_id, page = int(item_id), int(base_id), int(page)
+    store = context.user_data.setdefault(_ASC_SEL, {"kind": kind, "base": base_id, "sacs": []})
+    sacs = store.setdefault("sacs", [])
+    if item_id in sacs:
+        sacs.remove(item_id)
+    elif len(sacs) < 2:
+        sacs.append(item_id)
+    else:
+        await query.answer("فقط ۲ قربانی لازم است.", show_alert=True)
+        return
+    try:
+        user, base, chunk, total, page = await run_db(
+            _asc_sac_page_sync, update.effective_user, kind, base_id, page,
+        )
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _asc_sac_render(kind, base, chunk, total, page, sacs)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _asc_confirm_sync(tg_user, kind, base_id, sac_ids):
+    from game.blacksmith import ascend_preview
+
+    user, _ = get_or_create_user(tg_user)
+    return ascend_preview(user, kind, base_id, sac_ids)
+
+
+async def asc_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, kind, base_id = query.data.split(":")
+    store = context.user_data.get(_ASC_SEL) or {}
+    sacs = store.get("sacs") or []
+    try:
+        preview = await run_db(_asc_confirm_sync, update.effective_user, kind, int(base_id), sacs)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    cfg = preview["cfg"]
+    label = "تایتان" if kind == "titan" else "کیهانی"
+    missing = ("\n❌ کمبود:\n" + "\n".join(preview["missing"])) if preview["missing"] else ""
+    text = "\n".join([
+        f"⚠️ <b>تأیید تکامل به {label}</b>", _RCY_DIV,
+        f"پایه: {_item_line(preview['base'])}",
+        f"قربانی‌ها: {', '.join(f'{s.name}#{s.id}' for s in preview['sacrifices'])}",
+        _RCY_DIV,
+        f"💪 قدرت: <code>{preview['power_before']}</code> → <code>{preview['power_after']}</code>",
+        f"💰 طلا: <code>{cfg['gold']:,}</code>",
+        f"{get_emoji('metal_dust')} خاکه: <code>{cfg['dust']:,}</code>",
+        f"{get_emoji('star_core')} هسته: <code>{cfg['cores']}</code>",
+        *(
+            [f"{get_emoji('cosmic_fragment')} تکه کیهان: <code>{cfg.get('fragments', 0)}</code>"]
+            if kind == "cosmic" else []
+        ),
+        _RCY_DIV,
+        "این کار برگشت‌پذیر نیست." + missing,
+    ])
+    rows = []
+    if preview["ok"]:
+        rows.append([btn(
+            f"تکامل به {label}", emoji_key="btn_confirm", style=CONFIRM,
+            callback_data=f"asc:do:{kind}:{base_id}",
+        )])
+    rows.append([back_btn(f"asc:base:{kind}:{base_id}", "بازگشت")])
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+
+
+def _asc_do_sync(tg_user, kind, base_id, sac_ids):
+    from game.blacksmith import ascend_to_cosmic, ascend_to_titan
+
+    user, _ = get_or_create_user(tg_user)
+    if kind == "titan":
+        return ascend_to_titan(user, base_id, sac_ids)
+    return ascend_to_cosmic(user, base_id, sac_ids)
+
+
+async def asc_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, kind, base_id = query.data.split(":")
+    store = context.user_data.get(_ASC_SEL) or {}
+    sacs = store.get("sacs") or []
+    try:
+        result = await run_db(_asc_do_sync, update.effective_user, kind, int(base_id), sacs)
+    except GameError as exc:
+        from bot.handlers.shop import show_gold_error
+
+        if await show_gold_error(query, exc):
+            return
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    context.user_data.pop(_ASC_SEL, None)
+    item = result["item"]
+    label = "تایتان" if kind == "titan" else "کیهانی"
+    await query.answer(f"🔱 تکامل به {label} موفق!")
+    text = "\n".join([
+        f"✨ <b>تکامل به {label} موفق!</b>", _RCY_DIV,
+        _item_line(item),
+        _RCY_DIV,
+        f"💪 قدرت: <code>{result['power_before']}</code> → <code>{result['power_after']}</code>",
+        ("🟢 همچنان پوشیده است." if result["still_equipped"] else ""),
+    ])
+    await safe_edit_message_text(
+        query, text, parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("asc:home", "تکامل"), back_btn("menu:blacksmith", "آهنگری")]]),
+    )
+
+
 def register(application) -> None:
     application.add_handler(CommandHandler("inventory", inventory_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("blacksmith", hall_gated("blacksmith", blacksmith_panel), filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(recycle_menu_callback, pattern=r"^rcy:menu$"))
     application.add_handler(CallbackQueryHandler(recycle_ask_callback, pattern=r"^rcy:ask:[a-z]+$"))
     application.add_handler(CallbackQueryHandler(recycle_do_callback, pattern=r"^rcy:do:[a-z]+$"))
+    application.add_handler(CallbackQueryHandler(melt_menu_callback, pattern=r"^melt:menu$"))
+    application.add_handler(CallbackQueryHandler(melt_ask_callback, pattern=r"^melt:ask:[a-z]+$"))
+    application.add_handler(CallbackQueryHandler(melt_do_callback, pattern=r"^melt:do:[a-z]+$"))
+    application.add_handler(CallbackQueryHandler(melt_craft_callback, pattern=r"^melt:craft$"))
+    application.add_handler(CallbackQueryHandler(melt_convert_callback, pattern=r"^melt:c2s$|^melt:s2c$"))
+    application.add_handler(CallbackQueryHandler(asc_home_callback, pattern=r"^asc:home$"))
+    application.add_handler(CallbackQueryHandler(asc_pick_callback, pattern=r"^asc:pick:(titan|cosmic)$"))
+    application.add_handler(CallbackQueryHandler(asc_base_callback, pattern=r"^asc:base:(titan|cosmic):\d+$"))
+    application.add_handler(CallbackQueryHandler(asc_sac_page_callback, pattern=r"^asc:sac:(titan|cosmic):\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(asc_tog_callback, pattern=r"^asc:tog:(titan|cosmic):\d+:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(asc_confirm_callback, pattern=r"^asc:confirm:(titan|cosmic):\d+$"))
+    application.add_handler(CallbackQueryHandler(asc_do_callback, pattern=r"^asc:do:(titan|cosmic):\d+$"))
     application.add_handler(CallbackQueryHandler(forge_pick_callback, pattern=r"^forge_pick:"))
     application.add_handler(CallbackQueryHandler(forge_cat_callback, pattern=r"^forge_cat:"))
     application.add_handler(CallbackQueryHandler(forge_do_callback, pattern=r"^forge_do:"))

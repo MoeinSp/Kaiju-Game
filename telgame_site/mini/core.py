@@ -488,6 +488,8 @@ def meta() -> dict:
             "elements": {k: {"label": constants.ELEMENT_WORDS[k]} for k in constants.ELEMENT_LABELS},
             "rarities": {k: {"label": word(v)} for k, v in constants.RARITY_LABELS.items()},
             "rarity_order": list(constants.RARITY_ORDER),
+            "equip_rarities": {k: {"label": word(v)} for k, v in constants.EQUIP_RARITY_LABELS.items()},
+            "equip_rarity_order": list(constants.EQUIP_RARITY_ORDER),
             "slots": {k: {"label": word(v)} for k, v in constants.EQUIPMENT_SLOT_LABELS.items()},
             "strong_against": constants.ELEMENT_STRONG_AGAINST,
         }

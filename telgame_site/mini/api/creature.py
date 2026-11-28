@@ -625,18 +625,22 @@ def forge_list(request, user):
 
 def _dry_merge(user: User, item: Equipment, dupe: Equipment) -> dict:
     """Price / refusal of «ارتقا با نمونه مشابه»: `upgrade_item` itself, rolled back."""
-    from game.equipment import upgrade_item
+    from game.equipment import upgrade_item, upgrade_preview
 
+    preview = upgrade_preview(item)
     u = copy.copy(user)
     try:
         with transaction.atomic():
             upgrade_item(u, item.id, dupe.id)
             transaction.set_rollback(True)
     except InsufficientGoldError as exc:
-        return {"ok": False, "cost": exc.need, "why": clean(exc), "gold": True}
+        return {"ok": False, "cost": exc.need, "why": clean(exc), "gold": True,
+                "shards": preview["shards"], "fail_chance": preview["fail_chance"]}
     except GameError as exc:
-        return {"ok": False, "cost": None, "why": clean(exc), "gold": False}
-    return {"ok": True, "cost": user.coins - u.coins, "why": "", "gold": False}
+        return {"ok": False, "cost": None, "why": clean(exc), "gold": False,
+                "shards": preview["shards"], "fail_chance": preview["fail_chance"]}
+    return {"ok": True, "cost": preview["gold"], "why": "", "gold": False,
+            "shards": preview["shards"], "fail_chance": preview["fail_chance"]}
 
 
 def _item_view(user: User, item: Equipment) -> dict:
@@ -723,10 +727,13 @@ def merge(request, user, data):
     it = own_equipment(user, need_int(data, "item", 1))
     dupe = own_equipment(user, need_int(data, "dupe", 1))
     level_before, power_before, coins_before = it.level, equipment_power(it), User.objects.get(id=user.id).coins
-    upgraded = upgrade_item(user, it.id, dupe.id)
+    result = upgrade_item(user, it.id, dupe.id)
+    upgraded = result["item"]
     out = _fresh_item_view(user, it.id)
     out["done"] = {
-        "kind": "merge", "success": True, "cost": coins_before - out["smith"]["coins"],
+        "kind": "merge", "success": result["success"],
+        "cost": coins_before - out["smith"]["coins"],
+        "shards": result.get("shards", 0), "fail_chance": result.get("fail_chance", 0),
         "level_before": level_before, "level_after": upgraded.level,
         "power_before": power_before, "power_after": equipment_power(upgraded),
     }

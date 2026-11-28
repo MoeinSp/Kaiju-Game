@@ -140,6 +140,55 @@ RARITY_STAT_MULTIPLIER = {
     "mythic": 2.0,
 }
 
+# ── Equipment-only rarities above mythic (never on kaiju, never rolled as drops) ─
+# Mythic +25 multiplier = 2.0 × (1 + 24×0.15) = 9.2 — that is the 100% baseline.
+# Ascended curve is (start_mult, per_level_growth, max_level) so power =
+#   start × (1 + (level-1) × growth) × EQUIPMENT_BASE_BONUS[stat]
+# Tuned vs mythic+25: titan+1≈110%, +10≈140%; cosmic+1≈155%, +10≈200%.
+EQUIP_RARITY_ORDER = RARITY_ORDER + ["titan", "cosmic"]
+EQUIP_RARITY_LABELS = {
+    **RARITY_LABELS,
+    "titan": "🔱 تایتان",
+    "cosmic": "🌌 کیهانی",
+}
+EQUIP_RARITY_STAT_MULTIPLIER = {
+    **RARITY_STAT_MULTIPLIER,
+    # titan/cosmic ignore this table — EQUIP_ASCENDED_CURVE replaces both rarity×level
+}
+EQUIP_ASCENDED_CURVE = {
+    "titan": (10.12, 0.0303, 10),
+    "cosmic": (14.26, 0.0323, 10),
+}
+EQUIP_ASCENDED_RARITIES = frozenset(EQUIP_ASCENDED_CURVE)
+EQUIP_MELT_DUST = {"common": 1, "rare": 3, "epic": 8, "legendary": 25, "mythic": 80}
+EQUIP_MELT_LEVEL_BONUS = 0.5
+EQUIP_MELT_MYTHIC_SHARDS = 1          # base shards per melted mythic
+EQUIP_MELT_MYTHIC_SHARD_BONUS_AT = 20  # +1 shard when mythic level ≥ this
+EQUIP_MELT_LEGENDARY_SHARD_CHANCE = 0.20
+EQUIP_DUST_PER_SHARD = 500
+EQUIP_DUST_TO_SHARD_DAILY = 10
+EQUIP_SHARDS_PER_CORE = 25
+EQUIP_SHARD_TO_CORE_WEEKLY = 2
+EQUIP_NIGHTMARE_CORE_CHANCE = 0.10
+EQUIP_ASCEND_TITAN = {
+    "cores": 3, "dust": 20_000, "gold": 250_000,
+    "need_rarity": "mythic", "need_level": 25, "sacrifices": 2,
+}
+EQUIP_ASCEND_COSMIC = {
+    "fragments": 1, "cores": 10, "dust": 100_000, "gold": 2_000_000,
+    "need_rarity": "titan", "need_level": 10, "sacrifices": 2,
+}
+EQUIP_HARD_UPGRADE_MIN_TARGET = 21
+EQUIP_HARD_SHARD_COST = {21: 1, 22: 2, 23: 3, 24: 4, 25: 5}
+EQUIP_HARD_FAIL_CHANCE = {21: 0.10, 22: 0.15, 23: 0.20, 24: 0.25, 25: 0.30}
+# Ascended upgrades (titan/cosmic +1→+10): materials scale with *current* level
+# (see titan_upgrade_cost / cosmic_upgrade_cost below).
+EQUIP_COSMIC_CORE_LEVELS = frozenset({5, 10})  # target levels that also cost 1 star core
+EQUIP_ASCENDED_FAIL_START = 0.20
+EQUIP_ASCENDED_FAIL_END = 0.40
+EQUIP_ASCEND_ANNOUNCE = True
+EQUIP_BLACKSMITH_ASCEND_LEVEL = 5  # forge must be maxed for titan/cosmic work
+
 # ── The single power anchor the whole reward economy is balanced against ──────
 # This is the combat_rating of a FULLY-maxed kaiju: a mythic 5★ at max level, every
 # body part at its 140 cap, four mythic +25 pieces, and every research track maxed
@@ -1470,7 +1519,10 @@ DIAMOND_BOX_PITY = 5
 # game.equipment.upgrade_item is for). The tradeoff is risk — past a safe floor the
 # attempt can fail and only burn the gold, so duplicates stay the reliable path. ──
 FORGE_BASE_GOLD_COST = 60  # scaled by the item's current level
-FORGE_RARITY_COST_MULT = {"common": 1.0, "rare": 1.3, "epic": 1.7, "legendary": 2.2, "mythic": 3.0}
+FORGE_RARITY_COST_MULT = {
+    "common": 1.0, "rare": 1.3, "epic": 1.7, "legendary": 2.2, "mythic": 3.0,
+    "titan": 8.0, "cosmic": 20.0,  # fallback only; ascended path uses EQUIP_*_GOLD_COST
+}
 FORGE_SAFE_LEVEL = 3  # attempts up to this target level never fail
 FORGE_FAIL_CHANCE_PER_LEVEL = 0.08  # each level past the safe floor adds this much failure chance
 FORGE_MAX_FAIL_CHANCE = 0.45
@@ -1805,6 +1857,58 @@ def forge_fail_chance(target_level: int) -> float:
     if target_level <= FORGE_SAFE_LEVEL:
         return 0.0
     return min(FORGE_MAX_FAIL_CHANCE, (target_level - FORGE_SAFE_LEVEL) * FORGE_FAIL_CHANCE_PER_LEVEL)
+
+
+def equip_rarity_label(rarity: str) -> str:
+    return EQUIP_RARITY_LABELS.get(rarity) or RARITY_LABELS.get(rarity, rarity)
+
+
+def equip_level_cap(rarity: str) -> int:
+    curve = EQUIP_ASCENDED_CURVE.get(rarity)
+    return curve[2] if curve else EQUIPMENT_MAX_LEVEL
+
+
+def hard_upgrade_shard_cost(target_level: int) -> int:
+    return EQUIP_HARD_SHARD_COST.get(target_level, 0)
+
+
+def hard_upgrade_fail_chance(target_level: int) -> float:
+    return EQUIP_HARD_FAIL_CHANCE.get(target_level, 0.0)
+
+
+def ascended_fail_chance(target_level: int) -> float:
+    """Fail chance when forging titan/cosmic toward `target_level` (2..10)."""
+    if target_level <= 1:
+        return 0.0
+    span = max(1, equip_level_cap("titan") - 1)  # 9 steps from +1→+10
+    t = min(1.0, max(0.0, (target_level - 2) / (span - 1)))
+    return EQUIP_ASCENDED_FAIL_START + t * (EQUIP_ASCENDED_FAIL_END - EQUIP_ASCENDED_FAIL_START)
+
+
+def melt_dust_for(rarity: str, level: int) -> int:
+    base = EQUIP_MELT_DUST.get(rarity, 0)
+    return round(base * (1 + EQUIP_MELT_LEVEL_BONUS * max(0, level - 1)))
+
+
+def titan_upgrade_cost(level: int) -> dict:
+    """Materials to forge a titan from `level` → level+1."""
+    return {
+        "shards": 3 + level,
+        "dust": 5_000 * level,
+        "gold": 50_000 * level,
+        "cores": 0,
+    }
+
+
+def cosmic_upgrade_cost(level: int) -> dict:
+    """Materials to forge a cosmic from `level` → level+1."""
+    target = level + 1
+    return {
+        "shards": 6 + 2 * level,
+        "dust": 25_000 * level,
+        "gold": 200_000 * level,
+        "cores": 1 if target in EQUIP_COSMIC_CORE_LEVELS else 0,
+    }
 
 
 def upgrade_cost(current_level: int) -> int:

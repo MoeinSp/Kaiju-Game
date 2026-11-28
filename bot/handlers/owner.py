@@ -724,6 +724,7 @@ _ISH_PRESETS = {
     "dna": [50, 100, 200, 500, 1000],
     "dungeon_keys": [1, 2, 3, 5],
     "shadow_cores": [1, 2, 3, 5, 10],
+    "cosmic_fragments": [1, 2, 3, 5],
 }
 # quick price presets for the button-driven price picker (💎, 🪙 and real-money Toman)
 _ISH_PRICE_DIAMONDS = [10, 50, 100, 200, 300, 500, 800, 1000, 2000]
@@ -733,6 +734,7 @@ _ISH_CTYPE_LABELS = {
     "coins": f"{get_emoji('coin')} طلا", "diamonds": f"{get_emoji('diamond')} جم", "dna": f"{get_emoji('dna')} دی‌ان‌ای",
     "speedup": "⏱ کارت سرعت", "creature": "🐉 هیولا", "equipment": f"{get_emoji('atk')} تجهیزات",
     "chest": "📦 جعبه", "vip": "👑 اشتراک VIP", "dungeon_keys": "🗝 کلید سیاه‌چال", "shadow_cores": "🌑 هسته‌ی سایه",
+    "cosmic_fragments": "🌌 تکه‌ی کیهان",
 }
 _ISH_VIP_DAYS = [3, 7, 15, 30]
 
@@ -1028,7 +1030,8 @@ async def itemshop_builder_callback(update: Update, context: ContextTypes.DEFAUL
         await _ish_show_home(update, context)
         return
     if verb == "addc":
-        kinds = ["coins", "diamonds", "dna", "speedup", "creature", "equipment", "chest", "dungeon_keys", "shadow_cores"]
+        kinds = ["coins", "diamonds", "dna", "speedup", "creature", "equipment", "chest",
+                 "dungeon_keys", "shadow_cores", "cosmic_fragments"]
         if draft.get("target") != "daily":   # VIP days only in packs and gifts
             kinds.append("vip")
         rows = [[btn(_ISH_CTYPE_LABELS[k], style=ADMIN, callback_data=f"ish:ct:{k}") for k in kinds[i:i + 2]]

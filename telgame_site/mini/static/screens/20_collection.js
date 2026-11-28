@@ -172,7 +172,7 @@
               : K.state("chest", "هنوز تجهیزاتی نداری", "از شکار، جعبه‌ها و فروشگاه تجهیزات می‌گیری."));
         }
         root.innerHTML = '<div class="row">' + chip("", f.slot, "slot", "همه") + Object.keys(K.meta.slots).map(function (k) { return chip(k, f.slot, "slot", K.esc(K.slotLabel(k)), K.SLOT_ICON[k]); }).join("") + "</div>" +
-          '<div class="row">' + chip("", f.rarity, "erarity", "همه‌ی رده‌ها") + K.meta.rarity_order.slice().reverse().map(function (k) { return chip(k, f.rarity, "erarity", K.esc(K.rarLabel(k)), "gem", "c-" + k); }).join("") + "</div>" +
+          '<div class="row">' + chip("", f.rarity, "erarity", "همه‌ی رده‌ها") + (K.equipRarityOrder ? K.equipRarityOrder() : K.meta.rarity_order).slice().reverse().map(function (k) { return chip(k, f.rarity, "erarity", K.esc(K.rarLabel(k)), "gem", "c-" + k); }).join("") + "</div>" +
           '<button class="btn ghost block mb" data-act="rcy-open">' + K.ic("coin") + "بازیافت تجهیزات اضافه به طلا</button>" +
           '<div id="eq-list"></div>';
         drawList(true);

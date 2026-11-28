@@ -730,6 +730,7 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
     reached = state["room"] if endless else min(state["room"], ROOMS + 1)
     prof.best_room = max(prof.best_room, reached)
     unlocked_tier = None
+    star_core_drop = False
     if status == DungeonRun.WON:
         prof.clears += 1
         rank = _DIFF_RANK.get(run.difficulty, 1)
@@ -737,6 +738,13 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
             prof.best_difficulty = rank
             nxt = [k for k, d in DIFFICULTIES.items() if d["need"] == rank]
             unlocked_tier = DIFFICULTIES[nxt[0]]["label"] if nxt else None
+        # Phase 1: 10% star-core drip on nightmare clear. Cosmic fragments stay
+        # admin/season-only — see forge_mats.grant_cosmic_fragment.
+        # TODO(phase3): hook cosmic fragments into season / world-boss rewards.
+        if run.difficulty == "nightmare":
+            from game import forge_mats
+
+            star_core_drop = forge_mats.maybe_nightmare_core(user)
     prof.save(update_fields=["black_runes", "shadow_cores", "best_room", "clears", "best_difficulty"])
     run.status = status
     run.finished_at = timezone.now()
@@ -747,7 +755,8 @@ def _finish(user: User, run: DungeonRun, status: str) -> dict:
 
         lab.award(user, "campaign_win")
     out = {"status": status, "loot": loot, "relic": relic, "room": reached, "share": share,
-           "difficulty": run.difficulty, "badge": badge, "unlocked": unlocked_tier, "endless": endless}
+           "difficulty": run.difficulty, "badge": badge, "unlocked": unlocked_tier, "endless": endless,
+           "star_core": star_core_drop}
     if endless:
         out["floor"] = state["room"] if (status == DungeonRun.WON or state.get("phase") == "rune") else max(0, state["room"] - 1)
         out.update(record_floor(user, out["floor"]))

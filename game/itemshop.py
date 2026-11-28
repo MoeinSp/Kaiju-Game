@@ -345,7 +345,7 @@ def content_summary(contents: list[dict]) -> str:
 
 # Contents only a real-money pack used to lack: prize boxes (opened by the player), VIP days,
 # dungeon keys, shadow cores, and pick-your-species tickets. Granted by grant_contents.
-EXTRA_TYPES = ("chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick")
+EXTRA_TYPES = ("chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick", "cosmic_fragments")
 
 
 def extra_label(c: dict) -> str:
@@ -367,6 +367,8 @@ def extra_label(c: dict) -> str:
     if t == "creature_pick":
         n = max(1, int(c.get("count", 1)))
         return f"{n}× {_rarity_word(c.get('rarity') or 'mythic')} دلخواه"
+    if t == "cosmic_fragments":
+        return f"{c['amount']} تکه‌ی کیهان"
     return f"{c['amount']} هسته‌ی سایه"
 
 
@@ -499,6 +501,11 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
             field = "keys" if t == "dungeon_keys" else "shadow_cores"
             prof, _ = DungeonProfile.objects.get_or_create(user=user)
             DungeonProfile.objects.filter(pk=prof.pk).update(**{field: F(field) + int(c["amount"])})
+            notes.append(extra_label(c))
+        elif t == "cosmic_fragments":
+            from game.forge_mats import grant_cosmic_fragment
+
+            grant_cosmic_fragment(user, int(c["amount"]), reason="itemshop")
             notes.append(extra_label(c))
     if money_fields:
         user.save(update_fields=list(money_fields))

@@ -113,7 +113,10 @@ def _context(user: User) -> dict:
     from collections import Counter
 
     spare = Counter(c.rarity for c in spare_creatures(user) if c.rarity in ASKED_RARITIES)
-    gear = Counter(Equipment.objects.filter(owner=user, equipped_on__isnull=True).values_list("rarity", flat=True))
+    gear = Counter(
+        Equipment.objects.filter(owner=user, equipped_on__isnull=True, rarity__in=GEAR_VALUE)
+        .values_list("rarity", flat=True)
+    )
     from game.serums import brew_cost
 
     return {"serums": _serum_kinds(user), "spare": spare, "gear": gear, "brew": brew_cost(user)}

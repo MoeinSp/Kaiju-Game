@@ -14,6 +14,7 @@
   --text: #eaf0ff; --muted: #97a2ba; --faint: #6f7a93;   /* 7.4:1 and 4.6:1 on --bg (were 6:1 and 3.2:1) */
   --accent: #3ad6ff; --accent-2: #8f6bff; --gold: #ffc857; --good: #35d48a; --warn: #ffab3d; --bad: #ff5470;
   --common: #9aa6ba; --rare: #4a94ff; --epic: #a96bff; --legendary: #ffbe3b; --mythic: #ff4d6d;
+  --titan: #2fd6c3; --cosmic: #7b5cff;
   --fire: #ff6b3d; --water: #3aa8ff; --earth: #c1915a; --electric: #ffd84a; --crystal: #7cf0e2; --plasma: #ff62d0;
   --coin: #ffc857; --dna: #5ee6a8; --diamond: #6fd3ff; --energy: #ffd84a; --cup: #ffa94d; --xp: #b99cff;
   --tabs-h: 64px; --r: 16px; --r-sm: 12px;
@@ -68,6 +69,7 @@ img.broken { visibility: hidden; }   /* failed twice (core.js): keep the dark pl
 svg.i { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
 svg.i.f { fill: currentColor; stroke: none; }
 .c-common { color: var(--common); } .c-rare { color: var(--rare); } .c-epic { color: var(--epic); } .c-legendary { color: var(--legendary); } .c-mythic { color: var(--mythic); }
+.c-titan { color: var(--titan); } .c-cosmic { color: var(--cosmic); background: linear-gradient(90deg, #7b5cff, #ff5ce1); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-fire { color: var(--fire); } .e-water { color: var(--water); } .e-earth { color: var(--earth); } .e-electric { color: var(--electric); } .e-crystal { color: var(--crystal); } .e-plasma { color: var(--plasma); }
 
 /* ── HUD (resources) ── */
@@ -212,6 +214,9 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 .tile.common { --rc: color-mix(in srgb, var(--common) 55%, transparent); } .tile.rare { --rc: var(--rare); } .tile.epic { --rc: var(--epic); }
 .tile.legendary { --rc: var(--legendary); box-shadow: 0 0 0 1.5px var(--rc), 0 6px 22px rgba(255,190,59,.22); }
 .tile.mythic { --rc: var(--mythic); box-shadow: 0 0 0 1.5px var(--rc), 0 6px 24px rgba(255,77,109,.3); }
+.tile.titan { --rc: var(--titan); box-shadow: 0 0 0 1.5px var(--rc), 0 6px 24px rgba(47,214,195,.28); }
+.tile.cosmic { --rc: var(--cosmic); box-shadow: 0 0 0 1.5px var(--rc), 0 0 18px rgba(123,92,255,.35), 0 6px 24px rgba(255,92,225,.2); animation: cosmicGlow 3.2s ease-in-out infinite; }
+@keyframes cosmicGlow { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
 .tile.sel { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(58,214,255,.45); }
 .tile.dim { opacity: .42; }
 .tile .pic { aspect-ratio: 1 / 1; width: 100%; object-fit: cover; display: block; background: #05070c; }

@@ -71,7 +71,8 @@
   }
   function itemSub(it) { return K.esc(K.rarLabel(it.rarity)) + (it.bonus ? " · " + K.esc(it.bonus) : "") + (it.on ? " · روی " + K.esc(it.on) : ""); }
   function rarChips(counts, current, act, allCount) {
-    var ro = (K.meta.rarity_order || []).slice().reverse().filter(function (r) { return counts[r]; });
+    var order = (typeof K.equipRarityOrder === "function" ? K.equipRarityOrder() : (K.meta.rarity_order || []));
+    var ro = order.slice().reverse().filter(function (r) { return counts[r]; });
     if (ro.length < 2) return "";
     return '<div class="row"><button class="chip ' + (current ? "" : "on") + '" data-act="' + act + '" data-r="">همه <span class="num">(' + fmt(allCount) + ")</span></button>" + ro.map(function (r) {
       return '<button class="chip ' + (current === r ? "on" : "c-" + r) + '" data-act="' + act + '" data-r="' + r + '">' + K.ic("gem") + K.esc(K.rarLabel(r)) + ' <span class="num">(' + fmt(counts[r]) + ")</span></button>";

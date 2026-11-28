@@ -483,7 +483,9 @@ class Equipment(models.Model):
     template_key = models.CharField(max_length=32)
     name = models.CharField(max_length=64)
     rarity = models.CharField(max_length=16, default="common")
-    level = models.IntegerField(default=1)  # "+1" .. "+10"
+    level = models.IntegerField(default=1)  # "+1" .. "+10" (or "+25" for normal rarities)
+    # Phase 2/3: special powers / sets. Empty in phase 1 — kept so later migrations aren't needed.
+    perks = models.JSONField(default=list, blank=True)
     equipped_on = models.ForeignKey(
         Creature, null=True, blank=True, on_delete=models.SET_NULL, related_name="equipment_items"
     )
@@ -491,6 +493,22 @@ class Equipment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} +{self.level} (#{self.id})"
+
+
+class ForgeMaterials(models.Model):
+    """Kettle of forge materials earned by melting spare gear (game/forge_mats.py)."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="forge_mats")
+    metal_dust = models.BigIntegerField(default=0)
+    star_shards = models.IntegerField(default=0)
+    star_cores = models.IntegerField(default=0)
+    cosmic_fragments = models.IntegerField(default=0)
+    # daily dust→shard conversions (game day key)
+    dust_day = models.CharField(max_length=10, blank=True, default="")
+    dust_converts = models.IntegerField(default=0)
+    # weekly shard→core conversions (ISO week key)
+    shard_week = models.CharField(max_length=10, blank=True, default="")
+    shard_converts = models.IntegerField(default=0)
 
 
 class Building(models.Model):
