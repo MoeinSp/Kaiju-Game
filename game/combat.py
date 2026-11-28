@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from bio_lab.models import Creature
 from bio_lab.repository import creature_name
 from game import constants, dividers
-from game.creature import combat_rating, effective_stats
+from game.creature import combat_rating, creature_power, effective_stats
 from game.emoji import get_emoji
 from game.equipment import get_equipped_items
 
@@ -40,8 +40,10 @@ class Fighter:
     is_boss: bool = False
     phoenix_used: bool = False
     stunned: bool = False
+    stun_guard: bool = False  # just lost a turn to a stun: can't be stunned again before acting
     undying_dr_rounds: int = 0
     bleed_ticks: list | None = None  # [(dmg, rounds_left), ...]
+    items: list | None = None  # the worn gear, so the verdict uses creature_power like the cards
 
 
 def _build_fighter(creature: Creature, *, is_boss: bool = False) -> Fighter:
@@ -56,10 +58,9 @@ def _build_fighter(creature: Creature, *, is_boss: bool = False) -> Fighter:
     # venom: poison multiplier
     if "venom" in perks and stats.get("poison", 0) > 0:
         stats["poison"] = round(stats["poison"] * perk_value("venom", perks["venom"]))
-    # thunder: always act first
-    if "thunder" in perks:
-        stats["spd"] = stats["spd"] + 10_000
-    f = Fighter(creature, stats, 0, perks=perks, is_boss=is_boss, bleed_ticks=[])
+    # thunder («صاعقه») acts first: handled in the turn order, never as fake SPD — SPD feeds
+    # combat_rating, and +10,000 of it used to push the fighter straight to its power ceiling
+    f = Fighter(creature, stats, 0, perks=perks, is_boss=is_boss, bleed_ticks=[], items=items)
     f.hp = f.stats["hp"]
     f.form = 1.0
     return f
@@ -87,15 +88,18 @@ def _simulate(creature_a: Creature, creature_b: Creature, *, seed: int | None = 
         _tick_bleed(fa, fb, blow_by_blow)
         _tick_bleed(fb, fa, blow_by_blow)
         # faster attacks first; the tiny seeded tiebreak is deterministic
-        order = sorted([fa, fb], key=lambda f: (f.stats["spd"], rng.random()), reverse=True)
+        order = sorted([fa, fb], key=lambda f: (bool(_perk_lvl(f, "thunder")), f.stats["spd"], rng.random()),
+                       reverse=True)
         for attacker, defender in ((order[0], order[1]), (order[1], order[0])):
             if attacker.hp <= 0 or defender.hp <= 0:
                 continue
             if attacker.stunned:
                 attacker.stunned = False
+                attacker.stun_guard = True
                 blow_by_blow.append(f"💫 {creature_name(attacker.creature)} گیج شده — نوبت از دست رفت!")
                 continue
             _attack(attacker, defender, blow_by_blow, rng, major_only=False)
+            attacker.stun_guard = False
             if attacker.undying_dr_rounds > 0:
                 attacker.undying_dr_rounds -= 1
 
@@ -107,11 +111,10 @@ def _simulate(creature_a: Creature, creature_b: Creature, *, seed: int | None = 
     # power_a/power_b a caller displayed (bots, tower guardians). The simulated exchange
     # above is cosmetic; we make its HP report agree with the decided winner, so a
     # «می‌بری» card can never be followed by a loss.
-    # the same formula as creature_power (black-form bonus, per-creature cap)
-    pa = power_a if power_a is not None else min(constants.power_cap(creature_a),
-                                                 combat_rating(fa.stats) + constants.shadow_bonus(creature_a))
-    pb = power_b if power_b is not None else min(constants.power_cap(creature_b),
-                                                 combat_rating(fb.stats) + constants.shadow_bonus(creature_b))
+    # exactly creature_power — the number on the cards (black form, gear ceiling, perks). fa.stats
+    # carries combat-only perk tweaks (agility, venom) and must not decide the verdict
+    pa = power_a if power_a is not None else creature_power(creature_a, fa.items)
+    pb = power_b if power_b is not None else creature_power(creature_b, fb.items)
     intended = fa if constants.duel_attacker_wins(pa, creature_a.element, pb, creature_b.element) else fb
     loser = fb if intended is fa else fa
     if winner is not intended:
@@ -405,7 +408,7 @@ def _attack(
             detail.append(f"☠ اعدام! ({creature_name(defender.creature)})")
 
     # stun / thunder (not on bosses); no two stuns in a row (defender.stunned cleared on skip)
-    if not defender.is_boss and defender.hp > 0 and not defender.stunned:
+    if not defender.is_boss and defender.hp > 0 and not defender.stunned and not defender.stun_guard:
         stun_chance = 0.0
         if _perk_lvl(attacker, "stun"):
             stun_chance = max(stun_chance, perk_value("stun", _perk_lvl(attacker, "stun")))

@@ -125,27 +125,31 @@ HYBRIDS: dict[str, dict[str, Any]] = {
     },
 }
 
-# Estimated power added to combat_rating per perk level (tuned via sim; see report).
-PERK_POWER_VALUE: dict[str, tuple[int, int, int]] = {
-    "stone_skin": (18, 28, 38),
-    "sharpness": (12, 20, 28),
-    "agility": (14, 22, 32),
-    "double_strike": (22, 34, 46),
-    "reflect": (16, 24, 32),
-    "dodge": (20, 30, 40),
-    "bleed": (14, 22, 30),
-    "stun": (24, 36, 48),
-    "rage": (18, 30, 42),
-    "venom": (16, 26, 36),
-    "phoenix": (40, 55, 70),
-    "execute": (35, 50, 65),
-    "barrage": (70, 70, 70),
-    "undying": (85, 85, 85),
-    "berserk_exec": (80, 80, 80),
-    "thorn_venom": (65, 65, 65),
-    "mirror_shade": (75, 75, 75),
-    "thunder": (70, 70, 70),
+# What each perk level is worth, as a FRACTION of the kaiju's power. Duels are decided by power
+# (game.combat._simulate: the exchange is the show, power picks the winner), so this table IS a
+# perk's real strength. creature_power applies it on top of the ceiling, so a capped kaiju still
+# gains from its powers. The total is clamped at PERK_POWER_PCT_CAP.
+PERK_POWER_PCT: dict[str, tuple[float, float, float]] = {
+    "stone_skin": (0.005, 0.010, 0.015),
+    "sharpness": (0.005, 0.010, 0.015),
+    "agility": (0.005, 0.010, 0.015),
+    "double_strike": (0.008, 0.016, 0.024),
+    "reflect": (0.008, 0.016, 0.024),
+    "dodge": (0.008, 0.016, 0.024),
+    "bleed": (0.008, 0.016, 0.024),
+    "stun": (0.012, 0.024, 0.035),
+    "rage": (0.012, 0.024, 0.035),
+    "venom": (0.012, 0.024, 0.035),
+    "phoenix": (0.020, 0.035, 0.050),
+    "execute": (0.020, 0.035, 0.050),
+    "barrage": (0.060, 0.060, 0.060),
+    "undying": (0.060, 0.060, 0.060),
+    "berserk_exec": (0.060, 0.060, 0.060),
+    "thorn_venom": (0.060, 0.060, 0.060),
+    "mirror_shade": (0.060, 0.060, 0.060),
+    "thunder": (0.060, 0.060, 0.060),
 }
+PERK_POWER_PCT_CAP = 0.20
 
 _PERK_BY_RARITY: dict[str, list[str]] = {}
 for _k, _d in PERKS.items():
@@ -233,13 +237,14 @@ def aggregate_creature_perks(equipped_items: list[Equipment]) -> dict[str, int]:
     return best
 
 
-def perk_power_bonus(equipped_items: list[Equipment]) -> int:
-    total = 0
+def perk_power_pct(equipped_items: list[Equipment]) -> float:
+    """Total power fraction of the worn perks (no ORM: works on the pre-fetched items)."""
+    total = 0.0
     for key, lvl in aggregate_creature_perks(equipped_items).items():
-        vals = PERK_POWER_VALUE.get(key)
+        vals = PERK_POWER_PCT.get(key)
         if vals:
             total += vals[max(0, min(2, lvl - 1))]
-    return total
+    return min(PERK_POWER_PCT_CAP, total)
 
 
 def format_item_perk_lines(item: Equipment) -> list[str]:
@@ -372,7 +377,11 @@ def reforge(
     slots[slot_index] = {"key": key, "lvl": 1}
     item.perks = slots
     item.save(update_fields=["perks"])
-    return {"item": item, "old": old, "key": key, "lvl": 1, "slot": slot_index, "cost": cost}
+    announce = None
+    if constants.EQUIP_PERK_ANNOUNCE_LEGENDARY and PERKS.get(key, {}).get("rarity") == "legendary":
+        announce = _announce_legendary(user, item, key)
+    return {"item": item, "old": old, "key": key, "lvl": 1, "slot": slot_index, "cost": cost,
+            "announce": announce}
 
 
 @transaction.atomic
@@ -506,11 +515,15 @@ def _announce_legendary(user: User, item: Equipment, key: str) -> str:
 
     from bio_lab.repository import lab_mention
 
-    return (
+    from game.blacksmith import push_group_announcement
+
+    text = (
         f"⚡ <b>قدرت افسانه‌ای حکاکی شد!</b>\n"
         f"{lab_mention(user)} «{html.escape(item.name)}» گرفت: "
         f"<b>{perk_label(key, 1)}</b>"
     )
+    push_group_announcement(user, text)
+    return text
 
 
 def _announce_hybrid(user: User, item: Equipment, hybrid: str) -> str:
@@ -518,7 +531,11 @@ def _announce_hybrid(user: User, item: Equipment, hybrid: str) -> str:
 
     from bio_lab.repository import lab_mention
 
-    return (
+    from game.blacksmith import push_group_announcement
+
+    text = (
         f"🧬 <b>اولین {HYBRIDS[hybrid]['name']} سرور ساخته شد!</b>\n"
         f"{lab_mention(user)} روی «{html.escape(item.name)}» کشف کرد."
     )
+    push_group_announcement(user, text)
+    return text

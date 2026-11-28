@@ -529,14 +529,14 @@ async def upgrade_item_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 def _forge_home_sync(tg_user):
-    user, _ = get_or_create_user(tg_user)
-    return user, _slot_counts(_forgeable_qs(user))
-
-
-def _forge_home_render(user, counts: dict) -> tuple[str, InlineKeyboardMarkup]:
     from game import forge_mats
 
-    mats = forge_mats.snapshot(user)
+    user, _ = get_or_create_user(tg_user)
+    return user, _slot_counts(_forgeable_qs(user)), forge_mats.snapshot(user)
+
+
+def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeyboardMarkup]:
+    # mats comes from _forge_home_sync: this runs in the async handler, so no ORM here
     text = (
         "⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
@@ -615,8 +615,8 @@ def _forge_cat_render(user, slot, counts: dict, chunk: list, filt: str, page: in
 
 
 async def blacksmith_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user, counts = await run_db(_forge_home_sync, update.effective_user)
-    text, keyboard = _forge_home_render(user, counts)
+    user, counts, mats = await run_db(_forge_home_sync, update.effective_user)
+    text, keyboard = _forge_home_render(user, counts, mats)
     from game.media import get_feature_image_path
     photo = get_feature_image_path("blacksmith")
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)

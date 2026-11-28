@@ -332,9 +332,7 @@ def _maybe_announce(user: User, item: Equipment, kind: str) -> str | None:
         return None
     import html
 
-    from bio_lab.models import GroupMembership
     from bio_lab.repository import lab_mention
-    from game import outbox
 
     slot_label = constants.EQUIPMENT_SLOT_LABELS.get(item.slot, item.slot)
     name = html.escape(item.name)
@@ -361,11 +359,19 @@ def _maybe_announce(user: User, item: Equipment, kind: str) -> str | None:
 
     if not texts:
         return None
+    for text in texts:
+        push_group_announcement(user, text)
+    return texts[0]
+
+
+def push_group_announcement(user: User, text: str) -> None:
+    """Queue `text` for the player's groups (up to 20, newest first) through the outbox."""
+    from bio_lab.models import GroupMembership
+    from game import outbox
+
     groups = (
         GroupMembership.objects.filter(user=user, left_at__isnull=True)
         .order_by("-id").values_list("group_id", flat=True)[:20]
     )
-    for text in texts:
-        for gid in groups:
-            outbox.push("group_post", {"chat_id": gid, "text": text})
-    return texts[0]
+    for gid in groups:
+        outbox.push("group_post", {"chat_id": gid, "text": text})

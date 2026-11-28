@@ -82,7 +82,7 @@ def effective_stats(creature: Creature, equipped_items: list | None = None) -> d
     return stats
 
 
-def combat_rating(stats: dict, *, perk_bonus: int = 0) -> int:
+def combat_rating(stats: dict) -> int:
     """One 'power' number that actually tracks who wins a duel.
 
     In resolve_duel() a point of ATK is worth far more than a point of HP — damage
@@ -91,7 +91,6 @@ def combat_rating(stats: dict, *, perk_bonus: int = 0) -> int:
     to a leaner attacker (the "۱۱۰۰ از ۱۸۰۰ می‌بره" complaint). These weights
     approximate each stat's marginal value in the fight, so a higher rating now
     genuinely means "usually wins".
-    `perk_bonus` is the estimated value of active equipment powers (game.perks).
     """
     crit = stats.get("crit_rate", constants.BASE_CRIT_CHANCE)
     offense = stats["atk"] * (1 + crit * 0.5) + stats.get("poison", 0)
@@ -101,7 +100,6 @@ def combat_rating(stats: dict, *, perk_bonus: int = 0) -> int:
         + offense * 4.0
         + stats["def"] * 2.0
         + stats["spd"] * 1.4
-        + perk_bonus
     )
 
 
@@ -111,19 +109,14 @@ def creature_power(creature: Creature, equipped_items: list | None = None) -> in
     means the same thing and always predicts combat. Clamped to the creature's ceiling —
     MAX_KAIJU_POWER (PREMIUM_MAX_POWER for crystal/plasma), raised only by its «فرم سیاه» level, which also adds its power bonus
     (constants.power_cap / shadow_bonus)."""
-    perk_bonus = 0
-    if equipped_items:
-        try:
-            from game.perks import perk_power_bonus
+    rating = combat_rating(effective_stats(creature, equipped_items)) + constants.shadow_bonus(creature)
+    capped = min(constants.power_cap(creature, equipped_items), rating)
+    if not equipped_items:
+        return capped
+    from game.perks import perk_power_pct
 
-            perk_bonus = perk_power_bonus(equipped_items)
-        except Exception:  # noqa: BLE001
-            perk_bonus = 0
-    rating = (
-        combat_rating(effective_stats(creature, equipped_items), perk_bonus=perk_bonus)
-        + constants.shadow_bonus(creature)
-    )
-    return min(constants.power_cap(creature), rating)
+    # equipment powers count on top of the ceiling (see game.perks.PERK_POWER_PCT)
+    return round(capped * (1 + perk_power_pct(equipped_items)))
 
 
 def raw_power(creature: Creature, equipped_items: list | None = None) -> int:

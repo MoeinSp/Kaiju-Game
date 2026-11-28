@@ -589,7 +589,7 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
         rows.append([btn("جعبه‌های غول", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
     if v["cup"]:
         lines.append(f"🏟 جعبه‌های جام: <code>{v['cup']}</code>")
-        rows.append([btn("جعبه‌های جام", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tr:open:bp")])
+        rows.append([btn("جعبه‌های جام", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open:bp")])
     if v["war"]:
         lines.append(f"⚔️ جعبه‌های جنگ اتحاد: <code>{v['war']}</code>")
         rows.append([btn("جعبه‌های جنگ", emoji_key="btn_chest_open", style=CONFIRM, callback_data="ally_war_open:bp")])

@@ -253,14 +253,26 @@ def base_power_cap(element=None) -> int:
     return PREMIUM_MAX_POWER if is_premium_element(element) else MAX_KAIJU_POWER
 
 
-def power_cap(creature) -> int:
-    """This creature's power ceiling: its element's base cap, raised by its black-form level.
+# Ascended gear (titan / cosmic) lifts its wearer's ceiling per worn piece, like the black form
+# does: 20% of the maxed mythic+25 kaiju already sat AT the cap (prod 2026-11-28), so without this
+# the new tiers would have changed nothing for exactly the players they were made for.
+EQUIP_GEAR_CAP_BONUS = {"titan": 200, "cosmic": 400}
+
+
+def gear_cap_bonus(equipped_items) -> int:
+    return sum(EQUIP_GEAR_CAP_BONUS.get(getattr(i, "rarity", ""), 0) for i in (equipped_items or ()))
+
+
+def power_cap(creature, equipped_items=None) -> int:
+    """This creature's power ceiling: its element's base cap, raised by its black-form level and
+    by worn titan / cosmic gear (pass `equipped_items`; without it the gear part is 0).
     The crystal/plasma ceiling is a PLAYER's reward only: the unsaved, ownerless stand-ins the game
     fights with (arena bots, Mugen guardians, hunt targets, campaign / idle-dungeon enemies) keep
     MAX_KAIJU_POWER even when they roll crystal or plasma, so no opponent got harder."""
     element = getattr(creature, "element", None) if getattr(creature, "owner_id", None) else None
     return (base_power_cap(element)
-            + SHADOW_POWER_PER_LEVEL * max(0, int(getattr(creature, "shadow_level", 0) or 0)))
+            + SHADOW_POWER_PER_LEVEL * max(0, int(getattr(creature, "shadow_level", 0) or 0))
+            + gear_cap_bonus(equipped_items))
 
 
 def shadow_bonus(creature) -> int:

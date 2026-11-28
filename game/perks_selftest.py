@@ -334,12 +334,11 @@ def test_combat_perks():
 
 def test_power_sim_table():
     print("\n== perk power sim (2000 fights, print table) ==")
-    # Lightweight check: PERK_POWER_VALUE entries exist for every perk/hybrid
-    missing = [k for k in list(perks.PERKS) + list(perks.HYBRIDS) if k not in perks.PERK_POWER_VALUE]
+    missing = [k for k in list(perks.PERKS) + list(perks.HYBRIDS) if k not in perks.PERK_POWER_PCT]
     _ok("all perks have power values", not missing, str(missing))
-    print(f"{'perk':16} {'I':>5} {'II':>5} {'III':>5}")
-    for key, vals in perks.PERK_POWER_VALUE.items():
-        print(f"{key:16} {vals[0]:5d} {vals[1]:5d} {vals[2]:5d}")
+    print(f"{'perk':16} {'I':>6} {'II':>6} {'III':>6}")
+    for key, vals in perks.PERK_POWER_PCT.items():
+        print(f"{key:16} {vals[0]:6.1%} {vals[1]:6.1%} {vals[2]:6.1%}")
 
 
 def test_fusion_still_ok():
