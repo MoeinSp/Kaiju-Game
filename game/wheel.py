@@ -7,7 +7,7 @@ from bio_lab.repository import lock_row
 from bio_lab.repository import get_active_creature
 from game import constants
 from game.buildings import grant_speedup_card
-from game.creature import add_capsules, combat_rating, effective_stats
+from game.creature import add_capsules, creature_power
 from game.daily import consume_daily
 from game.equipment import get_equipped_items
 from game.lootbox import _roll_creature
@@ -17,9 +17,8 @@ def _compute_user_scale(user: User) -> tuple[float, int, int]:
     """Compute power-based and cup-based scaling factor for daily rewards."""
     active = get_active_creature(user)
     if active:
-        equipped = get_equipped_items(active)
-        stats = effective_stats(active, equipped)
-        power = max(400, combat_rating(stats))
+        # the card's power (ceiling, black form, gear, equipment powers) — like every other mode
+        power = max(400, creature_power(active, get_equipped_items(active)))
     else:
         power = 400
 

@@ -12,10 +12,10 @@ from bio_lab.repository import display_name, lab_mention, get_active_creature, g
 from bot.buttons import BATTLE, CONFIRM, DANGER, PRIMARY, back_btn, btn
 from bot.utils import mission_reward_text, run_db, safe_edit_message_text
 from game import constants
-from game.creature import GameError, add_xp, effective_stats
+from game.creature import GameError, add_xp
 from game.daily import check_missions, record_action
 from game.emoji import get_emoji
-from game.interactive_battle import attach_player_names, advance_turn, is_finished, perform_action, pick_first_turn, render_battle_card
+from game.interactive_battle import attach_player_names, advance_turn, is_finished, max_hp, perform_action, pick_first_turn, render_battle_card
 
 
 # A live battle nobody is playing must not block that pair forever: an unanswered offer
@@ -76,8 +76,8 @@ def _battle_cmd_sync(chat, challenger_tg, opponent_tg):
         player_b_id=opponent_user.id,
         creature_a_id=challenger_creature.id,
         creature_b_id=opponent_creature.id,
-        hp_a=effective_stats(challenger_creature)["hp"],
-        hp_b=effective_stats(opponent_creature)["hp"],
+        hp_a=max_hp(challenger_creature),
+        hp_b=max_hp(opponent_creature),
         turn="a",
         status="pending",
     )
@@ -137,7 +137,7 @@ def _battle_accept_sync(battle_id, acceptor_id):
     mine = ensure_attack_fighter(battle.player_b)   # the acceptor fights with an attack-team kaiju too
     if mine is not None and mine.id != battle.creature_b_id:
         battle.creature_b = mine
-        battle.hp_b = effective_stats(mine)["hp"]
+        battle.hp_b = max_hp(mine)
 
     battle.turn = pick_first_turn(battle.creature_a, battle.creature_b)
     battle.status = "active"

@@ -68,14 +68,14 @@ def _reward_scale(user: User) -> float:
     lab level and (heavily) their active creature's power — so «جایزه» stays worthwhile
     for strong players instead of paying the same tiny flat amount to everyone."""
     from bio_lab.repository import get_active_creature
-    from game.creature import effective_stats
+    from game.creature import battle_stats
     from game.equipment import get_equipped_items
     from game.lab import reward_level
 
     c = get_active_creature(user)
     power = 0
     if c is not None:
-        s = effective_stats(c, get_equipped_items(c))
+        s = battle_stats(c, get_equipped_items(c))   # card-power stats: gear + equipment powers count
         power = round(s["hp"] + s["atk"] + s["def"] + s["spd"])
     return 1 + reward_level(user) * 0.06 + power * 0.0025
 

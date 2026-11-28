@@ -119,6 +119,33 @@ def creature_power(creature: Creature, equipped_items: list | None = None) -> in
     return round(capped * (1 + perk_power_pct(equipped_items)))
 
 
+# stats that combat_rating is linear in: scaling all of them by k scales the rating by k
+_POWER_SCALED_STATS = ("hp", "atk", "def", "spd", "poison")
+
+
+def battle_stats(creature: Creature, equipped_items: list | None = None) -> dict[str, float]:
+    """The ONE set of fighting stats every HP-based mode uses (duel exchange, campaign 3v3,
+    live battle, raid hits): effective_stats rescaled so combat_rating(result) equals
+    creature_power(creature, items), the number the cards show. So the ceiling, the black
+    form, the titan/cosmic ceiling lift and the equipment powers' % all reach every mode the
+    same way, instead of each engine reading raw stats (which ignored all four).
+
+    Only a PLAYER's creature is rescaled: the unsaved stand-ins the game fights with (campaign
+    / tower enemies, bosses, bots) keep their own tuned stats. Never queries the DB — pass
+    `equipped_items` fetched in sync code."""
+    stats = dict(effective_stats(creature, equipped_items))
+    if not getattr(creature, "owner_id", None):
+        return stats
+    raw = combat_rating(stats)
+    target = creature_power(creature, equipped_items)
+    if raw > 0 and target > 0 and target != raw:
+        k = target / raw
+        for key in _POWER_SCALED_STATS:
+            if stats.get(key):
+                stats[key] = round(stats[key] * k)
+    return stats
+
+
 def raw_power(creature: Creature, equipped_items: list | None = None) -> int:
     """The rating before any cap and without the black form — «has this creature reached the
     cap?» (the black-form requirement)."""

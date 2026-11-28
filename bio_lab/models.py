@@ -1509,6 +1509,8 @@ class InteractiveBattle(models.Model):
     shield_active_b = models.BooleanField(default=False)
     stunned_a = models.BooleanField(default=False)
     stunned_b = models.BooleanField(default=False)
+    # equipment-power state that must outlive a turn: {"a": {"revived", "undying", "bleed", "guard"}, "b": …}
+    perk_state = models.JSONField(default=dict, blank=True)
 
     turn = models.CharField(max_length=1)  # "a" or "b"
     status = models.CharField(max_length=16, default="pending")  # pending/active/finished/declined

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from bio_lab.models import Creature
 from bio_lab.repository import creature_name
 from game import constants, dividers
-from game.creature import combat_rating, creature_power, effective_stats
+from game.creature import battle_stats, combat_rating, creature_power
 from game.emoji import get_emoji
 from game.equipment import get_equipped_items
 
@@ -44,13 +44,18 @@ class Fighter:
     undying_dr_rounds: int = 0
     bleed_ticks: list | None = None  # [(dmg, rounds_left), ...]
     items: list | None = None  # the worn gear, so the verdict uses creature_power like the cards
+    dmg_taken_mult: float = 1.0  # a mode's passive (campaign element traits); 1.0 = none
 
 
-def _build_fighter(creature: Creature, *, is_boss: bool = False) -> Fighter:
+def build_fighter(creature: Creature, items: list | None = None, *, is_boss: bool = False) -> Fighter:
+    """THE fighter every mode builds (duel, campaign 3v3, live battle, raid): battle_stats
+    (scaled to the card's power) + the worn gear's perks. `items` = pre-fetched gear; None
+    fetches it (sync code only). Wild / unsaved creatures carry no gear."""
     from game.perks import aggregate_creature_perks, perk_value
 
-    items = get_equipped_items(creature) if getattr(creature, "pk", None) else []
-    stats = effective_stats(creature, items)
+    if items is None:
+        items = get_equipped_items(creature) if getattr(creature, "pk", None) else []
+    stats = battle_stats(creature, items)
     perks = aggregate_creature_perks(items)
     # agility: permanent SPD%
     if "agility" in perks:
@@ -64,6 +69,28 @@ def _build_fighter(creature: Creature, *, is_boss: bool = False) -> Fighter:
     f.hp = f.stats["hp"]
     f.form = 1.0
     return f
+
+
+_build_fighter = build_fighter  # old private name
+
+
+def strike(attacker: Fighter, defender: Fighter, rng: random.Random) -> dict:
+    """One hit with every equipment power (dodge, crit edge, reflect, bleed, execute, stun,
+    double strike, phoenix…), for modes that write their own log line. Returns
+    {dmg: landed on the defender (incl. poison / extra hits), back: reflected onto the
+    attacker, crit, events: [perk event lines]}; dmg == 0 and no events → a dodge."""
+    dealt, back, crits = attacker.dmg_dealt, defender.dmg_dealt, attacker.crits
+    events: list[str] = []
+    _attack(attacker, defender, events, rng, major_only=True)
+    return {"dmg": round(attacker.dmg_dealt - dealt), "back": round(defender.dmg_dealt - back),
+            "crit": attacker.crits > crits, "events": events}
+
+
+def tick_bleed(source: Fighter, target: Fighter) -> int:
+    """Apply `source`'s pending bleed ticks to `target`; returns the damage dealt."""
+    before = source.dmg_dealt
+    _tick_bleed(source, target, [])
+    return round(source.dmg_dealt - before)
 
 
 def _simulate(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
@@ -349,7 +376,7 @@ def _attack(
     if is_crit and _perk_lvl(attacker, "sharpness"):
         crit_mult *= 1 + perk_value("sharpness", _perk_lvl(attacker, "sharpness"))
     dmg = round(base * mult * rng.uniform(*DMG_VARIANCE) * (crit_mult if is_crit else 1.0))
-    dmg = max(1, round(dmg * (1.0 - dr)))
+    dmg = max(1, round(dmg * (1.0 - dr) * defender.dmg_taken_mult))
 
     defender.hp -= dmg
     attacker.dmg_dealt += dmg

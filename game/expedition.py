@@ -159,12 +159,13 @@ def launch_expedition(user: User, expedition_id: int) -> dict:
 
     from bio_lab.repository import get_active_creature
     from game.creature import creature_power
+    from game.equipment import get_equipped_items
 
     total_power = 0
     for m in members:
         c = get_active_creature(m)
         if c:
-            total_power += max(50, creature_power(c))
+            total_power += max(50, creature_power(c, get_equipped_items(c)))   # the card's power
         else:
             total_power += 100
     avg_power = max(100, total_power / len(members))

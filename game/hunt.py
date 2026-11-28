@@ -522,6 +522,7 @@ def resolve_encounter_action(user: User, player_creature: Creature, enc_type: st
     the player was actually shown, and only once (see _PENDING_ENCOUNTERS)."""
     from game.ledger import record_gain
     from game.creature import creature_power
+    from game.equipment import get_equipped_items
 
     if action not in _ENCOUNTER_ACTIONS.get(enc_type, ()):
         raise GameError("این رویداد دیگه معتبر نیست. دوباره شکار رو بزن.")
@@ -530,7 +531,7 @@ def resolve_encounter_action(user: User, player_creature: Creature, enc_type: st
     user = User.objects.select_for_update().get(id=user.id)
 
     if player_creature:
-        power = max(50, creature_power(player_creature))
+        power = max(50, creature_power(player_creature, get_equipped_items(player_creature)))   # the card's power
     else:
         power = 100
 

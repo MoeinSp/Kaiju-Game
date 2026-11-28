@@ -6,10 +6,20 @@ from game.combat import resolve_duel_report
 from game.creature import GameError
 
 
-def _power(c: Creature) -> int:
+def _power(c: Creature, items: list | None = None) -> int:
+    """The card's power: with its gear (fetched when not passed — sync code only)."""
     from game.creature import creature_power
+    from game.equipment import get_equipped_items
 
-    return creature_power(c)
+    return creature_power(c, get_equipped_items(c) if items is None else items)
+
+
+def _power_key(members: list[Creature]):
+    """A max() key ranking members by card power, with ONE gear query for all of them."""
+    from game.equipment import equipped_items_map
+
+    gear = equipped_items_map(members)
+    return lambda c: _power(c, gear.get(c.id, []))
 
 
 def salary_for(creature: Creature) -> tuple[int, int]:
@@ -34,9 +44,8 @@ def resign_guardian(group: Group, user: User, members: list[Creature]) -> bool:
     current = get_guardian(group)
     if current is None or current.owner_id != user.id:
         return False
-    successor = max(
-        (c for c in members if c.owner_id != user.id), key=_power, default=None
-    )
+    others = [c for c in members if c.owner_id != user.id]
+    successor = max(others, key=_power_key(others), default=None)
     group.guardian_creature = successor
     group.save(update_fields=["guardian_creature"])
     return True
@@ -53,7 +62,7 @@ def ensure_guardian(group: Group, members: list[Creature]) -> Creature | None:
         return current
     if not members:
         return None
-    top = max(members, key=_power)
+    top = max(members, key=_power_key(members))
     group.guardian_creature = top
     group.save(update_fields=["guardian_creature"])
     return top

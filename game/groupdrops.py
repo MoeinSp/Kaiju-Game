@@ -67,13 +67,13 @@ def _pick_kind() -> str:
 
 def _active_power(user: User) -> int:
     from bio_lab.repository import get_active_creature
-    from game.creature import effective_stats
+    from game.creature import battle_stats
     from game.equipment import get_equipped_items
 
     c = get_active_creature(user)
     if c is None:
         return 0
-    s = effective_stats(c, get_equipped_items(c))
+    s = battle_stats(c, get_equipped_items(c))   # card-power stats: gear + equipment powers count
     return round(s["hp"] + s["atk"] + s["def"] + s["spd"])
 
 

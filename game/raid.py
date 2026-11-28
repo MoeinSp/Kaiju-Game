@@ -7,8 +7,6 @@ from django.utils import timezone
 from bio_lab.models import Creature, Group, RaidBoss, RaidDamageLog, User
 from bio_lab.repository import lock_row
 from game import constants
-from game.creature import effective_stats
-from game.equipment import get_equipped_items
 
 BOSS_NAMES = ["Kaiju Prime", "Terravore", "Voltiathan", "Abyssal Warden", "Chronoclast", "Magmaw", "Frostfang"]
 BOSS_BASE_HP = 700
@@ -93,6 +91,27 @@ def _joined_alliance_today(user: User) -> bool:
     return timezone.localtime(user.alliance_joined_at).date().isoformat() == today_str()
 
 
+def hit_damage(creature: Creature, boss: RaidBoss) -> int:
+    """One raid hit's damage, before the overkill cap — the shared engine (sync: reads gear)."""
+    from game.combat import Fighter, build_fighter, strike, tick_bleed
+
+    # the shared fighter (game.combat.build_fighter): card-power stats + equipment powers, so
+    # crit edge / double strike / bleed / venom count here exactly like in a duel
+    hitter = build_fighter(creature)
+    hitter.form = random.uniform(0.88, 1.13)   # raids keep a wider per-hit swing than duels
+    # Raids use your ACTIVE kaiju against a boss whose element is RANDOM and un-choosable,
+    # so an unlucky matchup shouldn't cripple a strong kaiju (the "مکس بودم ولی ۴۷۸ زدم"
+    # report). Keep the element ADVANTAGE bonus (1.45×) but floor the penalty at neutral —
+    # element still helps when it lines up, but never punishes what you can't pick.
+    boss_element = boss.element if constants.element_multiplier(creature.element, boss.element) >= 1 else creature.element
+    target = Fighter(Creature(name=boss.name, element=boss_element),
+                     {"hp": boss.current_hp, "atk": 0, "def": _boss_def(boss.level), "spd": 0,
+                      "crit_rate": 0.0, "lifesteal": 0.0, "poison": 0},
+                     boss.current_hp, is_boss=True, bleed_ticks=[])
+    dmg = strike(hitter, target, random.Random())["dmg"]
+    return dmg + tick_bleed(hitter, target) + tick_bleed(hitter, target)   # a bleed's two ticks land on this hit
+
+
 @transaction.atomic
 def attack_boss(user: User, creature: Creature, boss: RaidBoss) -> tuple[int, bool, int, int]:
     """Land one hit on the raid boss. Flat 5-minute cooldown between hits and a daily
@@ -133,15 +152,7 @@ def attack_boss(user: User, creature: Creature, boss: RaidBoss) -> tuple[int, bo
                 f"🔁 اتک‌های امروز: <code>{hits_today}/{RAID_DAILY_ATTACKS}</code>"
             )
 
-    stats = effective_stats(creature, get_equipped_items(creature))
-    # Raids use your ACTIVE kaiju against a boss whose element is RANDOM and un-choosable,
-    # so an unlucky matchup shouldn't cripple a strong kaiju (the "مکس بودم ولی ۴۷۸ زدم"
-    # report). Keep the element ADVANTAGE bonus (1.45×) but floor the penalty at neutral —
-    # element still helps when it lines up, but never punishes what you can't pick.
-    mult = max(1.0, constants.element_multiplier(creature.element, boss.element))
-    base = max(1.0, stats["atk"] - _boss_def(boss.level) * 0.5)
-    # a wider random swing than before makes each hit feel less deterministic
-    dmg = round(base * mult * random.uniform(0.75, 1.3)) + stats["poison"]
+    dmg = hit_damage(creature, boss)
     # overkill doesn't count: cap the LANDED damage at the boss's remaining HP, so a huge
     # hit on a low-HP (weak) boss lands little → small reward. This is what makes strong
     # bosses (high HP, absorb full hits) worth far more than weak ones.

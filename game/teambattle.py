@@ -1,8 +1,10 @@
 """3v3 team battle engine — a gauntlet auto-battler that makes a deep roster matter.
 
-Separate from combat.py (which stays 1v1 for hunt/duel/raid). Here each side
-fields up to three creatures; the front fighters trade blows, and when one faints
-the next steps up, until one team is wiped. Two things reward thoughtful
+Each side fields up to three creatures; the front fighters trade blows, and when
+one faints the next steps up, until one team is wiped. The fighters and every hit
+come from the shared engine (game.combat.build_fighter / strike): card-power stats
+and the same equipment powers as a duel; this module only adds the 3v3 gauntlet,
+the element traits and synergy. Two things reward thoughtful
 team-building:
 
 * **Element traits** — each creature carries a passive from its element (fire hits
@@ -18,16 +20,14 @@ the preview and the real fight agree and tests are stable.
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
 
 from bio_lab.models import Creature
 from game import constants
-from game.creature import effective_stats
-from game.emoji import get_emoji
-from game.equipment import get_equipped_items
+from game.combat import Fighter, build_fighter, strike, tick_bleed
+from game.creature import combat_rating
+from game.equipment import equipped_items_map
 
 MAX_TURNS = 60
-CRIT_MULTIPLIER = 1.5
 
 # passive trait each element grants a fighter, applied when stats are built
 ELEMENT_TRAIT = {
@@ -41,26 +41,21 @@ ELEMENT_TRAIT = {
 SYNERGY_ATK_BONUS = 0.10  # all three share an element → +10% atk team-wide
 
 
-@dataclass
-class _Fighter:
-    creature: Creature
-    stats: dict
-    hp: int
-    dmg_taken_mult: float = 1.0
-    alive: bool = True
-
-
-def _build_side(creatures: list[Creature], synergy: bool) -> list[_Fighter]:
+def _build_side(creatures: list[Creature], synergy: bool) -> list[Fighter]:
+    """The shared fighter (game.combat.build_fighter: card-power stats + equipment powers),
+    plus this mode's element trait / synergy on top."""
+    # enemy/campaign creatures are ephemeral (no pk) — never query equipment for them
+    gear = equipped_items_map([c for c in creatures if c.pk])
     fighters = []
     for c in creatures:
-        # enemy/campaign creatures are ephemeral (no pk) — never query equipment for them
-        items = get_equipped_items(c) if c.pk else []
-        stats = dict(effective_stats(c, items))
+        f = build_fighter(c, gear.get(c.id, []) if c.pk else [])
         trait = ELEMENT_TRAIT.get(c.element, {})
-        stats["atk"] = stats["atk"] * trait.get("atk_mult", 1.0) * (1 + SYNERGY_ATK_BONUS if synergy else 1)
-        stats["hp"] = round(stats["hp"] * trait.get("hp_mult", 1.0))
-        stats["crit_rate"] = stats["crit_rate"] + trait.get("crit_bonus", 0.0)
-        fighters.append(_Fighter(creature=c, stats=stats, hp=stats["hp"], dmg_taken_mult=trait.get("dmg_taken_mult", 1.0)))
+        f.stats["atk"] = f.stats["atk"] * trait.get("atk_mult", 1.0) * (1 + SYNERGY_ATK_BONUS if synergy else 1)
+        f.stats["hp"] = round(f.stats["hp"] * trait.get("hp_mult", 1.0))
+        f.stats["crit_rate"] = f.stats["crit_rate"] + trait.get("crit_bonus", 0.0)
+        f.hp = f.stats["hp"]
+        f.dmg_taken_mult = trait.get("dmg_taken_mult", 1.0)
+        fighters.append(f)
     return fighters
 
 
@@ -68,27 +63,38 @@ def _same_element(creatures: list[Creature]) -> bool:
     return len(creatures) == 3 and len({c.element for c in creatures}) == 1
 
 
-def _hit(rng: random.Random, attacker: _Fighter, defender: _Fighter, log: list[str]) -> None:
-    mult = constants.element_multiplier(attacker.creature.element, defender.creature.element)
-    base = max(1.0, attacker.stats["atk"] - defender.stats["def"] * 0.5)
-    is_crit = rng.random() < attacker.stats["crit_rate"]
-    dmg = round(
-        base * mult * rng.uniform(0.85, 1.15) * (CRIT_MULTIPLIER if is_crit else 1.0) * defender.dmg_taken_mult
-    )
-    dmg = max(1, dmg)
-    defender.hp -= dmg
-    tags = []
-    if is_crit:
-        tags.append("💥")
-    if mult > 1:
-        tags.append("🔺")
-    elif mult < 1:
-        tags.append("🔻")
-    tag_txt = f" <i>{''.join(tags)}</i>" if tags else ""
-    log.append(f"{attacker.creature.name} ➜ {defender.creature.name} <b>−{dmg}</b>{tag_txt}")
-    if defender.hp <= 0:
-        defender.alive = False
-        log.append(f"☠️ <b>{defender.creature.name}</b> از پا افتاد!")
+def _down(f: Fighter, log: list[str]) -> None:
+    if f.hp <= 0 and not getattr(f, "_down_logged", False):
+        f._down_logged = True
+        log.append(f"☠️ <b>{f.creature.name}</b> از پا افتاد!")
+
+
+def _hit(rng: random.Random, attacker: Fighter, defender: Fighter, log: list[str]) -> None:
+    if attacker.stunned:   # an equipment stun costs exactly one turn (stun_guard: never twice running)
+        attacker.stunned = False
+        attacker.stun_guard = True
+        log.append(f"💫 {attacker.creature.name} گیج شده — نوبتش رفت!")
+        return
+    bled = tick_bleed(attacker, defender)
+    if bled:
+        log.append(f"🩸 {defender.creature.name} <b>−{bled}</b>")
+    if defender.hp > 0:
+        mult = constants.element_multiplier(attacker.creature.element, defender.creature.element)
+        r = strike(attacker, defender, rng)
+        if r["dmg"] <= 0 and not r["events"]:
+            log.append(f"🛡 {defender.creature.name} جاخالی داد!")
+        else:
+            tags = ("💥" if r["crit"] else "") + ("🔺" if mult > 1 else "🔻" if mult < 1 else "")
+            tag_txt = f" <i>{tags}</i>" if tags else ""
+            log.append(f"{attacker.creature.name} ➜ {defender.creature.name} <b>−{r['dmg']}</b>{tag_txt}")
+        if r["back"]:
+            log.append(f"🪞 {attacker.creature.name} <b>−{r['back']}</b>")
+        log.extend(r["events"])
+    attacker.stun_guard = False
+    if attacker.undying_dr_rounds > 0:
+        attacker.undying_dr_rounds -= 1
+    _down(defender, log)
+    _down(attacker, log)
 
 
 def resolve(team_a: list[Creature], team_b: list[Creature], seed: int | None = None) -> dict:
@@ -103,18 +109,19 @@ def resolve(team_a: list[Creature], team_b: list[Creature], seed: int | None = N
     while ia < len(fa) and ib < len(fb) and turn < MAX_TURNS:
         turn += 1
         a, b = fa[ia], fb[ib]
-        # faster fighter strikes first
-        first, second = (a, b) if a.stats["spd"] >= b.stats["spd"] else (b, a)
+        # faster fighter strikes first («صاعقه» always does); the stable sort keeps side a first on a tie
+        first, second = sorted((a, b), key=lambda f: (bool((f.perks or {}).get("thunder")), f.stats["spd"]),
+                               reverse=True)
         _hit(rng, first, second, log)
-        if second.alive:
+        if second.hp > 0 and first.hp > 0:
             _hit(rng, second, first, log)
-        if not fa[ia].alive:
+        while ia < len(fa) and fa[ia].hp <= 0:
             ia += 1
-        if not fb[ib].alive:
+        while ib < len(fb) and fb[ib].hp <= 0:
             ib += 1
 
-    a_alive = sum(1 for f in fa if f.alive)
-    b_alive = sum(1 for f in fb if f.alive)
+    a_alive = sum(1 for f in fa if f.hp > 0)
+    b_alive = sum(1 for f in fb if f.hp > 0)
     if a_alive != b_alive:
         winner = "a" if a_alive > b_alive else "b"
     else:
@@ -127,13 +134,8 @@ def resolve(team_a: list[Creature], team_b: list[Creature], seed: int | None = N
 
 def team_power(creatures: list[Creature]) -> int:
     """A quick strength number for a team, for previews/matchmaking."""
-    from game.creature import combat_rating
-
     synergy = _same_element(creatures)
-    total = 0
-    for f in _build_side(creatures, synergy):
-        total += combat_rating(f.stats)
-    return total
+    return sum(combat_rating(f.stats) for f in _build_side(creatures, synergy))
 
 
 def battle_summary(log: list[str], max_lines: int = 16) -> str:
