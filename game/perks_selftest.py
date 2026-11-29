@@ -204,6 +204,39 @@ def test_merge_level():
     _wipe()
 
 
+def test_level_up():
+    print("\n== level up with mats ==")
+    user = _user()
+    _hall(user)
+    item = _titan(user, name="تقویت")
+    item.perks = [{"key": "dodge", "lvl": 1}, {"key": "barrage", "lvl": 1}]
+    item.save(update_fields=["perks"])
+    try:
+        perks.level_up_perk(user, item.id, 0)
+        _ok("needs mats", False)
+    except GameError:
+        item.refresh_from_db()
+        _ok("needs mats (nothing changed)", item.perks[0]["lvl"] == 1)
+    forge_mats.add(user, metal_dust=100_000, star_shards=100, star_cores=10)
+    before = forge_mats.snapshot(user)
+    perks.level_up_perk(user, item.id, 0)
+    perks.level_up_perk(user, item.id, 0)
+    item.refresh_from_db()
+    after = forge_mats.snapshot(user)
+    c1, c2 = constants.EQUIP_PERK_LEVELUP[1], constants.EQUIP_PERK_LEVELUP[2]
+    _ok("I → III", item.perks[0]["lvl"] == 3)
+    _ok("cost charged", before["star_cores"] - after["star_cores"] == c1["cores"] + c2["cores"]
+        and before["star_shards"] - after["star_shards"] == c1["shards"] + c2["shards"]
+        and before["metal_dust"] - after["metal_dust"] == c1["dust"] + c2["dust"])
+    for slot, label in ((0, "III is the top"), (1, "hybrid has no levels"), (5, "bad slot")):
+        try:
+            perks.level_up_perk(user, item.id, slot)
+            _ok(label, False)
+        except GameError:
+            _ok(label, True)
+    _wipe()
+
+
 def test_hybrid():
     print("\n== hybrid ==")
     user = _user()
@@ -405,6 +438,7 @@ def main():
     test_engrave()
     test_reforge_and_lock()
     test_merge_level()
+    test_level_up()
     test_hybrid()
     test_combat_perks()
     test_power_sim_table()

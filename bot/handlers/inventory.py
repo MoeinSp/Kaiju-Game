@@ -1414,12 +1414,22 @@ def _perk_item_render(user, item, mats, hybrid_key) -> tuple[str, InlineKeyboard
     rows = [
         [btn("حکاکی جای خالی", emoji_key="btn_perk", style=BUILD, callback_data=f"perk:eng:{item.id}")],
     ]
+    from game.perks import PERKS
+
     slots = list(item.perks or [])
     for i, entry in enumerate(slots):
         if entry is None:
             continue
+        lvl = int(entry.get("lvl", 1))
+        if entry["key"] in PERKS and lvl < 3:
+            cost = constants.EQUIP_PERK_LEVELUP[lvl]
+            rows.append([btn(
+                f"تقویت جای {i + 1} به سطح {'II' if lvl == 1 else 'III'} "
+                f"({cost['cores']} هسته · {cost['shards']} خرده · {cost['dust'] // 1000}k خاکه)",
+                emoji_key="btn_perk", style=BUILD, callback_data=f"perk:lvl:{item.id}:{i}",
+            )])
         rows.append([btn(
-            f"بازحکاکی جای {i + 1} ({perk_label(entry['key'], entry.get('lvl', 1))})",
+            f"بازحکاکی جای {i + 1} ({perk_label(entry['key'], lvl)})",
             style=DANGER, callback_data=f"perk:refask:{item.id}:{i}",
         )])
     if hybrid_key:
@@ -1443,6 +1453,30 @@ async def perk_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await query.answer()
     text, kb = _perk_item_render(user, item, mats, hybrid)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _perk_lvl_sync(tg_user, item_id, slot):
+    from game import perks
+
+    user, _ = get_or_create_user(tg_user)
+    return perks.level_up_perk(user, item_id, slot)
+
+
+async def perk_lvl_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    _, _, item_id, slot = query.data.split(":")
+    try:
+        res = await run_db(_perk_lvl_sync, update.effective_user, int(item_id), int(slot))
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    from game.perks import perk_label
+
+    await query.answer(f"⬆️ {perk_label(res['key'], res['lvl'])}")
+    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(item_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid)
+    note = f"⬆️ <b>تقویت شد:</b> {perk_label(res['key'], res['lvl'])}\n\n"
+    await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
 
 def _perk_eng_sync(tg_user, item_id):
@@ -1639,6 +1673,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(perk_home_callback, pattern=r"^perk:home$"))
     application.add_handler(CallbackQueryHandler(perk_item_callback, pattern=r"^perk:item:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_eng_callback, pattern=r"^perk:eng:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_lvl_callback, pattern=r"^perk:lvl:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_refask_callback, pattern=r"^perk:refask:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_ref_callback, pattern=r"^perk:ref:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_hyb_callback, pattern=r"^perk:hyb:\d+$"))

@@ -423,6 +423,30 @@ def merge_perk_level(user: User, target_id: int, donor_id: int, key: str) -> dic
     }
 
 
+@transaction.atomic
+def level_up_perk(user: User, item_id: int, slot: int) -> dict:
+    """«تقویت قدرت»: raise the base perk in `slot` one level with forge mats (no donor)."""
+    from game import forge_mats
+
+    lock_row(user)
+    assert_perk_forge(user)
+    item = _load_item(user, item_id)
+    slots = list(item.perks or [])
+    if not (0 <= slot < len(slots)) or not isinstance(slots[slot], dict):
+        raise GameError("این جای قدرت خالیه یا وجود نداره.")
+    key, lvl = slots[slot]["key"], int(slots[slot].get("lvl", 1))
+    if key not in PERKS:
+        raise GameError("قدرت دورگه سطح نداره — همین حالا در اوجه.")
+    if lvl >= 3:
+        raise GameError("این قدرت همین الان سطح III ـه.")
+    cost = constants.EQUIP_PERK_LEVELUP[lvl]
+    forge_mats.spend(user, star_cores=cost["cores"], star_shards=cost["shards"], metal_dust=cost["dust"])
+    slots[slot] = {"key": key, "lvl": lvl + 1}
+    item.perks = slots
+    item.save(update_fields=["perks"])
+    return {"item": item, "key": key, "lvl": lvl + 1, "cost": cost}
+
+
 def hybrid_ready(item: Equipment) -> str | None:
     """If two level-III base perks on this item match a formula, return the hybrid key."""
     lvl3 = {

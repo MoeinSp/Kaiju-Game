@@ -210,6 +210,12 @@ EQUIP_PERK_ENGRAVE = {"cores": 1, "shards": 10, "dust": 5_000}
 EQUIP_PERK_REFORGE = {"cores": 1, "shards": 10, "dust": 10_000}
 EQUIP_PERK_REFORGE_LOCK_EXTRA_CORE = 1  # cosmic lock costs +1 core
 EQUIP_PERK_MERGE_DUST_PER_LEVEL = 5_000  # dust = this × current level n
+# «تقویت قدرت»: raise a perk a level with forge mats, no donor item (mythic has no power slot, so a
+# donor would be a whole titan). Keyed by the CURRENT level → cost of reaching the next one.
+EQUIP_PERK_LEVELUP = {
+    1: {"cores": 1, "shards": 15, "dust": 15_000},
+    2: {"cores": 2, "shards": 30, "dust": 40_000},
+}
 EQUIP_PERK_HYBRID_CORES = 2
 EQUIP_PERK_RARITY_WEIGHTS = {"common": 60, "rare": 28, "epic": 10, "legendary": 2}
 EQUIP_PERK_ANNOUNCE_LEGENDARY = True
