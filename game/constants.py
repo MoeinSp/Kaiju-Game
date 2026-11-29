@@ -205,7 +205,7 @@ EQUIP_MAT_WAR_CHEST_DUST = {
 EQUIP_MAT_DAILY_LOGIN_DUST = 100
 
 # ── Equipment perks (phase 2) ────────────────────────────────────────────────
-EQUIP_PERK_SLOTS = {"mythic": 1, "titan": 2, "cosmic": 3}
+EQUIP_PERK_SLOTS = {"titan": 2, "cosmic": 3}   # mythic has none (owner 2026-11-29): powers are the ascended tiers' prize
 EQUIP_PERK_ENGRAVE = {"cores": 1, "shards": 10, "dust": 5_000}
 EQUIP_PERK_REFORGE = {"cores": 1, "shards": 10, "dust": 10_000}
 EQUIP_PERK_REFORGE_LOCK_EXTRA_CORE = 1  # cosmic lock costs +1 core

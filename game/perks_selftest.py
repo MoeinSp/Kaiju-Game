@@ -53,7 +53,7 @@ def _hall(user):
     Building.objects.create(owner=user, building_type="fusion_lab", level=5)
 
 
-def _mythic(user, *, equipped=False, name="شمشیر"):
+def _titan(user, *, equipped=False, name="شمشیر"):
     c = None
     if equipped:
         c = Creature.objects.create(
@@ -63,7 +63,7 @@ def _mythic(user, *, equipped=False, name="شمشیر"):
         )
     return Equipment.objects.create(
         owner=user, slot="weapon", template_key="w", name=name,
-        rarity="mythic", level=25, equipped_on=c, perks=[],
+        rarity="titan", level=5, equipped_on=c, perks=[],
     )
 
 
@@ -72,7 +72,7 @@ def test_engrave():
     user = _user()
     _hall(user)
     forge_mats.add(user, metal_dust=100_000, star_shards=200, star_cores=50)
-    item = _mythic(user)
+    item = _titan(user)
     # missing mats rollback
     forge_mats.spend(user, star_cores=50)  # drain cores
     try:
@@ -92,16 +92,21 @@ def test_engrave():
     _ok("shards spent", mats_after["star_shards"] == mats_before["star_shards"] - 10)
     _ok("dust spent", mats_after["metal_dust"] == mats_before["metal_dust"] - 5_000)
     # no duplicate on same item
-    keys = {res["key"]}
-    for i in range(5):
-        # fill remaining slots after ascend to titan (2 slots) — first fill mythic's only slot
-        try:
-            perks.engrave(user, item.id, rng=random.Random(i + 20))
-            _ok("second engrave on full mythic blocked", False)
-            break
-        except GameError:
-            _ok("second engrave on full mythic blocked", True)
-            break
+    res2 = perks.engrave(user, item.id, rng=random.Random(20))   # titan: 2 slots
+    _ok("titan's second slot engraves, no duplicate", res2["key"] != res["key"])
+    try:
+        perks.engrave(user, item.id, rng=random.Random(21))
+        _ok("third engrave on full titan blocked", False)
+    except GameError:
+        _ok("third engrave on full titan blocked", True)
+    # mythic has no power slot (owner 2026-11-29)
+    myth = Equipment.objects.create(owner=user, slot="armor", template_key="a", name="اسا",
+                                    rarity="mythic", level=25, perks=[])
+    try:
+        perks.engrave(user, myth.id, rng=random.Random(5))
+        _ok("mythic can't be engraved", False)
+    except GameError:
+        _ok("mythic can't be engraved", True)
     # rarity distribution
     counts = {r: 0 for r in constants.EQUIP_PERK_RARITY_WEIGHTS}
     for i in range(10_000):
@@ -135,7 +140,7 @@ def test_reforge_and_lock():
     _ok("locked slot kept", item.perks[1]["key"] == "stone_skin")
     _ok("extra core charged", res["cost"]["cores"] == 2)
     # lock on non-cosmic rejected
-    myth = _mythic(user, name="م")
+    myth = _titan(user, name="م")
     perks.ensure_slots(myth)
     myth.perks = [{"key": "agility", "lvl": 1}]
     myth.save(update_fields=["perks"])
@@ -152,10 +157,10 @@ def test_merge_level():
     user = _user()
     _hall(user)
     forge_mats.add(user, metal_dust=50_000)
-    target = _mythic(user, name="هدف")
+    target = _titan(user, name="هدف")
     target.perks = [{"key": "dodge", "lvl": 1}]
     target.save(update_fields=["perks"])
-    donor = _mythic(user, name="اهدا")
+    donor = _titan(user, name="اهدا")
     donor.perks = [{"key": "dodge", "lvl": 1}]
     donor.save(update_fields=["perks"])
     # equipped donor rejected
@@ -177,7 +182,7 @@ def test_merge_level():
     _ok("leveled to 2", target.perks[0]["lvl"] == 2)
     _ok("donor gone", not Equipment.objects.filter(id=donor.id).exists())
     # mismatched level
-    d2 = _mythic(user, name="د۲")
+    d2 = _titan(user, name="د۲")
     d2.perks = [{"key": "dodge", "lvl": 1}]
     d2.save(update_fields=["perks"])
     try:
@@ -188,7 +193,7 @@ def test_merge_level():
     # cap III
     target.perks = [{"key": "dodge", "lvl": 3}]
     target.save(update_fields=["perks"])
-    d3 = _mythic(user, name="د۳")
+    d3 = _titan(user, name="د۳")
     d3.perks = [{"key": "dodge", "lvl": 3}]
     d3.save(update_fields=["perks"])
     try:
@@ -257,12 +262,12 @@ def _fighter_pair(user, perk_a=None, perk_b=None, *, boss_b=False):
     if perk_a:
         Equipment.objects.create(
             owner=user, slot="weapon", template_key="w", name="a",
-            rarity="mythic", level=25, equipped_on=a, perks=perk_a,
+            rarity="titan", level=5, equipped_on=a, perks=perk_a,
         )
     if perk_b:
         Equipment.objects.create(
             owner=user, slot="weapon", template_key="w", name="b",
-            rarity="mythic", level=25, equipped_on=b, perks=perk_b,
+            rarity="titan", level=5, equipped_on=b, perks=perk_b,
         )
     return a, b
 
@@ -322,7 +327,7 @@ def test_combat_perks():
     )
     Equipment.objects.create(
         owner=user, slot="weapon", template_key="w", name="p",
-        rarity="mythic", level=25, equipped_on=geared,
+        rarity="titan", level=5, equipped_on=geared,
         perks=[{"key": "phoenix", "lvl": 3}],
     )
     from game.equipment import get_equipped_items
@@ -355,7 +360,7 @@ def test_fusion_still_ok():
     )
     wa = Equipment.objects.create(
         owner=user, slot="weapon", template_key="w", name="A",
-        rarity="mythic", level=25, equipped_on=a,
+        rarity="titan", level=5, equipped_on=a,
     )
     wb = Equipment.objects.create(
         owner=user, slot="weapon", template_key="w", name="B",
@@ -375,7 +380,7 @@ def test_handler_smoke():
     user = _user()
     _hall(user)
     forge_mats.add(user, metal_dust=50_000, star_shards=50, star_cores=10)
-    item = _mythic(user)
+    item = _titan(user)
     from bot.handlers import inventory as inv
 
     class TG:

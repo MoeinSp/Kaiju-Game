@@ -226,7 +226,8 @@ def aggregate_creature_perks(equipped_items: list[Equipment]) -> dict[str, int]:
     """Best level per perk key across all worn gear (identical keys do not stack)."""
     best: dict[str, int] = {}
     for item in equipped_items or []:
-        for entry in (item.perks or []):
+        # only the rarity's real slots count — a stray entry on mythic (no slots) is ignored
+        for entry in (item.perks or [])[:slot_count(getattr(item, "rarity", ""))]:
             if not isinstance(entry, dict) or not entry.get("key"):
                 continue
             key, lvl = entry["key"], int(entry.get("lvl", 1))
@@ -311,7 +312,7 @@ def _load_item(user: User, item_id: int, *, must_unequipped: bool = False) -> Eq
     if must_unequipped and item.equipped_on_id is not None:
         raise GameError("اول تجهیز اهداکننده رو از تنش دربیار.")
     if slot_count(item.rarity) <= 0:
-        raise GameError("فقط تجهیزات اساطیری، تایتان و کیهانی جای قدرت دارن.")
+        raise GameError("فقط تجهیزات 🔱 تایتان و 🌌 کیهانی جای قدرت دارن — اساطیری‌ات رو اول تایتان کن.")
     ensure_slots(item)
     return item
 
@@ -497,7 +498,7 @@ def guide_text() -> str:
     n = len(found)
     lines = [
         "✒️ <b>قدرت‌های تجهیز</b>",
-        "اساطیری ۱ · تایتان ۲ · کیهانی ۳ جای قدرت دارن.",
+        "🔱 تایتان ۲ · 🌌 کیهانی ۳ جای قدرت دارن (اساطیری جای قدرت نداره).",
         f"۶ قدرت دورگه‌ی مخفی وجود داره · کشف‌شده: <code>{n}</code> از <code>۶</code>",
     ]
     for key, meta in HYBRIDS.items():

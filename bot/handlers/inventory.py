@@ -1366,7 +1366,9 @@ def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboar
     ]
     rows = []
     if not items:
-        lines.append("<i>تجهیز اساطیری/تایتان/کیهانی نداری.</i>")
+        lines.append("<i>تجهیز 🔱 تایتان یا 🌌 کیهانی نداری — قدرت فقط روی این دو رده حکاکی می‌شه. "
+                     "یه اساطیری +۲۵ رو از «صعود» تایتان کن.</i>")
+        rows.append([btn("صعود به تایتان", emoji_key="btn_perk", style=BUILD, callback_data="asc:home")])
     for it in items:
         rows.append([btn(
             f"{it.name} +{it.level} · {constants.equip_rarity_label(it.rarity)}",
