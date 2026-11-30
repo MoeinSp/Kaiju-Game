@@ -3751,8 +3751,8 @@ def _autogift_view() -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"{get_emoji('gift')} <b>شارژ همگانی خودکار</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>هر چند روز یک‌بار، به <b>همه‌ی کاربران</b> خودکار طلا و دی‌ان‌ای داده می‌شه "
-        "و به همه (با اعلان روشن و غیرمسدود) یه پیام کوتاه می‌ره.</blockquote>",
+        "<blockquote>هر چند روز یک‌بار، به <b>همه‌ی کاربران</b> خودکار طلا و دی‌ان‌ای داده می‌شه. "
+        "بی‌صداست: هیچ پیامی برای کسی فرستاده نمی‌شه.</blockquote>",
         f"وضعیت: <b>{'روشن ✅' if cfg.enabled else 'خاموش ❌'}</b>",
         f"⏱ هر <b>{cfg.interval_days}</b> روز",
         f"{get_emoji('coin')} طلا: <code>{cfg.coins:,}</code> · {get_emoji('dna')} دی‌ان‌ای: <code>{cfg.dna:,}</code>"

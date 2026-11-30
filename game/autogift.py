@@ -2,8 +2,8 @@
 
 The admin sets an interval in days and an amount of gold / دی‌ان‌ای (/ diamonds) in the panel;
 tick() (called from the 5-minute notification job) pays everyone when the interval has
-passed, exactly once per period, and queues a DM for every non-banned player with
-notifications still on (gift marker bypasses the daily broadcast cap).
+passed, exactly once per period. It is SILENT: nobody is DM'd (owner, 2026-11-30). Only the
+manual «هدیه به همه» can announce itself, with its own notify switch.
 
 It reuses game.moderation.gift_all, so it is the same single UPDATE as the manual
 «هدیه به همه» button — every user row, banned or not, active or not.
@@ -20,7 +20,7 @@ from game.creature import GameError
 from game.emoji import get_emoji
 
 MAX_INTERVAL_DAYS = 60
-SEND_HOURS = (10, 22)  # a due gift waits for these local hours, so nobody is DM'd at night
+SEND_HOURS = (10, 22)  # a due gift is paid in these local hours
 
 
 def get() -> AutoGift:
@@ -81,19 +81,11 @@ def tick() -> list[tuple]:
     cfg.last_at = now
     cfg.runs += 1
     cfg.save(update_fields=["last_at", "runs"])
-
-    text = gift_message(cfg.coins, cfg.dna, cfg.diamonds)
-    # Credit hits every row; DM everyone who can still receive bot messages and
-    # didn't mute reminders — not only the last-7-days active slice (that left
-    # most players thinking the gift never happened).
-    recipients = User.objects.filter(
-        notifications_on=True, is_banned=False,
-    ).values_list("id", flat=True)
-    return [(uid, text, "gift") for uid in recipients]
+    return []  # paid silently: no DM to anyone
 
 
 def gift_message(coins: int, dna: int, diamonds: int, note: str = "") -> str:
-    """Player-facing DM body for a mass gift (auto or manual)."""
+    """Player-facing DM body for the manual mass gift («هدیه به همه»)."""
     parts = []
     if coins:
         parts.append(f"{get_emoji('coin')} <code>+{int(coins):,}</code> طلا")
@@ -109,7 +101,7 @@ def gift_message(coins: int, dna: int, diamonds: int, note: str = "") -> str:
 
 
 def recipient_ids() -> list[int]:
-    """Who gets the gift DM (same filter as tick)."""
+    """Who gets the manual gift's DM."""
     return list(
         User.objects.filter(notifications_on=True, is_banned=False).values_list("id", flat=True)
     )
