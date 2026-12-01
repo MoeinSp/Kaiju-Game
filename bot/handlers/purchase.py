@@ -265,11 +265,36 @@ async def buy_deal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
+def _deal_done_sync(tg_user, item_id: int):
+    """(alert text, fresh store state | None). The state comes back only when the tapped
+    «خریداری شده» button is out of date, so the old message can be redrawn."""
+    from bio_lab.models import ShopItem
+    from game import paid_offers
+
+    state = _store_state_for(tg_user)
+    deal = next((d for bucket in state[2].values() for d in bucket if d["id"] == item_id), None)
+    item = ShopItem.objects.filter(id=item_id).first()
+    if item is None:
+        return "این افر دیگه توی فروش نیست.", state
+    if deal is None:
+        return paid_offers.not_live_text(item), state
+    if deal["purchased"]:
+        return paid_offers.bought_text(item), None
+    if deal["sold_out"]:
+        return "سفارشت در انتظار تأییده ⏳", state
+    return "این افر دوباره فعاله ✅ از همین لیست انتخابش کن.", state
+
+
 async def buy_deal_done_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Tapping an already-bought cadence deal — friendly status, no new order."""
-    await update.callback_query.answer(
-        "این افر رو قبلاً خریدی ✅ — بعد از ریست دوباره میاد.", show_alert=True,
-    )
+    """Tapping a «خریداری شده» deal. The button may sit in YESTERDAY's message, so the status
+    is read again: it used to answer «قبلاً خریدی» forever and players couldn't rebuy."""
+    query = update.callback_query
+    text, state = await run_db(_deal_done_sync, update.effective_user, int(query.data.split(":")[1]))
+    await query.answer(text, show_alert=True)
+    if state is None:
+        return
+    body, kb = _store_screen(*state)
+    await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
 
 
 def _pack_detail_screen(p: dict) -> tuple[str, InlineKeyboardMarkup]:

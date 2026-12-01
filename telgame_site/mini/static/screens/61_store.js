@@ -61,7 +61,22 @@
   K.screen("sh_buy", {
     title: "خرید", tab: "more",
     render: function (root, params, ctx) {
-      var busy = false, tab = "diamonds", custom = { coins: 0, dna: 0, diamonds: 0 }, d;
+      var busy = false, tab = "diamonds", custom = { coins: 0, dna: 0, diamonds: 0 }, d, resetAt = 0, reloading = false;
+
+      /* The daily / weekly deals change at their reset. A store left open over midnight kept
+         yesterday's «خریداری شده» (a disabled card), so it reloads once the reset has passed. */
+      function armReset() {
+        var all = [].concat((d.deals && d.deals.weekly) || [], (d.deals && d.deals.daily) || []);
+        resetAt = all.length ? Date.now() + (Math.min.apply(null, all.map(function (o) { return Math.max(0, +o.ends_in || 0); })) + 2) * 1000 : 0;
+      }
+      function checkReset() {
+        if (!resetAt || reloading || !ctx.alive() || document.hidden || Date.now() < resetAt) return;
+        reloading = true;
+        resetAt = Date.now() + 30000;   // if this load fails, try again in 30 seconds
+        K.invalidate("shop/paid/");
+        K.api.get("shop/paid/").then(function (n) { reloading = false; d = n; armReset(); if (ctx.alive()) draw(); },
+          function () { reloading = false; });
+      }
 
       function card(img, name, amount, price, act, extra) {
         return '<button class="st-item" data-act="' + act + '"' + extra + ">" +
@@ -231,7 +246,8 @@
         });
       }
       return K.api.get("shop/paid/").then(function (data) {
-        d = data; draw();
+        d = data; armReset(); draw();
+        K.every(5000, checkReset);
         K.on(root, "tab", function (el) { tab = el.dataset.res; draw(); });
         K.on(root, "deal", function (el) {
           var all = [].concat((d.deals && d.deals.weekly) || [], (d.deals && d.deals.daily) || []);

@@ -26,6 +26,10 @@ CADENCES = (CADENCE_DAILY, CADENCE_WEEKLY)
 DAILY_SLOTS = 2
 WEEKLY_SLOTS = 1
 
+# An unpaid-looking draft may already be PAID (the receipt photo comes later), so a new day
+# alone must not delete it: only drafts at least this old are dropped.
+STALE_DRAFT_HOURS = 24
+
 CADENCE_LABEL = {CADENCE_DAILY: "افر روزانه", CADENCE_WEEKLY: "افر هفتگی"}
 CADENCE_EMOJI = {CADENCE_DAILY: "🔥", CADENCE_WEEKLY: "📅"}
 
@@ -72,16 +76,49 @@ def _pool(cadence: str) -> list[ShopItem]:
     )
 
 
-def live_items(cadence: str) -> list[ShopItem]:
-    """The deals currently on sale for this cadence (deterministic for the period)."""
-    pool = _pool(cadence)
-    if not pool:
-        return []
+def _pick(pool: list[ShopItem], cadence: str, key: str) -> list[ShopItem]:
+    """The deals of `pool` on sale in the period `key` (deterministic)."""
     n = DAILY_SLOTS if cadence == CADENCE_DAILY else WEEKLY_SLOTS
     if len(pool) <= n:
         return pool
-    rng = random.Random(period_key(cadence))
-    return sorted(rng.sample(pool, n), key=lambda it: (it.sort_order, it.id))
+    return sorted(random.Random(key).sample(pool, n), key=lambda it: (it.sort_order, it.id))
+
+
+def live_items(cadence: str) -> list[ShopItem]:
+    """The deals currently on sale for this cadence (deterministic for the period)."""
+    return _pick(_pool(cadence), cadence, period_key(cadence))
+
+
+def next_sale_text(item: ShopItem) -> str:
+    """When this deal is next on sale AFTER the current period («فردا», «2 روز دیگه», …), from
+    the same rotation the store uses, or "" when that isn't known. The old texts promised
+    «بعد از ریست», but a daily deal is often rotated out the very next day."""
+    cadence = (item.offer_cadence or "").strip()
+    if cadence not in CADENCES:
+        return ""
+    pool = _pool(cadence)
+    if item.id not in {it.id for it in pool}:
+        return ""
+    if cadence == CADENCE_WEEKLY:
+        return "هفته‌ی بعد" if len(pool) <= WEEKLY_SLOTS else ""
+    today = timezone.localdate()
+    for n in range(1, 31):
+        key = f"d:{(today + timedelta(days=n)).isoformat()}"
+        if item.id in {it.id for it in _pick(pool, cadence, key)}:
+            return "فردا" if n == 1 else f"{n} روز دیگه"
+    return ""
+
+
+def bought_text(item: ShopItem) -> str:
+    """«You already bought this» + the day it can really be bought again."""
+    unit = "این هفته" if item.offer_cadence == CADENCE_WEEKLY else "امروز"
+    when = next_sale_text(item)
+    return f"این افر رو {unit} خریدی ✅" + (f" — {when} دوباره می‌تونی بخریش." if when else "")
+
+
+def not_live_text(item: ShopItem) -> str:
+    when = next_sale_text(item)
+    return "این افر الان توی فروش نیست" + (f" — {when} دوباره میاد." if when else ".")
 
 
 def any_live() -> bool:
@@ -122,14 +159,18 @@ def _waiting(user: User, item: ShopItem) -> int:
 
 
 def cleanup_stale_awaiting(user: User) -> int:
-    """Drop abandoned «awaiting receipt» drafts from a previous cadence period."""
+    """Drop abandoned «awaiting receipt» drafts: from a previous cadence period AND old enough
+    that no receipt is coming. Dropping them right at midnight lost the order of a player who
+    paid at 23:50 and sent the photo after opening the store at 00:05. Drafts never count
+    toward the period cap, so keeping them blocks nobody."""
     n = 0
+    old = timezone.now() - timedelta(hours=STALE_DRAFT_HOURS)
     for cadence in CADENCES:
         deleted, _ = PurchaseRequest.objects.filter(
             user=user,
             status="awaiting_receipt",
             shop_item__offer_cadence=cadence,
-            created_at__lt=period_start(cadence),
+            created_at__lt=min(period_start(cadence), old),
         ).delete()
         n += deleted
     return n
@@ -196,15 +237,14 @@ def assert_buyable(user: User, item: ShopItem) -> None:
     if cadence not in CADENCES:
         raise GameError("این افر نامعتبره.")
     if item.id not in {it.id for it in live_items(cadence)}:
-        raise GameError("این افر الان فعال نیست — فردا/هفته‌ی بعد برگرد.")
+        raise GameError(not_live_text(item))
     limit = int(item.offer_period_limit or 1)
     if not limit:
         return
     bought = _bought_this_period(user, item)
     waiting = _pending_review(user, item)
     if bought >= limit:
-        unit = "امروز" if cadence == CADENCE_DAILY else "این هفته"
-        raise GameError(f"این افر رو {unit} قبلاً خریدی ✅ — بعد از ریست دوباره میاد.")
+        raise GameError(bought_text(item))
     if bought + waiting >= limit:
         unit = "امروز" if cadence == CADENCE_DAILY else "این هفته"
         raise GameError(
