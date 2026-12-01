@@ -2111,7 +2111,7 @@ async def reset_user_confirm_callback(update: Update, context: ContextTypes.DEFA
 _ACTION_LABELS = {
     "feed": "تغذیه", "train": "تمرین", "hunt": "شکار", "arena_attack": "حمله آرنا",
     "raid_attack": "حمله رید", "duel_win": "برد نبرد گروهی", "fusion": "ادغام",
-    "collect": "جمع‌آوری", "wheel_spin": "گردونه", "guardian_stipend": "حقوق محافظ",
+    "collect": "جمع‌آوری", "wheel_spin": "گردونه", "fortune": "فال هیولا", "guardian_stipend": "حقوق محافظ",
     "heist": "شبیخون", "guardian_challenge": "چالش محافظ",
 }
 
@@ -4220,7 +4220,7 @@ def _parse_stats_day(raw: str):
 
 
 _STAT_ACTION_ICONS = {
-    "hunt": "🏹", "arena_attack": "⚔️", "collect": "🏗", "feed": "🍖", "wheel_spin": "🎡", "fusion": "🧪",
+    "hunt": "🏹", "arena_attack": "⚔️", "collect": "🏗", "feed": "🍖", "wheel_spin": "🎡", "fusion": "🧪", "fortune": "🔮",
     "dispatch": "🧭", "worldboss_hit": "👹", "raid_attack": "🐲", "free_silver_box": "🥈", "free_bronze_box": "🥉",
     "word_reward": "💬", "group_jackpot": "🎰", "guardian_stipend": "🛡", "guardian_challenge": "🛡", "heist": "🏴‍☠️",
     "duel_win": "🥊", "duel_loss": "🥊", "diamond_vein": "💎", "energy_capsule": "⚡", "gold_transfer_received": "💸",

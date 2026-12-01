@@ -336,6 +336,7 @@ _CMD_CATS: dict[str, dict] = {
         ("معدن", "جمع‌آوری طلا/دی‌ان‌ای/الماس"),
         ("باکس", "باکس ژنتیکی و باکس هیولا"),
         ("گردونه", "گردونه‌ی روزانه (رایگان)"),
+        ("فال هیولا", "فال روزانه با جایزه (رایگان)"),
         ("جایزه", "جایزه‌ی هر ۵ دقیقه («کایجو» هم)"),
         ("ماموریت", "مأموریت‌های روزانه"),
         ("صرافی", "طلا↔دی‌ان‌ای و تجهیزات↔بلیط (یا «مبادله» / «تبدیل»)"),
@@ -1799,6 +1800,12 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         # no inline keyboard — just the reward text; both messages auto-delete after 5 min
         sent = await message.reply_text(_reward_text(user, result), parse_mode="HTML")
         _schedule_cleanup(context, message.chat_id, [message.message_id, sent.message_id], action)
+        return
+
+    if action == "fortune":
+        from bot.handlers.fortune import group_fortune
+
+        await group_fortune(update, context)
         return
 
     if action == "mission":

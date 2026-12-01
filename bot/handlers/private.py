@@ -6366,6 +6366,9 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
                 await capture_player_text_reply(update, context)
                 return True
             return False
+        if action == "fortune":
+            await message.reply_text("«فال هیولا» توی گروهه. همین رو توی یه گروه که ربات توش هست بفرست.")
+            return True
         menu_action = _KEYWORD_TO_MENU.get(action, "")
 
     if menu_action.startswith("hub_"):

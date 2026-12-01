@@ -71,6 +71,7 @@ SOURCE_LABELS = {
     "mission": "مأموریت",
     "drop": "جایزه‌های گروه",
     "wheel": "گردونه",
+    "fortune": "فال هیولا",
     "casino": "کازینو",
     "login": "ورود روزانه",
     "salary": "حقوق محافظ",
@@ -93,6 +94,7 @@ MAT_SOURCE_LABELS = {
     "arena_chest": "جعبه آرنا",
     "alliance_war": "جعبه جنگ اتحاد",
     "daily": "جایزه‌ی روزانه",
+    "fortune": "فال هیولا",
     "other": "سایر",
 }
 

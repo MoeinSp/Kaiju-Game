@@ -1460,6 +1460,7 @@ CAVE_FINISH_MULTIPLIER = 4
 # weighted table of small prizes across every resource plus speed-up cards. ─────
 WHEEL_DAILY_LIMIT = 1
 ENERGY_CAPS["wheel_spin"] = WHEEL_DAILY_LIMIT
+ENERGY_CAPS["fortune"] = 1   # «فال هیولا» (game/fortune.py): one a day across every group
 
 # ── Casino (paid gamble, «کازینو») ─────────────────────────────────────────────
 # Four tables: one free spin/day plus three paid tiers (cheap→expensive). Each

@@ -255,6 +255,18 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
             "شرط‌ها با طلا یا الماسن — قماره، پس با حساب‌وکتاب بازی کن.",
         ),
     ),
+    "fortune": (
+        "فال هیولا",
+        "fortune",
+        "فال روزانه با جایزه",
+        (
+            "روزی یک فال توی کل بازی (نه توی هر گروه). ساعت 00:00 به وقت تهران دوباره باز می‌شه.",
+            "هر فال حتماً جایزه داره: طلا، دی‌ان‌ای، انرژی، کارت سرعت، خاکه‌ی فلز یا الماس.",
+            "هر چی قدرت قوی‌ترین هیولات (با تجهیزات) بیشتر باشه، جایزه بزرگ‌تره؛ لازم نیست فعال باشه.",
+            "از هر 100 فال، یکی «فال طلایی» می‌شه و هم طلا می‌ده هم الماس.",
+            "اگه انرژی جا نشه، به‌جاش طلا می‌گیری. تا 7 روز اول هم به‌جای الماس و فال طلایی، طلا میاد.",
+        ),
+    ),
     "reward": (
         "جایزه",
         "gift",
@@ -545,7 +557,7 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         "coin",
         "اقتصاد و جایزه",
         "منبع درآمد ثابت و جایزه‌های رایگان.",
-        ("mine", "box", "wheel", "reward", "mission", "exchange", "bank", "balance", "blackmarket", "shop", "inventory"),
+        ("mine", "box", "wheel", "fortune", "reward", "mission", "exchange", "bank", "balance", "blackmarket", "shop", "inventory"),
     ),
     (
         "group",
@@ -571,6 +583,7 @@ ALIASES: dict[str, str] = {
     "kaijulegend": "help",
     # easy synonyms so players reach features by the word that comes to mind
     "قرعه کشی": "wheel",     # normalize() already folds the ZWNJ in «قرعه‌کشی» to a space
+    "فال کایجو": "fortune",  # never a bare «فال»: people say it in normal chat
     "کازینو": "casino",      # the paid gamble (PV) — distinct from the free daily wheel
     "انتخاب کایجو": "select",
     "انتخاب هیولا": "select",
