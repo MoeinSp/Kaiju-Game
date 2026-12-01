@@ -35,7 +35,7 @@ from bio_lab.models import ArenaChest, AttackLog, Creature, User
 from bio_lab.repository import lab_display, lock_row
 from game import arena as A
 from game import arena_chests as AC
-from game import constants, league, season
+from game import constants, fairplay, league, season
 from telgame_site.mini.core import (GameError, active_creature, asset_img, clean, creature_dict, creature_img,
                                     creature_list, endpoint, equipment_img, need_int, pack, species_img, unpack)
 
@@ -133,6 +133,12 @@ def _league(lg: dict) -> dict:
     return {"key": lg["key"], "name": lg["name"], "min_cup": lg["min_cup"], "coins": lg["coins"], "dna": lg["dna"]}
 
 
+def _season_wins(user) -> dict | None:
+    """Progress to the arena wins the season rewards need (None = this season needs none)."""
+    wins = season.arena_wins(user)
+    return None if wins is None else {"have": wins, "need": constants.SEASON_REWARD_MIN_WINS}
+
+
 def _rank_of(user) -> int:
     return User.objects.filter(is_banned=False, cup__gt=user.cup).count() + 1
 
@@ -173,6 +179,7 @@ def home(request, user):
         "league": _league(lg), "next_league": _league(nxt) if nxt else None,
         "overcap": user.cup > A.deserved_cup(power),
         "shield": A.shield_remaining_seconds(user), "shield_cost_hours": constants.SHIELD_ATTACK_COST_HOURS,
+        "newbie": fairplay.newcomer_left(user), "season_wins": _season_wins(user),
         "chests": _chest_summary(chests),
         "history": history,
         "revenges": len(A.revengeable_attacks(user)),
@@ -206,6 +213,7 @@ def _refit(user, pending: dict, creature) -> str:
     answers with the best member of its «تیم دفاع» against this fighter (bot:
     repick_defender). Returns the plain «مدافع عوض شد» note, or ""."""
     pending["c"] = creature.id
+    fairplay.account_power(user)   # counted again: the card's cups depend on it
     if pending.get("is_fake") or not pending.get("user_id"):
         return ""
     from game.defense import pick_defender, swap_note
@@ -254,6 +262,7 @@ def _card(user, pending: dict, seen: list[int], note: str = "", creature=None, f
         "loot": {"coins": pending["loot_gold"], "dna": pending["loot_dna"]},
         "cup_win": A.cup_delta(user, pending["cup"], True, my["power"]),
         "cup_loss": A.cup_delta(user, pending["cup"], False, my["power"]),
+        "fair_pct": round(constants.ARENA_FAIR_RATIO * 100),
         "energy_cost": constants.ARENA_ATTACK_ENERGY_COST,
         "energy": sync_energy(user), "max_energy": get_max_energy(user),
         "shield": A.shield_remaining_seconds(user), "shield_cost_hours": constants.SHIELD_ATTACK_COST_HOURS,
@@ -537,6 +546,7 @@ def _result(result: dict, missions) -> dict:
         "plunder": {"coins": result.get("plundered_collector_gold", 0), "dna": result.get("plundered_collector_dna", 0)},
         "league": {"name": result.get("league_name", ""), "coins": result.get("league_coins", 0), "dna": result.get("league_dna", 0)},
         "cup_delta": result["cup_delta"], "new_cup": result["new_cup"],
+        "weak_loss": bool(result.get("weak_loss")), "fair_pct": round(constants.ARENA_FAIR_RATIO * 100),
         "chest": _chest_brief(result.get("awarded_chest")), "slots_full": bool(result.get("slots_full")),
         "missions": [_mission(m) for m in (missions or [])],
         "opponent": {"label": _txt(result.get("opponent_label")), "alliance": result.get("opponent_alliance"),
@@ -592,7 +602,7 @@ def revenges(request, user):
             "power": log.attacker_power or 0, "coins": log.loot_gold or 0, "dna": log.loot_dna or 0,
             "won": log.attacker_won,
             "left": max(0, int((log.created_at + datetime.timedelta(days=REVENGE_DAYS) - now).total_seconds())),
-            "shield": A.shield_remaining_seconds(atk) if atk is not None else 0,
+            "shield": max(A.shield_remaining_seconds(atk), fairplay.newcomer_left(atk)) if atk is not None else 0,
         })
     # revenge-able (unshielded) first, so the actionable ones are at the top
     items.sort(key=lambda it: (it["shield"] > 0, -it["power"]))
@@ -627,6 +637,7 @@ def revenge_card(request, user):
     _fresh_research(target)
     tc, opp_power = pick_defender(target, mine, my["power"])
     my = _with_rage(user, my)
+    fairplay.account_power(user)   # the weak-loss rule in cup_loss
     return {
         "log_id": log.id, "my": my, "my_cup": user.cup,
         "opponent": {
@@ -640,7 +651,8 @@ def revenge_card(request, user):
         "taken": {"coins": log.loot_gold or 0, "dna": log.loot_dna or 0},
         "cup_win": A.cup_delta(user, target.cup, True, my["power"]),
         "cup_loss": A.cup_delta(user, target.cup, False, my["power"]),
-        "opp_shield": A.shield_remaining_seconds(target),
+        "fair_pct": round(constants.ARENA_FAIR_RATIO * 100),
+        "opp_shield": max(A.shield_remaining_seconds(target), fairplay.newcomer_left(target)),
         "energy_cost": constants.ARENA_ATTACK_ENERGY_COST,
         "energy": sync_energy(user), "max_energy": get_max_energy(user),
         "shield": A.shield_remaining_seconds(user), "shield_cost_hours": constants.SHIELD_ATTACK_COST_HOURS,
@@ -682,7 +694,7 @@ def _revenge_tx(user, log_id: int):
         "defender_creature_id": tc.id if tc else None,
         "loot_pool": target.coins,
     }
-    result = A.attack(user, opponent)
+    result = A.attack(user, opponent, revenge=True)
     record_action(user, "arena_attack")
     missions = check_missions(user, "arena_attack")
     _queue_defense_report(result)
@@ -709,7 +721,7 @@ def season_view(request, user):
     """«جدول هفته» + «فصل قبل» (bot: _top_sync, _last_season_sync)."""
     season.close_due_season()
     table = [{"rank": row["rank"], "name": _lab_name(row["user"]), "cup": row["cup"],
-              "reset_to": season.reset_floor(row["rank"], row["cup"]), "me": row["user"].id == user.id}
+              "reset_to": season.reset_cup(row["cup"]), "me": row["user"].id == user.id}
              for row in season.standings(10)]
     week, results = season.last_season_results(10)
     return {
@@ -868,7 +880,7 @@ def league_view(request, user):
     return {
         "cup": user.cup, "division": _division(mine), "next": _division(league.next_division(user.cup)),
         "left": season.seconds_until_season_end(), "week": season.current_week(),
-        "reward": _reward(league.season_reward(user.cup)),
+        "reward": _reward(league.season_reward(user.cup)), "season_wins": _season_wins(user),
         "rank": rank, "rank_reward": _reward(league.rank_reward(rank)) if user.cup > 0 else None,
         "rank_limit": prev,
         "standings": [{"rank": row["rank"], "name": _lab_name(row["user"]), "cup": row["cup"],

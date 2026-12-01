@@ -655,6 +655,22 @@ async def stats_snapshot_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         logging.getLogger(__name__).exception("stats snapshot failed")
 
 
+ARENA_POWER_SECONDS = 60
+
+
+async def arena_power_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Keep the saved account powers of the arena search fresh (game/fairplay.py): a short
+    batch per run, so it never holds a DB thread for long."""
+    from game import fairplay
+
+    try:
+        await run_db(fairplay.refresh_some)
+    except Exception:  # noqa: BLE001 — a search still counts the real power itself
+        import logging
+
+        logging.getLogger(__name__).exception("arena power refresh failed")
+
+
 async def metrics_prune_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     from game import metrics
 
@@ -683,6 +699,7 @@ def register(application) -> None:
     job_queue.run_repeating(notify_job, interval=NOTIFY_INTERVAL_SECONDS, first=30)
     job_queue.run_repeating(metrics_flush_job, interval=60, first=45)
     job_queue.run_repeating(outbox_job, interval=OUTBOX_INTERVAL_SECONDS, first=20)
+    job_queue.run_repeating(arena_power_job, interval=ARENA_POWER_SECONDS, first=75)
     job_queue.run_repeating(metrics_prune_job, interval=86400, first=3600)
     job_queue.run_repeating(stats_snapshot_job, interval=3600, first=300)
     job_queue.run_repeating(autobackup_job, interval=AUTOBACKUP_CHECK_SECONDS, first=120)

@@ -188,6 +188,15 @@ class User(models.Model):
     # diamond-box guarantee (game/lootbox.py): opens in a row WITHOUT the box's target rarity, per tier
     box_pity = models.JSONField(default=dict, blank=True)
 
+    # Fair play in the arena (game/fairplay.py). `best_power` is a saved copy of the power of
+    # the account's strongest kaiju (null = not counted yet): it only narrows a search, the
+    # real number is always re-counted before it decides anything. `started_at` = when the
+    # first kaiju was given (null on older rows → created_at): a group message can create
+    # the row days before the player really starts.
+    best_power = models.IntegerField(null=True, blank=True)
+    best_power_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

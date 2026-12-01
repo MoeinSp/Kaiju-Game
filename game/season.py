@@ -2,8 +2,9 @@
 
 The arena ladder resets every season so late joiners aren't permanently locked out
 of the top of the table, but a reset that dumped everyone back to zero would
-throw away a whole season of work. Instead each player is reset to a *floor*
-derived from where they finished: the higher you placed, the higher you restart.
+throw away a whole season of work. Instead cups up to 1,000 stay, and 60% of the part
+above it is kept (`reset_cup`). The league and rank rewards need 10 arena wins in that
+same season (`needs_wins`, `arena_wins`).
 
 Settlement is lazy, like everything else here (see game/energy.py, game/buildings.py):
 there's no cron. `close_due_season()` runs on any arena/leaderboard read, notices
@@ -19,9 +20,10 @@ the dungeon element, group league, invite top list, weekend cup…
 import datetime
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
-from bio_lab.models import SeasonResult, SeasonState, User
+from bio_lab.models import AttackLog, SeasonResult, SeasonState, User
 from game import constants
 
 
@@ -59,20 +61,48 @@ def current_week() -> str:
     return season_key()
 
 
-def reset_floor(rank: int, cup: int) -> int:
-    """Where a player restarts next season. Top finishers keep more of what they
-    earned; everyone else falls back toward the base floor. Never returns more
-    than the cup they actually finished on — a reset must not be a promotion."""
-    for max_rank, floor in constants.SEASON_RANK_FLOORS:
-        if rank <= max_rank:
-            base = floor
-            break
-    else:
-        base = constants.SEASON_DEFAULT_FLOOR
-    # keep a slice of the surplus above the floor, so a runaway leader still lands
-    # meaningfully ahead of the pack without carrying the entire lead over
-    surplus = max(0, cup - base)
-    return min(cup, base + round(surplus * constants.SEASON_CARRYOVER_PCT))
+def reset_cup(cup: int) -> int:
+    """The cup a player starts the next season with: never more than they finished on, and
+    never less than someone who finished below them."""
+    keep = constants.SEASON_KEEP_BELOW
+    return cup if cup <= keep else keep + round((cup - keep) * constants.SEASON_KEEP_PCT)
+
+
+def needs_wins(key: str | None = None) -> bool:
+    """Do the league / rank rewards of season `key` (default: this one) need
+    SEASON_REWARD_MIN_WINS arena wins?"""
+    return (key or season_key()) >= constants.SEASON_REWARD_WINS_FROM
+
+
+def _wins(key: str):
+    """Every arena win of season `key` (its start date): players and bots alike, never a
+    group «اتک». The window is the season's own 14 days, whenever the close runs."""
+    first = datetime.date.fromisoformat(key)
+    start, end = (
+        timezone.make_aware(datetime.datetime.combine(first + datetime.timedelta(days=d), datetime.time.min),
+                            timezone.get_current_timezone())
+        for d in (0, SEASON_DAYS)
+    )
+    return AttackLog.objects.filter(attacker_won=True, from_group=False, created_at__gte=start, created_at__lt=end)
+
+
+def arena_wins(user: User) -> int | None:
+    """This season's arena wins, counted only up to the minimum the rewards need. None while
+    the season doesn't need them."""
+    key = season_key()
+    if not needs_wins(key):
+        return None
+    return len(_wins(key).filter(attacker=user).values_list("id", flat=True)[:constants.SEASON_REWARD_MIN_WINS])
+
+
+def _earners(key: str) -> set[int] | None:
+    """Who won enough arena fights in season `key` for its rewards. None = everyone."""
+    if not needs_wins(key):
+        return None
+    return set(
+        _wins(key).values("attacker_id").annotate(n=Count("id"))
+        .filter(n__gte=constants.SEASON_REWARD_MIN_WINS).values_list("attacker_id", flat=True)
+    )
 
 
 def standings(limit: int = 10) -> list[dict]:
@@ -110,13 +140,15 @@ def _close_cups() -> str | None:
     from game import league
 
     closing = state.last_closed_season
+    earners = _earners(closing)
     ranked = list(User.objects.filter(is_banned=False, cup__gt=0).order_by("-cup", "id"))
     for rank, user in enumerate(ranked, start=1):
         # league division reward for how they FINISHED (their end-of-season cup),
-        # granted before the cup is reset to next week's floor
-        league.grant_season_reward(user, user.cup)
-        league.grant_rank_reward(user, rank)  # top-of-the-table bonus
-        new_cup = reset_floor(rank, user.cup)
+        # granted before the cup is reset
+        if earners is None or user.id in earners:
+            league.grant_season_reward(user, user.cup)
+            league.grant_rank_reward(user, rank)  # top-of-the-table bonus
+        new_cup = reset_cup(user.cup)
         SeasonResult.objects.update_or_create(
             week_key=closing,
             user=user,

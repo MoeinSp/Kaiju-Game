@@ -33,6 +33,7 @@ def _panel_sync(tg_user):
         "user_id": user.id,
         "rank": rank,
         "rank_reward": league.rank_reward(rank) if user.cup > 0 else None,
+        "wins": season.arena_wins(user),
     }
 
 
@@ -101,6 +102,11 @@ async def league_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if view["cup"] > 0:
         bonus = view["rank_reward"]
         lines.append(f"🎖 رتبه: {_reward_fmt(bonus)}" if bonus else "🎖 رتبه: از 50 نفر اول شروع می‌شه")
+    from bot.handlers.arena import season_wins_line
+
+    wins = season_wins_line(view["wins"])
+    if wins:
+        lines.append(wins)
 
     lines += [_DIV, "📊 <b>صدرنشین‌های فصل</b>"]
     for row in view["standings"]:

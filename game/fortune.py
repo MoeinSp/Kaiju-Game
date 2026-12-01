@@ -14,10 +14,11 @@ from typing import NamedTuple
 from django.db import transaction
 from django.utils import timezone
 
-from bio_lab.models import Creature, User
+from bio_lab.models import User
 from bio_lab.repository import creature_name, lock_row
 from game import constants
 from game.creature import GameError
+from game.fairplay import strongest as _strongest
 
 ACTION = "fortune"          # DailyActionLog key + ledger source (its cap lives in ENERGY_CAPS)
 NEW_ACCOUNT_DAYS = 7        # younger accounts get the tier's gold instead of gems / golden
@@ -59,22 +60,6 @@ def seconds_until_next() -> int:
     now = timezone.localtime()
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(days=1)
     return max(1, int((midnight - now).total_seconds()))
-
-
-def _strongest(user: User) -> tuple[Creature, int] | None:
-    """(the player's strongest kaiju, its card power): one gear query for the whole collection."""
-    from game.creature import creature_power
-    from game.equipment import equipped_items_map
-    from game.research import attach_research
-
-    creatures = list(Creature.objects.filter(owner=user).order_by("id"))
-    if not creatures:
-        return None
-    attach_research(user, creatures)
-    gear = equipped_items_map(creatures)
-    powers = {c.id: creature_power(c, gear.get(c.id, [])) for c in creatures}
-    best = max(creatures, key=lambda c: powers[c.id])
-    return best, powers[best.id]
 
 
 def _between(bounds: tuple[int, int]) -> int:

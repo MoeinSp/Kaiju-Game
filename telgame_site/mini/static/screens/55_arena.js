@@ -48,6 +48,15 @@
   function swing(win, loss) {
     return '<div class="ar-swing"><div class="w"><small>' + K.ic("trophy") + "اگه ببری</small><b>" + signed(win) + '</b></div><div class="l"><small>' + K.ic("trophy") + "اگه ببازی</small><b>" + signed(loss) + "</b></div></div>";
   }
+  /* a «0 cups» loss: the fighter is far below the player's own strongest (game/fairplay.py) */
+  function weakNote(c) {
+    return c.cup_loss === 0 ? '<div class="callout mt">' + K.ic("info") + "<div>هیولات زیر " + K.n(c.fair_pct) + "٪ قدرت قوی‌ترین هیولاته؛ اگه ببازی، کاپ هیچ‌کس عوض نمی‌شه.</div></div>" : "";
+  }
+  /* «برد این فصل: 4/10»: the arena wins the season rewards need (null = none needed) */
+  function winsRow(w) {
+    return w ? '<div class="mt">' + K.bar(w.have / w.need, w.have >= w.need ? "good" : "gold") + '<div class="xs muted" style="margin-top:5px">' +
+      (w.have >= w.need ? "شرط جایزه‌ی فصل کامل شد: " : "شرط جایزه‌ی فصل: ") + K.n(w.have) + " از " + K.n(w.need) + " برد آرنا</div></div>" : "";
+  }
   function attackBtn(act, label, c, cls) {
     return '<button class="btn ' + (cls || "danger") + ' lg block" data-act="' + act + '">' + K.ic("swords") + label + '<span class="cost">' + K.ic("bolt", "f") + K.n(c.energy_cost) + "</span></button>" +
       '<div class="xs muted center" style="margin-top:6px">انرژی: ' + K.n(c.energy) + " از " + K.n(c.max_energy) + "</div>";
@@ -88,7 +97,8 @@
       if (r.plunder.coins || r.plunder.dna) rows += row("building", "var(--warn)", "از معدن‌های حریف", K.amounts(r.plunder));
       if (r.league.coins || r.league.dna) rows += row("medal", "var(--cup)", "پاداش لیگ " + K.esc(r.league.name), K.amounts(r.league));
     }
-    rows += row("trophy", "var(--cup)", "کاپ", '<span class="' + (r.cup_delta >= 0 ? "t-good" : "t-bad") + '">' + signed(r.cup_delta) + "</span>", "الان " + K.n(r.new_cup));
+    rows += row("trophy", "var(--cup)", "کاپ", '<span class="' + (r.cup_delta >= 0 ? "t-good" : "t-bad") + '">' + signed(r.cup_delta) + "</span>",
+      "الان " + K.n(r.new_cup) + (r.weak_loss ? " · هیولات زیر " + K.n(r.fair_pct) + "٪ قوی‌ترین هیولات بود؛ کاپ کسی عوض نشد" : ""));
     var chest = r.chest ? '<button class="panel ar-won-chest mt" data-act="to-chests"><img src="' + (r.chest.img || "") + '" alt=""><span class="grow"><b>جعبه‌ی جدید: ' + K.esc(r.chest.name) + '</b><small class="muted">جایگاه ' + K.n(r.chest.slot) + " — برو بازش کن</small></span>" + K.ic("chevron") + "</button>"
       : r.slots_full ? '<div class="callout warn mt">' + K.ic("chest") + "<div>جایگاه‌های جعبه‌ات پر بود؛ جعبه‌ی جدیدی نگرفتی.</div></div>" : "";
     var missions = r.missions.length ? '<div class="h2">' + K.ic("calcheck") + 'مأموریت‌های کامل‌شده</div><div class="panel list">' + r.missions.map(function (m) {
@@ -205,9 +215,10 @@
           '<div class="panel info" style="color:var(--cup)"><span class="ic">' + K.ic("trophy") + "</span><span><small>کاپ تو</small><b>" + K.n(d.cup) + "</b></span></div>" +
           '<div class="panel info" style="color:var(--accent)"><span class="ic">' + K.ic("power") + "</span><span><small>قدرت هیولای فعال</small><b>" + K.n(d.power) + "</b></span></div></div>" +
           '<div class="panel pad mt ar-league"><div class="flex">' + medal(lg.key, "big") + '<div class="grow"><div class="b">لیگ ' + K.esc(lg.name) + '</div><div class="sm muted">پاداش هر برد: ' + K.amounts({ coins: lg.coins, dna: lg.dna }) + "</div></div></div>" +
-          (nx ? '<div class="mt">' + K.bar((d.cup - lg.min_cup) / Math.max(1, nx.min_cup - lg.min_cup), "gold") + '<div class="xs muted" style="margin-top:5px">لیگ بعدی «' + K.esc(nx.name) + "» در کاپ " + K.n(nx.min_cup) + "</div></div>" : '<div class="xs t-gold mt">توی بالاترین لیگی!</div>') + "</div>" +
+          (nx ? '<div class="mt">' + K.bar((d.cup - lg.min_cup) / Math.max(1, nx.min_cup - lg.min_cup), "gold") + '<div class="xs muted" style="margin-top:5px">لیگ بعدی «' + K.esc(nx.name) + "» در کاپ " + K.n(nx.min_cup) + "</div></div>" : '<div class="xs t-gold mt">توی بالاترین لیگی!</div>') + winsRow(d.season_wins) + "</div>" +
+          (d.newbie > 0 ? '<div class="callout good mt">' + K.ic("shieldcheck") + '<div>سپر تازه‌وارد: <span class="timer" data-left="' + d.newbie + '" data-fmt="long" data-done="تموم شد"></span> مونده. توی این مدت کسی توی آرنا بهت حمله نمی‌کنه و حریف‌های خودت رباتن.</div></div>' : "") +
           (d.overcap ? '<div class="callout warn mt">' + K.ic("warn") + "<div>کاپت از قدرت هیولات جلو زده؛ تا قوی‌تر نشه بردها کاپ کمتری می‌دن.</div></div>" : "") +
-          (d.shield > 0 ? '<div class="callout good mt">' + K.ic("shieldcheck") + '<div>حفاظ آرنا: <span class="timer" data-left="' + d.shield + '" data-fmt="long" data-done="تموم شد"></span> مونده. هر حمله ' + K.n(d.shield_cost_hours) + " ساعت از حفاظ آرنا کم می‌کنه.</div></div>"
+          (d.newbie > 0 && d.shield <= d.newbie ? "" : d.shield > 0 ? '<div class="callout good mt">' + K.ic("shieldcheck") + '<div>حفاظ آرنا: <span class="timer" data-left="' + d.shield + '" data-fmt="long" data-done="تموم شد"></span> مونده. هر حمله ' + K.n(d.shield_cost_hours) + " ساعت از حفاظ آرنا کم می‌کنه.</div></div>"
                         : '<div class="callout mt">' + K.ic("shield") + "<div>حفاظ آرنا نداری؛ ممکنه توی آرنا بهت حمله بشه.</div></div>") +
           '<button class="btn danger lg block mt" data-act="find">' + K.ic("search") + 'جستجوی حریف<span class="cost">' + K.ic("bolt", "f") + K.n(d.energy_cost) + "</span></button>" +
           '<div class="panel list mt">' +
@@ -243,7 +254,7 @@
       (c.win ? '<div class="callout good mt">' + K.ic("check") + "<div><b>با این هیولا می‌بری!</b></div></div>"
              : '<div class="callout warn mt">' + K.ic("warn") + "<div><b>این حریف از هیولات قوی‌تره.</b> «تعویض هیولا» یا «حریف بعدی» رو بزن.</div></div>") +
       '<div class="panel pad mt"><div class="flex between"><span class="muted">' + K.ic("gift") + " جایزه‌ی برد</span><span>" + (K.amounts(c.loot) || K.n(0)) + "</span></div>" + swing(c.cup_win, c.cup_loss) + "</div>" +
-      shieldNote(c) + K.serumRow(c.serum) +
+      weakNote(c) + shieldNote(c) + K.serumRow(c.serum) +
       '<div class="mt">' + attackBtn("attack", "حمله", c) + "</div>" +
       '<div class="btns mt"><button class="btn" data-act="next">' + K.ic("refresh") + 'حریف بعدی</button><button class="btn" data-act="swap">' + K.ic("swap") + "تعویض هیولا</button></div>" +
       '<button class="btn ghost block mt" data-act="details">' + K.ic("search") + "جزئیات حریف</button>";
@@ -352,7 +363,7 @@
         '<div class="panel pad mt">' + (taken ? '<div class="flex between"><span class="muted">' + K.ic("revenge") + " ازت برده بود</span><span>" + taken + "</span></div>" : "") +
         '<div class="sm muted" style="margin-top:' + (taken ? 6 : 0) + 'px">اگه ببری ۱۰٪ طلا و دی‌ان‌ای الانش رو می‌گیری.</div>' + swing(c.cup_win, c.cup_loss) + "</div>" +
         (c.opp_shield > 0 ? '<div class="callout warn mt">' + K.ic("shield") + "<div>این بازیکن الان حفاظ آرنا داره (" + K.esc(K.dur(c.opp_shield)) + "). تا تموم نشه نمی‌شه بهش حمله کرد.</div></div>" : "") +
-        shieldNote(c) + (c.opp_shield > 0 ? "" : K.serumRow(c.serum)) +
+        weakNote(c) + shieldNote(c) + (c.opp_shield > 0 ? "" : K.serumRow(c.serum)) +
         '<div class="mt">' + (c.opp_shield > 0 ? '<button class="btn lg block" disabled>' + K.ic("shield") + "حفاظ آرنا داره</button>" : attackBtn("revenge", "شروع انتقام", c)) + "</div>" +
         '<button class="btn ghost block mt" data-act="details">' + K.ic("search") + "جزئیات حریف</button>";
       K.on(root, "details", function (el) { detailsSheet({ attacker_id: o.id }, el); });
@@ -525,7 +536,7 @@
           var dv = d.division, nx = d.next;
           root.innerHTML = '<div class="banner"' + (d.img ? ' style="background-image:url(\'' + d.img + "')\"" : "") + '><div class="grow"><div class="ttl">لیگ رتبه‌بندی</div><div class="sm" style="color:#c5cee2">پایان فصل: <span class="timer" data-until="' + until + '" data-fmt="long" data-done="تموم شد"></span></div></div></div>' +
             '<div class="panel pad mt ar-league"><div class="flex">' + medal(dv.key, "big") + '<div class="grow"><div class="b" style="font-size:16px">' + K.esc(dv.title) + '</div><div class="sm t-cup">' + K.ic("trophy") + " " + K.n(d.cup) + ' کاپ</div></div></div>' +
-            (nx ? '<div class="mt">' + K.bar((d.cup - dv.min_cup) / Math.max(1, nx.min_cup - dv.min_cup), "gold") + '<div class="xs muted" style="margin-top:5px">تا «' + K.esc(nx.title) + "»: " + K.n(nx.min_cup - d.cup) + " کاپ دیگه</div></div>" : '<div class="xs t-gold mt">توی بالاترین سطح لیگی!</div>') + "</div>" +
+            (nx ? '<div class="mt">' + K.bar((d.cup - dv.min_cup) / Math.max(1, nx.min_cup - dv.min_cup), "gold") + '<div class="xs muted" style="margin-top:5px">تا «' + K.esc(nx.title) + "»: " + K.n(nx.min_cup - d.cup) + " کاپ دیگه</div></div>" : '<div class="xs t-gold mt">توی بالاترین سطح لیگی!</div>') + winsRow(d.season_wins) + "</div>" +
             '<div class="panel list mt"><div style="color:var(--gold)"><span class="ic">' + K.ic("gift") + '</span><span class="t">پاداش آخر فصل لیگت</span><span class="v">' + K.amounts(d.reward, " ") + "</span></div>" +
             (d.cup > 0 ? '<div style="color:var(--accent)"><span class="ic">' + K.ic("podium") + '</span><span class="t">رتبه‌ی فعلی تو: ' + K.n(d.rank) + "<small>" + (d.rank_reward ? "جایزه‌ی این رتبه" : "جایزه‌ی رتبه از " + K.n(d.rank_limit) + " نفر اول شروع می‌شه") + '</small></span><span class="v">' + (d.rank_reward ? K.amounts(d.rank_reward, " ") : "") + "</span></div>" : "") + "</div>" +
             '<div class="seg mt">' + [["divs", "جوایز لیگ‌ها"], ["ranks", "جوایز رتبه"], ["top", "صدرنشین‌ها"]].map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (leagueTab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>" + list();

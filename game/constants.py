@@ -1710,6 +1710,12 @@ def raid_hit_coins(damage: int) -> int:
 ARENA_MATCH_CUP_BAND = 1000  # real opponents within +/- this cup range are eligible (closer cups preferred)
 ARENA_STARTING_CUP = 0
 
+# Fair play (game/fairplay.py; owner, 2026-12-01). The ratio compares whole ACCOUNTS (the
+# strongest kaiju with its gear), not the fighter: «تعویض» changes the fighter after the search.
+ARENA_FAIR_RATIO = 0.60       # a raid target's strongest kaiju vs yours; below it = not matched
+ARENA_FAIR_IDLE_DAYS = 14     # accounts nobody has played for longer than this: anyone can raid them
+ARENA_NEWCOMER_DAYS = 3       # newcomer shield: arena + group «اتک»; own arena opponents are bots
+
 # A player's cup is soft-capped by their actual creature power: past the ceiling
 # implied by their power, wins award steeply less. Without this a weak player could
 # ride a lucky streak into a bracket that then farms them forever. Tuned generously
@@ -1881,20 +1887,16 @@ def next_league(cup: int) -> dict | None:
     return LEAGUES[idx + 1] if idx + 1 < len(LEAGUES) else None
 
 
-# ── Weekly cup season ──────────────────────────────────────────────────────────
-# Resetting to zero every week would throw away a week of work; resetting to
-# nothing at all would let the first month's leaders sit on top forever. So each
-# player restarts at a floor set by where they finished, plus a slice of whatever
-# they earned above it.
-SEASON_RANK_FLOORS = [
-    (1, 600),  # champion
-    (3, 450),
-    (10, 320),
-    (25, 200),
-    (50, 120),
-]
-SEASON_DEFAULT_FLOOR = 60
-SEASON_CARRYOVER_PCT = 0.15
+# ── Cup season ─────────────────────────────────────────────────────────────────
+# The reset used to drop everyone to almost the same cup (4,976 became 1,256), so a new
+# season began with the strongest labs raiding newcomers. Now only the part above
+# SEASON_KEEP_BELOW shrinks, smoothly: more cups before the reset never means fewer after it.
+SEASON_KEEP_BELOW = 1000
+SEASON_KEEP_PCT = 0.60
+# The league and rank rewards look at the cup only, and a kept cup must not pay by itself:
+# from the season named here on, they need this many arena wins in that same season.
+SEASON_REWARD_MIN_WINS = 10
+SEASON_REWARD_WINS_FROM = "2026-12-07"
 
 
 def forge_cost(item_level: int, rarity: str) -> int:

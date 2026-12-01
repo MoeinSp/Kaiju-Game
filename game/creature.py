@@ -192,7 +192,11 @@ def create_starter_creature(owner: User) -> Creature:
     # self-healing: callers only reach here when get_active_creature() found no
     # active row, but if that's because of a stale multi-active state rather than
     # zero creatures, this keeps the invariant (exactly one is_active=True per owner)
-    Creature.objects.filter(owner=owner).exclude(id=creature.id).update(is_active=False)
+    others = Creature.objects.filter(owner=owner).exclude(id=creature.id).update(is_active=False)
+    if not others and owner.started_at is None:
+        from game.fairplay import start_game
+
+        start_game(owner)
     return creature
 
 

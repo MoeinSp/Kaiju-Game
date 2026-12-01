@@ -198,6 +198,7 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 .progress.thick { height: 12px; }
 .timer { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--warn); } .timer svg { width: 14px; height: 14px; }
 .timer.done { color: var(--good); }
+.timer .num { unicode-bidi: plaintext; }   /* «1 روز و 23 ساعت» reads right to left, 01:23:45 stays as it is */
 
 /* ── stats (creature) ── */
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

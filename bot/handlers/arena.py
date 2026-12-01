@@ -44,11 +44,13 @@ from game.creature import GameError
 from game.daily import check_missions, record_action
 from game.emoji import get_emoji
 from game.energy import spend_energy
+from game.fairplay import account_power, newcomer_left
 from game.season import (
+    arena_wins,
     close_due_season,
     current_week,
     last_season_results,
-    reset_floor,
+    reset_cup,
     seconds_until_season_end,
     standings,
 )
@@ -102,6 +104,7 @@ def _arena_home_sync(tg_user):
     close_due_season()
     user.refresh_from_db()
     chests = get_user_chests(user)
+    user._season_wins = arena_wins(user)   # for _arena_home_text (it runs off the DB thread)
     return (
         user,
         active_power(user),
@@ -131,10 +134,17 @@ def _arena_home_text(user, power, shield_secs, summary, week, season_secs, reven
     ]
     if nx:
         you.append(f"📈 <code>{max(0, nx['min_cup'] - user.cup):,}</code> کاپ تا <b>{nx['name']}</b>")
+    wins = season_wins_line(getattr(user, "_season_wins", None))
+    if wins:
+        you.append(wins)
     sections.append(you)
 
     guard = []
-    if shield_secs > 0:
+    newbie = newcomer_left(user)
+    if newbie > 0:
+        guard.append(f"{get_emoji('def')} سپر تازه‌وارد: <b>{_format_remaining(newbie)}</b> مونده")
+        guard.append("<i>توی این مدت کسی توی آرنا بهت حمله نمی‌کنه و حریف‌های خودت رباتن.</i>")
+    if shield_secs > newbie:
         guard.append(f"{get_emoji('def')} سپر: <b>{_format_remaining(shield_secs)}</b> مونده")
     chests = chests or []
     ready = sum(1 for c in chests if c.status == "ready")
@@ -345,6 +355,7 @@ def _swap_rerender_sync(tg_user, creature_id, pending):
         raise GameError("اول یه موجود فعال انتخاب کن.")
     from game import serums
 
+    account_power(user)   # counted again: the card's «کاپ در صورت باخت» depends on it
     my_power = round(active_power_of(creature) * serums.peek(user, "rage"))   # «سرم خشم» armed
     # keep the loot fixed to what was rolled when this opponent was found (swapping your
     # fighter must not re-roll the prize)
@@ -527,6 +538,7 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
         f"{trophy} کاپ: <code>+{win_cup}</code>",
         "",
         f"{trophy} کاپ در صورت باخت: <code>{loss_cup}</code>",
+        *([] if loss_cup else [WEAK_FIGHTER_NOTE]),
         f"{get_emoji('energy')} انرژی شما: <code>{energy}</code>/<code>{max_en}</code>",
     ]
     rows = [[btn(f"حمله · {cost} انرژی", emoji_key="btn_attack", style=BATTLE, callback_data=f"arena_attack:{_opp_ref(opponent)}")]]
@@ -543,6 +555,23 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
     ]
     keyboard = InlineKeyboardMarkup(rows)
     return "\n".join(lines), keyboard
+
+
+# under a «0 cups» loss (game/fairplay.py)
+WEAK_FIGHTER_NOTE = (f"<i>هیولات زیر {round(constants.ARENA_FAIR_RATIO * 100)}% قدرت قوی‌ترین هیولاته؛ "
+                     "اگه ببازی، کاپ هیچ‌کس عوض نمی‌شه.</i>")
+WEAK_FIGHTER_LOST = (f"<i>با هیولایی زیر {round(constants.ARENA_FAIR_RATIO * 100)}% قدرت قوی‌ترین هیولات جنگیدی؛ "
+                     "کاپ هیچ‌کس عوض نشد.</i>")
+
+
+def season_wins_line(wins: int | None) -> str | None:
+    """Progress to the wins the season rewards need (None = this season doesn't need any)."""
+    if wins is None:
+        return None
+    need = constants.SEASON_REWARD_MIN_WINS
+    if wins >= need:
+        return f"{get_emoji('confirm')} شرط جایزه‌ی فصل: <code>{need}/{need}</code> برد"
+    return f"{get_emoji('battle')} شرط جایزه‌ی فصل: <code>{wins}/{need}</code> برد آرنا"
 
 
 _ARENA_DIV = "━━━━━━━━━━━━━━━━━━━━"
@@ -983,6 +1012,8 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
         body_lines = [f"{get_emoji('celebrate')} <b>پیروزی در نبرد آرنا!</b>", div] + head + reward_lines
     else:
         body_lines = ["😔 <b>شکست در نبرد آرنا!</b>", div] + head + [cup_line]
+        if result.get("weak_loss"):
+            body_lines.append(WEAK_FIGHTER_LOST)
     body = "\n".join(body_lines)
 
     # the loop action first («حریف بعدی»), then the look-ups, then back
@@ -1058,7 +1089,7 @@ def _revenges_sync(tg_user):
             "loot": log.loot_gold or 0,
             "won": log.attacker_won,
             "hrs_left": max(0, int((log.created_at + datetime.timedelta(days=3) - now).total_seconds() // 3600)),
-            "shield_secs": shield_remaining_seconds(atk) if atk is not None else 0,
+            "shield_secs": max(shield_remaining_seconds(atk), newcomer_left(atk)) if atk is not None else 0,
         })
     # revenge-able (unshielded) first, so the actionable ones are at the top
     items.sort(key=lambda it: (it["shield_secs"] > 0, -it["power"]))
@@ -1227,7 +1258,7 @@ def _revenge_attack_sync(tg_user, log_id: int):
         "defender_creature_id": target_creature.id if target_creature else None,
         "loot_pool": target.coins,
     }
-    result = attack(user, opponent)
+    result = attack(user, opponent, revenge=True)
     record_action(user, "arena_attack")
     # grant any arena mission just completed — the revenge path used to record the
     # action but skip this, so a mission finished by revenge paid out nothing
@@ -1273,6 +1304,7 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
             f"😔 <b>شکست — انتقام گرفته نشد</b>\n"
             f"{div}\n"
             f"🏆 تغییر کاپ: <code>{cup_str}</code> <i>(کاپ جدید: <code>{result['new_cup']:,}</code>)</i>\n"
+            f"{WEAK_FIGHTER_LOST + chr(10) if result.get('weak_loss') else ''}"
             f"{div}\n"
             f"<blockquote>{result['log_text']}</blockquote>"
         )
@@ -1294,7 +1326,7 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
 def _top_sync():
     close_due_season()
     return [
-        {**row, "reset_to": reset_floor(row["rank"], row["cup"])}
+        {**row, "reset_to": reset_cup(row["cup"])}
         for row in standings(10)
     ], current_week(), seconds_until_season_end()
 

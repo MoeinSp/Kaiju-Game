@@ -182,13 +182,18 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         "trophy",
         "آرنای کاپ — حمله به آزمایشگاه بقیه",
         (
-            "حریف بر اساس 🏆 کاپ تو انتخاب می‌شه، پس هم‌سطح خودتن.",
+            f"حریف بر اساس 🏆 کاپ تو انتخاب می‌شه و قوی‌ترین هیولاش حداقل {round(constants.ARENA_FAIR_RATIO * 100)}% قدرت "
+            "قوی‌ترین هیولای توئه. اگه حریف مناسب نباشه، ربات میاد.",
+            f"تازه‌واردها {constants.ARENA_NEWCOMER_DAYS} روز سپر دارن: توی آرنا کسی بهشون حمله نمی‌کنه و "
+            "حریف‌های خودشون رباتن.",
             "بردن: کاپ می‌گیری و بخشی از طلای حریف رو غارت می‌کنی. باختن: فقط کاپ از دست می‌دی (طلات سالمه).",
             f"اگه ببازی {constants.ARENA_SHIELD_HOURS} ساعت {constants.ARENA_SHIELD_EMOJI} {constants.ARENA_SHIELD_LABEL} می‌گیری "
             f"و اگه دفاع را ببری {constants.ARENA_SHIELD_HOURS // 2} ساعت. "
             f"هر حملهٔ خودت {constants.SHIELD_ATTACK_COST_HOURS} ساعت از {constants.ARENA_SHIELD_LABEL} کم می‌کند "
             f"(جدا از {constants.GROUP_SHIELD_LABEL}).",
-            "جدول کاپ دو هفته‌ایه و آخر هر فصل (هر دو هفته) به یه کف متناسب با رتبه‌ت ریست می‌شه.",
+            f"آخر هر فصل (هر دو هفته) تا {constants.SEASON_KEEP_BELOW:,} کاپت دست‌نخورده می‌مونه و از بقیه‌ش "
+            f"{round(constants.SEASON_KEEP_PCT * 100)}% نگه داشته می‌شه؛ مثلاً 3,000 کاپ می‌شه 2,200. "
+            f"جایزه‌ی فصل حداقل {constants.SEASON_REWARD_MIN_WINS} برد آرنا توی همون فصل می‌خواد.",
         ),
     ),
     "raid": (

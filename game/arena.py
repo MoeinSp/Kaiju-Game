@@ -3,13 +3,13 @@ import random
 import threading
 import time
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from bio_lab.models import AttackLog, Creature, User
 from bio_lab.repository import creature_name, lab_display
-from game import constants, lab
+from game import constants, fairplay, lab
 from game.combat import resolve_battle, resolve_duel, resolve_duel_detailed
 from game.creature import GameError, base_share_for_rating, creature_power
 from game.equipment import get_equipped_items
@@ -127,8 +127,8 @@ def arena_guard_remaining_seconds(user: User) -> int:
 
 
 def is_arena_protected(user: User) -> bool:
-    """Unmatchable / unraidable in arena: main shield OR active activity guard."""
-    return is_shielded(user) or is_arena_guarded(user)
+    """Unmatchable / unraidable in arena: main shield, active activity guard or newcomer shield."""
+    return is_shielded(user) or is_arena_guarded(user) or fairplay.newcomer_left(user) > 0
 
 
 def touch_arena_activity(user: User, *, save: bool = False) -> None:
@@ -151,14 +151,17 @@ def group_shield_remaining_seconds(user: User) -> int:
 def _fmt_shield_remaining(seconds: int) -> str:
     hours, rem = divmod(max(0, seconds), 3600)
     minutes = rem // 60
+    if hours >= 24:
+        days, hours = divmod(hours, 24)
+        return f"{days} روز و {hours} ساعت" if hours else f"{days} روز"
     if hours:
         return f"{hours} ساعت و {minutes} دقیقه"
     return f"{minutes} دقیقه"
 
 
 def arena_shield_status_text(user: User, *, html: bool = True) -> str:
-    """One short status for the arena shield (main or activity guard or off)."""
-    arena_secs = shield_remaining_seconds(user)
+    """One short status for the arena shield (main, newcomer, activity guard or off)."""
+    arena_secs = max(shield_remaining_seconds(user), fairplay.newcomer_left(user))
     if arena_secs > 0:
         left = _fmt_shield_remaining(arena_secs)
         return f"<b>{left}</b> باقی‌مونده" if html else left
@@ -230,8 +233,9 @@ def buy_shield(user: User, tier: str) -> dict:
     _refuse_shield_in_debt(user)
     if user.diamonds < cfg["diamonds"]:
         raise GameError(f"الماس کافی نداری! این سپر {cfg['diamonds']} الماس هزینه داره.")
-    now = timezone.now()
-    base = user.shield_until if (user.shield_until and user.shield_until > now) else now
+    # bought time starts after a newcomer shield, it doesn't run out underneath it
+    base = max(timezone.now() + datetime.timedelta(seconds=fairplay.newcomer_left(user)),
+               user.shield_until or timezone.now())
     user.shield_until = base + datetime.timedelta(hours=cfg["hours"])
     user.diamonds -= cfg["diamonds"]
     user.save(update_fields=["shield_until", "diamonds"])
@@ -281,7 +285,10 @@ def cup_delta(attacker: User, defender_cup: int, won: bool, attacker_power: int)
     """Cup swing for one raid. Beating someone rated above you pays more than
     beating someone below; losing to someone below you costs more than losing to
     someone above. Gains are damped once the attacker is already above the cup
-    their power deserves."""
+    their power deserves. A loss with a kaiju far below the attacker's own strongest is
+    worth 0 (game/fairplay.py): nobody drops cups on purpose, nobody is fed cups."""
+    if not won and fairplay.is_weak_fighter(attacker, attacker_power):
+        return 0
     gap = defender_cup - attacker.cup
     softcap = constants.ARENA_CUP_SOFTCAP
 
@@ -385,6 +392,38 @@ def _fake_opponent(attacker: User) -> dict:
     }
 
 
+MAX_POWER_CHECKS = 10   # real powers counted per search, before it settles for a bot
+
+
+def _pick_target(attacker: User, pool_qs, best: int) -> User | None:
+    """A random player among the 8 of `pool_qs` nearest in cup (the nearer, the likelier), or
+    None (→ a system bot; NEVER a player outside the band). `pool_qs` filters on saved powers,
+    so the one drawn is counted for real; a player who turns out too weak is dropped (the
+    count is saved: the next searches skip them) and another is drawn."""
+    checks = 0
+    dropped: set[int] = set()
+    # inside someone's transaction this search holds other locks: don't add the targets' rows
+    save = not connection.in_atomic_block
+    while checks < MAX_POWER_CHECKS:
+        # walk outward from the attacker's cup in both directions (each an index range scan
+        # on (cup, id)) and keep the nearest 8 (ties broken by id so the order is stable)
+        qs = pool_qs.exclude(id__in=dropped)
+        near = list(qs.filter(cup__gte=attacker.cup).order_by("cup", "id")[:8])
+        near += qs.filter(cup__lt=attacker.cup).order_by("-cup", "id")[:8]
+        pool = sorted(near, key=lambda u: (abs(u.cup - attacker.cup), u.id))[:8]
+        if not pool:
+            return None
+        while pool and checks < MAX_POWER_CHECKS:
+            weights = [1.0 / (1 + abs(u.cup - attacker.cup) * 0.05) for u in pool]
+            target = random.choices(pool, weights=weights, k=1)[0]
+            checks += 1
+            if fairplay.fair_target(best, target, save=save):
+                return target
+            pool.remove(target)
+            dropped.add(target.id)
+    return None
+
+
 def find_opponent(attacker: User, exclude_ids=None) -> dict:
     """Picks a raid target: strongly prefers real, unshielded players with high variety.
     Only falls back to a bot if literally no real unshielded player exists.
@@ -398,6 +437,9 @@ def find_opponent(attacker: User, exclude_ids=None) -> dict:
         raise GameError("اول یه موجود فعال انتخاب کن.")
 
     touch_arena_activity(attacker, save=True)
+    best = fairplay.account_power(attacker)
+    if fairplay.newcomer_left(attacker):
+        return _fake_opponent(attacker)   # behind the newcomer shield: only bots, both ways
 
     now = timezone.now()
     band = constants.ARENA_MATCH_CUP_BAND
@@ -425,6 +467,7 @@ def find_opponent(attacker: User, exclude_ids=None) -> dict:
         )
         .filter(cup__gte=attacker.cup - band, cup__lte=attacker.cup + band)
         .filter(Exists(Creature.objects.filter(owner_id=OuterRef("pk"), is_active=True)))
+        .filter(fairplay.target_q(best))   # the 60% rule and the newcomer shield
         .exclude(id__in=skip_ids)
         .select_related("alliance")
     )
@@ -435,23 +478,9 @@ def find_opponent(attacker: User, exclude_ids=None) -> dict:
     if attacker.cup < 1000:
         pool_qs = pool_qs.filter(cup__lt=2000)
 
-    # We only ever pick among the 8 closest cups, so walk outward from the attacker's cup
-    # in both directions (each an index range scan on (cup, id)) and keep the nearest 8.
-    # No real player in the band → a system bot, exactly as before. NEVER fall back to
-    # players outside the band.
-    above = list(pool_qs.filter(cup__gte=attacker.cup).order_by("cup", "id")[:8])
-    below = list(pool_qs.filter(cup__lt=attacker.cup).order_by("-cup", "id")[:8])
-    candidates = above + below
-    if not candidates:
+    target = _pick_target(attacker, pool_qs, best)
+    if target is None:
         return _fake_opponent(attacker)
-
-    # nearest cups first (ties broken by id so the order is stable)
-    candidates.sort(key=lambda u: (abs(u.cup - attacker.cup), u.id))
-
-    # Pick from top 8 closest candidates with weighted random to maximize player variety
-    pool = candidates[: min(8, len(candidates))]
-    weights = [1.0 / (1 + abs(u.cup - attacker.cup) * 0.05) for u in pool]
-    target = random.choices(pool, weights=weights, k=1)[0]
     _reserve_opponent(attacker.id, target.id)
     from game.defense import pick_defender
 
@@ -489,9 +518,10 @@ def expected_loot(opponent: dict, attacker_level: int = 1) -> int:
 
 
 @transaction.atomic
-def attack(attacker: User, opponent: dict, award_cup: bool = True) -> dict:
+def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool = False) -> dict:
     """Resolves one arena raid. Attacking always drops the attacker's own shield —
-    you can't camp behind protection while farming other people."""
+    you can't camp behind protection while farming other people. `revenge` is free of the
+    60% rule (game/fairplay.py); a newcomer stays protected from it too."""
     attacker = User.objects.select_for_update().get(id=attacker.id)
     from game.defense import ensure_attack_fighter
 
@@ -499,6 +529,7 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True) -> dict:
     attacker_creature = Creature.objects.filter(owner=attacker, is_active=True).first()
     if attacker_creature is None:
         raise GameError("اول یه موجود فعال انتخاب کن.")
+    best = fairplay.account_power(attacker)   # also what cup_delta's weak-loss rule reads
 
     defense_note = ""
     if opponent["is_fake"]:
@@ -535,6 +566,9 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True) -> dict:
             raise OpponentUnavailableError(
                 f"این حریف الان {constants.ARENA_SHIELD_LABEL} داره، یکی دیگه رو امتحان کن."
             )
+        # a held or rebuilt card obeys the same rules as a fresh search
+        if not revenge and (fairplay.newcomer_left(attacker) or not fairplay.fair_target(best, defender_user)):
+            raise OpponentUnavailableError("این حریف دیگه هم‌سطح تو نیست، یکی دیگه پیدا کن.")
 
     # «سرم خشم» (attacker) and «سرم پوسته» (a real defender) are spent by this fight
     from game import serums
@@ -560,7 +594,9 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True) -> dict:
     attacker_power = creature_power(attacker_creature, get_equipped_items(attacker_creature))
     # in a group, this fight is cup-neutral (award_cup=False): no cup change, and the
     # arena shield is left untouched — group aggression uses its own group shield.
-    delta = cup_delta(attacker, opponent["cup"], won, attacker_power) if award_cup else 0
+    # (a lost fight is judged by the power it was really fought with, «سرم خشم» included)
+    fight_power = attacker_power if won else (power_a or attacker_power)
+    delta = cup_delta(attacker, opponent["cup"], won, fight_power) if award_cup else 0
 
     # Only the ATTACKER loots, and only on a WIN: a winning attacker takes gold (and a
     # little دی‌ان‌ای) from the loser; a LOSING attacker loses nothing but cup. Cup always
@@ -703,6 +739,7 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True) -> dict:
         "league_name": league["name"],
         "league_emoji": league["emoji"],
         "cup_delta": delta,
+        "weak_loss": bool(award_cup and not won and delta == 0),   # too weak a fighter: cup untouched
         "sa": sa,
         "sb": sb,
         "attacker_creature_name": sa["name"],

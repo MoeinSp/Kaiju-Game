@@ -729,6 +729,7 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
             f"{get_emoji('trophy')} <b>آرنا</b> — کاپ تو: <code>{user.cup:,}</code>\n\nحریفی پیدا نشد، بعداً دوباره امتحان کن.",
             group_footer_keyboard(user.id),
         )
+    from bot.handlers.arena import WEAK_FIGHTER_NOTE
     from bot.handlers.private import element_advantage_line
     from game import arena as _arena
     from game.energy import get_max_energy
@@ -762,6 +763,7 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
         div,
         f"🎁 جایزه برد: {get_emoji('coin')} <code>~+{loot:,}</code> · {get_emoji('dna')} <code>+{dna_win:,}</code>",
         f"{trophy} کاپ: برد <code>+{win_cup}</code> | باخت <code>{loss_cup}</code>",
+        *([] if loss_cup else [WEAK_FIGHTER_NOTE]),
         f"{get_emoji('energy')} هزینه حمله: <code>{constants.ARENA_ATTACK_ENERGY_COST}</code> انرژی "
         f"(داری <code>{energy}</code>/<code>{max_energy}</code>)",
     ]
@@ -2273,6 +2275,10 @@ def _action_note(payload: dict) -> str:
         else:
             note = "🛡 <b>حمله دفع شد!</b>"
         note += f"\n{get_emoji('trophy')} کاپ: {arrow} <code>{abs(r['cup_delta'])}</code> (الان <code>{r['new_cup']:,}</code>)"
+        if r.get("weak_loss"):
+            from bot.handlers.arena import WEAK_FIGHTER_LOST
+
+            note += f"\n{WEAK_FIGHTER_LOST}"
     elif kind == "collect":
         parts = [f"▫️ {get_emoji(_RESOURCE_EMOJI[res])}: <code>+{amount:,}</code>" for res, amount in payload["collected"].items()]
         note = f"{get_emoji('coin')} <b>جمع‌آوری شد!</b>\n" + "\n".join(parts)
