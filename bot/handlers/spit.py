@@ -133,8 +133,7 @@ def _last_round(snap: dict) -> list[str]:
                 lines.append(f"تف {names[i]} به خونه‌ی <b>{s['shot'] + 1}</b>: {got}")
     elif snap["game"] == "luck":
         for i in (0, 1):
-            what = "" if row["same"] else f" ({spit_texts.GADGETS[row['fx'][i]['g']]})"
-            lines.append(f"{names[i]}: جعبه‌ی <b>{row['box'][i]}</b>{what}")
+            lines.append(f"{names[i]}: جعبه‌ی <b>{row['box'][i]}</b>")
     else:
         for i in (0, 1):
             wind = " + باد مخالف" if row["wind"][i] else ""
@@ -168,7 +167,7 @@ def _far_board(snap: dict, users) -> list[str]:
 
 def _luck_board(snap: dict, users) -> list[str]:
     full = snap["view"]["full"]
-    return [f"{_player(snap, users, i)}\nخیسی: {'💧' * side['wet']}{'▫️' * (full - side['wet'])}"
+    return [f"{_player(snap, users, i)}\nخیسی: {'💧' * side.get('total', side['wet'])}{'▫️' * (full - side['wet'])}"
             for i, side in enumerate(snap["view"]["sides"])]
 
 
@@ -199,13 +198,15 @@ def _match_text(snap: dict, users) -> str:
         return "\n\n".join(p for p in parts if p)
     parts = [f"{title}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
     parts.append("\n".join(_last_round(snap)))
-    if snap["game"] == "hide":
+    if snap["round"] > 1:       # the first round already explained the buttons
+        todo = spit_texts.pick_line(snap["id"], "todo", spit_texts.TODO[snap["game"]], snap["round"] - 2)
+    elif snap["game"] == "hide":
         todo = "هر دو مخفیانه انتخاب کنین:\n1. خونه‌ای که خودت توشی یا می‌ری\n2. خونه‌ای که بهش تف می‌کنی\n3. «ثبت»"
     elif snap["game"] == "luck":
         todo = "هر کی یه جعبه رو بزنه. همون انتخاب اول حسابه!"
     else:
         todo = "هر دو مخفیانه یه زور انتخاب کنین و «ثبت» رو بزنین."
-    parts.append(f"{todo}\n⏳ {spitgame.ROUND_SECONDS} ثانیه وقت دارین.")
+    parts.append(f"{todo}\n⏳ {spitgame.ROUND_SECONDS} ثانیه")
     return "\n\n".join(p for p in parts if p)
 
 
@@ -254,7 +255,8 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
         return f"{title}\n{_CLOSED.get(m.why, _CLOSED['gone'])}", None
     games = [m.game] if m.game else list(spit_texts.GAMES)
     who = lab_mention(m.a)
-    ask = f"{who} می‌خواد {lab_mention(m.b)} رو خیس کنه!" if m.b_id else f"{who} دنبال یه حریف می‌گرده. کی پایه‌ست؟"
+    ask = (spit_texts.pick_line(m.id, "ask", spit_texts.ASK_ONE).format(a=who, b=lab_mention(m.b)) if m.b_id
+           else spit_texts.pick_line(m.id, "ask", spit_texts.ASK_ALL).format(a=who))
     lines = [f"{title}\n{ask}"]
     lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
     lines.append("قدرت هیولا هیچ اثری نداره!" + ("" if len(games) == 1 else "\nهر بازی رو بزنی، همون شروع می‌شه."))

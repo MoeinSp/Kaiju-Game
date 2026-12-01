@@ -1,0 +1,86 @@
+/* The cartoon kaiju and the effects of «تف‌بازی» (75_spit_art.js). What moves for long moves as a
+   whole (the <svg> itself, one GPU layer); inside the drawing only short things do. */
+.kj { --puff: 0; position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.kj.fire { --k0: #6b1a17; --k1: #ff7d48; --k2: #dd4a2b; --k3: #ff4438; --k4: #ffe0b8; --eye: #ff9d1f; }
+.kj.water { --k0: #0b3a73; --k1: #45b6ff; --k2: #1c7fd6; --k3: #22d6cf; --k4: #d6f3ff; --eye: #1fa7e8; }
+.kj.earth { --k0: #43290f; --k1: #cf9f63; --k2: #9c6c38; --k3: #97a4b8; --k4: #f8e6c4; --eye: #5fae3f; }
+.kj.electric { --k0: #5c3d00; --k1: #ffdc4d; --k2: #e0a118; --k3: #7f5cff; --k4: #fff7cc; --eye: #7f5cff; }
+.kj.crystal { --k0: #0c4b52; --k1: #63e0d2; --k2: #23a296; --k3: #b79dff; --k4: #defffa; --eye: #8a63f0; }
+.kj.plasma { --k0: #541046; --k1: #f272d8; --k2: #b53a9e; --k3: #6fe6ff; --k4: #ffdcf7; --eye: #17b5dd; }
+/* the rival's second colours, when both kaiju are of one element */
+.kj.alt.fire { --k0: #5c0f3a; --k1: #ff5f8a; --k2: #cf2f66; --k3: #ffb02e; --k4: #ffdfe8; }
+.kj.alt.water { --k0: #1d2070; --k1: #8590ff; --k2: #5259d6; --k3: #ff8fd0; --k4: #e4e6ff; }
+.kj.alt.earth { --k0: #26380f; --k1: #a3c46a; --k2: #6f913a; --k3: #d9a066; --k4: #f1f8d5; }
+.kj.alt.electric { --k0: #5c2400; --k1: #ffa54d; --k2: #dd6f1c; --k3: #3ccfff; --k4: #ffebd1; }
+.kj.alt.crystal { --k0: #2c1c68; --k1: #a99bff; --k2: #7560d9; --k3: #6ff0dc; --k4: #ece8ff; }
+.kj.alt.plasma { --k0: #0d3d56; --k1: #5fd0f0; --k2: #2594bb; --k3: #ff8fe4; --k4: #dcf7ff; }
+.kj svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.kj .c1 { fill: var(--k1); } .kj .c2 { fill: var(--k2); } .kj .c3 { fill: var(--k3); } .kj .c4 { fill: var(--k4); } .kj .iris { fill: var(--eye); }
+.kj .o { stroke: var(--k0); stroke-width: 3.200; stroke-linejoin: round; stroke-linecap: round; } .kj .o.t { stroke-width: 2.500; } .kj .o.x { stroke-width: 1.500; }
+.kj .s3 { fill: none; stroke: var(--k0); stroke-linecap: round; }
+.kj .scute { fill: none; stroke: var(--k2); stroke-opacity: .5; stroke-width: 2.400; stroke-linecap: round; }
+.kj .ln { fill: none; stroke: var(--k0); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .kj .ln.t { stroke-width: 2.600; }
+.kj .blush { fill: #ff5f86; fill-opacity: .42; } .kj .tear { fill: #8fe6ff; stroke: #1a86c9; stroke-width: 1.600; } .kj .chill { fill: none; stroke: #4468b8; stroke-opacity: .5; stroke-width: 2.600; stroke-linecap: round; }
+.kj-sh { position: absolute; left: 18%; right: 18%; bottom: 0; height: 9%; border-radius: 50%; background: rgba(0, 0, 0, .3); }
+.kj .kj-cheek, .kj .kj-lid, .kj .kj-pupil, .kj .kj-nose, .kj .kj-arm, .kj .kj-dizzy, .kj .kj-crest { transform-box: view-box; }
+.kj .kj-all { position: relative; transform-origin: 50% 94%; animation: skBob 2.6s ease-in-out infinite; }
+@keyframes skBob { 50% { transform: scale(1.022, .978); } }
+.kj.still .kj-all, .kj.still .kj-lid { animation: none !important; }
+.kj .f { display: none; }
+.kj[data-mood="idle"] .f-idle, .kj[data-mood="puff"] .f-puff, .kj[data-mood="spit"] .f-spit, .kj[data-mood="wet"] .f-wet, .kj[data-mood="laugh"] .f-laugh,
+.kj[data-mood="sad"] .f-sad, .kj[data-mood="scared"] .f-scared, .kj[data-mood="think"] .f-think { display: inline; }
+/* cheeks: the stronger the spit, the rounder the face */
+.kj .kj-cheek { opacity: 0; transition: transform .16s cubic-bezier(.3, 1.8, .5, 1), opacity .12s; transform: scale(calc(.8 + var(--puff) * 1.7)); }
+.kj .kj-cheek.l { transform-origin: 43px 75px; } .kj .kj-cheek.r { transform-origin: 77px 75px; }
+.kj[data-mood="puff"] .kj-cheek { opacity: 1; } .kj[data-mood="puff"] .blush { display: none; }
+.kj[data-mood="puff"] .kj-all { animation: skHold .16s linear infinite; }
+@keyframes skHold { 25% { transform: translateX(-1%) scale(1.04, .98); } 75% { transform: translateX(1%) scale(1.04, .98); } }
+.kj[data-mood="spit"] .kj-all { animation: skSpit .5s ease-out both; }
+@keyframes skSpit { 0% { transform: scale(1.14, .84); } 30% { transform: scale(.86, 1.18); } 100% { transform: none; } }
+.kj[data-mood="laugh"] .kj-all { animation: skLaugh .34s ease-in-out infinite; }
+@keyframes skLaugh { 50% { transform: translateY(-4%) rotate(2.500deg); } }
+.kj[data-mood="scared"] .kj-all { animation: skScared .12s linear infinite; }
+@keyframes skScared { 25% { transform: translateX(-1.500%); } 75% { transform: translateX(1.500%); } }
+.kj[data-mood="wet"] .kj-all { animation: skWoozy 1.5s ease-in-out infinite; }
+@keyframes skWoozy { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+.kj[data-mood="sad"] .kj-all { animation: none; transform: scale(1.04, .94); }
+.kj .kj-lid { animation: skBlink 4.6s steps(1) infinite; opacity: 0; }
+@keyframes skBlink { 0%, 97%, 100% { opacity: 0; } 94% { opacity: 1; } }
+.kj .kj-dizzy.l { transform-origin: 44px 54px; } .kj .kj-dizzy.r { transform-origin: 76px 54px; }
+.kj[data-mood="wet"] .kj-dizzy { animation: skSpin 1.1s linear 3; }
+@keyframes skSpin { to { transform: rotate(360deg); } }
+.kj .kj-drops path { animation: skDrop 1.1s ease-in 4; } .kj .kj-drops path:nth-child(2) { animation-delay: .35s; } .kj .kj-drops path:nth-child(3) { animation-delay: .7s; }
+@keyframes skDrop { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(30px); opacity: 0; } }
+.kj .kj-tear { animation: skDrop 1.6s ease-in 4; }
+.kj .kj-dots { fill: #fff; } .kj .kj-dots circle { stroke: var(--k0); stroke-width: 1.800; animation: skDots 1.5s steps(3) infinite; } .kj .kj-dots circle:nth-child(2) { animation-delay: .25s; } .kj .kj-dots circle:nth-child(3) { animation-delay: .5s; }
+@keyframes skDots { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.kj .kj-arm { transition: transform .18s; } .kj .kj-arm.l { transform-origin: 29px 76px; } .kj .kj-arm.r { transform-origin: 91px 76px; }
+.kj[data-mood="laugh"] .kj-arm.l { transform: rotate(70deg); } .kj[data-mood="laugh"] .kj-arm.r { transform: rotate(-70deg); }
+.kj[data-mood="scared"] .kj-arm.l { transform: rotate(95deg); } .kj[data-mood="scared"] .kj-arm.r { transform: rotate(-95deg); }
+/* only a liar's nose shows, and it grows */
+.kj .kj-nose { transform: scale(0); transform-origin: 56px 64px; transition: transform .5s cubic-bezier(.3, 1.7, .5, 1); }
+.kj.liar .kj-nose { transform: none; }
+/* the wetter a kaiju is, the more it drips, whatever its face says */
+.kj.soaked .kj-drops { display: inline; }
+
+/* ── what flies over a scene ── */
+.sp-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; }
+.sp-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sp-splat { position: absolute; z-index: 6; pointer-events: none; width: 78px; height: 78px; margin: -39px 0 0 -39px; } .sp-splat.big { width: 124px; height: 124px; margin: -62px 0 0 -62px; } .sp-splat svg { display: block; }
+.sp-say { position: absolute; z-index: 10; bottom: calc(100% - 4px); left: 50%; width: max-content; max-width: 150px; padding: 5px 12px; border-radius: 16px; pointer-events: none; border: 2px solid #161b2e;
+  background: #fff; color: #161b2e; font-size: 12.5px; font-weight: 700; line-height: 1.5; text-align: center; transform: translateX(-50%); animation: spSay .3s cubic-bezier(.3, 1.7, .5, 1) both; direction: rtl; }
+.sp-say::after { content: ""; position: absolute; top: calc(100% - 4px); left: 50%; width: 9px; height: 9px; margin-left: -5px; background: #fff; border: 2px solid #161b2e; border-top: 0; border-left: 0; transform: rotate(45deg); }
+@keyframes spSay { from { transform: translateX(-50%) scale(.2); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+.sp-comic { position: absolute; z-index: 9; width: 132px; height: 110px; margin: -55px 0 0 -66px; pointer-events: none; display: grid; place-items: center; }
+.sp-comic svg { position: absolute; inset: 0; width: 100%; height: 100%; } .sp-comic .b { fill: #ffd93d; } .sp-comic.blue .b { fill: #8fe6ff; } .sp-comic.red .b { fill: #ff7d95; }
+.sp-comic b { position: relative; font: 400 27px/1 var(--display); color: #fff; direction: rtl; text-shadow: 2px 0 #161b2e, -2px 0 #161b2e, 0 2px #161b2e, 0 -2px #161b2e, 2px 2px #161b2e, -2px 2px #161b2e, 2px -2px #161b2e, -2px -2px #161b2e; }
+.sp-float { position: absolute; z-index: 9; width: 90px; margin: -16px 0 0 -45px; pointer-events: none; text-align: center; font: 400 30px/1 var(--display); color: #8fe6ff; direction: ltr;
+  text-shadow: 2px 0 #161b2e, -2px 0 #161b2e, 0 2px #161b2e, 0 -2px #161b2e, 2px 2px #161b2e, -2px -2px #161b2e; } .sp-float.gold { color: #ffd93d; } .sp-float.warm { color: #ffb35c; } .sp-float.bad { color: #ff7d95; }
+.sp-banner { position: absolute; z-index: 11; left: 0; right: 0; top: 34%; pointer-events: none; padding: 7px 0 9px; text-align: center; font: 400 29px/1.25 var(--display); color: #fff; direction: rtl;
+  background: linear-gradient(90deg, transparent, rgba(9, 14, 30, .88) 22%, rgba(9, 14, 30, .88) 78%, transparent); }
+.sp-banner small { display: block; font: 400 12px/1.5 "Vazirmatn"; color: #ffe08a; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kj .kj-all, .kj .kj-lid, .kj .kj-dizzy, .kj .kj-drops path, .kj .kj-tear, .kj .kj-dots circle { animation: none !important; }
+  .kj .kj-dots circle, .kj .kj-drops path, .kj .kj-tear { opacity: 1; }
+}

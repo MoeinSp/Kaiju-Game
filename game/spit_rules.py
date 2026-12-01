@@ -471,7 +471,10 @@ class Luck:
             "rounds": cls.ROUNDS, "boxes": cls.BOXES, "full": cls.FULL, "log": [dict(r) for r in state["log"]],
             "sides": [{"wet": min(s["wet"], cls.FULL), "miss": s["miss"]} for s in state["p"]],
         }
-        if me is not None and not over:
+        if over:        # both can end full: what decided it is how far past full each one went
+            for i in (0, 1):
+                out["sides"][i]["total"] = state["p"][i]["wet"]
+        elif me is not None:
             out["mine"] = {"pick": state["pick"][me] or {"box": None, "ok": False}}
         return out
 

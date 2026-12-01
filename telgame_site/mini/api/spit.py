@@ -6,6 +6,8 @@ A running match is polled every couple of seconds, so those answers leave out th
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from django.utils import timezone
 
 from bio_lab.models import SpitMatch
@@ -13,11 +15,21 @@ from bio_lab.repository import lab_plain
 from config import BOT_USERNAME
 from game import outbox, spit_texts, spitgame
 from game.spit_rules import GAMES
-from telgame_site.mini.core import GameError, endpoint, need_int, need_str, resources
+from telgame_site.mini.core import GameError, creature_img, endpoint, need_int, need_str, resources, species_img
+
+
+def _portrait(who: dict, solo_rival: bool) -> str | None:
+    """The kaiju's real card picture (no query: the match remembers what the picture depends on)."""
+    if who["pic"]:
+        return creature_img(SimpleNamespace(**who["pic"]))
+    return species_img(who["name"], who["el"], "mythic") if solo_rival else None
 
 
 def _snap(m: SpitMatch, user) -> dict:
     out = {"match": spitgame.snapshot(m, user.id), "res": None}
+    for i, who in enumerate(out["match"].get("who", ())):
+        who["img"] = _portrait(who, m.solo and i == 1)
+        del who["pic"]
     prize = out["match"].get("prize")
     if prize and m.winner_id != user.id:   # the rival's prize is not this player's
         out["match"]["prize"] = None
@@ -36,7 +48,8 @@ def lobby(request, user):
     return {
         "games": [dict(id=key, **g) for key, g in spit_texts.GAMES.items()],
         "timing": spit_texts.TIMING, "emotes": spit_texts.EMOTES,
-        "spits": spit_texts.SPITS, "targets": spit_texts.TARGETS, "gadgets": spit_texts.GADGETS,
+        "spits": spit_texts.SPITS, "targets": spit_texts.TARGETS, "gadgets": spit_texts.GADGETS, "gadget_notes": spit_texts.GADGET_NOTES,
+        "gadget_how": spit_texts.GADGET_HOW,
         "live": live.id if live else None,
         "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
     }

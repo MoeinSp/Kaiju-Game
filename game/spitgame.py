@@ -99,11 +99,14 @@ def _clear_own(user_id: int, keep: int | None = None) -> None:
 
 
 def _kaiju(user: User) -> dict:
-    """Who stands on the field: the player's active kaiju (only its name and colour count)."""
+    """Who stands on the field: the player's active kaiju. Only its looks count; `pic` is what
+    its card picture depends on (telgame_site/mini/core.py: creature_img)."""
     creature = get_active_creature(user)
     if creature is None:
         return {"name": "هیولای مهمان", "el": random.choice(list(constants.ELEMENT_WORDS))}
-    return {"name": creature_name(creature, mark=False), "el": creature.element}
+    pic = {"id": creature.id, "level": creature.level, "star_level": creature.star_level, "rarity": creature.rarity,
+           "shadow_level": creature.shadow_level}
+    return {"name": creature_name(creature, mark=False), "el": creature.element, "pic": pic}
 
 
 def _start(m: SpitMatch, first: int = ROUND_SECONDS) -> SpitMatch:
@@ -470,18 +473,18 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
     names = [k["name"] for k in m.state["kaiju"]]
     view = rules.view(m.state, me, over)
     labs = [lab_plain(m.a), "حریف تمرینی" if m.solo else lab_plain(m.b)]
-    for row in view["log"]:
-        row["say"] = spit_texts.round_lines(m.game, m.id, row, names, view["rounds"])
+    for row, say in zip(view["log"], spit_texts.match_lines(m.game, m.id, view["log"], names, view["rounds"])):
+        row["say"] = say
     out.update({
         "round": min(len(view["log"]) + 1, view["rounds"]), "view": view,
-        "who": [{"name": k["name"], "el": k["el"], "lab": lab} for k, lab in zip(m.state["kaiju"], labs)],
+        "who": [{"name": k["name"], "el": k["el"], "lab": lab, "pic": k.get("pic")} for k, lab in zip(m.state["kaiju"], labs)],
         "ready": [bool(p and p.get("ok")) for p in m.state["pick"]],
         "emotes": m.state.get("emotes") or [None, None],
     })
     if over:
         winner = m.state.get("win")
         points = (tuple(s["pts"] for s in m.state["p"]) if m.game == "far" else None)
-        out["end"] = {"winner": winner, "why": m.why, "say": spit_texts.end_line(m.why, names, winner, points),
+        out["end"] = {"winner": winner, "why": m.why, "say": spit_texts.end_line(m.id, m.why, names, winner, points),
                       "lies": spit_texts.lie_lines(view["log"], names) if m.game == "hide" else []}
         out["again"] = m.state.get("again") or [False, False]
         out["next"] = m.state.get("next")

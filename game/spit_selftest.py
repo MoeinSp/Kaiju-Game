@@ -161,7 +161,7 @@ def check_luck() -> None:
                 mock.patch.object(spit_rules.random, "randint", return_value=sneezes):
             end = Luck.resolve(st)
         row = _db(st)["log"][-1]
-        lines = texts.round_lines("luck", 7, row, NAMES, Luck.ROUNDS)
+        lines, = texts.match_lines("luck", 7, [row], NAMES, Luck.ROUNDS)
         assert lines and all("{" not in line for line in lines)
         return [s["wet"] for s in st["p"]], end, row, lines
 
@@ -188,7 +188,7 @@ def check_luck() -> None:
     got, end, row, _l = play((4, 4), "hose", "pepper")
     assert end == {"winner": 1, "why": "soaked"} and got == [7, 6] and row["wet"] == [5, 5]
     got, end, row, lines = play((4, 4), "soda", "duck")
-    assert end is None and got == row["wet"] == [4, 4] and row["saved"] and lines[-1] == texts.SAVED
+    assert end is None and got == row["wet"] == [4, 4] and row["saved"] and lines[-1] in texts.SAVED
     assert play((4, 4), "soda", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": None, "why": "draw"}
     assert play((1, 2), "mirror", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": 0, "why": "drier"}
     assert play((2, 2), "mirror", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": None, "why": "draw"}
@@ -213,6 +213,9 @@ def check_luck() -> None:
             assert len(set(row["inside"])) == Luck.BOXES and all(0 <= w <= Luck.FULL for w in row["wet"])
             seen.update(f["g"] for f in row["fx"])
         assert len(st["log"]) <= Luck.ROUNDS
+        sides = Luck.view(st, 0, True)["sides"]
+        assert end["why"] != "soaked" or sides[end["winner"]]["total"] < sides[1 - end["winner"]]["total"] >= Luck.FULL
+        assert "total" not in Luck.view(st, 0)["sides"][0]
         if end["winner"] is not None:
             wins[end["winner"]] += 1
     assert seen == set(Luck.GADGETS) == set(texts.GADGETS) and min(wins) > 130, wins
@@ -243,7 +246,7 @@ def check_secrets() -> None:
     survives the database's JSON."""
     for rules in GAMES.values():
         for game in range(60):
-            st, end = rules.new(), None
+            st, end, told_before = rules.new(), None, []
             while end is None:
                 for i in (0, 1):
                     before = json.dumps(rules.view(st, 1 - i))
@@ -262,12 +265,17 @@ def check_secrets() -> None:
                         twin["p"][1 - viewer].update(pos=11, lie=not twin["p"][1 - viewer]["lie"])
                         twin["log"][-1]["at"][1 - viewer] = 11
                         assert rules.view(twin, viewer) == seen
-                for row in rules.view(st, None)["log"]:
-                    lines = texts.round_lines(rules.key, game, row, NAMES, rules.ROUNDS)
+                log = rules.view(st, None)["log"]
+                told = texts.match_lines(rules.key, game, log, NAMES, rules.ROUNDS)
+                assert len(told) == len(log)
+                for lines in told:
                     assert lines and all(line and "{" not in line for line in lines)
-                    assert lines == texts.round_lines(rules.key, game, row, NAMES, rules.ROUNDS)
+                    assert len(set(lines)) == len(lines)        # never the same sentence twice in a round
+                # what was already told stays the same, whoever asks and however long the match gets
+                assert told[:-1] == told_before and told == texts.match_lines(rules.key, game, log, NAMES, rules.ROUNDS)
+                told_before = told
             points = tuple(s["pts"] for s in st["p"]) if rules is Far else None
-            line = texts.end_line(end["why"], NAMES, end["winner"], points)
+            line = texts.end_line(game, end["why"], NAMES, end["winner"], points)
             assert line and "{" not in line and "None" not in line
             if rules is Far:
                 assert sum(s["pts"] for s in st["p"]) <= 28
@@ -501,15 +509,30 @@ def check_again_and_prune() -> None:
 
 def check_words() -> None:
     assert set(texts.GAMES) == set(GAMES) and len(texts.SPITS) == len(texts.TARGETS) == len(texts.TAKE) == Far.TOP + 1
-    for pool in (texts.HIT, texts.NEAR, texts.MID, texts.COLD, texts.SLEPT, texts.WIND, texts.TIE):
-        assert len(set(pool)) == len(pool)
-        for line in pool:
-            line.format(a="x", b="y", pot=3)
+    piles = [texts.HIT, texts.NEAR, texts.MID, texts.COLD, texts.SLEPT, texts.WIND, texts.WINDS, texts.TIE, texts.TIE_LAST,
+             texts.LATE, texts.SAME, texts.SAVED, texts.LATE_BOX, texts.ASK_ONE, texts.ASK_ALL, *texts.TAKE[1:],
+             *texts.LUCK.values(), *texts.CLOUD.values(), *texts.END.values(), *texts.TODO.values()]
+    words = [line for pile in piles for line in pile]
+    assert len(set(words)) == len(words)
+    for line in words:
+        line.format(a="x", b="y", x="z", y="w", pot=3, n=2)
+    assert all(len(pile) > 1 for pile in piles if pile != texts.END["asleep"])
+    # a pile is used up before anything comes back, and no line follows itself
+    for match_id in range(200):
+        for pile in (texts.MID, texts.SLEPT, texts.TIE):
+            deck = texts._Deck(match_id)
+            got = [deck.deal("x", pile) for _ in range(len(pile) * 3)]
+            for lap in range(3):
+                assert set(got[lap * len(pile):(lap + 1) * len(pile)]) == set(pile)
+            assert all(a != b for a, b in zip(got, got[1:]))
+            assert got == [texts.pick_line(match_id, "x", pile, n) for n in range(len(got))]
+    assert len({texts._Deck(m).deal("x", texts.MID) for m in range(200)}) == len(texts.MID)
+    assert set(texts.TODO) == set(GAMES) and set(texts.GADGET_NOTES) == set(texts.GADGETS)
     assert set(texts.DARES) == set(GAMES)
     assert set(sg.REAL_WINS) < set(texts.END) and {"timeout", "quit", "draw", "asleep"} < set(texts.END)
     from telgame_site.mini.core import clean
 
-    for line in [*texts.EMOTES.values(), *texts.GADGETS.values(), *texts.CLOUD.values(), *(x for v in texts.LUCK.values() for x in v), *texts.END.values(), *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:
+    for line in [*texts.EMOTES.values(), *texts.GADGETS.values(), *texts.GADGET_NOTES.values(), *words, *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:
         assert clean(line) == line.strip(), line       # the app shows no emoji
     print("ok the words")
 
