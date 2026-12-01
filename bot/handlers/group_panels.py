@@ -21,49 +21,35 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, ContextTypes, TypeHandler
 
 from bio_lab.repository import get_or_create_user
+from bot import gates
 from bot.buttons import CONFIRM, PRIMARY, btn
 from bot.utils import alert_text, run_db, send_screen
 from game.creature import GameError
 
-# (chat_id, message_id) of a word / panel → who typed it. A few thousand entries is days
-# of groups; a restart forgets them (personal panels then refuse until the word is resent).
-_PANELS: dict[tuple[int, int], int] = {}
-
-
-def _remember(chat_id: int, message_id: int, user_id: int) -> None:
-    from bot.gates import remember_card_owner
-
-    _PANELS[(chat_id, message_id)] = user_id
-    while len(_PANELS) > 5000:
-        _PANELS.pop(next(iter(_PANELS)))
-    remember_card_owner(chat_id, message_id, user_id)
+_remember = gates.remember_card_owner   # a word's message / its panel → who typed it
 
 
 async def guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Refuse a tap on someone else's *personal* group panel (سیاه‌چال، پژوهش، …).
+    """Refuse a tap on someone else's panel in a group (فروشگاه، سیاه‌چال، پژوهش، …).
 
-    Fail-closed for personal callbacks (`dg:…`, `rsch:…`, …): if we don't know the
-    owner, the tap is refused so a stranger can never drive another player's run.
-    Shared multiplayer buttons (raid / duel / …) are not in that list and stay open.
+    Shared buttons (raid / duel / trade / …, gates.SHARED_CALLBACK_RE) check the player
+    themselves. Every other button works only for the card's owner; when the owner isn't
+    known any more the tap is refused too, so a stranger can never take over a card.
     """
-    from bot.gates import (
-        _EXPIRED_ALERT,
-        _LOCK_ALERT,
-        is_personal_callback,
-        resolve_card_owner,
-    )
-
     q, chat, user = update.callback_query, update.effective_chat, update.effective_user
     if q is None or q.message is None or chat is None or user is None or chat.type not in ("group", "supergroup"):
         return
     data = q.data or ""
-    owner = resolve_card_owner(update)
-    if owner is not None and owner != user.id:
-        await q.answer(_LOCK_ALERT, show_alert=True)
+    if gates.is_shared_callback(data):
+        return
+    refusal = gates.tap_refusal(update)
+    if refusal == gates._EXPIRED_ALERT and not gates.is_personal_callback(data):
+        return   # a menu button on a card nobody owns: menu_callback answers it
+    if refusal:
+        await q.answer(refusal, show_alert=True)
         raise ApplicationHandlerStop
-    if owner is None and is_personal_callback(data):
-        await q.answer(_EXPIRED_ALERT, show_alert=True)
-        raise ApplicationHandlerStop
+    # known through the replied-to word: keep it, so a reply to this card is known too
+    _remember(chat.id, q.message.message_id, user.id)
 
 
 # ── the words ─────────────────────────────────────────────────────────────────
@@ -419,11 +405,9 @@ _SCOPED_ID = re.compile(r"^(?:grp|grpa):[a-z_]+:(\d+)(?::|$)|^enr:ask:(\d+)$")
 def _owner_of_bot_message(chat_id: int, rep) -> int | None:
     """Whose card a message of the bot is: the owners recorded when it was sent, else the user
     id the card's own buttons carry (`grp:creature:<id>`, `enr:ask:<id>`, …)."""
-    from bot.gates import _CARD_OWNERS
-
-    key = (chat_id, rep.message_id)
-    if key in _PANELS or key in _CARD_OWNERS:
-        return _PANELS.get(key) or _CARD_OWNERS.get(key)
+    owner = gates.owner_of_message(chat_id, rep.message_id)
+    if owner is not None:
+        return owner
     markup = getattr(rep, "reply_markup", None)
     for row in getattr(markup, "inline_keyboard", None) or ():
         for b in row:
@@ -554,6 +538,8 @@ _ACTIONS = {
 
 
 def register(application) -> None:
-    # before every other handler group (the middlewares are -3..-1): a refused tap stops there
-    application.add_handler(TypeHandler(Update, guard), group=-4)
+    # Before the middlewares (-4..-1): a refused tap stops here. It needs a group of its OWN:
+    # only the first matching handler of a group runs, and in -4 `track_group_title` shadowed
+    # this one, so no group panel was locked at all (c43a640, found 2026-12-01).
+    application.add_handler(TypeHandler(Update, guard), group=-5)
     application.add_handler(CallbackQueryHandler(collect_again, pattern=r"^grp_collect:"))

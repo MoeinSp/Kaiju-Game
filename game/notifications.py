@@ -27,6 +27,7 @@ players who were active in the last few days.
 from __future__ import annotations
 
 import datetime
+import html
 import types
 
 from django.db import transaction
@@ -48,37 +49,38 @@ def defense_report_text(attacker_name: str, attacker_power: int, attacker_won: b
                         defender_creature: str | None = None) -> str:
     """The 'you were attacked' DM body — shared by the immediate send (fired the
     instant a raid resolves) and the periodic catch-up job, so both read identically.
-    A successful attacker loots gold and دی‌ان‌ای; either way the defender's cup swings, so both
-    the looted gold/دی‌ان‌ای (on a loss) and the cup change are shown."""
-    power_note = f" (قدرت {attacker_power})" if attacker_power else ""
-    where = ""
-    if group_title is not None:  # a group «اتک» — say which group
-        import html as _html
-
-        name = _html.escape(group_title or "بی‌نام")
-        name = f'<a href="{group_link}">{name}</a>' if group_link else name
-        where = f"\n📍 محل حمله: گروه «<b>{name}</b>»"
-    if defender_creature:  # arena: who of your «تیم دفاع» fought
-        import html as _html
-
-        where += f"\n🛡 مدافع تو: <b>{_html.escape(defender_creature)}</b>"
-    ally_note = f" — 🤝 اتحاد: <b>{attacker_alliance}</b>" if attacker_alliance else " — 🚫 بدون اتحاد"
+    The title names the attacker and every fact has its own line (owner, 2026-12-01). The names
+    come HTML-escaped already (lab_display / AttackLog.attacker_label). A successful attacker
+    loots gold and دی‌ان‌ای; either way the defender's cup swings, so both are shown."""
     cup_change = int(cup_change or 0)
     if attacker_won:
-        loot_line = f"\n💰 <b>{loot:,}</b> طلا غارت شد." if loot else ""
-        dna_line = f"\n🧬 <b>{loot_dna:,}</b> دی‌ان‌ای غارت شد." if loot_dna else ""
-        cup_line = f"\n🏆 <b>{abs(cup_change)}</b> کاپ از دست دادی." if cup_change else ""
-        return (
-            f"⚔️ <b>به آزمایشگاهت حمله شد!</b>\n"
-            f"🏭 مهاجم: <b>{attacker_name}</b>{ally_note}{power_note}"
-            f"{where}{loot_line}{dna_line}{cup_line}"
-        )
-    cup_line = f"\n🏆 <b>+{cup_change}</b> کاپ گرفتی." if cup_change else ""
-    return (
-        f"🛡 <b>یکی بهت حمله کرد ولی دفاعت موفق بود!</b>\n"
-        f"🏭 مهاجم: <b>{attacker_name}</b>{ally_note}{power_note}"
-        f"{where}{cup_line}"
-    )
+        lines = [f"⚔️ <b>{attacker_name} به آزمایشگاهت حمله کرد!</b>"]
+    else:
+        lines = [f"🛡 <b>{attacker_name} بهت حمله کرد ولی دفاعت موفق بود!</b>"]
+    lines += ["", f"🏭 مهاجم: <b>{attacker_name}</b>"]
+    lines.append(f"🤝 اتحاد: <b>{attacker_alliance}</b>" if attacker_alliance else "🚫 بدون اتحاد")
+    if attacker_power:
+        lines.append(f"💪 قدرت: <b>{attacker_power:,}</b>")
+    if group_title is not None:  # a group «اتک» — say which group
+        name = html.escape(group_title or "بی‌نام")
+        name = f'<a href="{group_link}">{name}</a>' if group_link else name
+        lines.append(f"📍 محل حمله: گروه «<b>{name}</b>»")
+    if defender_creature:  # arena: who of your «تیم دفاع» fought
+        lines.append(f"🛡 مدافع تو: <b>{html.escape(defender_creature)}</b>")
+    result = []
+    if attacker_won:
+        if loot:
+            result.append(f"💰 <b>{loot:,}</b> طلا غارت شد.")
+        if loot_dna:
+            result.append(f"🧬 <b>{loot_dna:,}</b> دی‌ان‌ای غارت شد.")
+        if cup_change:
+            result.append(f"🏆 <b>{abs(cup_change)}</b> کاپ از دست دادی.")
+    elif cup_change:
+        result.append(f"🏆 <b>+{cup_change}</b> کاپ گرفتی.")
+    if result:
+        lines += ["", *result]
+    return "\n".join(lines)
+
 
 # the once-a-day "your daily reward is waiting" nudge only fires in this local-hour
 # window (Asia/Tehran) and only for players seen within this many days
@@ -241,7 +243,7 @@ def collect_due() -> list[tuple[int, str]]:
         ):
             if log.defender.notifications_on and log.created_at >= cutoff:
                 attacker_name = log.attacker_label or (
-                    log.attacker.lab_name if log.attacker_id and log.attacker else "یه مهاجم"
+                    lab_display(log.attacker) if log.attacker_id and log.attacker else "یه مهاجم"
                 )
                 # AttackLog.cup_delta is the ATTACKER's swing; the defender's is the
                 # opposite when they lost, and the same magnitude gained when they won.

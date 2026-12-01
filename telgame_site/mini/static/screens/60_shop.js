@@ -320,11 +320,15 @@
         var html = special(d.special) + banner(d.img, "فروشگاه روزانه", clock || "آفرها هر روز عوض می‌شن");
         function gemCard(g, act) {
           if (!g) return "";
-          return '<div class="h2">' + K.ic("gem") + K.esc(g.title || "کایجوی الماسی") + '</div><div class="panel pad glow shs-gem' + (g.claimed ? "" : " live") + '">' +
-            (g.claimed ? "" : '<span class="shs-ribbon">پیشنهاد امروز</span>') + '<div class="fighter ' + g.rarity + '">' + (g.img ? '<img src="' + g.img + '" alt="">' : "") +
+          if (g.maxed || g.claimed) {   // no name: the pick can change the same day (a fusion to 5 stars)
+            return '<div class="h2">' + K.ic("gem") + K.esc(g.title || "کایجوی الماسی") + '</div><div class="panel pad shs-gem">' +
+              (g.claimed ? '<button class="btn block" disabled>' + K.ic("check") + "امروز خریدی</button>"
+                         : '<div class="sm muted">همه‌ی کایجوهایی که به این پیشنهاد می‌خورن رو 5 ستاره کردی.</div>') + "</div>";
+          }
+          return '<div class="h2">' + K.ic("gem") + K.esc(g.title || "کایجوی الماسی") + '</div><div class="panel pad glow shs-gem live">' +
+            '<span class="shs-ribbon">پیشنهاد امروز</span><div class="fighter ' + g.rarity + '">' + (g.img ? '<img src="' + g.img + '" alt="">' : "") +
             '<div class="grow"><div class="nm cut">' + K.esc(g.name) + '</div><div class="shs-tags">' + K.rarTag(g.rarity) + K.elTag(g.element) + '</div></div></div>' +
-            (g.claimed ? '<button class="btn block mt" disabled>' + K.ic("check") + "امروز خریدی</button>"
-                       : '<button class="btn primary block mt" data-act="' + act + '"><span>خرید</span><span class="cost">' + K.ic("diamond") + " " + K.n(g.price) + "</span></button>") + "</div>";
+            '<button class="btn primary block mt" data-act="' + act + '"><span>خرید</span><span class="cost">' + K.ic("diamond") + " " + K.n(g.price) + "</span></button></div>";
         }
         html += gemCard(d.gem, "gem") + gemCard(d.ancient, "ancient");
         var any = false;
@@ -450,13 +454,13 @@
       });
       function buyGem(kind, el) {
         var g = kind === "ancient" ? scr.data.ancient : scr.data.gem;
-        if (!g || g.claimed) return;
+        if (!g || g.claimed || g.maxed) return;
         K.confirm({ title: "خرید " + (g.title || "کایجوی الماسی"), icon: "gem", ok: "تأیید و خرید",
           html: kv([["هیولا", K.esc(g.name) + " (" + K.esc(K.rarLabel(g.rarity)) + ")"], ["قیمت", money("diamonds", g.price)], ["الماس تو", money("diamonds", K.res ? K.res.diamonds : 0)]]) })
           .then(function (yes) {
             if (!yes || busy) return;
             busy = true;
-            K.api.post("shop/store/gem/", { kind: kind }, el).then(function (r) {
+            K.api.post("shop/store/gem/", { kind: kind, ref: g.ref }, el).then(function (r) {
               busy = false;
               K.invalidate("profile/creatures/");
               scr.set(r.store);

@@ -1069,8 +1069,16 @@ async def defense_opp_details_callback(update: Update, context: ContextTypes.DEF
     user_id = int(query.data.split(":")[1])
     await query.answer()
     d = await run_db(_user_details_sync, user_id)
-    keyboard = InlineKeyboardMarkup([[back_btn("arena_revenges", "بازگشت به انتقام‌ها")]])
-    await safe_edit_message_text(query, opponent_details_text(d), parse_mode="HTML", reply_markup=keyboard)
+    rows = [[back_btn("arena_revenges", "بازگشت به انتقام‌ها")]]
+    # this screen replaces the report: its «انتقام» stays (a list of several attackers has
+    # one button per attacker, so there it's the list's job)
+    markup = getattr(query.message, "reply_markup", None)
+    revenge = [b.callback_data for row in (markup.inline_keyboard if markup else ()) for b in row
+               if (b.callback_data or "").startswith("arena_revenge:")]
+    if len(revenge) == 1:
+        rows.insert(0, [revenge_btn(revenge[0])])
+    await safe_edit_message_text(query, opponent_details_text(d), parse_mode="HTML",
+                                 reply_markup=InlineKeyboardMarkup(rows))
 
 
 # ── Revenge panel ─────────────────────────────────────────────────────────────

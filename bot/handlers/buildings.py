@@ -1103,7 +1103,8 @@ async def building_buy_builder_callback(update: Update, context: ContextTypes.DE
     )
 
 
-def _bank_state_sync(tg_user):
+def _bank_state_sync(tg_user, take_notice: bool = True):
+    """`take_notice=False`: only look — the interest receipt stays for the screen that shows it."""
     from game.bank import snapshot
 
     from game.bank import take_interest_notice
@@ -1112,7 +1113,7 @@ def _bank_state_sync(tg_user):
     building = Building.objects.filter(owner=user, building_type="trade_hall").first()
     level = building.level if building is not None else 0
     info = snapshot(user, level) if level else None
-    if info is not None:
+    if info is not None and take_notice:
         info["notice"], info["notice_days"] = take_interest_notice(user)
     return level, info
 
@@ -1181,51 +1182,97 @@ def _bank_keyboard(level, info, owner_id: int | None = None, in_group: bool = Fa
     return InlineKeyboardMarkup(rows)
 
 
+_BANK_AMOUNTS = (1_000, 5_000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 5_000_000, 10_000_000)
+
+
+def _bank_amount_keyboard(direction: str, limit: int, owner_id: int) -> InlineKeyboardMarkup:
+    """A group's answer to «واریز» / «برداشت»: ready amounts. (In the DM the player types one;
+    waiting for a number in a group made the bot answer everyone's chatter.)"""
+    style = CONFIRM if direction == "in" else PRIMARY
+    amounts = [a for a in _BANK_AMOUNTS if a < limit][-4:]
+    cells = [btn(f"{a:,}", emoji_key="btn_deposit" if direction == "in" else "btn_collect", style=style,
+                 callback_data=f"bank_amt:{direction}:{owner_id}:{a}") for a in amounts]
+    rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
+    label = "حداکثر واریز" if direction == "in" else "حداکثر برداشت"
+    rows.append([btn(f"{label} {limit:,}", emoji_key="btn_deposit" if direction == "in" else "btn_collect",
+                     style=BUILD, callback_data=f"bank_max:{direction}:{owner_id}")])
+    rows.append([back_btn(f"bank_move:home:{owner_id}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _bank_nothing_left(info: dict | None, direction: str) -> str | None:
+    """Why nothing can be moved right now, or None when something can."""
+    if not info:
+        return "بانک ساخته نشده. از ساختمان‌ها «بانک طلا» را بساز."
+    if direction == "in":
+        if info["deposit_left"] > 0:
+            return None
+        return "طلای آزادی برای واریز نداری." if info["wallet"] <= 0 else "بانک پر است و جای خالی ندارد."
+    if info["withdraw_now"] > 0:
+        return None
+    return "بانکت خالی است." if info["gold"] <= 0 else "سقف برداشت امروزت تمام شده. فردا دوباره می‌توانی برداشت کنی."
+
+
 def _in_group(update) -> bool:
     chat = update.effective_chat
     return chat is not None and chat.type in ("group", "supergroup")
 
 
-async def bank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: str | None = None) -> None:
+async def bank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: str | None = None,
+                     pick: str | None = None) -> None:
+    """`pick` ("in" | "out"): show the group's ready amounts instead of the normal buttons."""
     level, info = await run_db(_bank_state_sync, update.effective_user)
     user = update.effective_user
     grouped = _in_group(update)
     text = _bank_text(level, info)
+    markup = _bank_keyboard(level, info, user.id if user else None, grouped)
+    if pick and user is not None:
+        stuck = _bank_nothing_left(info, pick)
+        if stuck is None:
+            limit = info["deposit_left"] if pick == "in" else info["withdraw_now"]
+            markup = _bank_amount_keyboard(pick, limit, user.id)
+        else:
+            note = f"⚠️ {stuck}"
     if note:
         text += "\n\n" + note
     from game.media import get_building_image_path
 
     photo = get_building_image_path("trade_hall", level or 1)
-    return await send_screen(
-        update,
-        text,
-        photo=photo,
-        parse_mode="HTML",
-        reply_markup=_bank_keyboard(level, info, user.id if user else None, grouped),
-    )
+    return await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=markup)
+
+
+_BANK_FILLER = frozenset(("بانک", "طلا", "طلای", "طلاهام", "طلام", "از", "به", "تو", "توی", "داخل", "رو", "را", "کن"))
+_BANK_PICK_HINT = {
+    "in": "مبلغ واریز را انتخاب کن.\nمبلغ دلخواه را هم می‌توانی بنویسی، مثلاً: «واریز 50000»",
+    "out": "مبلغ برداشت را انتخاب کن.\nمبلغ دلخواه را هم می‌توانی بنویسی، مثلاً: «برداشت 50000»",
+}
 
 
 def parse_group_bank(norm: str):
     """Group text → ("in"|"out", amount|"max"|None). None means not a bank word.
 
-    Bare «بانک» opens the trade_hall building card (keywords.building_type_for_word).
-    Bare «برداشت» stays the mine collect word. Bank withdraw always says بانک.
+    Bare «بانک» opens the trade_hall building card (keywords.building_type_for_word), and bare
+    «برداشت» / «برداشت همه» stay the mine collect words: a withdrawal has an amount or says
+    «بانک». The words may come in any natural order: «برداشت 5000», «برداشت طلا از بانک»,
+    «برداشت 5000 طلا از بانک», «بانک برداشت 5000». Anything else in the message = not a bank word.
     """
     import re
 
-    if "خزانه" in norm:
+    words = re.sub(r"\b(از|به)(?=بانک)", r"\1 ", norm).split()   # «ازبانک»
+    if words[:1] == ["بانک"]:
+        words = words[1:] + ["بانک"]
+    if not words or words[0] not in ("واریز", "برداشت"):
         return None
-    deposit = re.fullmatch(r"واریز(?:\s+به)?(?:\s+بانک)?(?:\s+(.+))?", norm)
-    withdraw = re.fullmatch(r"برداشت(?:\s+از)?\s+بانک(?:\s+(.+))?", norm)
-    match = deposit or withdraw
-    if match is None:
-        return None
-    direction = "in" if deposit else "out"
-    raw = (match.group(1) or "").strip()
+    direction = "in" if words[0] == "واریز" else "out"
+    says_bank = direction == "in" or "بانک" in words
+    raw = " ".join(w for w in words[1:] if w not in _BANK_FILLER)
     if not raw:
-        return direction, None
+        return (direction, None) if says_bank else None
     if raw in ("همه", "حداکثر", "کل"):
-        return direction, "max"
+        return (direction, "max") if says_bank else None
+    plain = re.sub("[,٬،_]", "", raw.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")))
+    if not re.fullmatch(r"[\d.]+(?: \d{3})*(?: ?(?:هزار|میلیون|k|m))?", plain):   # «5 10» isn't 510
+        return None
     amount = _parse_gold(raw)
     if amount is None or amount <= 0:
         return None
@@ -1244,14 +1291,9 @@ async def group_bank(update, context, kind: str, amount) -> None:
     if kind == "panel" or amount is None:
         if kind in ("in", "out"):
             # Groups: never arm free-text awaiting — a stuck «فقط یه عدد بفرست»
-            # reply-spams the chat. One-shot words (واریز ۵۰۰۰۰) + max button only.
+            # reply-spams the chat. Ready amounts, or the amount in the same message.
             context.user_data.pop("awaiting_player_input", None)
-            tip = (
-                "بنویس مثلاً «واریز ۵۰۰۰۰» یا «برداشت از بانک همه» — یا دکمه‌ی حداکثر را بزن."
-                if kind == "in"
-                else "بنویس مثلاً «برداشت از بانک ۵۰۰۰۰» یا «برداشت از بانک همه» — یا دکمه‌ی حداکثر را بزن."
-            )
-            await bank_panel(update, context, note=tip)
+            await bank_panel(update, context, note=_BANK_PICK_HINT[kind], pick=kind)
             return
         await bank_panel(update, context)
         return
@@ -1310,20 +1352,17 @@ def _move_sync(tg_user, direction: str, amount: int) -> int:
 
 
 def _max_sync(tg_user, direction: str) -> int:
-    from game.bank import capacity, sync_wallet, withdraw_room
+    from game.bank import snapshot, sync_wallet
 
     user, _ = get_or_create_user(tg_user)
     sync_wallet(user)
     building = Building.objects.filter(owner=user, building_type="trade_hall").first()
     level = building.level if building is not None else 0
-    if direction == "in":
-        room = capacity(level) - int(user.bank_gold or 0)
-        amount = min(room, int(user.coins or 0))
-    else:
-        amount = min(int(user.bank_gold or 0), withdraw_room(user, level))
-    if amount <= 0:
-        raise GameError("چیزی برای این کار نمانده.")
-    return _move_sync(tg_user, direction, amount)
+    info = snapshot(user, level) if level else None
+    stuck = _bank_nothing_left(info, direction)
+    if stuck:
+        raise GameError(stuck)
+    return _move_sync(tg_user, direction, info["deposit_left"] if direction == "in" else info["withdraw_now"])
 
 
 async def apply_bank_text(update, context, action: str, text: str) -> None:
@@ -1362,37 +1401,63 @@ def _own_bank_tap(query) -> bool:
     return query.from_user is not None and str(query.from_user.id) == parts[2]
 
 
-async def bank_move_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
+async def _refuse_bank_tap(query) -> bool:
     if not _own_bank_tap(query):
         await query.answer("این پنل مال تو نیست — خودت «بانک» را بفرست.", show_alert=True)
-        return
+        return True
     if query.from_user is not None and query.from_user.id == 1087968824:
         await query.answer("ادمین ناشناس طلای خودش را ندارد. ناشناس بودن را خاموش کن.", show_alert=True)
+        return True
+    return False
+
+
+async def bank_move_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if await _refuse_bank_tap(query):
         return
     direction = query.data.split(":")[1]
-    action = "bank_in" if direction == "in" else "bank_out"
-    await query.answer()
+    if direction == "home":   # «بازگشت» from the ready amounts
+        await query.answer()
+        await bank_panel(update, context)
+        return
     if _in_group(update):
-        # No free-text await in groups (see group_bank) — one-shot words + max.
+        # No free-text await in groups (see group_bank): ready amounts instead.
         context.user_data.pop("awaiting_player_input", None)
-        hint = (
-            "بنویس «واریز ۵۰۰۰۰» یا حداکثر را بزن."
-            if direction == "in"
-            else "بنویس «برداشت از بانک ۵۰۰۰۰» یا حداکثر را بزن."
-        )
-    else:
-        import time
+        _level, info = await run_db(_bank_state_sync, update.effective_user, False)
+        stuck = _bank_nothing_left(info, direction)
+        if stuck:
+            await query.answer(stuck, show_alert=True)
+            return
+        await query.answer()
+        await bank_panel(update, context, note=_BANK_PICK_HINT[direction], pick=direction)
+        return
+    import time
 
-        context.user_data["awaiting_player_input"] = {"action": action, "started_at": time.time()}
-        hint = "عدد را بفرست، یا حداکثر را بزن."
-    await bank_panel(update, context, note=hint)
+    await query.answer()
+    action = "bank_in" if direction == "in" else "bank_out"
+    context.user_data["awaiting_player_input"] = {"action": action, "started_at": time.time()}
+    await bank_panel(update, context, note="عدد را بفرست، یا حداکثر را بزن.")
+
+
+async def bank_amount_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """One of the group's ready amounts: bank_amt:<in|out>:<owner>:<amount>."""
+    query = update.callback_query
+    if await _refuse_bank_tap(query):
+        return
+    _, direction, _owner, amount = query.data.split(":")
+    try:
+        moved = await run_db(_move_sync, update.effective_user, direction, int(amount))
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    verb = "واریز شد" if direction == "in" else "برداشت شد"
+    await query.answer(f"{moved:,} طلا {verb}.", show_alert=True)
+    await bank_panel(update, context)
 
 
 async def bank_max_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    if not _own_bank_tap(query):
-        await query.answer("این پنل مال تو نیست — خودت «بانک» را بفرست.", show_alert=True)
+    if await _refuse_bank_tap(query):
         return
     direction = query.data.split(":")[1]
     try:
@@ -1420,6 +1485,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(building_bank_callback, pattern=r"^bld_bank:"))
     application.add_handler(CallbackQueryHandler(bank_move_callback, pattern=r"^bank_move:"))
     application.add_handler(CallbackQueryHandler(bank_max_callback, pattern=r"^bank_max:"))
+    application.add_handler(CallbackQueryHandler(bank_amount_callback, pattern=r"^bank_amt:(?:in|out):\d+:\d+$"))
     if application.job_queue:
         import datetime
         from zoneinfo import ZoneInfo

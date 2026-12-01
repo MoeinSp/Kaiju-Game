@@ -701,6 +701,9 @@ def admin_transfer_creature(creature_id: int, to_identifier: str) -> tuple[Creat
             other.is_active = True
             other.save(update_fields=["is_active"])
 
+    from game.guardian import release_seats_of
+
+    release_seats_of(creature.id)
     creature.owner = new_owner
     has_active = Creature.objects.filter(owner=new_owner, is_active=True).exists()
     creature.is_active = not has_active

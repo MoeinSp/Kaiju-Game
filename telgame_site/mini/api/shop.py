@@ -298,10 +298,10 @@ def _store_payload(user) -> dict:
         })
 
     gem = gemkaiju.gem_offer(user)
-    if gem:
+    if gem and not gem["maxed"]:
         gem = {**gem, "img": species_img(gem["name"], gem["element"], gem["rarity"])}
     ancient = gemkaiju.ancient_offer(user)
-    if ancient:
+    if ancient and not ancient["maxed"]:
         ancient = {**ancient, "img": species_img(ancient["name"], ancient["element"], ancient["rarity"])}
 
     gate = hall_state(user, "shield_shop")
@@ -372,10 +372,9 @@ def store_gem(request, user, data):
     from game import gemkaiju
 
     kind = (data.get("kind") or "gem").strip() if isinstance(data, dict) else "gem"
-    if kind == "ancient":
-        result = gemkaiju.buy_ancient_kaiju(user)
-    else:
-        result = gemkaiju.buy_gem_kaiju(user)
+    ref = data.get("ref") if isinstance(data, dict) else None
+    result = (gemkaiju.buy_ancient_kaiju if kind == "ancient" else gemkaiju.buy_gem_kaiju)(
+        user, ref if isinstance(ref, str) else None)
     return {"creature": creature_list(user, [result["creature"]])[0], "price": result["price"],
             "kind": kind, "title": (result.get("offer") or {}).get("title") or "",
             "store": _store_payload(_fresh(user))}

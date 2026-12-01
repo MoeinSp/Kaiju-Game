@@ -21,12 +21,6 @@ NOTIFY_INTERVAL_SECONDS = 300  # scan every 5 minutes — finer than any timer n
 SEND_DELAY_SECONDS = 0.05  # ~20 msg/s, well under Telegram's flood limit
 
 
-def _defense_details_button(attacker_id):
-    if not attacker_id:
-        return None
-    return InlineKeyboardMarkup([[details_btn(f"defrep_opp:{attacker_id}")]])
-
-
 def _arena_button():
     from bot.buttons import BATTLE
 
@@ -45,15 +39,17 @@ def _lab_unlock_keyboard(features):
     return InlineKeyboardMarkup(rows)
 
 
-def _defense_report_keyboard(defense: dict, *, group: bool):
-    """Buttons under a defense report, one per row: «انتقام» (ARENA-ONLY — group «اتک» has none —
-    and only for an attack that beat the defence, game/arena.py) and «جزئیات حریف». The numbers
-    are in the report itself, not on the buttons."""
+def _defense_report_keyboard(attacker_id, revenge_log_id=None):
+    """Buttons under a defense report, one per row: «انتقام» when the attack can be revenged
+    (`revenge_log_id`: ARENA-ONLY — group «اتک» has none — and only for an attack that beat the
+    defence, game/arena.py), then «جزئیات حریف». Both report paths use it: the instant one and
+    the periodic job, which sends the reports of Mini App raids."""
     rows = []
-    if not group and defense.get("log_id") and defense.get("attacker_won"):
-        rows.append([revenge_btn(f"arena_revenge:{defense['log_id']}")])
-    rows.append([details_btn(f"defrep_opp:{defense['attacker_id']}")])
-    return InlineKeyboardMarkup(rows)
+    if revenge_log_id:
+        rows.append([revenge_btn(f"arena_revenge:{revenge_log_id}")])
+    if attacker_id:
+        rows.append([details_btn(f"defrep_opp:{attacker_id}")])
+    return InlineKeyboardMarkup(rows) if rows else None
 
 
 async def send_defense_report_now(context, defense: dict, *, group: bool = False) -> None:
@@ -82,10 +78,11 @@ async def send_defense_report_now(context, defense: dict, *, group: bool = False
         text = head + "\n\n" + opponent_details_text(d, show_header=False)
     except Exception:  # noqa: BLE001 — a details hiccup must not drop the report
         text = head
+    revenge_log_id = defense.get("log_id") if defense["attacker_won"] and not group else None
     try:
         await context.bot.send_message(
             chat_id=defense["defender_id"], text=text, parse_mode="HTML",
-            reply_markup=_defense_report_keyboard(defense, group=group),
+            reply_markup=_defense_report_keyboard(defense["attacker_id"], revenge_log_id),
         )
     except Forbidden:
         await run_db(_opt_out, defense["defender_id"])
@@ -329,7 +326,8 @@ _MARKER_CATEGORY = {
     # not muted with reminders); players thought the credit never landed.
 }
 # Broadcast-type DMs (events + reminders) a player gets per day at most. Timers and attack
-# reports answer something the player did, so they are never capped — only merged.
+# reports answer something the player did, so they are never capped. Timers are merged with
+# the rest; each attack report is a message of its own (its buttons belong to it).
 DAILY_BROADCAST_CAP = 4
 _broadcast_sent: dict[tuple[str, int], int] = {}
 
@@ -456,8 +454,10 @@ def _decorate(item) -> dict:
             )
         if payload:  # won
             photo_path = get_notify_image_path("war_win")
+    elif isinstance(marker, str) and marker.startswith("arena_revenge:"):
+        reply_markup = _defense_report_keyboard(payload, int(marker.split(":")[1]))
     else:
-        reply_markup = _defense_details_button(payload)
+        reply_markup = _defense_report_keyboard(payload)
     return {"user_id": user_id, "text": text, "markup": reply_markup, "photo": photo_path,
             "category": _category(marker, payload), "marker": marker}
 
@@ -495,6 +495,7 @@ async def _deliver(context, pending) -> None:
         _broadcast_sent.pop(key, None)
 
     by_user: dict[int, list[dict]] = {}
+    batches: list[list[dict]] = []   # what goes out: one message per batch
     for d in decorated:
         category = d["category"]
         if category and category in (prefs.get(d["user_id"]) or "").split(","):
@@ -504,9 +505,15 @@ async def _deliver(context, pending) -> None:
             if sent >= DAILY_BROADCAST_CAP:
                 continue
             _broadcast_sent[(day, d["user_id"])] = sent + 1
-        by_user.setdefault(d["user_id"], []).append(d)
+        if category == "attacks":
+            batches.append([d])   # its own message: «انتقام» has to sit right under its report
+            continue
+        if d["user_id"] not in by_user:
+            batches.append(by_user.setdefault(d["user_id"], []))
+        by_user[d["user_id"]].append(d)
 
-    for user_id, parts in by_user.items():
+    for parts in batches:
+        user_id = parts[0]["user_id"]
         msg = _merge(parts)
         text, reply_markup, photo_path = msg["text"], msg["markup"], msg["photo"]
         try:

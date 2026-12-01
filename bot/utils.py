@@ -844,11 +844,11 @@ async def _safe_edit_message_text_impl(query, text, **kwargs):
 
 
 def _lock_group_personal_panel(update, sent, reply_markup=None, callback_data=None) -> None:
-    """Lock a personal panel message to the acting user when posted/edited in a group."""
-    try:
-        from bot.gates import is_personal_callback, keyboard_is_personal, remember_card_owner
-    except Exception:
-        return
+    """Lock a personal panel posted/edited in a group to the player who opened it. The new
+    message may reply to nothing (a text screen that became a photo is sent again), so this
+    map is the only thing that still knows its owner."""
+    from bot.gates import is_personal_callback, keyboard_is_personal, remember_card_owner
+
     if update is None:
         return
     chat = getattr(update, "effective_chat", None)
@@ -871,11 +871,6 @@ def _lock_group_personal_panel(update, sent, reply_markup=None, callback_data=No
     data = callback_data or getattr(q, "data", None)
     if (reply_markup is not None and keyboard_is_personal(reply_markup)) or is_personal_callback(data):
         remember_card_owner(chat.id, mid, uid)
-        try:
-            from bot.handlers.group_panels import _remember
-            _remember(chat.id, mid, uid)
-        except Exception:
-            pass
 
 
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):

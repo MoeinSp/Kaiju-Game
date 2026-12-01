@@ -39,7 +39,7 @@ from game.daily import check_missions, consume_daily, record_action
 from game.defense import check_attack_pick, ensure_attack_fighter
 from game.emoji import get_emoji
 from game.energy import spend_energy
-from game.guardian import challenge_guardian, ensure_guardian, get_guardian
+from game.guardian import ALREADY_GUARDIAN, challenge_guardian, ensure_guardian, get_guardian
 from game.raid import (RAID_DAILY_ATTACKS, RAID_WEEKLY_TOP_ALLIANCES, RaidError, attack_boss, distribute_rewards,
                        get_active_boss, spawn_boss)
 
@@ -2365,6 +2365,8 @@ def _guardian_sync(chat, tg_user):
 
     creatures = group_member_creatures(group)
     top = ensure_guardian(group, creatures)
+    if top is None and creatures:   # every member already guards another group
+        raise GameError("جایگاه محافظ این گروه خالیه.\nبا «تسخیر» می‌تونی بدون جنگ محافظ بشی.")
     if top is None:
         raise GameError("هنوز کسی توی این گروه موجودی ثبت نکرده.")
     owner = User.objects.filter(id=top.owner_id).first()
@@ -2389,6 +2391,7 @@ async def guardian(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             f"💪 قدرت کل: <code>{top_power:,}</code>",
             _RULE,
             f"{get_emoji('battle')} <b>چالش جایگاه:</b> برای تصاحب عنوان، کلمه «تسخیر» را بفرستید.",
+            f"☝️ <b>هر نفر فقط محافظ یک گروه:</b> اگر محافظ گروه دیگری باشید، با تسخیر اینجا آن جایگاه به نفر بعدی می‌رسد.",
             f"{get_emoji('gift')} <b>حقوق روزانه:</b> واریز خودکار روزانه در ساعت ۱۸:۰۰ (تا <code>100,000</code> طلا و <code>4,000</code> دی‌ان‌ای بر اساس قدرت).",
             f"🚪 <b>کناره‌گیری:</b> با «استعفا» جایگاه را به نفر بعدی واگذار کنید.",
         ]),
@@ -2409,15 +2412,20 @@ def _guardian_challenge_sync(chat, tg_user):
     # («تو خودت همین الان محافظ گروهی!»)
     guardian = ensure_guardian(group, group_member_creatures(group))
     if guardian is not None and guardian.owner_id == user.id:
-        raise GameError(f"تو خودت همین الان {constants.GROUP_SHIELD_LABEL} داری!")
-    spend_energy(user, constants.GUARDIAN_CHALLENGE_ENERGY_COST, "چالش نگهبان")
-    user.save(update_fields=["energy", "energy_updated_at"])
-    won, report = challenge_guardian(group, user, creature)
+        raise GameError(ALREADY_GUARDIAN)
+    if guardian is None:   # an empty seat: no fight, no energy (and no mission or card for it)
+        won, report, moved = challenge_guardian(group, user, creature)
+        if report is None:
+            return won, None, [], None, moved
+    else:
+        spend_energy(user, constants.GUARDIAN_CHALLENGE_ENERGY_COST, "چالش نگهبان")
+        user.save(update_fields=["energy", "energy_updated_at"])
+        won, report, moved = challenge_guardian(group, user, creature)
 
     record_action(user, "guardian_challenge")
     completed_missions = check_missions(user, "guardian_challenge")
     speedup_won = maybe_award_speedup_card(user) if won else None
-    return won, report, completed_missions, speedup_won
+    return won, report, completed_missions, speedup_won, moved
 
 
 def _element_cycle_line() -> str:
@@ -2466,13 +2474,20 @@ def _guardian_report_text(report: dict, won: bool) -> str:
 
 async def guardian_challenge(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        won, report, completed_missions, speedup_won = await run_db(
+        won, report, completed_missions, speedup_won, moved = await run_db(
             _guardian_challenge_sync, update.effective_chat, update.effective_user
         )
     except GameError as exc:
         await update.message.reply_text(alert_text(exc, 3500))
         return
-    text = _guardian_report_text(report, won)
+    if report is None:
+        text = (f"{get_emoji('guardian')} <b>محافظ این گروه شدی!</b>\n"
+                f"{_RULE}\n"
+                "جایگاه خالی بود و بدون جنگ بهت رسید.")
+    else:
+        text = _guardian_report_text(report, won)
+    if moved:
+        text += "\n\n☝️ هر نفر فقط می‌تونه محافظ یک گروه باشه.\nجایگاهت توی گروه قبلی آزاد شد."
     text += _mission_lines(completed_missions) + _speedup_note(speedup_won)
     await update.message.reply_text(text, parse_mode="HTML")
 
@@ -2555,6 +2570,9 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def _guardian_payout_catchup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     from django.utils import timezone as _tz
 
+    from game.guardian import settle_extra_seats
+
+    await run_db(settle_extra_seats)
     now = _tz.localtime()
     if (now.hour, now.minute) >= (18, 0):  # never pay BEFORE today's 18:00
         await guardian_daily_payout_job(context)
@@ -2625,10 +2643,8 @@ def _guardian_resign_sync(chat, tg_user):
 
     from game.guardian import resign_guardian
 
-    current = get_guardian(group)
-    if current is None or current.owner_id != user.id:
+    if not resign_guardian(group, user, group_member_creatures(group)):
         raise GameError("😅 تو محافظ فعلی این گروه نیستی که بخوای استعفا بدی. با «محافظ» ببین کیه.")
-    resign_guardian(group, user, group_member_creatures(group))
     successor = get_guardian(group)
     if successor is None:
         return None

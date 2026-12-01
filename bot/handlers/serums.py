@@ -407,10 +407,11 @@ def _in_group(update: Update) -> bool:
 async def serum_lab(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
     if q is not None and _in_group(update):
-        from bot.gates import is_card_owner
+        from bot.gates import tap_refusal
 
-        if not is_card_owner(update):   # a group panel belongs to whoever typed «سرم»
-            await q.answer("این پنل مال یه بازیکن دیگه‌ست — خودت «سرم» رو بفرست.", show_alert=True)
+        refusal = tap_refusal(update)   # a group panel belongs to whoever typed «سرم»
+        if refusal:
+            await q.answer(refusal, show_alert=True)
             return
     parts = (q.data if q and q.data.startswith("sr:") else "sr:home").split(":")
     action = parts[1] if len(parts) > 1 else "home"

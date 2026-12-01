@@ -6459,10 +6459,11 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     chat = update.effective_chat
     if chat is not None and chat.type in ("group", "supergroup"):
         if action in ("alliance_info", "cat_social", "hub_battle"):
-            from bot.gates import is_card_owner
+            from bot.gates import tap_refusal
 
-            if not is_card_owner(update):
-                await query.answer("این کارت مال یه بازیکن دیگه‌ست — خودت «اتحاد» رو بفرست.", show_alert=True)
+            refusal = tap_refusal(update)
+            if refusal:
+                await query.answer(refusal, show_alert=True)
                 return
             await query.answer()
             await _show_group_alliance(update, edit=True)

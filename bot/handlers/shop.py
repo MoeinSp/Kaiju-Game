@@ -40,20 +40,25 @@ def _render(offers, coins, diamonds, special_items=None, gem=None, ancient=None,
     rows: list = []
 
     # 1. 💎 Daily Gem Kaiju (if active)
+    # (no name once it's bought: the pick can change the same day, e.g. after a fusion to 5★)
     if gem:
-        label = constants.RARITY_LABELS[gem["rarity"]]
-        if gem.get("claimed"):
-            lines.append(f"💎 <b>کایجوی الماسی امروز:</b> {gem['name']} <i>(خریداری شد ✅)</i>")
+        if gem["claimed"]:
+            lines.append("💎 <b>کایجوی الماسی امروز:</b> <i>خریداری شد ✅</i>")
+        elif gem["maxed"]:
+            lines.append("💎 <b>کایجوی الماسی:</b> <i>همه رو 5 ستاره کردی</i> ⭐")
         else:
+            label = constants.RARITY_LABELS[gem["rarity"]]
             lines.append(f"💎 <b>کایجوی الماسی:</b> {gem['name']} ({label}) — <code>{gem['price']:,}</code> 💎")
             rows.append([btn(f"💎 خرید {gem['name']}", emoji_key="btn_creature", style=SHOP, callback_data="gemk_buy")])
 
     if ancient:
-        label = constants.RARITY_LABELS[ancient["rarity"]]
-        el = constants.ELEMENT_LABELS.get(ancient["element"], ancient["element"])
-        if ancient.get("claimed"):
-            lines.append(f"🔮 <b>کایجوی باستانی امروز:</b> {ancient['name']} <i>(خریداری شد ✅)</i>")
+        if ancient["claimed"]:
+            lines.append("🔮 <b>کایجوی باستانی امروز:</b> <i>خریداری شد ✅</i>")
+        elif ancient["maxed"]:
+            lines.append("🔮 <b>کایجوی باستانی:</b> <i>همه رو 5 ستاره کردی</i> ⭐")
         else:
+            label = constants.RARITY_LABELS[ancient["rarity"]]
+            el = constants.ELEMENT_LABELS.get(ancient["element"], ancient["element"])
             lines.append(
                 f"🔮 <b>کایجوی باستانی:</b> {ancient['name']} ({label} · {el}) — "
                 f"<code>{ancient['price']:,}</code> 💎"
@@ -697,10 +702,10 @@ async def item_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
 
-def _gem_buy_sync(tg_user, kind: str = "gem"):
+def _gem_buy_sync(tg_user, kind: str = "gem", ref: str | None = None):
     from game import gemkaiju, itemshop
     user, _ = get_or_create_user(tg_user)
-    result = gemkaiju.buy_ancient_kaiju(user) if kind == "ancient" else gemkaiju.buy_gem_kaiju(user)
+    result = (gemkaiju.buy_ancient_kaiju if kind == "ancient" else gemkaiju.buy_gem_kaiju)(user, ref)
     user.refresh_from_db(fields=["coins", "diamonds"])
     return (
         result,
@@ -722,6 +727,11 @@ async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
     if not offer or offer.get("claimed"):
         await query.answer(f"آفر {title} امروز فعال نیست یا دریافت شده.", show_alert=True)
         return
+    if offer["maxed"]:
+        from game.gemkaiju import maxed_text
+
+        await query.answer(maxed_text(offer), show_alert=True)
+        return
     await query.answer()
     label = constants.RARITY_LABELS[offer["rarity"]]
     el = constants.ELEMENT_LABELS.get(offer["element"], offer["element"])
@@ -737,7 +747,7 @@ async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
     ]
     keyboard = InlineKeyboardMarkup([
         [
-            btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=confirm_cb),
+            btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"{confirm_cb}:{offer['ref']}"),
             back_btn("menu:shop", "انصراف"),
         ],
     ])
@@ -747,9 +757,10 @@ async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
 async def gem_kaiju_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     kind = "ancient" if "ancient" in query.data else "gem"
+    ref = query.data.partition(":")[2] or None   # (a confirm screen from before this has none)
     try:
         result, offers, coins, diamonds, items, gem, ancient = await run_db(
-            _gem_buy_sync, update.effective_user, kind,
+            _gem_buy_sync, update.effective_user, kind, ref,
         )
     except GameError as exc:
         if await show_gold_error(query, exc):
@@ -1000,4 +1011,4 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(item_do_buy_callback, pattern=r"^sitem_do_buy:\d+$"))
     application.add_handler(CallbackQueryHandler(item_pay_callback, pattern=r"^sitem_pay:\d+$"))
     application.add_handler(CallbackQueryHandler(gem_kaiju_buy_callback, pattern=r"^gemk_(ancient_)?buy$"))
-    application.add_handler(CallbackQueryHandler(gem_kaiju_do_buy_callback, pattern=r"^gemk_(do_buy|ancient_do)$"))
+    application.add_handler(CallbackQueryHandler(gem_kaiju_do_buy_callback, pattern=r"^gemk_(do_buy|ancient_do)(:[0-9a-f]+)?$"))

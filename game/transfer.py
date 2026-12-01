@@ -368,6 +368,9 @@ def transfer_creature(sender: User, receiver: User, creature_id: int, price: int
     from game.creature import reset_progression_for_transfer
 
     reset_progression_for_transfer(creature)
+    from game.guardian import release_seats_of
+
+    release_seats_of(creature.id)
     creature.owner = receiver
     creature.is_active = False
     creature.save()  # full save — the reset touched level, xp, base stats and parts

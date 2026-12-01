@@ -4,10 +4,10 @@
 (`SECTION_HALL_REQ`) isn't met yet, but a slash command (/casino, /mugen, /campaign, …)
 called the panel directly and skipped that check. Wrap such handlers with `hall_gated`.
 
-Also: owner-lock for personal panels posted in a group. Cards like «سیاه‌چال» /
-«پژوهش» / «امروز» use callbacks with no user id (`dg:…`, `rsch:…`, …); without a
-lock anyone in the group can tap them and spend the summoner's keys / edit their
-message. `remember_card_owner` + the group_panels guard close that hole.
+Also: owner-lock for personal panels posted in a group. Cards like «فروشگاه» / «سیاه‌چال» /
+«پژوهش» use callbacks with no user id (`shop_do_buy:…`, `dg:…`, `rsch:…`); without a lock
+anyone in the group can tap them, pay for something by mistake and overwrite the other
+player's screen. `remember_card_owner` + the group_panels guard close that hole.
 """
 from __future__ import annotations
 
@@ -41,40 +41,39 @@ def hall_gated(action: str, handler):
 
 # ── owner lock for cards shown in a group ─────────────────────────────────────
 # A card posted in a group belongs to whoever summoned it. Callbacks that carry no user
-# id (dungeon / research / today / forge / …) are locked through this map:
-# (chat_id, message_id) → owner id.
+# id (shop / dungeon / research / forge / …) are locked through this map:
+# (chat_id, message_id) → owner id. A restart forgets it; a card that replies to the word
+# that opened it is still known (resolve_card_owner), any other one has to be opened again.
 _CARD_OWNERS: dict[tuple[int, int], int] = {}
+_CARD_OWNERS_MAX = 50_000
 
-# Callback prefixes that are a *player's own panel* — never safe for a stranger to tap
-# in a group. Shared group events (raid / duel / expedition invite) are NOT listed here;
-# those either embed a user id (`grpa:…`) or are intentionally multiplayer.
-PERSONAL_CALLBACK_RE = re.compile(
+# The ONLY buttons the lock leaves alone in a group. Every other button is somebody's own panel,
+# so a new section is locked by default. (It used to be a list of the personal prefixes; half of
+# them didn't match the real buttons — `bld:` for `bld_…`, `wb:` for `wboss:`, `serum` for `sr:` —
+# and the shops weren't in it.) bot/gates_selftest.py checks that each alternative is a real button.
+SHARED_CALLBACK_RE = re.compile(
     r"^(?:"
-    r"dg:|dg_team|"
-    r"rsch:|"
-    r"forge_|efuse_|"
-    r"inv_|"
-    r"camp_|"
-    r"tdy:|today:|nb:|"
-    r"rcy:|"
-    r"arena_|dteam:|"
-    r"dsp:|"
-    r"fest:|tour:|"
-    r"ach_|"
-    r"wb:|wbs:|"
-    r"merch:|mcht:|"
-    r"serum|ser_|"
-    r"bld:|build:"
+    # the data carries a player's id and the handler refuses everybody else
+    r"grp[ah]?:\w+:\d+|grp_collect:\d+|gatk\w*:\d+|gsrm:\d+|enr:\w+:\d+|bank_(?:move|max|amt):\w+:\d+|"
+    r"exch(?:go)?:|fr:|frcfree:|raidatk:\d+|"
+    # meant for other players: the handler checks who may press (if anyone in particular)
+    r"battle_(?:accept|decline|action):|xfo:|ainv_(?:ok|no|sw|blk|mute):|exp_(?:join|launch):|gdrop:|"
+    r"raidlb|raidrankall$|forcejoin_check$|"
+    # admin buttons (receipts in the payment group, admin cards): admins only
+    r"adm_|admin_|buy(?:ok|no|blk|unblk|mgr):"
     r")"
 )
+# navigation: never makes a card personal by itself (menu_callback has its own group rules)
+_NEUTRAL_CALLBACK_RE = re.compile(r"^(?:menu:|noop$)")
 
 _LOCK_ALERT = "این پنل مال یه بازیکن دیگه‌ست — خودت کلمه‌ش رو توی گروه بفرست."
 _EXPIRED_ALERT = "این پنل منقضی شده — دوباره کلمه‌ش رو بفرست."
 
 
 def remember_card_owner(chat_id: int, message_id: int, user_id: int) -> None:
+    _CARD_OWNERS.pop((chat_id, message_id), None)   # re-inserted: the oldest card stays first
     _CARD_OWNERS[(chat_id, message_id)] = user_id
-    while len(_CARD_OWNERS) > 5000:
+    while len(_CARD_OWNERS) > _CARD_OWNERS_MAX:
         _CARD_OWNERS.pop(next(iter(_CARD_OWNERS)))
 
 
@@ -82,8 +81,12 @@ def owner_of_message(chat_id: int, message_id: int) -> int | None:
     return _CARD_OWNERS.get((chat_id, message_id))
 
 
+def is_shared_callback(data: str | None) -> bool:
+    return bool(data and SHARED_CALLBACK_RE.match(data))
+
+
 def is_personal_callback(data: str | None) -> bool:
-    return bool(data and PERSONAL_CALLBACK_RE.match(data))
+    return bool(data) and not SHARED_CALLBACK_RE.match(data) and not _NEUTRAL_CALLBACK_RE.match(data)
 
 
 def keyboard_is_personal(reply_markup) -> bool:
@@ -104,28 +107,12 @@ def resolve_card_owner(update) -> int | None:
     owner = _CARD_OWNERS.get((chat.id, message.message_id))
     if owner is not None:
         return owner
-    # group_panels keeps a parallel map for word→panel messages
-    try:
-        from bot.handlers.group_panels import _PANELS
-
-        owner = _PANELS.get((chat.id, message.message_id))
-        if owner is not None:
-            return owner
-    except Exception:  # noqa: BLE001
-        pass
     replied = getattr(message, "reply_to_message", None)
-    if replied is not None:
+    # in a topic, a message that replies to nothing «replies» to the topic's first message
+    if replied is not None and getattr(replied, "forum_topic_created", None) is None:
         owner = _CARD_OWNERS.get((chat.id, replied.message_id))
         if owner is not None:
             return owner
-        try:
-            from bot.handlers.group_panels import _PANELS
-
-            owner = _PANELS.get((chat.id, replied.message_id))
-            if owner is not None:
-                return owner
-        except Exception:  # noqa: BLE001
-            pass
         # word message itself: the human who typed it (not the bot)
         from_user = getattr(replied, "from_user", None)
         if from_user is not None and not from_user.is_bot:
@@ -133,55 +120,25 @@ def resolve_card_owner(update) -> int | None:
     return None
 
 
-def is_card_owner(update) -> bool:
-    """True in a private chat, or when the presser owns the group card.
-
-    For *personal* callbacks (dungeon/research/…) an unknown owner is a NO — the
-    panel must be re-opened by its player. For other callbacks (legacy alliance
-    cards), unknown owner stays usable so a restart doesn't brick them.
-    """
+def tap_refusal(update) -> str | None:
+    """Why this tap on a group card is refused (the alert's text), or None when it's fine: a
+    private chat, or the presser owns the card. An unknown owner is a NO too — the panel has to
+    be opened again, so a stranger can never take over another player's card."""
     query, chat, user = update.callback_query, update.effective_chat, update.effective_user
     if query is None or chat is None or user is None or chat.type not in ("group", "supergroup"):
-        return True
+        return None
     owner = resolve_card_owner(update)
-    if owner is not None:
-        return owner == user.id
-    if is_personal_callback(getattr(query, "data", None)):
-        return False
-    return True
+    if owner is None:
+        return _EXPIRED_ALERT
+    return None if owner == user.id else _LOCK_ALERT
 
 
 def card_owner_only(handler):
     async def wrapped(update, context):
-        if not is_card_owner(update):
-            await update.callback_query.answer(_LOCK_ALERT, show_alert=True)
+        refusal = tap_refusal(update)
+        if refusal:
+            await update.callback_query.answer(refusal, show_alert=True)
             return
         await handler(update, context)
 
     return wrapped
-
-
-def lock_sent_message(update, sent) -> None:
-    """Record ownership of a message just posted/edited in a group (personal panels)."""
-    if sent is None or update is None:
-        return
-    chat = update.effective_chat
-    user = update.effective_user
-    if chat is None or user is None or chat.type not in ("group", "supergroup"):
-        return
-    mid = getattr(sent, "message_id", None)
-    if mid is None:
-        # edit-in-place often returns True / the original Message
-        q = update.callback_query
-        if q is not None and q.message is not None:
-            mid = q.message.message_id
-            sent = q.message
-    if mid is None:
-        return
-    remember_card_owner(chat.id, mid, user.id)
-    try:
-        from bot.handlers.group_panels import _remember
-
-        _remember(chat.id, mid, user.id)
-    except Exception:  # noqa: BLE001 — lock must never break the screen
-        pass
