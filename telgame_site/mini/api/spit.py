@@ -1,0 +1,136 @@
+"""Mini App — «تف‌بازی» (game/spitgame.py): the lobby, the random queue, practice, invite links and
+the match itself. The same match can be open in a group message at the same time.
+
+A running match is polled every couple of seconds, so those answers leave out the resource bar
+(`res`), which costs more queries than the match. It is sent again when a match ends."""
+
+from __future__ import annotations
+
+from django.utils import timezone
+
+from bio_lab.models import SpitMatch
+from bio_lab.repository import lab_plain
+from config import BOT_USERNAME
+from game import outbox, spit_texts, spitgame
+from game.spit_rules import GAMES
+from telgame_site.mini.core import GameError, endpoint, need_int, need_str, resources
+
+
+def _snap(m: SpitMatch, user) -> dict:
+    out = {"match": spitgame.snapshot(m, user.id), "res": None}
+    prize = out["match"].get("prize")
+    if prize and m.winner_id != user.id:   # the rival's prize is not this player's
+        out["match"]["prize"] = None
+    if m.status == SpitMatch.DONE:
+        out["res"] = resources(user)
+    return out
+
+
+def _game(data: dict) -> str:
+    return need_str(data, "game", choices=GAMES)
+
+
+@endpoint()
+def lobby(request, user):
+    live = spitgame.live_match(user.id)
+    return {
+        "games": [dict(id=key, **g) for key, g in spit_texts.GAMES.items()],
+        "timing": spit_texts.TIMING, "emotes": spit_texts.EMOTES,
+        "spits": spit_texts.SPITS, "targets": spit_texts.TARGETS,
+        "live": live.id if live else None,
+        "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
+    }
+
+
+@endpoint(track=False)
+def match(request, user, match_id: int):
+    return _snap(spitgame.look(match_id, user.id), user)
+
+
+@endpoint("POST")
+def queue(request, user, data):
+    return _snap(spitgame.join_queue(user, _game(data)), user)
+
+
+@endpoint("POST")
+def solo(request, user, data):
+    return _snap(spitgame.start_solo(user, _game(data)), user)
+
+
+@endpoint("POST")
+def link(request, user, data):
+    m = spitgame.make_link(user, _game(data))
+    title = spit_texts.GAMES[m.game]["title"]
+    return {**_snap(m, user), "url": f"https://t.me/{BOT_USERNAME}?start=spit_c{m.code}",
+            "text": f"بیا «{title}»، می‌خوام خیست کنم! اگه زرنگی، قایم شو." if m.game == "hide"
+            else f"بیا «{title}»، ببینم زور تفت به من می‌رسه یا نه!"}
+
+
+@endpoint()
+def invite(request, user):
+    """What an invite link leads to, before the player says yes."""
+    m = spitgame.by_code(request.GET.get("code", "")[:12])
+    if m is None:
+        raise GameError("این دعوت پیدا نشد.")
+    if spitgame.side_of(m, user.id) is not None:   # my own link, or a match I already accepted
+        return {"match_id": m.id}
+    if m.status != SpitMatch.INVITE or m.deadline is None or m.deadline < timezone.now():
+        raise GameError("این دعوت دیگه باز نیست.")
+    return {"from": lab_plain(m.a), "game": m.game}
+
+
+@endpoint("POST")
+def join(request, user, data):
+    code = need_str(data, "code", max_len=12)
+    m = spitgame.by_code(code)
+    if m is None:
+        raise GameError("این دعوت پیدا نشد.")
+    m = spitgame.accept(m.id, user, m.game)
+    # the one who sent the link may have closed the app: the bot calls them back
+    outbox.push("spit_started", {"user_id": m.a_id, "match_id": m.id, "name": lab_plain(user)})
+    return _snap(m, user)
+
+
+@endpoint("POST", track=False)
+def pick(request, user, data):
+    choice: dict = {"ok": True}
+    for key in ("to", "shot", "n"):
+        if data.get(key) is not None:
+            choice[key] = need_int(data, key)
+    for key in ("lie", "wind"):
+        choice[key] = data.get(key) is True
+    return _snap(spitgame.pick(need_int(data, "id"), user.id, need_int(data, "round"), choice), user)
+
+
+@endpoint("POST", track=False)
+def emote(request, user, data):
+    return _snap(spitgame.emote(need_int(data, "id"), user.id, need_str(data, "key")), user)
+
+
+@endpoint("POST")
+def leave(request, user, data):
+    return _snap(spitgame.leave(need_int(data, "id"), user.id), user)
+
+
+@endpoint("POST")
+def again(request, user, data):
+    return _snap(spitgame.again(need_int(data, "id"), user), user)
+
+
+def hub_badges(user) -> dict:
+    return {"spit": "live"} if spitgame.live_match(user.id) else {}
+
+
+routes = [
+    ("", lobby),
+    ("match/<int:match_id>/", match),
+    ("queue/", queue),
+    ("solo/", solo),
+    ("link/", link),
+    ("invite/", invite),
+    ("join/", join),
+    ("pick/", pick),
+    ("emote/", emote),
+    ("leave/", leave),
+    ("again/", again),
+]

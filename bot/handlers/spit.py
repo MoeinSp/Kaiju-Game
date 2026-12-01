@@ -1,0 +1,569 @@
+"""«تف‌بازی» in groups (game/spitgame.py): the invite, the match and its result are ONE message.
+
+A choice never changes that message; it is confirmed in a private toast, so it stays secret. The
+message is edited once per round, and all of «تف‌بازی» together sends or edits at most
+CHAT_LIMIT times a minute in one group. Whatever doesn't fit (or was played in the Mini App) is
+drawn by `spit_job` a few seconds later.
+
+Every button starts with `spit:` and is shared (bot/gates.py): game/spitgame.py checks who may
+press it. The round number rides in the data, so a tap on an old keyboard can't count for the
+next round.
+"""
+
+from __future__ import annotations
+
+import datetime
+import html
+import logging
+import time
+from collections import deque
+
+from django.utils import timezone
+from telegram import InlineKeyboardMarkup, Update, WebAppInfo
+from telegram.error import BadRequest, ChatMigrated, Forbidden, RetryAfter, TelegramError
+from telegram.ext import CallbackQueryHandler, ContextTypes
+
+from bio_lab.models import Creature, SpitMatch
+from bio_lab.repository import get_or_create_user, lab_mention, lab_plain
+from bot.buttons import BATTLE, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, btn
+from bot.utils import alert_text, run_db
+from config import BOT_USERNAME
+from game import spit_texts, spitgame
+from game.creature import GameError
+from game.emoji import get_emoji
+from game.spit_rules import Hide
+
+logger = logging.getLogger(__name__)
+
+_ANON = 1087968824          # «GroupAnonymousBot»: an admin writing as the group
+CHAT_LIMIT, CHAT_WINDOW = 10, 60.0
+WORD_LIMIT = 7              # …of which the word may use this many: the rest is kept for running matches
+INVITE_GAP = 15.0
+JOB_SECONDS = 3
+MAX_FAILS = 5
+
+_sent_at: dict[int, deque] = {}        # chat → when «تف‌بازی» last sent or edited something there
+_paused: dict[int, float] = {}         # chat → Telegram asked us to wait until then
+_invited_at: dict[int, float] = {}
+_pushing: set[int] = set()
+_fails: dict[int, int] = {}
+
+
+# ── the group's message budget ────────────────────────────────────────────────
+def _may_send(chat_id: int, limit: int = CHAT_LIMIT) -> bool:
+    """Take one place in the group's budget, if there is one."""
+    now = time.monotonic()
+    if now < _paused.get(chat_id, 0):
+        return False
+    times = _sent_at.setdefault(chat_id, deque())
+    while times and now - times[0] > CHAT_WINDOW:
+        times.popleft()
+    if len(times) >= limit:
+        return False
+    times.append(now)
+    return True
+
+
+def _pause(chat_id: int, exc: RetryAfter) -> float:
+    wait = exc.retry_after
+    if isinstance(wait, datetime.timedelta):
+        wait = wait.total_seconds()
+    _paused[chat_id] = time.monotonic() + float(wait) + 1
+    return float(wait) + 1
+
+
+def _tidy() -> None:
+    now = time.monotonic()
+    for chat_id in [c for c, t in _sent_at.items() if not t or now - t[-1] > CHAT_WINDOW]:
+        del _sent_at[chat_id]
+    for store, keep in ((_paused, 0.0), (_invited_at, INVITE_GAP)):
+        for key in [k for k, t in store.items() if now > t + keep]:
+            del store[key]
+
+
+# ── the card (built in the DB thread) ─────────────────────────────────────────
+def _link(param: str, main_app: bool = False) -> str:
+    """A link out of the group: straight into the Mini App when the bot has one set up in
+    BotFather, else to the private chat, which answers with a button that opens it."""
+    return f"https://t.me/{BOT_USERNAME}?{'startapp' if main_app else 'start'}=spit_{param}"
+
+
+def _hearts(hp: int, full: int) -> str:
+    return "❤️" * hp + "🤍" * (full - hp)
+
+
+def _grid(wet) -> str:
+    """The 16 cells as numbers, «~~» = wet. The numbers are also on the buttons, so a client that
+    mirrors the keyboard (Telegram Desktop in Persian) can't mix the cells up."""
+    rows = []
+    for r in range(Hide.SIZE):
+        cells = range(r * Hide.SIZE, (r + 1) * Hide.SIZE)
+        rows.append("  ".join("~~" if c in wet else f"{c + 1:2}" for c in cells))
+    return "<pre>" + "\n".join(rows) + "</pre>"
+
+
+def _clues(log: list[dict], side: int) -> str:
+    """Every answer about `side`'s field since it last hid, as «cell:steps»."""
+    out: list[str] = []
+    for row in log:
+        shot = row["s"][1 - side]
+        if shot.get("hit"):
+            out = []
+        elif shot["shot"] is not None:
+            out.append(f"{shot['shot'] + 1}:{shot['ans']}")
+    return "   ".join(out)
+
+
+def _player(snap: dict, users, i: int) -> str:
+    return f"<b>{html.escape(snap['who'][i]['name'])}</b>\n{lab_mention(users[i])}"
+
+
+def _last_round(snap: dict) -> list[str]:
+    log = snap["view"]["log"]
+    if not log:
+        return []
+    row, names = log[-1], [html.escape(w["name"]) for w in snap["who"]]
+    lines = [f"{get_emoji('spit')} <b>دور {row['r']}</b>"]
+    lines += [html.escape(s) for s in row["say"]]
+    if snap["game"] == "hide":
+        for i, s in enumerate(row["s"]):
+            if s["shot"] is not None:
+                got = "خورد!" if s.get("hit") else f"<b>{s['ans']}</b> قدم فاصله"
+                lines.append(f"تف {names[i]} به خونه‌ی <b>{s['shot'] + 1}</b>: {got}")
+    else:
+        for i in (0, 1):
+            wind = " + باد مخالف" if row["wind"][i] else ""
+            lines.append(f"{names[i]}: زور <b>{row['n'][i]}</b> ({spit_texts.SPITS[row['n'][i]]}){wind}")
+    return lines
+
+
+def _hide_board(snap: dict, users) -> list[str]:
+    view, out = snap["view"], []
+    for i, side in enumerate(view["sides"]):
+        out.append(f"زمین {_player(snap, users, i)}\n{_hearts(side['hp'], view['hearts'])}\n{_grid(side['wet'])}")
+        clues = _clues(view["log"], i)
+        if clues:
+            out[-1] += f"\nسرنخ‌ها (خونه:قدم)\n<code>{clues}</code>"
+    return out
+
+
+def _far_board(snap: dict, users) -> list[str]:
+    view, out = snap["view"], []
+    if view["target"]:
+        pot = view["target"] + view["pot"]
+        extra = f"\n{view['pot']} امتیازش از دور قبل مونده" if view["pot"] else ""
+        out.append(f"🎯 هدف: <b>{spit_texts.TARGETS[view['target']]}</b>\nامتیاز: <b>{pot}</b>{extra}")
+    for i, side in enumerate(view["sides"]):
+        out.append(f"{_player(snap, users, i)}\nامتیاز: <b>{side['pts']}</b>")
+        if snap["status"] == SpitMatch.LIVE:
+            left = "  ".join(str(n) for n in side["left"])
+            out[-1] += f"\nزورهای مونده: <code>{left}</code>\nباد مخالف: {'داره' if side['wind'] else 'خرج شده'}"
+    return out
+
+
+def _prize_line(snap: dict) -> str:
+    prize = snap["prize"]
+    icon, label = {"coins": ("coin", "طلا"), "dna": ("dna", "دی‌ان‌ای"), "diamonds": ("diamond", "الماس"),
+                   "energy": ("energy", "انرژی"), "speedup": ("speedup", "کارت سرعت 30 دقیقه‌ای")}[prize["kind"]]
+    return f"{get_emoji('gift')} جایزه‌ی اولین برد امروز: {get_emoji(icon)} <b>{prize['n']:,}</b> {label}"
+
+
+def _match_text(snap: dict, users) -> str:
+    title = f"{get_emoji('spit')} <b>{spit_texts.GAMES[snap['game']]['title']}</b>"
+    board = _hide_board(snap, users) if snap["game"] == "hide" else _far_board(snap, users)
+    if snap["status"] == SpitMatch.DONE:
+        end = snap["end"]
+        parts = [title] + board + ["\n".join(_last_round(snap))]
+        if end["winner"] is None:
+            parts.append(f"🤝 <b>{html.escape(end['say'])}</b>")
+        else:
+            parts.append(f"{get_emoji('trophy')} <b>{html.escape(end['say'])}</b>\nبرنده: {lab_mention(users[end['winner']])}")
+        if end["lies"]:
+            parts.append("🤥 <b>دروغ‌ها لو رفت</b>\n" + "\n".join(html.escape(s) for s in end["lies"]))
+        if snap["prize"]:
+            parts.append(_prize_line(snap))
+        return "\n\n".join(p for p in parts if p)
+    parts = [f"{title}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
+    parts.append("\n".join(_last_round(snap)))
+    if snap["game"] == "hide":
+        todo = "هر دو مخفیانه انتخاب کنین:\n1. خونه‌ای که خودت توشی یا می‌ری\n2. خونه‌ای که بهش تف می‌کنی\n3. «ثبت»"
+    else:
+        todo = "هر دو مخفیانه یه زور انتخاب کنین و «ثبت» رو بزنین."
+    parts.append(f"{todo}\n⏳ {spitgame.ROUND_SECONDS} ثانیه وقت دارین.")
+    return "\n\n".join(p for p in parts if p)
+
+
+def _app_row(match_id: int, main_app: bool) -> list:
+    return [
+        btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how")),
+        btn("توی مینی‌اپ", emoji_key="btn_spit_app", style=PRIMARY, url=_link(f"m{match_id}", main_app)),
+    ]
+
+
+def _match_keyboard(snap: dict, main_app: bool) -> InlineKeyboardMarkup:
+    mid, rnd = snap["id"], snap["round"]
+    if snap["status"] == SpitMatch.DONE:
+        rows = [] if snap["why"] == "asleep" else [
+            [btn("دوباره", emoji_key="btn_spit_again", style=BATTLE, callback_data=f"spit:again:{mid}")]]
+        return InlineKeyboardMarkup(rows + [_app_row(mid, main_app)])
+    if snap["game"] == "hide":
+        rows = [[btn(str(c + 1), style=LIST, callback_data=f"spit:c:{mid}:{rnd}:{c}")
+                 for c in range(r * Hide.SIZE, (r + 1) * Hide.SIZE)] for r in range(Hide.SIZE)]
+        trick = btn("دروغ", emoji_key="btn_spit_lie", style=SHOP, callback_data=f"spit:lie:{mid}:{rnd}")
+    else:
+        keys = [btn(str(n), style=LIST, callback_data=f"spit:n:{mid}:{rnd}:{n}") for n in range(1, snap["view"]["top"] + 1)]
+        rows = [keys[:4], keys[4:]]
+        trick = btn("باد مخالف", emoji_key="btn_spit_wind", style=SHOP, callback_data=f"spit:wind:{mid}:{rnd}")
+    rows.append([trick, btn("وضعیت من", emoji_key="btn_spit_me", style=NAV, callback_data=f"spit:me:{mid}")])
+    rows.append([btn("از نو", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:redo:{mid}:{rnd}"),
+                 btn("ثبت", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"spit:ok:{mid}:{rnd}")])
+    return InlineKeyboardMarkup(rows + [_app_row(mid, main_app)])
+
+
+_CLOSED = {
+    "late": "کسی این دعوت رو قبول نکرد و وقتش تموم شد.",
+    "cancel": "این دعوت لغو شد.",
+    "no": "حریف الان حوصله‌ی خیس شدن نداره.",
+    "gone": "این دعوت بسته شد؛ دعوت‌کننده رفت سراغ یه بازی دیگه.",
+}
+
+
+def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
+    title = f"{get_emoji('spit')} <b>تف‌بازی</b>"
+    if m.status == SpitMatch.OFF:
+        return f"{title}\n{_CLOSED.get(m.why, _CLOSED['gone'])}", None
+    games = [m.game] if m.game else list(spit_texts.GAMES)
+    who = lab_mention(m.a)
+    ask = f"{who} می‌خواد {lab_mention(m.b)} رو خیس کنه!" if m.b_id else f"{who} دنبال یه حریف می‌گرده. کی پایه‌ست؟"
+    lines = [f"{title}\n{ask}"]
+    lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
+    lines.append("قدرت هیولا هیچ اثری نداره؛ فقط فکر!" if len(games) == 1 else "قدرت هیولا هیچ اثری نداره؛ فقط فکر!\nهر بازی رو بزنی، همون شروع می‌شه.")
+    rows = [[btn(spit_texts.GAMES[g]["title"], emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:go:{m.id}:{g}")
+             for g in games]]
+    rows.append([btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:no:{m.id}"),
+                 btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how"))])
+    return "\n\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+def _card_sync(match_id: int, main_app: bool) -> dict | None:
+    m = SpitMatch.objects.select_related("a", "b").filter(id=match_id).first()
+    if m is None or m.chat_id is None:
+        return None
+    if m.status in (SpitMatch.LIVE, SpitMatch.DONE):
+        snap = spitgame.snapshot(m, None)
+        text, markup = _match_text(snap, (m.a, m.b)), _match_keyboard(snap, main_app)
+    else:
+        text, markup = _invite_card(m)
+    return {"text": text, "markup": markup, "chat_id": m.chat_id, "message_id": m.message_id, "rev": m.rev, "shown": m.shown}
+
+
+def _main_app(bot) -> bool:
+    try:
+        return bool(bot.bot.has_main_web_app)
+    except Exception:  # noqa: BLE001 — not asked Telegram who we are yet
+        return False
+
+
+async def push(bot, match_id: int) -> None:
+    """Draw the match's group message if it's out of date and the group's budget allows it.
+    Otherwise `spit_job` does it a few seconds later."""
+    if match_id in _pushing:
+        return
+    _pushing.add(match_id)
+    try:
+        card = await run_db(_card_sync, match_id, _main_app(bot))
+        if card is None or card["shown"] >= card["rev"] or not _may_send(card["chat_id"]):
+            return
+        chat_id, options = card["chat_id"], {"parse_mode": "HTML", "reply_markup": card["markup"]}
+        try:
+            if card["message_id"] is None:
+                sent = await bot.send_message(chat_id=chat_id, text=card["text"], **options)
+                await run_db(spitgame.set_message, match_id, sent.message_id, 0)
+            else:
+                await bot.edit_message_text(chat_id=chat_id, message_id=card["message_id"], text=card["text"], **options)
+        except RetryAfter as exc:
+            await run_db(spitgame.hold, match_id, _pause(chat_id, exc))
+            return
+        except (Forbidden, ChatMigrated):
+            await run_db(spitgame.drop_message, match_id)
+            return
+        except BadRequest as exc:
+            if "not modified" not in str(exc).lower():
+                logger.warning("spit match %s: its message can't be drawn: %s", match_id, exc)
+                await run_db(spitgame.drop_message, match_id)
+                return
+        except TelegramError as exc:   # a timeout: the job tries again, but not for ever
+            _fails[match_id] = _fails.get(match_id, 0) + 1
+            if _fails[match_id] >= MAX_FAILS:
+                logger.warning("spit match %s: giving up on its message: %s", match_id, exc)
+                _fails.pop(match_id, None)
+                await run_db(spitgame.drop_message, match_id)
+            return
+        _fails.pop(match_id, None)
+        await run_db(spitgame.mark_shown, match_id, card["rev"])
+    finally:
+        _pushing.discard(match_id)
+
+
+# ── the word ──────────────────────────────────────────────────────────────────
+def game_of(norm: str) -> str:
+    """The game named in the (normalized) message, or "" when it's just «تف‌بازی»."""
+    return "far" if "دوربرد" in norm else "hide" if "قایم" in norm else ""
+
+
+def _invite_sync(tg_user, chat_id: int, target_id: int | None, game: str):
+    user, _ = get_or_create_user(tg_user)
+    m = spitgame.invite_in_group(user, chat_id, target_id, game)
+    m = SpitMatch.objects.select_related("a", "b").get(id=m.id)
+    return m.id, m.rev, _invite_card(m)
+
+
+async def group_word(update: Update, context: ContextTypes.DEFAULT_TYPE, norm: str) -> None:
+    """«تف‌بازی»: as a reply it invites that player, on its own it invites the whole group."""
+    from bot.handlers.friends import _aim
+
+    message, user = update.effective_message, update.effective_user
+    if message is None or user is None or user.is_bot:
+        return
+    chat_id, now = message.chat_id, time.monotonic()
+    if user.id == _ANON:
+        if _may_send(chat_id, WORD_LIMIT):
+            await message.reply_text("از حساب خودت بفرست.")
+        return
+    if now - _invited_at.get(user.id, -INVITE_GAP) < INVITE_GAP or not _may_send(chat_id, WORD_LIMIT):
+        return
+    rep, target_id = message.reply_to_message, None
+    # (in a forum topic, a message that replies to nothing «replies» to the topic's first one)
+    if rep is not None and getattr(rep, "forum_topic_created", None) is None:
+        target_id, why = _aim(message, context.bot)
+        if why:
+            await message.reply_text("روی پیام یه بازیکن ریپلای کن، یا بدون ریپلای بنویس «تف‌بازی» تا هر کی خواست بیاد.")
+            return
+    try:
+        match_id, rev, (text, markup) = await run_db(_invite_sync, user, chat_id, target_id, game_of(norm))
+    except GameError as exc:
+        await message.reply_text(alert_text(exc, 3500))
+        return
+    _invited_at[user.id] = now
+    try:
+        sent = await message.reply_text(text, parse_mode="HTML", reply_markup=markup, allow_sending_without_reply=True)
+    except TelegramError:
+        await run_db(spitgame.cancel_unsent, match_id)
+        raise
+    await run_db(spitgame.set_message, match_id, sent.message_id, rev)
+
+
+# ── the buttons ───────────────────────────────────────────────────────────────
+def _accept_sync(tg_user, match_id: int, game: str, message_id: int) -> None:
+    user, _ = get_or_create_user(tg_user)
+    spitgame.accept(match_id, user, game)
+    # a tap faster than the handler that sent the invite: its message isn't saved yet
+    SpitMatch.objects.filter(id=match_id, message_id__isnull=True).update(message_id=message_id)
+
+
+def _again_sync(tg_user, match_id: int) -> int:
+    user, _ = get_or_create_user(tg_user)
+    return spitgame.again(match_id, user).id
+
+
+def _cells(cells) -> str:
+    return "، ".join(str(c + 1) for c in cells)
+
+
+def _hide_status(mine: dict) -> list[str]:
+    pick = mine["pick"]
+    out = [f"جات: {mine['pos'] + 1}" if mine["pos"] is not None else "هنوز قایم نشدی: هر خونه‌ی خشکی می‌شه."]
+    if mine["pos"] is not None:
+        out.append(f"می‌تونی باشی: {_cells(mine['spots'])}")
+    out.append(f"جای این دور: {pick['to'] + 1 if pick['to'] is not None else '؟'}")
+    out.append(f"تف به: {pick['shot'] + 1 if pick['shot'] is not None else '؟'}")
+    out.append("دروغ: " + ("خرج شده" if not mine["lie"] else "روشنه" if pick["lie"] else "داری"))
+    return out
+
+
+def _far_status(mine: dict) -> list[str]:
+    pick = mine["pick"]
+    return [
+        f"زور این دور: {pick['n'] or '؟'}",
+        "زورهای مونده: " + "، ".join(str(n) for n in mine["left"]),
+        "باد مخالف: " + ("خرج شده" if not mine["wind"] else "روشنه" if pick["wind"] else "داری"),
+    ]
+
+
+def _status_sync(match_id: int, user_id: int) -> str:
+    m = spitgame.look(match_id, user_id)
+    snap = spitgame.snapshot(m, user_id)
+    if snap["status"] != SpitMatch.LIVE:
+        raise GameError(spitgame.GONE if snap["status"] != SpitMatch.DONE else "این بازی تموم شده.")
+    mine = snap["view"]["mine"]
+    lines = _hide_status(mine) if snap["game"] == "hide" else _far_status(mine)
+    lines.append("ثبت شده؛ منتظر حریفیم." if mine["pick"]["ok"] else f"وقت: {snap['left']} ثانیه")
+    return "\n".join(lines)
+
+
+def _pick_sync(match_id: int, user_id: int, rnd: int, verb: str, arg: int) -> tuple[str, bool]:
+    """Returns (toast, whether the round was played)."""
+    def choose(state: dict, side: int) -> dict:
+        if verb in ("c", "lie") and "order" in state or verb in ("n", "wind") and "order" not in state:
+            raise GameError("این دکمه مال یه بازی دیگه‌ست.")
+        now = state["pick"][side] or {}
+        if verb == "c":     # the first cell is where I am, every later one is where I spit
+            return {"to": arg} if now.get("to") is None else {"shot": arg}
+        return {"n": {"n": arg}, "lie": {"lie": not now.get("lie")}, "wind": {"wind": not now.get("wind")},
+                "redo": {"to": None, "shot": None, "lie": False, "n": None, "wind": False}, "ok": {"ok": True}}[verb]
+
+    m = spitgame.pick(match_id, user_id, rnd, choose)
+    if len(m.state["log"]) >= rnd:
+        return "تف‌ها پرید!", True
+    now = m.state["pick"][spitgame.side_of(m, user_id)]
+    if verb == "ok":
+        return "ثبت شد! منتظر حریفیم.", False
+    if verb == "redo":
+        return "پاک شد. از اول انتخاب کن.", False
+    if verb == "lie":
+        return ("این دور دروغ می‌گی. اگه بهت بخوره، دروغت خرج نمی‌شه." if now["lie"] else "این دور راستش رو می‌گی."), False
+    if verb == "wind":
+        return ("باد مخالف روشن شد: این دور زور کمتر می‌بره!" if now["wind"] else "باد مخالف خاموش شد."), False
+    if verb == "n":
+        return f"زور {arg} ({spit_texts.SPITS[arg]}). اگه مطمئنی «ثبت» رو بزن.", False
+    if now["shot"] is None:
+        return f"مخفیگاهت خونه‌ی {now['to'] + 1}. حالا بزن به کدوم خونه‌ی حریف تف کنی.", False
+    return f"مخفیگاه: {now['to'] + 1}\nتف به: {now['shot'] + 1}\nاگه مطمئنی «ثبت» رو بزن.", False
+
+
+async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query, user = update.callback_query, update.effective_user
+    if query is None or user is None or not query.data or query.message is None:
+        return
+    parts = query.data.split(":")
+    verb, numbers = parts[1], [int(p) for p in parts[2:] if p.isdigit()]
+    match_id = numbers[0]
+    try:
+        if verb == "go":
+            await run_db(_accept_sync, user, match_id, parts[3], query.message.message_id)
+            await query.answer("بازی شروع شد! انتخاب‌هات رو فقط خودت می‌بینی.")
+            await push(context.bot, match_id)
+        elif verb == "no":
+            await run_db(spitgame.decline, match_id, user.id)
+            await query.answer("دعوت بسته شد.")
+            await push(context.bot, match_id)
+        elif verb == "again":
+            new_id = await run_db(_again_sync, user, match_id)
+            await query.answer("بازی بعدی شروع شد!" if new_id != match_id else "حله! حریفت هم باید «دوباره» رو بزنه.")
+            if new_id != match_id:
+                await push(context.bot, new_id)
+        elif verb == "me":
+            await query.answer(alert_text(await run_db(_status_sync, match_id, user.id)), show_alert=True)
+        else:
+            toast, played = await run_db(_pick_sync, match_id, user.id, numbers[1], verb, numbers[2] if len(numbers) > 2 else 0)
+            await query.answer(alert_text(toast))
+            if played:
+                await push(context.bot, match_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+
+
+# ── the private chat ──────────────────────────────────────────────────────────
+def _open_button(label: str, go: str):
+    from bot.handlers.miniapp import base_url
+
+    origin = base_url()
+    return btn(label, emoji_key="btn_spit_app", style=PRIMARY, web_app=WebAppInfo(url=f"{origin}/app/?go={go}")) if origin else None
+
+
+def _how_text() -> str:
+    parts = [f"{get_emoji('spit')} <b>تف‌بازی</b>\nدو تا بازی فکری دونفره. قدرت هیولا هیچ اثری نداره."]
+    for g in spit_texts.GAMES.values():
+        parts.append(f"<b>{g['title']}</b>\n" + "\n".join(f"• {line}" for line in g["how"]))
+    parts.append(
+        f"⏳ {spit_texts.TIMING}\n"
+        f"{get_emoji('gift')} اولین برد هر روز جلوی یه بازیکن واقعی، یه جایزه‌ی رندوم داره.\n"
+        "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."
+    )
+    return "\n\n".join(parts)
+
+
+def _link_sync(tg_user, param: str) -> dict:
+    out = {"ready": Creature.objects.filter(owner_id=tg_user.id).exists(), "open": False}
+    if param[0] == "m":
+        out["open"] = param[1:].isdecimal() and SpitMatch.objects.filter(id=int(param[1:]), status=SpitMatch.LIVE).exists()
+        return out
+    m = spitgame.by_code(param[1:])
+    if m is not None:
+        out.update({"from": lab_plain(m.a), "game": m.game, "mine": m.a_id == tg_user.id,
+                    "open": m.status == SpitMatch.INVITE and bool(m.deadline and m.deadline > timezone.now())})
+    return out
+
+
+async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«تف‌بازی» in the private chat, and the group's «راهنما» button."""
+    button = _open_button("باز کردن تف‌بازی", "spit")
+    await update.effective_message.reply_text(
+        _how_text(), parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[button]]) if button else None)
+
+
+async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE, param: str, late: bool = False) -> bool:
+    """`/start spit_<param>` (game.spitgame.parse_link). True = handled. `late` = a link whose
+    first /start was stopped by the join gate or the first egg: only worth showing if it's
+    still open."""
+    if param == "how":
+        await private_panel(update, context)
+        return True
+    info = await run_db(_link_sync, update.effective_user, param)
+    message = update.effective_message
+    if not info["ready"]:
+        # no kaiju yet, so the Mini App would turn them away: they hatch one first
+        context.user_data["pending_spit"] = param
+        return False
+    if late and not info["open"]:
+        return False
+    if param[0] == "m":
+        text, button = f"{get_emoji('spit')} <b>تف‌بازی</b>\nبازیت آماده‌ست.", _open_button("رفتن به بازی", f"spit_{param}")
+    elif not info["open"]:
+        text, button = "این دعوت دیگه باز نیست. خودت یه تف‌بازی شروع کن!", _open_button("باز کردن تف‌بازی", "spit")
+    else:
+        title = spit_texts.GAMES[info["game"]]["title"]
+        line = "این لینک دعوت خودته. برای رفیقت بفرستش." if info["mine"] else f"<b>{html.escape(info['from'])}</b> می‌خواد خیست کنه!"
+        text = f"{get_emoji('spit')} <b>{title}</b>\n{line}\n{spit_texts.GAMES[info['game']]['tag']}"
+        button = _open_button("باز کردن بازی", f"spit_{param}")
+    if button is None:
+        text += "\n\nمینی‌اپ الان در دسترس نیست. توی گروه بنویس «تف‌بازی»."
+    await message.reply_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[button]]) if button else None)
+    return True
+
+
+async def send_started(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> None:
+    """A friend opened this player's invite link (the Mini App asked for it through the outbox)."""
+    button = _open_button("رفتن به بازی", f"spit_m{payload['match_id']}")
+    try:
+        await context.bot.send_message(
+            chat_id=payload["user_id"], parse_mode="HTML",
+            text=f"{get_emoji('spit')} <b>{html.escape(payload['name'])} اومد!</b>\nتف‌بازی شروع شده. زود بیا تا وقتت تموم نشه.",
+            reply_markup=InlineKeyboardMarkup([[button]]) if button else None)
+    except TelegramError:
+        pass
+
+
+# ── jobs ──────────────────────────────────────────────────────────────────────
+async def spit_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    try:
+        stale = await run_db(spitgame.tick)
+    except Exception:  # noqa: BLE001 — a failed look must not stop the job
+        logger.exception("spit tick failed")
+        return
+    for match_id in stale:
+        await push(context.bot, match_id)
+    _tidy()
+
+
+async def prune_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    await run_db(spitgame.prune)
+
+
+def register(application) -> None:
+    application.add_handler(CallbackQueryHandler(
+        on_tap, pattern=r"^spit:(?:go:\d{1,15}:(?:hide|far)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
+                r"[cn]:\d{1,15}:\d{1,2}:\d{1,2})$"))
+    if application.job_queue is not None:
+        application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")
+        application.job_queue.run_repeating(prune_job, interval=86400, first=1800, name="spit_prune")

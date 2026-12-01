@@ -1,0 +1,542 @@
+"""«تف‌بازی» matches: invites, the random queue, practice, the clock, the result and its prize.
+
+The rules are in game/spit_rules.py and the words in game/spit_texts.py. Two front ends play on
+the same rows: bot/handlers/spit.py (groups) and telgame_site/mini/api/spit.py (the Mini App).
+
+Locks. Everything that STARTS a match runs inside `_lobby()` (one advisory lock), which is what
+keeps a player in one match at a time and a queue place from being taken twice. Everything that
+PLAYS a match locks only its row, and the end of a match then locks the winner (match → user).
+Code inside `_lobby()` must therefore never lock a user row, and no caller may come here while
+holding one.
+"""
+
+from __future__ import annotations
+
+import datetime
+import random
+import secrets
+from contextlib import contextmanager
+
+from django.db import connection, transaction
+from django.db.models import F, Q
+from django.utils import timezone
+
+from bio_lab.models import SpitMatch, User
+from bio_lab.repository import creature_name, get_active_creature, lab_plain, lock_row
+from game import constants, spit_texts
+from game.creature import GameError
+from game.spit_rules import GAMES, both_ready
+
+ROUND_SECONDS = 60
+LINK_FIRST_SECONDS = 120      # the inviter of a link match may have to come back first
+INVITE_SECONDS = 5 * 60
+LINK_SECONDS = 15 * 60
+QUEUE_SECONDS = 20            # a place in the queue lives this long after the app's last look
+AGAIN_SECONDS = 5 * 60
+GROUP_MAX = 2                 # invites + running matches in one group
+EMOTE_GAP = 3
+KEEP_DAYS = 30
+BOT_SKILL = 0.6
+
+ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
+REAL_WINS = ("ko", "hearts", "closer", "points", "targets")   # a win by timeout / leaving pays nothing
+PRIZES = (("coins", 45), ("dna", 25), ("energy", 15), ("speedup", 10), ("diamonds", 5))
+NEW_ACCOUNT_DAYS = 7
+
+PRACTICE = (("سنگ‌دیو", "earth"), ("سیمرغ", "fire"), ("آناهیتا", "water"), ("رخش", "electric"), ("زبرجد", "crystal"))
+_LOBBY_LOCK = 72600148
+
+BUSY = "الان وسط یه تف‌بازی هستی. اول اون رو تموم کن."
+GONE = "این بازی دیگه باز نیست."
+
+
+@contextmanager
+def _lobby():
+    with transaction.atomic():
+        if connection.vendor == "postgresql":   # (SQLite: one writer at a time anyway)
+            with connection.cursor() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(%s)", [_LOBBY_LOCK])
+        yield
+
+
+def _in(seconds: int):
+    return timezone.now() + datetime.timedelta(seconds=seconds)
+
+
+def _game(key: str):
+    if key not in GAMES:
+        raise GameError("این بازی رو نمی‌شناسم.")
+    return GAMES[key]
+
+
+def side_of(m: SpitMatch, user_id: int | None) -> int | None:
+    if user_id is None:
+        return None
+    return 0 if m.a_id == user_id else 1 if m.b_id == user_id and not m.solo else None
+
+
+def live_match(user_id: int) -> SpitMatch | None:
+    """The match against a person this player is in right now."""
+    return (SpitMatch.objects.filter(status=SpitMatch.LIVE, solo=False)
+            .filter(Q(a_id=user_id) | Q(b_id=user_id)).order_by("-id").first())
+
+
+# ── starting a match (inside _lobby) ──────────────────────────────────────────
+def _close(m: SpitMatch, why: str = "") -> None:
+    m.status, m.why, m.deadline, m.ended_at = SpitMatch.OFF, why, None, timezone.now()
+    m.rev += 1
+    m.save(update_fields=["status", "why", "deadline", "ended_at", "rev"])
+
+
+def _clear_own(user_id: int, keep: int | None = None) -> None:
+    """Refuse a player who is already playing somebody; drop whatever else they had open."""
+    if live_match(user_id) is not None:
+        raise GameError(BUSY)
+    mine = SpitMatch.objects.select_for_update().filter(a_id=user_id).filter(
+        Q(status__in=(SpitMatch.INVITE, SpitMatch.QUEUE)) | Q(status=SpitMatch.LIVE, solo=True))
+    for m in mine.exclude(id=keep).order_by("id"):
+        _close(m, "gone")
+
+
+def _kaiju(user: User) -> dict:
+    """Who stands on the field: the player's active kaiju (only its name and colour count)."""
+    creature = get_active_creature(user)
+    if creature is None:
+        return {"name": "هیولای مهمان", "el": random.choice(list(constants.ELEMENT_WORDS))}
+    return {"name": creature_name(creature, mark=False), "el": creature.element}
+
+
+def _start(m: SpitMatch, first: int = ROUND_SECONDS) -> SpitMatch:
+    state = _game(m.game).new()
+    if m.solo:
+        me = _kaiju(m.a)
+        name, el = random.choice([p for p in PRACTICE if p[0] != me["name"]])
+        kaiju = [me, {"name": name, "el": el}]
+    else:
+        kaiju = [_kaiju(m.a), _kaiju(m.b)]
+        if kaiju[0]["name"] == kaiju[1]["name"]:   # «بهرام زد به بهرام» tells nobody anything
+            for k, user in zip(kaiju, (m.a, m.b)):
+                k["name"] = f"{k['name']} «{lab_plain(user)[:16]}»"
+            if kaiju[0]["name"] == kaiju[1]["name"]:
+                kaiju[1]["name"] += " 2"
+    state["kaiju"] = kaiju
+    m.state, m.status = state, SpitMatch.LIVE
+    m.deadline = None if m.solo else _in(first)
+    m.rev += 1
+    m.save()
+    return m
+
+
+def _room_in_group(chat_id: int) -> None:
+    # (an invite whose time is up but that the job hasn't closed yet doesn't count)
+    if (SpitMatch.objects.filter(chat_id=chat_id)
+            .filter(Q(status=SpitMatch.LIVE) | Q(status=SpitMatch.INVITE, deadline__gt=timezone.now()))
+            .count() >= GROUP_MAX):
+        raise GameError(f"الان {GROUP_MAX} تا تف‌بازی توی این گروه بازه. بذار یکیش تموم بشه.")
+
+
+def invite_in_group(user: User, chat_id: int, target_id: int | None, game: str = "") -> SpitMatch:
+    """An invite in a group: to one player, or to anybody who wants to play (target None)."""
+    if game:
+        _game(game)
+    if target_id == user.id:
+        raise GameError("با خودت که نمی‌شه! روی پیام یکی دیگه ریپلای کن.")
+    with _lobby():
+        _clear_own(user.id)
+        _room_in_group(chat_id)
+        if target_id is not None:
+            target = User.objects.filter(id=target_id).first()
+            if target is None:
+                raise GameError("این بازیکن هنوز وارد بازی نشده. بگو یه بار یکی از کلمه‌های ربات رو بفرسته.")
+            if target.is_banned or not target.friend_invites:
+                raise GameError("این بازیکن دعوت به تف رو بسته.")
+            if live_match(target_id) is not None:
+                raise GameError("حریفت الان وسط یه تف‌بازی دیگه‌ست.")
+        return SpitMatch.objects.create(a=user, b_id=target_id, chat_id=chat_id, game=game,
+                                        deadline=_in(INVITE_SECONDS))
+
+
+def set_message(match_id: int, message_id: int, rev: int) -> None:
+    SpitMatch.objects.filter(id=match_id).update(message_id=message_id, shown=rev)
+
+
+def cancel_unsent(match_id: int) -> None:
+    """The invite's message couldn't be sent: the row must not block the player or the group."""
+    SpitMatch.objects.filter(id=match_id, status=SpitMatch.INVITE).delete()
+
+
+def accept(match_id: int, user: User, game: str) -> SpitMatch:
+    with _lobby():
+        m = SpitMatch.objects.select_for_update(of=("self",)).select_related("a", "b").filter(id=match_id).first()
+        if m is None or m.status != SpitMatch.INVITE or (m.deadline and m.deadline < timezone.now()):
+            raise GameError("این دعوت دیگه باز نیست.")
+        if m.a_id == user.id:
+            raise GameError("این دعوت مال خودته؛ منتظر حریف بمون.")
+        if m.b_id is not None and m.b_id != user.id:
+            raise GameError("این دعوت برای یه نفر دیگه‌ست.")
+        if m.game and game and game != m.game:
+            raise GameError("این دعوت برای یه بازی دیگه‌ست.")
+        if m.a.is_banned:
+            raise GameError("این دعوت دیگه باز نیست.")
+        if live_match(m.a_id) is not None:
+            raise GameError("حریفت الان وسط یه تف‌بازی دیگه‌ست.")
+        _clear_own(user.id)
+        m.game = m.game or game
+        _game(m.game)
+        m.b = user
+        return _start(m, LINK_FIRST_SECONDS if m.chat_id is None else ROUND_SECONDS)
+
+
+def decline(match_id: int, user_id: int) -> SpitMatch:
+    with _lobby():
+        m = SpitMatch.objects.select_for_update().filter(id=match_id).first()
+        if m is None or m.status != SpitMatch.INVITE:
+            raise GameError("این دعوت دیگه باز نیست.")
+        if user_id != m.a_id and user_id != m.b_id:
+            raise GameError("این دعوت مال تو نیست.")
+        _close(m, "cancel" if user_id == m.a_id else "no")
+        return m
+
+
+def make_link(user: User, game: str) -> SpitMatch:
+    """An invite a player sends to a friend as a link (the Mini App's «دعوت رفیق»)."""
+    _game(game)
+    with _lobby():
+        old = SpitMatch.objects.filter(a=user, status=SpitMatch.INVITE, game=game, code__isnull=False,
+                                       deadline__gt=_in(LINK_SECONDS // 2)).first()
+        if old is not None:
+            _clear_own(user.id, keep=old.id)
+            return old
+        _clear_own(user.id)
+        return SpitMatch.objects.create(a=user, game=game, code=secrets.token_hex(5), deadline=_in(LINK_SECONDS))
+
+
+def parse_link(payload: str | None) -> str | None:
+    """`/start spit_<param>` → the param: how | m<match id> | c<invite code>."""
+    param = payload[5:] if payload and payload.startswith("spit_") else ""
+    if param == "how" or (param[:1] in ("m", "c") and 1 < len(param) <= 16 and param.isalnum()):
+        return param
+    return None
+
+
+def by_code(code: str) -> SpitMatch | None:
+    return SpitMatch.objects.select_related("a").filter(code=code).first() if code else None
+
+
+def join_queue(user: User, game: str) -> SpitMatch:
+    """Play whoever is waiting for this game, or wait for the next one."""
+    _game(game)
+    with _lobby():
+        mine = SpitMatch.objects.select_for_update().filter(a=user, status=SpitMatch.QUEUE, game=game).first()
+        _clear_own(user.id, keep=mine.id if mine else None)
+        waiting = (SpitMatch.objects.select_for_update(of=("self",)).select_related("a")
+                   .filter(status=SpitMatch.QUEUE, game=game, deadline__gt=timezone.now(), a__is_banned=False)
+                   .exclude(a=user).order_by("id").first())
+        if waiting is not None:
+            if mine is not None:
+                _close(mine, "gone")
+            waiting.b = user
+            return _start(waiting)
+        if mine is not None:
+            mine.deadline = _in(QUEUE_SECONDS)
+            mine.save(update_fields=["deadline"])
+            return mine
+        return SpitMatch.objects.create(a=user, game=game, status=SpitMatch.QUEUE, deadline=_in(QUEUE_SECONDS))
+
+
+def start_solo(user: User, game: str) -> SpitMatch:
+    _game(game)
+    with _lobby():
+        _clear_own(user.id)
+        return _start(SpitMatch(a=user, game=game, solo=True))
+
+
+def leave(match_id: int, user_id: int) -> SpitMatch:
+    """Stop waiting, or give up a running match (the rival wins, without a prize)."""
+    with _lobby():
+        m = _locked(match_id, user_id)
+        if m.status in (SpitMatch.QUEUE, SpitMatch.INVITE) and m.a_id == user_id:
+            _close(m, "cancel")
+        elif m.status == SpitMatch.LIVE:
+            if m.solo:
+                _close(m, "gone")
+            else:
+                _finish(m, {"winner": 1 - side_of(m, user_id), "why": "quit"})
+                m.rev += 1
+                m.save()
+        return m
+
+
+def again(match_id: int, user: User) -> SpitMatch:
+    """«دوباره»: when both players want it, the same two start the same game again."""
+    with _lobby():
+        m = _locked(match_id, user.id)
+        if m.solo:
+            _clear_own(user.id)
+            return _start(SpitMatch(a=m.a, game=m.game, solo=True))
+        if m.state.get("next"):
+            return SpitMatch.objects.select_related("a", "b").get(id=m.state["next"])
+        if m.status != SpitMatch.DONE or m.ended_at < _in(-AGAIN_SECONDS):
+            raise GameError("برای دوباره بازی کردن با همین حریف دیر شده.")
+        want = m.state.setdefault("again", [False, False])
+        want[side_of(m, user.id)] = True
+        if not all(want):
+            if live_match(user.id) is not None:
+                raise GameError(BUSY)
+            m.save(update_fields=["state"])
+            return m
+        if live_match(m.a_id) is not None or live_match(m.b_id) is not None:
+            raise GameError("یکی از شما الان وسط یه بازی دیگه‌ست.")
+        if m.chat_id is not None:
+            _room_in_group(m.chat_id)
+        for uid in (m.a_id, m.b_id):
+            _clear_own(uid)
+        new = _start(SpitMatch(a=m.a, b=m.b, game=m.game, chat_id=m.chat_id))
+        m.state["next"] = new.id
+        m.save(update_fields=["state"])
+        return new
+
+
+# ── playing ───────────────────────────────────────────────────────────────────
+def _locked(match_id: int, user_id: int | None = None) -> SpitMatch:
+    m = SpitMatch.objects.select_for_update(of=("self",)).select_related("a", "b").filter(id=match_id).first()
+    if m is None:
+        raise GameError(GONE)
+    if user_id is not None and side_of(m, user_id) is None:
+        raise GameError("این بازی مال دو نفر دیگه‌ست.")
+    return m
+
+
+def _finish(m: SpitMatch, end: dict) -> None:
+    """Close a match whose row is locked; the caller saves it. Pays the day's first real win."""
+    m.status, m.why, m.deadline, m.ended_at = SpitMatch.DONE, end["why"], None, timezone.now()
+    m.state["win"] = end["winner"]
+    if end["winner"] is None:
+        return
+    winner = m.a if end["winner"] == 0 else None if m.solo else m.b
+    m.winner = winner
+    if winner is not None and not m.solo and end["why"] in REAL_WINS:
+        prize = _daily_prize(winner)
+        if prize:
+            m.state["prize"] = prize
+
+
+def _resolve(m: SpitMatch) -> None:
+    """Play one round of a locked LIVE match and save it."""
+    end = GAMES[m.game].resolve(m.state)
+    m.rev += 1
+    if end is None:
+        m.deadline = None if m.solo else _in(ROUND_SECONDS)
+    else:
+        _finish(m, end)
+    m.save()
+
+
+@transaction.atomic
+def settle(match_id: int) -> SpitMatch | None:
+    """Play the round if its clock ran out, and close an invite / queue place that lapsed."""
+    m = SpitMatch.objects.select_for_update(of=("self",)).select_related("a", "b").filter(id=match_id).first()
+    if m is None or m.deadline is None or m.deadline > timezone.now():
+        return m
+    if m.status == SpitMatch.LIVE:
+        _resolve(m)
+    elif m.status in (SpitMatch.INVITE, SpitMatch.QUEUE):
+        _close(m, "late")
+    return m
+
+
+def look(match_id: int, user_id: int) -> SpitMatch:
+    """The match as it is NOW, for one of its players. A waiting player's look also keeps
+    their place in the queue."""
+    m = SpitMatch.objects.select_related("a", "b").filter(id=match_id).first()
+    if m is None:
+        raise GameError(GONE)
+    if side_of(m, user_id) is None:
+        raise GameError("این بازی مال دو نفر دیگه‌ست.")
+    if m.status == SpitMatch.QUEUE:
+        # only while it still waits: never a write over a match that has just started
+        if SpitMatch.objects.filter(id=m.id, status=SpitMatch.QUEUE).update(deadline=_in(QUEUE_SECONDS)):
+            return m
+        m.refresh_from_db()
+    if m.deadline is not None and m.deadline <= timezone.now():
+        m = settle(match_id) or m
+    return m
+
+
+def pick(match_id: int, user_id: int, rnd: int, data) -> SpitMatch:
+    """Store a choice for round `rnd` (1-based) and play the round once both are ready. `data`
+    is a dict for the rules, or a function (state, side) → dict that reads the stored choice
+    under the same lock (the group's one keyboard needs that)."""
+    settle(match_id)      # its own transaction: a refusal below must not undo the round it played
+    with transaction.atomic():
+        m = _locked(match_id, user_id)
+        if m.status != SpitMatch.LIVE:
+            raise GameError("این بازی تموم شده." if m.status == SpitMatch.DONE else GONE)
+        side = side_of(m, user_id)
+        if rnd != len(m.state["log"]) + 1:
+            raise GameError("این دور تموم شده. صفحه‌ی بازی رو نگاه کن.")
+        if (m.state["pick"][side] or {}).get("ok"):
+            raise GameError("انتخابت ثبت شده. منتظر حریفتیم.")
+        rules = GAMES[m.game]
+        rules.pick(m.state, side, data(m.state, side) if callable(data) else data)
+        if m.solo and m.state["pick"][0].get("ok"):
+            rules.pick(m.state, 1, rules.bot_pick(rules.view(m.state, 1), 1, BOT_SKILL))
+        if both_ready(m.state):
+            _resolve(m)
+        else:
+            m.save(update_fields=["state"])
+        return m
+
+
+@transaction.atomic
+def emote(match_id: int, user_id: int, key: str) -> SpitMatch:
+    if key not in spit_texts.EMOTES:
+        raise GameError("این پیام رو نداریم.")
+    m = _locked(match_id, user_id)
+    if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
+        raise GameError(GONE)
+    said, side, now = m.state.setdefault("emotes", [None, None]), side_of(m, user_id), timezone.now().timestamp()
+    if said[side] and now - said[side][1] < EMOTE_GAP:
+        raise GameError("یه نفس بگیر، بعد دوباره بگو.")
+    said[side] = [key, round(now, 1)]
+    m.save(update_fields=["state"])
+    return m
+
+
+# ── the day's first win ───────────────────────────────────────────────────────
+def prize_taken(user: User) -> bool:
+    from game.daily import get_daily_count
+
+    return get_daily_count(user, ACTION) >= constants.ENERGY_CAPS[ACTION]
+
+
+def _daily_prize(user: User) -> dict | None:
+    """A small random prize, the same size for everybody (power plays no part in these games)."""
+    from game.daily import consume_daily
+    from game.energy import get_max_energy, sync_energy
+    from game.ledger import record_gain
+
+    if get_active_creature(user) is None:   # a guest without a kaiju can still win it later today
+        return None
+    lock_row(user)
+    if prize_taken(user):
+        return None
+    consume_daily(user, ACTION)
+    kind = random.choices([k for k, _ in PRIZES], weights=[w for _, w in PRIZES])[0]
+    if kind == "energy" and sync_energy(user) + 5 > get_max_energy(user):
+        kind = "coins"
+    young = timezone.now() - datetime.timedelta(days=NEW_ACCOUNT_DAYS)
+    if kind == "diamonds" and user.created_at and user.created_at > young:
+        kind = "coins"
+    if kind == "speedup":
+        from game.buildings import grant_speedup_card
+
+        grant_speedup_card(user, 30)
+        return {"kind": kind, "n": 1}
+    if kind == "energy":
+        user.energy += 5
+        if user.energy >= get_max_energy(user):
+            user.energy_updated_at = timezone.now()
+        user.save(update_fields=["energy", "energy_updated_at"])
+        return {"kind": kind, "n": 5}
+    amount = {"coins": random.randrange(8_000, 25_001, 1_000), "dna": random.randrange(300, 801, 50),
+              "diamonds": random.randint(2, 3)}[kind]
+    field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[kind]
+    setattr(user, field, getattr(user, field) + amount)
+    user.save(update_fields=[field])
+    record_gain(user, ACTION, **{kind: amount})
+    return {"kind": kind, "n": amount}
+
+
+# ── what the fronts show ──────────────────────────────────────────────────────
+def record(user_id: int) -> dict:
+    """Wins and losses against people over the last KEEP_DAYS days."""
+    rows = SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner__isnull=False)
+    wins = rows.filter(winner_id=user_id).count()
+    played = rows.filter(Q(a_id=user_id) | Q(b_id=user_id)).count()
+    return {"wins": wins, "losses": played - wins}
+
+
+def snapshot(m: SpitMatch, user_id: int | None) -> dict:
+    """Everything a front end may know about this match for this viewer (None = a spectator)."""
+    out = {
+        "id": m.id, "game": m.game, "status": m.status, "solo": m.solo, "why": m.why, "rev": m.rev,
+        "code": m.code if m.a_id == user_id else None, "me": side_of(m, user_id),
+        "left": max(0, round((m.deadline - timezone.now()).total_seconds())) if m.deadline else None,
+    }
+    if m.status not in (SpitMatch.LIVE, SpitMatch.DONE) or not m.state.get("kaiju"):
+        return out
+    rules, over, me = GAMES[m.game], m.status == SpitMatch.DONE, out["me"]
+    names = [k["name"] for k in m.state["kaiju"]]
+    view = rules.view(m.state, me, over)
+    labs = [lab_plain(m.a), "حریف تمرینی" if m.solo else lab_plain(m.b)]
+    for row in view["log"]:
+        row["say"] = spit_texts.round_lines(m.game, m.id, row, names, view["rounds"])
+    out.update({
+        "round": min(len(view["log"]) + 1, view["rounds"]), "view": view,
+        "who": [{"name": k["name"], "el": k["el"], "lab": lab} for k, lab in zip(m.state["kaiju"], labs)],
+        "ready": [bool(p and p.get("ok")) for p in m.state["pick"]],
+        "emotes": m.state.get("emotes") or [None, None],
+    })
+    if over:
+        winner = m.state.get("win")
+        points = (tuple(s["pts"] for s in m.state["p"]) if m.game == "far" else None)
+        out["end"] = {"winner": winner, "why": m.why, "say": spit_texts.end_line(m.why, names, winner, points),
+                      "lies": spit_texts.lie_lines(view["log"], names) if m.game == "hide" else []}
+        out["again"] = m.state.get("again") or [False, False]
+        out["next"] = m.state.get("next")
+        out["can_again"] = m.solo or bool(m.ended_at and m.ended_at > _in(-AGAIN_SECONDS))
+        out["prize"] = m.state.get("prize")   # the winner's; the group message shows it too
+    return out
+
+
+# ── the bot's job ─────────────────────────────────────────────────────────────
+def tick() -> list[int]:
+    """Play every round whose time is up and close what lapsed. Returns the matches whose group
+    message is out of date, oldest first."""
+    due = list(SpitMatch.objects.filter(
+        status__in=(SpitMatch.LIVE, SpitMatch.INVITE, SpitMatch.QUEUE), deadline__lte=timezone.now(),
+    ).order_by("deadline").values_list("id", flat=True)[:100])
+    for match_id in due:
+        try:
+            settle(match_id)
+        except Exception:  # noqa: BLE001 — one broken match must not stop the others
+            import logging
+
+            logging.getLogger(__name__).exception("spit match %s could not be settled", match_id)
+    recent = Q(status__in=(SpitMatch.LIVE, SpitMatch.INVITE)) | Q(ended_at__gt=_in(-10 * 60))
+    return list(SpitMatch.objects.filter(recent, chat_id__isnull=False, shown__lt=F("rev"))
+                # an invite is sent by the handler that made it; only a match may still need its message
+                .exclude(message_id__isnull=True, status__in=(SpitMatch.INVITE, SpitMatch.OFF))
+                .order_by("id").values_list("id", flat=True)[:30])
+
+
+def mark_shown(match_id: int, rev: int) -> None:
+    """The group message now shows `rev`. The players could only choose from here on, so a round
+    still waiting for them gets its whole minute."""
+    if SpitMatch.objects.filter(id=match_id, rev=rev).update(shown=rev):
+        SpitMatch.objects.filter(id=match_id, rev=rev, status=SpitMatch.LIVE, solo=False).update(
+            deadline=_in(ROUND_SECONDS))
+    else:
+        SpitMatch.objects.filter(id=match_id, shown__lt=rev).update(shown=rev)
+
+
+def hold(match_id: int, seconds: float) -> None:
+    """Telegram won't let us draw the new round for a while: that wait must not cost the players."""
+    SpitMatch.objects.filter(id=match_id, status=SpitMatch.LIVE, solo=False, shown__lt=F("rev")).update(
+        deadline=_in(min(seconds, 120) + ROUND_SECONDS))
+
+
+def drop_message(match_id: int) -> None:
+    """The group message is gone: the match goes on in the Mini App only."""
+    SpitMatch.objects.filter(id=match_id).update(chat_id=None, message_id=None)
+
+
+def prune() -> int:
+    """Delete what nobody needs any more: waiting rows and practice after a day, matches after KEEP_DAYS."""
+    now = timezone.now()
+    day, old = now - datetime.timedelta(days=1), now - datetime.timedelta(days=KEEP_DAYS)
+    gone, _ = SpitMatch.objects.filter(
+        Q(created_at__lt=old) | Q(created_at__lt=day, status=SpitMatch.OFF) | Q(created_at__lt=day, solo=True)
+    ).delete()
+    return gone

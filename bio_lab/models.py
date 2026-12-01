@@ -1146,6 +1146,41 @@ class FriendMark(models.Model):
         constraints = [models.UniqueConstraint(fields=["kind", "actor", "target", "day"], name="uq_friend_mark")]
 
 
+class SpitMatch(models.Model):
+    """One «تف‌بازی» match (game/spitgame.py): an invite or a place in the queue, then the
+    match itself. The group message and the Mini App both play on this row, so a restart of
+    either process loses nothing. `state` is the rules' dict (game/spit_rules.py) and holds
+    the players' secrets: only show what its `view` returns.
+
+    `rev` goes up whenever the group message would look different; `shown` is the `rev` it
+    was last drawn with (bot/handlers/spit.py keeps them equal)."""
+
+    INVITE, QUEUE, LIVE, DONE, OFF = "invite", "queue", "live", "done", "off"
+
+    game = models.CharField(max_length=8, blank=True, default="")   # "" = whoever accepts picks it
+    status = models.CharField(max_length=8, default=INVITE)
+    a = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    b = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    solo = models.BooleanField(default=False)                        # b is the practice computer
+    chat_id = models.BigIntegerField(null=True, blank=True)
+    message_id = models.BigIntegerField(null=True, blank=True)
+    code = models.CharField(max_length=12, null=True, blank=True, unique=True)   # an invite link
+    state = models.JSONField(default=dict)
+    rev = models.PositiveIntegerField(default=1)
+    shown = models.PositiveIntegerField(default=0)
+    deadline = models.DateTimeField(null=True, blank=True)           # of the round / invite / queue place
+    winner = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    why = models.CharField(max_length=10, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "deadline"], name="spit_status_deadline_idx"),
+            models.Index(fields=["chat_id", "status"], name="spit_chat_status_idx"),
+        ]
+
+
 class BotOutbox(models.Model):
     """A message the web process (Mini App) queued for the bot process to send
     (game/outbox.py) — e.g. «someone outbid you». Deleted as soon as the bot takes it."""

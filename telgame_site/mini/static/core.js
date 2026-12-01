@@ -1015,6 +1015,8 @@ window.K = (function () {
   K.homeSections = [];
   K.homeSection = function (def) { K.homeSections.push(def); };
 
+  /* A module that can be opened by a link: K.onLink.push(function (go) { if (go === "mine") K.go("my_screen"); }) */
+  K.onLink = [];
   K.started = false;
   /* Script errors in the webview are sent to the server once per message (admin panel:
      «خطاهای مینی‌اپ»). Rule refusals (an API answer with a code) are not errors. */
@@ -1052,6 +1054,9 @@ window.K = (function () {
       if (!document.hidden && K.me && Date.now() - meAt > 60000) K.refreshMe(true).then(K.hubRefresh).catch(function () {});
     });
     K.tab(screens.home ? "home" : "creatures");
+    // opened from a link to one place: ?go=… on a bot button's URL, or a t.me link's startapp=…
+    var go = new URLSearchParams(location.search).get("go") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+    if (go) K.onLink.forEach(function (fn) { try { fn(String(go)); } catch (e) { console.error(e); } });
   };
   return K;
 })();

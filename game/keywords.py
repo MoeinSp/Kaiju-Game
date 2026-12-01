@@ -515,6 +515,20 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
             "۵⃣ توی پیوی ساختمون بساز — بلندمدت‌ترین بخش بازیه.",
         ),
     ),
+    "spit": (
+        "تف‌بازی",
+        "spit",
+        "دو بازی فکری دونفره",
+        (
+            "روی پیام یه بازیکن ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی توی گروه خواست میاد.",
+            "قدرت، سطح و تجهیزات هیچ اثری ندارن. هر دو هم‌زمان و مخفیانه انتخاب می‌کنین.",
+            "قایم‌باشک تفی: قایم شو و از روی فاصله‌ها حدس بزن حریفت کجاست.",
+            "تف دوربرد: 7 هدف و 7 تف. هر تف فقط یه بار؛ زورت رو سر هدف درست خرج کن.",
+            "«تف‌بازی قایم‌باشک» یا «تف‌بازی دوربرد» دعوت به همون بازیه.",
+            "همون بازی رو از مینی‌اپ هم می‌تونی ادامه بدی. اولین برد هر روز جلوی بازیکن واقعی جایزه داره.",
+            "اگه «تف خاموش» کرده باشی، کسی نمی‌تونه مستقیم دعوتت کنه.",
+        ),
+    ),
     "friends": (
         "دوستان",
         "creature",
@@ -571,7 +585,7 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         "crown",
         "جایگاه در گروه و افتخارات",
         "رقابت با بقیه‌ی اعضای گروه و پیشرفت شخصی.",
-        ("leaderboard", "guardian", "guardian_challenge", "guardian_claim", "guardian_resign", "alliance", "friends", "achievements", "battlepass", "titles", "subscription"),
+        ("leaderboard", "guardian", "guardian_challenge", "guardian_claim", "guardian_resign", "alliance", "friends", "spit", "achievements", "battlepass", "titles", "subscription"),
     ),
 )
 
@@ -591,6 +605,13 @@ ALIASES: dict[str, str] = {
     # easy synonyms so players reach features by the word that comes to mind
     "قرعه کشی": "wheel",     # normalize() already folds the ZWNJ in «قرعه‌کشی» to a space
     "فال کایجو": "fortune",  # never a bare «فال»: people say it in normal chat
+    "تفبازی": "spit",
+    "تف بازی قایم باشک": "spit",
+    "تف بازی قایم باشک تفی": "spit",
+    "قایم باشک تفی": "spit",
+    "تف بازی دوربرد": "spit",
+    "تف بازی تف دوربرد": "spit",
+    "تف دوربرد": "spit",
     "کازینو": "casino",      # the paid gamble (PV) — distinct from the free daily wheel
     "انتخاب کایجو": "select",
     "انتخاب هیولا": "select",

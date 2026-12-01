@@ -1,0 +1,467 @@
+"""«تف‌بازی»: the rules (game/spit_rules.py), the words (game/spit_texts.py) and the matches
+(game/spitgame.py).
+
+Run: python -m game.spit_selftest   (on a throwaway DB: everything runs in one transaction
+that is rolled back)
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import random
+from unittest import mock
+
+import django
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "telgame_site.settings")
+django.setup()
+
+from django.db import transaction  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from bio_lab.models import Creature, DailyActionLog, SpitMatch, User  # noqa: E402
+from game import spit_texts as texts, spitgame as sg  # noqa: E402
+from game.creature import GameError  # noqa: E402
+from game.spit_rules import GAMES, Far, Hide  # noqa: E402
+
+BASE = 9600000000
+_next = [BASE]
+NAMES = ("بهرام", "سیمرغ")
+
+
+def _user(kaiju: str | None = "بهرام", **kw) -> User:
+    _next[0] += 1
+    user = User.objects.create(id=_next[0], lab_name=f"تف{_next[0]}", energy=5, **kw)
+    User.objects.filter(id=user.id).update(created_at=timezone.now() - datetime.timedelta(days=60))
+    if kaiju:
+        Creature.objects.create(owner=user, name=kaiju, element="fire", rarity="mythic", is_active=True,
+                                base_hp=10, base_atk=10, base_def=10, base_spd=10)
+    return User.objects.get(id=user.id)
+
+
+def _refused(fn, *args) -> str:
+    try:
+        fn(*args)
+    except GameError as exc:
+        return str(exc)
+    raise AssertionError("not refused")
+
+
+def _db(state: dict) -> dict:
+    return json.loads(json.dumps(state))
+
+
+# ── rules ─────────────────────────────────────────────────────────────────────
+def check_hide() -> None:
+    assert [Hide.dist(0, 15), Hide.dist(5, 6), Hide.dist(3, 12), Hide.dist(9, 9)] == [6, 1, 6, 0]
+    st = Hide.new()
+    assert len(Hide.spots(st, 0)) == 16
+    _refused(Hide.pick, st, 0, {"ok": True})
+    for bad in (-1, 16, "3", True, 2.5):
+        _refused(Hide.pick, st, 0, {"to": bad})
+        _refused(Hide.pick, st, 0, {"shot": bad})
+    Hide.pick(st, 0, {"to": 5, "shot": 0, "ok": True})
+    Hide.pick(st, 1, {"to": 10, "shot": 4, "lie": True, "ok": True})
+    assert Hide.resolve(st) is None
+    st = _db(st)
+    a, b = st["log"][0]["s"]
+    assert (a["real"], a["lie"], abs(a["ans"] - 4)) == (4, True, 1) and not st["p"][1]["lie"]
+    assert (b["real"], b["lie"], b["ans"]) == (1, False, 1) and st["p"][0]["lie"]
+    assert (st["p"][0]["total"], st["p"][1]["total"]) == (4, 1)
+    # side 0 is on 5 and cell 4 is wet: it may stay or step to 1, 6 or 9 (never diagonally)
+    assert Hide.spots(st, 0) == [1, 5, 6, 9]
+    for cell in (4, 0, 10, 7):
+        _refused(Hide.pick, st, 0, {"to": cell})
+    _refused(Hide.pick, st, 1, {"lie": True})            # already used
+    # «ready» without a step means staying; being hit doesn't use up a lie
+    Hide.pick(st, 0, {"shot": 10, "ok": True})
+    Hide.pick(st, 1, {"shot": 5, "ok": True})
+    st["pick"][0]["lie"] = True
+    assert Hide.resolve(st) is None
+    st = _db(st)
+    assert all(s.get("hit") for s in st["log"][1]["s"]) and [s["hp"] for s in st["p"]] == [1, 1] and st["p"][0]["lie"]
+    assert all(s["fresh"] and s["pos"] is None for s in st["p"])
+    assert 4 not in Hide.spots(st, 0) and 5 not in Hide.spots(st, 0) and 1 in Hide.spots(st, 0)   # wet for 2 rounds
+    Hide.pick(st, 0, {"to": 1, "shot": 15, "ok": True})
+    _refused(Hide.pick, st, 1, {"to": 0})                # spat on in round 1: still wet in round 3
+    Hide.pick(st, 1, {"to": 12, "shot": 14, "ok": True})
+    Hide.resolve(st)
+    assert "4" not in st["p"][0]["wet"] and "5" in st["p"][0]["wet"]                              # …and then dry again
+    # a lie is never 0, never farther than the field allows, and always off by exactly one
+    for shot in range(16):
+        for real in range(1, 7):
+            if any(Hide.dist(shot, c) == real for c in range(16)):
+                seen = {Hide._answer(shot, real, True) for _ in range(30)}
+                far = max(Hide.dist(shot, c) for c in range(16))
+                assert seen and all(1 <= s <= far and abs(s - real) == 1 for s in seen), (shot, real, seen)
+    # nobody loses the last heart → after 8 rounds the smaller total of true distances wins
+    st = Hide.new()
+    end = None
+    for r in range(8):
+        assert end is None
+        Hide.pick(st, 0, {"to": 0, "shot": 14, "ok": True} if not r else {"shot": 14 if r % 2 == 0 else 11, "ok": True})
+        Hide.pick(st, 1, {"to": 15, "shot": 2, "ok": True} if not r else {"shot": 2 if r % 2 == 0 else 8, "ok": True})
+        end = Hide.resolve(st)
+    assert end == {"winner": 0, "why": "closer"}, end
+    print("ok قایم‌باشک: steps, wet cells, hits, lies, the tie-break")
+
+
+def check_far() -> None:
+    def play(order, *rounds):
+        st = Far.new()
+        st["order"] = order
+        end = None
+        for n0, n1, w0, w1 in rounds:
+            assert end is None
+            Far.pick(st, 0, {"n": n0, "wind": w0, "ok": True})
+            Far.pick(st, 1, {"n": n1, "wind": w1, "ok": True})
+            end = Far.resolve(st)
+            st = _db(st)
+        return st, end
+
+    order = [4, 2, 7, 1, 3, 5, 6]
+    st, end = play(order, (5, 3, False, False), (1, 1, False, False), (2, 6, True, False))
+    assert end is None and [r["w"] for r in st["log"]] == [0, None, 0] and [r["pot"] for r in st["log"]] == [4, 2, 9]
+    assert (st["p"][0]["pts"], st["p"][0]["won"], st["p"][0]["wind"], st["p"][0]["left"]) == (13, 2, False, [3, 4, 6, 7])
+    _refused(Far.pick, st, 0, {"n": 5})
+    _refused(Far.pick, st, 0, {"wind": True})
+    for bad in (0, 8, "3", True):
+        _refused(Far.pick, st, 1, {"n": bad})
+    _refused(Far.pick, st, 1, {"ok": True})
+    st, _ = play(order, (2, 6, True, True))           # two headwinds cancel out
+    assert st["log"][0]["w"] == 1 and not st["p"][0]["wind"] and not st["p"][1]["wind"]
+    st, _ = play(order, (3, 3, True, False))          # a headwind can't break a tie
+    assert st["log"][0]["w"] is None and st["pot"] == 4
+    st, end = play(order, *[(n, n, False, False) for n in range(1, 8)])
+    assert end == {"winner": None, "why": "draw"} and st["log"][-1]["pot"] == 28
+    # over as soon as nobody can catch up: 18 points and 2 targets left of 3 and 1
+    st, end = play([7, 6, 5, 4, 3, 2, 1], (7, 1, False, False), (6, 2, False, False), (5, 3, False, False))
+    assert end == {"winner": 0, "why": "points"} and st["p"][0]["pts"] == 18
+    # what's coming is public, its order isn't
+    st = Far.new()
+    assert Far.view(st, 0)["coming"] == sorted(st["order"][1:]) and "order" not in Far.view(st, 0)
+    print("ok تف دوربرد: strengths, the pot, the headwind, the early end")
+
+
+def check_clock_rules() -> None:
+    for rules in GAMES.values():
+        st = rules.new()
+        rules.pick(st, 0, {"to": 3, "shot": 3, "n": 4, "ok": True})
+        assert rules.resolve(st) is None and st["p"][1]["miss"] == 1
+        rules.pick(st, 0, {"shot": 3, "n": 5, "ok": True})
+        assert rules.resolve(st) == {"winner": 0, "why": "timeout"}
+        st = rules.new()
+        assert rules.resolve(st) is None
+        assert rules.resolve(st) == {"winner": None, "why": "asleep"}
+    # a choice that was made but not confirmed still counts
+    st = Hide.new()
+    Hide.pick(st, 0, {"to": 7, "shot": 2})
+    Hide.resolve(st)
+    assert st["p"][0]["miss"] == 0 and st["p"][0]["pos"] == 7 and st["log"][0]["s"][0]["shot"] == 2
+    assert st["log"][0]["s"][1] == {"shot": None} and st["p"][1]["total"] == Hide.SKIP_DIST
+    print("ok the clock: one miss is forgiven, the second loses, both = cancelled")
+
+
+def check_secrets() -> None:
+    """Random games: the rival's view never depends on this side's secrets, and every state
+    survives the database's JSON."""
+    for rules in GAMES.values():
+        for game in range(60):
+            st, end = rules.new(), None
+            while end is None:
+                for i in (0, 1):
+                    before = json.dumps(rules.view(st, 1 - i))
+                    rules.pick(st, i, rules.bot_pick(rules.view(st, i), i, random.choice((0, 1))))
+                    assert json.dumps(rules.view(st, 1 - i)) == before, "a pick shows to the rival"
+                end = rules.resolve(st)
+                st = _db(st)
+                for viewer in (0, 1, None):
+                    shown = json.dumps(rules.view(st, viewer))
+                    assert "real" not in shown and '"at"' not in shown and "order" not in shown, shown
+                    if viewer is None:
+                        assert "mine" not in shown
+                if rules is Hide and end is None:
+                    for viewer in (0, 1):           # moving the hidden rival changes nothing I can see
+                        seen, twin = rules.view(st, viewer), _db(st)
+                        twin["p"][1 - viewer].update(pos=11, lie=not twin["p"][1 - viewer]["lie"])
+                        twin["log"][-1]["at"][1 - viewer] = 11
+                        assert rules.view(twin, viewer) == seen
+                for row in rules.view(st, None)["log"]:
+                    lines = texts.round_lines(rules.key, game, row, NAMES, rules.ROUNDS)
+                    assert lines and all(line and "{" not in line for line in lines)
+                    assert lines == texts.round_lines(rules.key, game, row, NAMES, rules.ROUNDS)
+            points = tuple(s["pts"] for s in st["p"]) if rules is Far else None
+            line = texts.end_line(end["why"], NAMES, end["winner"], points)
+            assert line and "{" not in line and "None" not in line
+            if rules is Far:
+                assert sum(s["pts"] for s in st["p"]) <= 28
+    print("ok no secret reaches the rival or a spectator; every round has its words")
+
+
+# ── matches ───────────────────────────────────────────────────────────────────
+def _late(m: SpitMatch) -> None:
+    SpitMatch.objects.filter(id=m.id).update(deadline=timezone.now() - datetime.timedelta(seconds=1))
+
+
+def _play_out(m: SpitMatch, winner: int) -> SpitMatch:
+    """«تف دوربرد» to the end: `winner` always spits one stronger, and dumps the 1."""
+    m = SpitMatch.objects.get(id=m.id)
+    while m.status == SpitMatch.LIVE:
+        rnd = len(m.state["log"]) + 1
+        hi, lo = (m.a_id, m.b_id) if winner == 0 else (m.b_id, m.a_id)
+        v = m.state["order"][rnd - 1]
+        sg.pick(m.id, hi, rnd, {"n": v % 7 + 1, "ok": True})
+        m = sg.pick(m.id, lo, rnd, {"n": v, "ok": True})
+    return m
+
+
+def check_group_invites() -> None:
+    a, b, c, d = _user(), _user("سیمرغ"), _user(), _user(None)
+    chat = -BASE
+    assert "با خودت" in _refused(sg.invite_in_group, a, chat, a.id)
+    assert "وارد بازی نشده" in _refused(sg.invite_in_group, a, chat, 12345)
+    User.objects.filter(id=b.id).update(friend_invites=False)
+    assert "بسته" in _refused(sg.invite_in_group, a, chat, b.id)
+    User.objects.filter(id=b.id).update(friend_invites=True, is_banned=True)
+    _refused(sg.invite_in_group, a, chat, b.id)
+    User.objects.filter(id=b.id).update(is_banned=False)
+    m = sg.invite_in_group(a, chat, b.id)
+    assert "خودته" in _refused(sg.accept, m.id, a, "far") and "یه نفر دیگه" in _refused(sg.accept, m.id, c, "far")
+    _refused(sg.decline, m.id, c.id)
+    _refused(sg.accept, m.id, b, "nope")
+    m = sg.accept(m.id, b, "far")
+    assert m.status == SpitMatch.LIVE and m.rev == 2 and [k["name"] for k in m.state["kaiju"]] == ["بهرام", "سیمرغ"]
+    _refused(sg.accept, m.id, b, "far")
+    # one match at a time, for both of them, whichever way they try
+    for user in (a, b):
+        for fn, args in ((sg.invite_in_group, (user, -1, None)), (sg.join_queue, (user, "far")),
+                         (sg.start_solo, (user, "far")), (sg.make_link, (user, "far"))):
+            assert _refused(fn, *args) == sg.BUSY
+    assert "حریفت الان" in _refused(sg.invite_in_group, c, chat, a.id)
+    # an invite to anybody; a player without a kaiju may play too
+    n = sg.invite_in_group(c, chat, None, "hide")
+    assert f"{sg.GROUP_MAX} تا" in _refused(sg.invite_in_group, d, chat, None)
+    assert "یه بازی دیگه" in _refused(sg.accept, n.id, d, "far")
+    n = sg.accept(n.id, d, "hide")
+    assert n.state["kaiju"][1]["name"] == "هیولای مهمان"
+    # a stranger can't play, look, talk or give up
+    e = _user()
+    for fn, args in ((sg.pick, (m.id, e.id, 1, {})), (sg.look, (m.id, e.id)), (sg.emote, (m.id, e.id, "laugh")),
+                     (sg.leave, (m.id, e.id)), (sg.again, (m.id, e))):
+        assert "دو نفر دیگه" in _refused(fn, *args)
+    sg.leave(m.id, a.id)
+    m.refresh_from_db()
+    assert (m.status, m.why, m.winner_id) == (SpitMatch.DONE, "quit", b.id) and "prize" not in m.state
+    # a new invite replaces the old one; a lapsed one closes and redraws its message
+    p = sg.invite_in_group(a, chat, None)
+    r = sg.invite_in_group(a, -BASE - 1, None)
+    p.refresh_from_db()
+    assert (p.status, p.why, p.rev) == (SpitMatch.OFF, "gone", 2)
+    sg.set_message(r.id, 77, r.rev)
+    _late(r)
+    assert "باز نیست" in _refused(sg.accept, r.id, e, "far")
+    assert r.id in sg.tick()
+    r.refresh_from_db()
+    assert (r.status, r.why) == (SpitMatch.OFF, "late")
+    sg.mark_shown(r.id, r.rev)
+    assert r.id not in sg.tick()
+    print("ok invites: who may answer, one match each, two per group, replaced and lapsed ones")
+
+
+def check_same_names() -> None:
+    a, b = _user(), _user()
+    m = sg.accept(sg.invite_in_group(a, -BASE - 2, b.id).id, b, "hide")
+    one, two = (k["name"] for k in m.state["kaiju"])
+    assert one != two and one.startswith("بهرام «") and two.startswith("بهرام «")
+    print("ok two kaiju with the same name can be told apart")
+
+
+def check_queue_link_solo() -> None:
+    SpitMatch.objects.all().delete()
+    a, b, c = _user(), _user(), _user()
+    m = sg.join_queue(a, "far")
+    assert sg.join_queue(a, "far").id == m.id and sg.look(m.id, a.id).status == SpitMatch.QUEUE
+    other = sg.join_queue(b, "hide")
+    assert other.id != m.id and other.status == SpitMatch.QUEUE
+    got = sg.join_queue(b, "far")            # b changes their mind and meets a
+    assert got.id == m.id and got.status == SpitMatch.LIVE and got.b_id == b.id
+    other.refresh_from_db()
+    assert other.status == SpitMatch.OFF
+    sg.leave(m.id, b.id)
+    # somebody who closed the app is never matched
+    gone = sg.join_queue(a, "far")
+    _late(gone)
+    q = sg.join_queue(b, "far")
+    assert q.id != gone.id and q.status == SpitMatch.QUEUE
+    sg.leave(q.id, b.id)
+    # a banned player isn't either
+    User.objects.filter(id=c.id).update(is_banned=True)
+    sg.join_queue(c, "far")
+    q = sg.join_queue(b, "far")
+    assert q.status == SpitMatch.QUEUE
+    # a link: made once, opened once, and the first round waits longer
+    link = sg.make_link(a, "hide")
+    assert sg.make_link(a, "hide").id == link.id and sg.parse_link(f"spit_c{link.code}") == f"c{link.code}"
+    assert [sg.parse_link(x) for x in ("spit_how", "spit_m12", "spit_x1", "spit_", "duel_abc", None, "spit_c" + "a" * 30, "spit_m1;2")] \
+        == ["how", "m12", None, None, None, None, None, None]
+    assert sg.by_code(link.code).id == link.id and sg.by_code("") is None
+    live = sg.accept(link.id, b, "hide")     # (b's place in the queue closes by itself)
+    q.refresh_from_db()
+    assert q.status == SpitMatch.OFF and (live.deadline - timezone.now()).total_seconds() > sg.ROUND_SECONDS
+    sg.leave(live.id, a.id)
+    # practice: no clock, the computer answers at once, nothing is paid, a new one replaces it
+    with mock.patch.object(sg, "_daily_prize", side_effect=AssertionError("practice must not pay")):
+        for game in GAMES:
+            solo = sg.start_solo(a, game)
+            assert solo.deadline is None and solo.b_id is None and solo.state["kaiju"][1]["name"] != "بهرام"
+            assert sg.snapshot(solo, a.id)["who"][1]["lab"] == "حریف تمرینی"
+            rnd = 1
+            while solo.status == SpitMatch.LIVE:
+                data = GAMES[game].bot_pick(GAMES[game].view(solo.state, 0), 0)
+                solo = sg.pick(solo.id, a.id, rnd, data)
+                assert len(solo.state["log"]) == rnd
+                rnd += 1
+            assert solo.status == SpitMatch.DONE
+            assert sg.again(solo.id, a).solo
+    assert SpitMatch.objects.filter(a=a, status=SpitMatch.LIVE).count() == 1 and sg.live_match(a.id) is None
+    for user in (a, b):                      # one quit each; practice doesn't count
+        assert sg.record(user.id) == {"wins": 1, "losses": 1}, sg.record(user.id)
+    print("ok the queue, links and practice")
+
+
+def check_play_clock_prize() -> None:
+    a, b = _user(), _user("سیمرغ")
+    m = sg.accept(sg.invite_in_group(a, -BASE - 3, b.id).id, b, "far")
+    sg.pick(m.id, a.id, 1, {"n": 3})
+    sg.pick(m.id, a.id, 1, {"n": 4, "ok": True})
+    assert "ثبت شده" in _refused(sg.pick, m.id, a.id, 1, {"n": 5})
+    assert "این دور تموم" in _refused(sg.pick, m.id, b.id, 2, {"n": 5})
+    snap = sg.snapshot(SpitMatch.objects.get(id=m.id), b.id)
+    assert snap["ready"] == [True, False] and snap["me"] == 1 and snap["view"]["mine"]["pick"]["n"] is None
+    rev = SpitMatch.objects.get(id=m.id).rev
+    _late(m)
+    assert "این دور تموم" in _refused(sg.pick, m.id, b.id, 1, {"n": 7, "ok": True})   # too late: the round was played
+    m = sg.look(m.id, a.id)
+    assert len(m.state["log"]) == 1 and m.state["log"][0]["n"] == [4, 1] and m.rev == rev + 1
+    assert 0 < sg.snapshot(m, None)["left"] <= sg.ROUND_SECONDS
+    assert "mine" not in sg.snapshot(m, None)["view"]
+    # what the group's message shows sets the clock
+    SpitMatch.objects.filter(id=m.id).update(deadline=timezone.now() + datetime.timedelta(seconds=5))
+    sg.mark_shown(m.id, m.rev - 1)           # an older drawing changes nothing
+    assert sg.snapshot(SpitMatch.objects.get(id=m.id), None)["left"] <= 5
+    sg.mark_shown(m.id, m.rev)
+    assert sg.snapshot(SpitMatch.objects.get(id=m.id), None)["left"] > 50
+    sg.emote(m.id, a.id, "laugh")
+    assert "نفس" in _refused(sg.emote, m.id, a.id, "dry")
+    _refused(sg.emote, m.id, b.id, "<b>")
+    _late(m)
+    assert m.id in sg.tick()
+    m.refresh_from_db()
+    assert (m.status, m.why) == (SpitMatch.DONE, "asleep" if m.winner_id is None else "timeout")
+    assert "prize" not in m.state and not DailyActionLog.objects.filter(action=sg.ACTION, user__in=(a, b)).exists()
+
+    # the first real win of the day pays, once, and never the loser
+    for kind, _w in sg.PRIZES:
+        x, y = _user(), _user("سیمرغ")
+        before = User.objects.get(id=x.id)
+        with mock.patch.object(sg.random, "choices", return_value=[kind]):
+            first = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
+        assert first.winner_id == x.id and first.state["prize"]["kind"] == kind, first.state.get("prize")
+        after = User.objects.get(id=x.id)
+        got = first.state["prize"]["n"]
+        if kind in ("coins", "diamonds", "energy"):
+            assert getattr(after, kind) == getattr(before, kind) + got
+        elif kind == "dna":
+            assert after.dna_fragments == before.dna_fragments + got
+        assert sg.prize_taken(after) and not sg.prize_taken(y)
+        coins = after.coins
+        again = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
+        assert again.winner_id == x.id and "prize" not in again.state and User.objects.get(id=x.id).coins == coins
+        assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 1
+    # energy that doesn't fit and diamonds for a new account become gold; no kaiju = nothing yet
+    x, y = _user(), _user(None)
+    User.objects.filter(id=x.id).update(energy=9999)
+    with mock.patch.object(sg.random, "choices", return_value=["energy"]):
+        assert _play_out(sg.accept(sg.invite_in_group(x, -BASE - 5, y.id).id, y, "far"), 0).state["prize"]["kind"] == "coins"
+    z = _user()
+    User.objects.filter(id=z.id).update(created_at=timezone.now())
+    with mock.patch.object(sg.random, "choices", return_value=["diamonds"]):
+        assert _play_out(sg.accept(sg.invite_in_group(z, -BASE - 5, y.id).id, y, "far"), 0).state["prize"]["kind"] == "coins"
+    guest = _play_out(sg.accept(sg.invite_in_group(z, -BASE - 5, y.id).id, y, "far"), 1)
+    assert guest.winner_id == y.id and "prize" not in guest.state and not sg.prize_taken(y)
+    print("ok the clock, late choices, the day's one prize")
+
+
+def check_again_and_prune() -> None:
+    a, b = _user(), _user("سیمرغ")
+    chat = -BASE - 6
+    m = _play_out(sg.accept(sg.invite_in_group(a, chat, b.id).id, b, "far"), 1)
+    over = sg.snapshot(m, a.id)
+    assert over["end"]["winner"] == 1 and over["can_again"] and over["next"] is None and "mine" not in over["view"]
+    assert sg.again(m.id, a).id == m.id and sg.again(m.id, a).id == m.id
+    new = sg.again(m.id, b)
+    assert new.id != m.id and new.status == SpitMatch.LIVE and (new.a_id, new.b_id) == (a.id, b.id)
+    assert (new.chat_id, new.message_id, new.shown) == (chat, None, 0) and new.id in sg.tick()
+    assert sg.again(m.id, a).id == new.id and sg.snapshot(SpitMatch.objects.get(id=m.id), a.id)["next"] == new.id
+    sg.leave(new.id, a.id)
+    SpitMatch.objects.filter(id=new.id).update(ended_at=timezone.now() - datetime.timedelta(minutes=6))
+    assert "دیر شده" in _refused(sg.again, new.id, a)
+    sg.drop_message(new.id)
+    assert new.id not in sg.tick()
+
+    SpitMatch.objects.all().delete()
+    old = timezone.now() - datetime.timedelta(days=2)
+    keep = SpitMatch.objects.create(a=a, b=b, game="far", status=SpitMatch.DONE)
+    practice = SpitMatch.objects.create(a=a, game="far", status=SpitMatch.DONE, solo=True)
+    closed = SpitMatch.objects.create(a=a, status=SpitMatch.OFF)
+    SpitMatch.objects.all().update(created_at=old)
+    fresh = SpitMatch.objects.create(a=a, status=SpitMatch.OFF)
+    assert sg.prune() == 2
+    assert set(SpitMatch.objects.values_list("id", flat=True)) == {keep.id, fresh.id}, (practice.id, closed.id)
+    SpitMatch.objects.filter(id=keep.id).update(created_at=timezone.now() - datetime.timedelta(days=sg.KEEP_DAYS + 1))
+    assert sg.prune() == 1
+    print("ok rematch and clean-up")
+
+
+def check_words() -> None:
+    assert set(texts.GAMES) == set(GAMES) and len(texts.SPITS) == len(texts.TARGETS) == len(texts.TAKE) == Far.TOP + 1
+    for pool in (texts.HIT, texts.NEAR, texts.MID, texts.COLD, texts.SLEPT, texts.WIND, texts.TIE):
+        assert len(set(pool)) == len(pool)
+        for line in pool:
+            line.format(a="x", b="y", pot=3)
+    assert set(sg.REAL_WINS) < set(texts.END) and {"timeout", "quit", "draw", "asleep"} < set(texts.END)
+    from telgame_site.mini.core import clean
+
+    for line in [*texts.EMOTES.values(), *texts.END.values(), *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:
+        assert clean(line) == line.strip(), line       # the app shows no emoji
+    print("ok the words")
+
+
+def main() -> None:
+    random.seed(4)
+    check_hide()
+    check_far()
+    check_clock_rules()
+    check_secrets()
+    check_words()
+    try:
+        with transaction.atomic():
+            check_group_invites()
+            check_same_names()
+            check_queue_link_solo()
+            check_play_clock_prize()
+            check_again_and_prune()
+            raise _Rollback
+    except _Rollback:
+        pass
+    print("spit selftest passed")
+
+
+class _Rollback(Exception):
+    pass
+
+
+if __name__ == "__main__":
+    main()

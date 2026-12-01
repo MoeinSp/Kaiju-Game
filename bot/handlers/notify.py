@@ -189,6 +189,10 @@ async def outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             from bot.handlers.alliance_recruit import send_mail_dm
 
             await send_mail_dm(context, payload)
+        elif kind == "spit_started":   # a friend opened this player's «تف‌بازی» link in the Mini App
+            from bot.handlers.spit import send_started
+
+            await send_started(context, payload)
 
 
 async def send_war_notifications_now(context: ContextTypes.DEFAULT_TYPE) -> None:

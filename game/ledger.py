@@ -72,6 +72,7 @@ SOURCE_LABELS = {
     "drop": "جایزه‌های گروه",
     "wheel": "گردونه",
     "fortune": "فال هیولا",
+    "spit_win": "تف‌بازی",
     "casino": "کازینو",
     "login": "ورود روزانه",
     "salary": "حقوق محافظ",

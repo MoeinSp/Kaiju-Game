@@ -1608,6 +1608,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         if await challenge_intro(update, context, context.user_data.pop("pending_duel")):
             return
+    if not context.args and context.user_data.get("pending_spit"):   # the same for a «تف‌بازی» link
+        from bot.handlers.spit import start_link as spit_link
+
+        if await spit_link(update, context, context.user_data.pop("pending_spit"), late=True):
+            return
     if context.args:
         arg = context.args[0]
         if arg == "sub_silver":
@@ -1629,6 +1634,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             code = _challenge.parse_payload(arg)
             context.user_data.pop("pending_duel", None)
             if code and await challenge_intro(update, context, code):
+                return
+        elif arg.startswith("spit_"):   # «تف‌بازی»: its rules, a match or a friend's invite (bot/handlers/spit.py)
+            from bot.handlers.spit import start_link as spit_link
+            from game.spitgame import parse_link
+
+            param = parse_link(arg)
+            context.user_data.pop("pending_spit", None)
+            if param and await spit_link(update, context, param):
                 return
         elif arg == "allywar":   # «شرکت در جنگ» under «جنگ اتحاد» in an alliance's home group
             from bot.handlers.alliancewar import send_war1d_panel
@@ -6368,6 +6381,11 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
             return False
         if action == "fortune":
             await message.reply_text("«فال هیولا» توی گروهه. همین رو توی یه گروه که ربات توش هست بفرست.")
+            return True
+        if action == "spit":
+            from bot.handlers.spit import private_panel
+
+            await private_panel(update, context)
             return True
         menu_action = _KEYWORD_TO_MENU.get(action, "")
 

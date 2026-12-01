@@ -81,6 +81,11 @@ async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     duel = parse_duel(parts[1].strip())
     if duel is not None:
         context.user_data["pending_duel"] = duel
+    from game.spitgame import parse_link as parse_spit
+
+    spit = parse_spit(parts[1].strip())
+    if spit is not None and spit != "how":
+        context.user_data["pending_spit"] = spit
 
 
 def _create_user_and_bind_referral(tg_user, referrer_id):

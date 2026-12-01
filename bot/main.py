@@ -70,6 +70,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # API call — that put the bot token into `docker logs`. Keep these at WARNING.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+# two INFO lines per run; «تف‌بازی» has a job every few seconds (failed jobs are still logged)
+logging.getLogger("apscheduler.executors.default").setLevel(logging.WARNING)
 
 
 # every "awaiting a plain-text reply" key across the bot — if any is pending, the
@@ -466,6 +468,9 @@ def main() -> None:
     from bot.handlers import friends as friends_handlers
 
     friends_handlers.register(application)
+    from bot.handlers import spit as spit_handlers
+
+    spit_handlers.register(application)
     battle.register(application)
     misc.register(application)
     owner.register(application)

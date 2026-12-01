@@ -119,6 +119,7 @@ EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "speedup": ("کارت سرعت", "⏱", "progress"),
     "wheel": ("گردونه‌ی شانس", "🎡", "progress"),
     "fortune": ("فال هیولا", "🔮", "progress"),
+    "spit": ("تف‌بازی", "💦", "progress"),
     "shield": ("حفاظ آرنا / گروه", "🛡", "progress"),
     "casino": ("کازینو", "🎰", "progress"),
     "shop_item": ("آیتم ویژه فروشگاه", "🛍", "progress"),

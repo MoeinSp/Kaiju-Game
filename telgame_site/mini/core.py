@@ -184,7 +184,8 @@ def _track(user: User, name: str) -> None:
         from game import metrics
 
         metrics.mark(user.id, True)
-        metrics.click(f"app:{name}")
+        if name:
+            metrics.click(f"app:{name}")
         if time.time() - _last_flush > 60:
             _last_flush = time.time()
             metrics.flush()
@@ -213,8 +214,9 @@ def record_error(kind: str, user_id: int | None, where: str, message: str, detai
         logger.exception("could not record a mini app error")
 
 
-def endpoint(method: str = "GET"):
-    """Decorator for a feature view — see the module docstring."""
+def endpoint(method: str = "GET", track: bool = True):
+    """Decorator for a feature view — see the module docstring. `track=False` keeps a view that
+    is called every few seconds out of the click statistics (the player still counts as active)."""
     method = method.upper()
 
     def deco(view):
@@ -238,7 +240,7 @@ def endpoint(method: str = "GET"):
                     return _json({"error": "bad body"}, 400)
                 if not isinstance(data, dict):
                     return _json({"error": "bad body"}, 400)
-            _track(user, f"{view.__module__.rsplit('.', 1)[-1]}.{view.__name__}")
+            _track(user, f"{view.__module__.rsplit('.', 1)[-1]}.{view.__name__}" if track else "")
             try:
                 payload = view(request, user, data, *args, **kwargs) if method == "POST" else view(request, user, *args, **kwargs)
             except GameError as exc:

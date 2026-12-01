@@ -337,6 +337,7 @@ _CMD_CATS: dict[str, dict] = {
         ("باکس", "باکس ژنتیکی و باکس هیولا"),
         ("گردونه", "گردونه‌ی روزانه (رایگان)"),
         ("فال هیولا", "فال روزانه با جایزه (رایگان)"),
+        ("تف‌بازی", "دو بازی فکری دونفره (ریپلای = دعوت همون نفر)"),
         ("جایزه", "جایزه‌ی هر ۵ دقیقه («کایجو» هم)"),
         ("ماموریت", "مأموریت‌های روزانه"),
         ("صرافی", "طلا↔دی‌ان‌ای و تجهیزات↔بلیط (یا «مبادله» / «تبدیل»)"),
@@ -1808,6 +1809,12 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         from bot.handlers.fortune import group_fortune
 
         await group_fortune(update, context)
+        return
+
+    if action == "spit":
+        from bot.handlers.spit import group_word as spit_word
+
+        await spit_word(update, context, norm)
         return
 
     if action == "mission":
