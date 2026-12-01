@@ -1,6 +1,6 @@
-"""«تف‌بازی»: the rules of its two thinking games. No database and no Telegram in here.
+"""«تف‌بازی»: the rules of its games. No database and no Telegram in here.
 
-Both games are for two players who choose IN SECRET AND AT THE SAME TIME, and the kaiju's power
+Every game is for two players who choose IN SECRET AND AT THE SAME TIME, and the kaiju's power
 plays no part. The group message and the Mini App are two fronts of one match (game/spitgame.py),
 so every rule lives here only. A match's whole state is one JSON-safe dict:
 
@@ -16,6 +16,11 @@ one. 8 rounds; equal hearts → the smaller total of TRUE distances.
 1 to 7, each usable once. The stronger spit takes the target. Equal spits collide and the points
 wait in the pot. Once a game a player can call the headwind: the WEAKER spit wins that round
 (two headwinds cancel out). Most points wins, then most targets.
+
+«تف شانسی» (luck) — no thinking, only surprises. Every round 6 closed boxes hide 6 different
+gadgets out of 10, and each player opens one. Some wet the rival, some the one who opened them,
+some protect or dry. The same box bursts over both. 5 points of wet = out. 10 rounds, then the
+drier one wins.
 
 A game is a class with the same four calls: new / pick / resolve / view. `view` is the only
 thing a front end may show: it never contains the rival's secrets while the game runs.
@@ -370,7 +375,112 @@ class Far:
         return {"n": n, "wind": wind, "ok": True}
 
 
-GAMES = {g.key: g for g in (Hide, Far)}
+class Luck:
+    key = "luck"
+    BOXES = 6             # closed boxes on the table every round, each with a different gadget
+    FULL = 5              # this wet = out
+    ROUNDS = 10
+    DRY = 2
+    ATTACKS = ("pistol", "hose", "pepper")       # …which an umbrella stops and a mirror sends back
+    GADGETS = ATTACKS + ("boomerang", "soda", "cloud", "umbrella", "mirror", "dryer", "duck")
+
+    @classmethod
+    def new(cls) -> dict:
+        return {"p": [{"wet": 0, "miss": 0}, {"wet": 0, "miss": 0}], "pick": [None, None], "log": []}
+
+    @classmethod
+    def pick(cls, state: dict, i: int, data: dict) -> None:
+        """Store side `i`'s choice: {"box": 1–6}. (What's inside is drawn when the round is
+        played, so there is no secret to leak.)"""
+        now = dict(state["pick"][_side(i)] or {"box": None, "ok": False})
+        if "box" in data:
+            box = data["box"]
+            if box is not None and (not isinstance(box, int) or isinstance(box, bool) or not 1 <= box <= cls.BOXES):
+                raise GameError("همچین جعبه‌ای نداریم.")
+            now["box"] = box
+        if data.get("ok"):
+            if now["box"] is None:
+                raise GameError("اول یه جعبه انتخاب کن.")
+            now["ok"] = True
+        state["pick"][i] = now
+
+    @classmethod
+    def _effect(cls, gadgets: list[str], wet: list[int], i: int) -> dict:
+        """What side `i`'s gadget does: `want` = the sides it's meant to wet, `to` = the sides it
+        really wets (by `n` each), `out` = hit / block (an umbrella) / back (a mirror) / dry / none."""
+        g, foe = gadgets[i], 1 - i
+        out = {"g": g, "n": 0, "want": [], "to": [], "out": "none"}
+        if g in cls.ATTACKS:
+            out.update(n={"pistol": 1, "hose": 2}.get(g) or random.randint(1, 3), want=[foe], to=[foe], out="hit")
+            if gadgets[foe] == "umbrella":
+                out.update(to=[], out="block")
+            elif gadgets[foe] == "mirror":
+                out.update(to=[i], out="back")
+        elif g in ("boomerang", "soda", "cloud"):
+            low = min(wet)        # the cloud looks for whoever was drier before this round
+            want = [i] if g == "boomerang" else [0, 1] if g == "soda" else [s for s in (0, 1) if wet[s] == low]
+            to = [s for s in want if gadgets[s] != "umbrella"]
+            out.update(n=1, want=want, to=to, out="hit" if to == want else "block")
+        elif g == "dryer":
+            out.update(n=min(cls.DRY, wet[i]), out="dry")
+        return out
+
+    @classmethod
+    def resolve(cls, state: dict) -> dict | None:
+        sides = state["p"]
+        boxes, auto = [], []
+        for i in (0, 1):
+            box = (state["pick"][i] or {}).get("box")
+            auto.append(box is None)
+            if box is None:             # the clock ran out: a box opens by itself
+                box = random.randint(1, cls.BOXES)
+                sides[i]["miss"] += 1
+            boxes.append(box)
+        inside = random.sample(cls.GADGETS, cls.BOXES)
+        row = {"r": len(state["log"]) + 1, "box": boxes, "auto": auto, "inside": inside, "fx": [],
+               "same": boxes[0] == boxes[1], "saved": False}
+        wet = [s["wet"] for s in sides]
+        if row["same"]:                 # both pull at one box until it bursts over them
+            after = [w + 1 for w in wet]
+        else:
+            gadgets = [inside[b - 1] for b in boxes]
+            row["fx"] = [cls._effect(gadgets, wet, i) for i in (0, 1)]
+            # a hairdryer works before anything lands
+            after = [wet[i] - (row["fx"][i]["n"] if row["fx"][i]["out"] == "dry" else 0)
+                     + sum(f["n"] for f in row["fx"] if i in f["to"]) for i in (0, 1)]
+        last = row["r"] >= cls.ROUNDS
+        if after[0] == after[1] >= cls.FULL and not last:
+            after, row["saved"] = [cls.FULL - 1] * 2, True       # soaked together: one more chance
+        for i in (0, 1):
+            sides[i]["wet"] = after[i]
+        row["wet"] = [min(w, cls.FULL) for w in after]
+        state["log"].append(row)
+        state["pick"] = [None, None]
+        out = timeout_result(state)
+        if out is not None:
+            return out
+        if max(after) < cls.FULL and not last:
+            return None
+        if after[0] == after[1]:
+            return {"winner": None, "why": "draw"}
+        return {"winner": 0 if after[0] < after[1] else 1, "why": "soaked" if max(after) >= cls.FULL else "drier"}
+
+    @classmethod
+    def view(cls, state: dict, me: int | None, over: bool = False) -> dict:
+        out = {
+            "rounds": cls.ROUNDS, "boxes": cls.BOXES, "full": cls.FULL, "log": [dict(r) for r in state["log"]],
+            "sides": [{"wet": min(s["wet"], cls.FULL), "miss": s["miss"]} for s in state["p"]],
+        }
+        if me is not None and not over:
+            out["mine"] = {"pick": state["pick"][me] or {"box": None, "ok": False}}
+        return out
+
+    @classmethod
+    def bot_pick(cls, view: dict, i: int, skill: float = 0.5) -> dict:
+        return {"box": random.randint(1, cls.BOXES), "ok": True}
+
+
+GAMES = {g.key: g for g in (Hide, Far, Luck)}
 
 
 def timeout_result(state: dict) -> dict | None:

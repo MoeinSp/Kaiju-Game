@@ -39,7 +39,7 @@ KEEP_DAYS = 30
 BOT_SKILL = 0.6
 
 ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
-REAL_WINS = ("ko", "hearts", "closer", "points", "targets")   # a win by timeout / leaving pays nothing
+REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")   # a win by timeout / leaving pays nothing
 PRIZES = (("coins", 45), ("dna", 25), ("energy", 15), ("speedup", 10), ("diamonds", 5))
 NEW_ACCOUNT_DAYS = 7
 
@@ -365,7 +365,7 @@ def look(match_id: int, user_id: int) -> SpitMatch:
 
 def pick(match_id: int, user_id: int, rnd: int, data) -> SpitMatch:
     """Store a choice for round `rnd` (1-based) and play the round once both are ready. `data`
-    is a dict for the rules, or a function (state, side) → dict that reads the stored choice
+    is a dict for the rules, or a function (game, state, side) → dict that reads the stored choice
     under the same lock (the group's one keyboard needs that)."""
     settle(match_id)      # its own transaction: a refusal below must not undo the round it played
     with transaction.atomic():
@@ -378,7 +378,7 @@ def pick(match_id: int, user_id: int, rnd: int, data) -> SpitMatch:
         if (m.state["pick"][side] or {}).get("ok"):
             raise GameError("انتخابت ثبت شده. منتظر حریفتیم.")
         rules = GAMES[m.game]
-        rules.pick(m.state, side, data(m.state, side) if callable(data) else data)
+        rules.pick(m.state, side, data(m.game, m.state, side) if callable(data) else data)
         if m.solo and m.state["pick"][0].get("ok"):
             rules.pick(m.state, 1, rules.bot_pick(rules.view(m.state, 1), 1, BOT_SKILL))
         if both_ready(m.state):

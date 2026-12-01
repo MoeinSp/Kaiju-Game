@@ -26,7 +26,7 @@ SHARED = (
     "fr:yes:1:2", "frcfree:ask:1:2", "raidatk:123456", "raidlb", "raidrankall",
     "battle_accept:1", "battle_decline:1", "battle_action:1:attack", "xfo:acc:token",
     "ainv_ok:1", "exp_join:1", "exp_launch:1", "gdrop:1",
-    "spit:go:1:hide", "spit:no:1", "spit:c:1:1:15", "spit:n:1:1:7", "spit:lie:1:1", "spit:wind:1:1",
+    "spit:go:1:hide", "spit:go:1:luck", "spit:b:1:1:6", "spit:no:1", "spit:c:1:1:15", "spit:n:1:1:7", "spit:lie:1:1", "spit:wind:1:1",
     "spit:redo:1:1", "spit:ok:1:1", "spit:me:1", "spit:again:1",
     "admin_ban:1", "adm_stats:2026-12-01", "buyok:1", "buyno:1", "buyblk:1", "buyunblk:1", "buymgr:1",
 )

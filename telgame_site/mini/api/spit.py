@@ -36,7 +36,7 @@ def lobby(request, user):
     return {
         "games": [dict(id=key, **g) for key, g in spit_texts.GAMES.items()],
         "timing": spit_texts.TIMING, "emotes": spit_texts.EMOTES,
-        "spits": spit_texts.SPITS, "targets": spit_texts.TARGETS,
+        "spits": spit_texts.SPITS, "targets": spit_texts.TARGETS, "gadgets": spit_texts.GADGETS,
         "live": live.id if live else None,
         "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
     }
@@ -60,10 +60,8 @@ def solo(request, user, data):
 @endpoint("POST")
 def link(request, user, data):
     m = spitgame.make_link(user, _game(data))
-    title = spit_texts.GAMES[m.game]["title"]
     return {**_snap(m, user), "url": f"https://t.me/{BOT_USERNAME}?start=spit_c{m.code}",
-            "text": f"بیا «{title}»، می‌خوام خیست کنم! اگه زرنگی، قایم شو." if m.game == "hide"
-            else f"بیا «{title}»، ببینم زور تفت به من می‌رسه یا نه!"}
+            "text": spit_texts.DARES[m.game]}
 
 
 @endpoint()
@@ -94,7 +92,7 @@ def join(request, user, data):
 @endpoint("POST", track=False)
 def pick(request, user, data):
     choice: dict = {"ok": True}
-    for key in ("to", "shot", "n"):
+    for key in ("to", "shot", "n", "box"):
         if data.get(key) is not None:
             choice[key] = need_int(data, key)
     for key in ("lie", "wind"):

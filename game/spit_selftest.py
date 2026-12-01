@@ -24,7 +24,8 @@ from django.utils import timezone  # noqa: E402
 from bio_lab.models import Creature, DailyActionLog, SpitMatch, User  # noqa: E402
 from game import spit_texts as texts, spitgame as sg  # noqa: E402
 from game.creature import GameError  # noqa: E402
-from game.spit_rules import GAMES, Far, Hide  # noqa: E402
+from game import spit_rules  # noqa: E402
+from game.spit_rules import GAMES, Far, Hide, Luck  # noqa: E402
 
 BASE = 9600000000
 _next = [BASE]
@@ -145,12 +146,85 @@ def check_far() -> None:
     print("ok تف دوربرد: strengths, the pot, the headwind, the early end")
 
 
+def check_luck() -> None:
+    def play(wet, g0, g1, sneezes=3, log=0):
+        """One round in which side 0 opens gadget `g0` and side 1 `g1`."""
+        st = Luck.new()
+        st["log"] = [{}] * log
+        for i in (0, 1):
+            st["p"][i]["wet"] = wet[i]
+        rest = [g for g in Luck.GADGETS if g not in (g0, g1)][:Luck.BOXES - 2]
+        Luck.pick(st, 0, {"box": 1, "ok": True})
+        Luck.pick(st, 1, {"box": 2 if g1 else 1, "ok": True})
+        inside = [g0, g1, *rest] if g1 else [g0, *rest, "duck"]
+        with mock.patch.object(spit_rules.random, "sample", return_value=inside), \
+                mock.patch.object(spit_rules.random, "randint", return_value=sneezes):
+            end = Luck.resolve(st)
+        row = _db(st)["log"][-1]
+        lines = texts.round_lines("luck", 7, row, NAMES, Luck.ROUNDS)
+        assert lines and all("{" not in line for line in lines)
+        return [s["wet"] for s in st["p"]], end, row, lines
+
+    for (wet, g0, g1), want in {
+        ((0, 0), "pistol", "duck"): [0, 1], ((0, 0), "hose", "duck"): [0, 2], ((0, 0), "pepper", "duck"): [0, 3],
+        ((0, 0), "hose", "umbrella"): [0, 0], ((0, 0), "hose", "mirror"): [2, 0], ((0, 0), "pepper", "mirror"): [3, 0],
+        ((1, 1), "boomerang", "mirror"): [2, 1], ((1, 1), "boomerang", "umbrella"): [2, 1],
+        ((0, 0), "soda", "duck"): [1, 1], ((0, 0), "soda", "umbrella"): [1, 0], ((0, 0), "soda", "mirror"): [1, 1],
+        ((2, 1), "cloud", "duck"): [2, 2], ((1, 2), "cloud", "duck"): [2, 2], ((1, 1), "cloud", "duck"): [2, 2],
+        ((2, 1), "cloud", "umbrella"): [2, 1], ((1, 1), "cloud", "umbrella"): [2, 1],
+        ((3, 0), "dryer", "duck"): [1, 0], ((1, 0), "dryer", "duck"): [0, 0], ((0, 0), "dryer", "hose"): [2, 0],
+        ((4, 0), "dryer", "hose"): [4, 0],          # it dries first, so this isn't the end
+        ((1, 2), "duck", None): [2, 3],             # the same box
+    }.items():
+        got, end, row, lines = play(wet, g0, g1)
+        assert got == want and end is None and row["wet"] == want and not row["saved"], (wet, g0, g1, got, end)
+    # a shield that was used shares the attacker's sentence; one that wasn't has its own
+    assert len(play((0, 0), "hose", "umbrella")[3]) == len(play((0, 0), "hose", "mirror")[3]) == 1
+    assert len(play((0, 0), "boomerang", "mirror")[3]) == 2
+    # the end: 5 = out, the wetter one loses, the same amount together = one more chance
+    assert play((0, 3), "hose", "duck")[1] == {"winner": 0, "why": "soaked"}
+    got, end, row, _l = play((4, 3), "pistol", "hose")
+    assert end == {"winner": 1, "why": "soaked"} and row["wet"] == [5, 4]
+    got, end, row, _l = play((4, 4), "hose", "pepper")
+    assert end == {"winner": 1, "why": "soaked"} and got == [7, 6] and row["wet"] == [5, 5]
+    got, end, row, lines = play((4, 4), "soda", "duck")
+    assert end is None and got == row["wet"] == [4, 4] and row["saved"] and lines[-1] == texts.SAVED
+    assert play((4, 4), "soda", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": None, "why": "draw"}
+    assert play((1, 2), "mirror", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": 0, "why": "drier"}
+    assert play((2, 2), "mirror", "duck", log=Luck.ROUNDS - 1)[1] == {"winner": None, "why": "draw"}
+    st = Luck.new()
+    for bad in (0, 7, "3", True, 2.0):
+        _refused(Luck.pick, st, 0, {"box": bad, "ok": True})
+    _refused(Luck.pick, st, 0, {"ok": True})
+    # every box holds something else, and every pair of gadgets has its words
+    for g0 in Luck.GADGETS:
+        for g1 in Luck.GADGETS:
+            if g0 != g1:
+                for wet in ((0, 0), (2, 0), (0, 2)):
+                    play(wet, g0, g1, sneezes=1)
+    seen, wins = set(), [0, 0]
+    for _ in range(400):
+        st, end = Luck.new(), None
+        while end is None:
+            for i in (0, 1):
+                Luck.pick(st, i, Luck.bot_pick(Luck.view(st, i), i))
+            end = Luck.resolve(st)
+            row = st["log"][-1]
+            assert len(set(row["inside"])) == Luck.BOXES and all(0 <= w <= Luck.FULL for w in row["wet"])
+            seen.update(f["g"] for f in row["fx"])
+        assert len(st["log"]) <= Luck.ROUNDS
+        if end["winner"] is not None:
+            wins[end["winner"]] += 1
+    assert seen == set(Luck.GADGETS) == set(texts.GADGETS) and min(wins) > 130, wins
+    print("ok تف شانسی: every gadget, shields, the last chance, the end")
+
+
 def check_clock_rules() -> None:
     for rules in GAMES.values():
         st = rules.new()
-        rules.pick(st, 0, {"to": 3, "shot": 3, "n": 4, "ok": True})
+        rules.pick(st, 0, {"to": 3, "shot": 3, "n": 4, "box": 1, "ok": True})
         assert rules.resolve(st) is None and st["p"][1]["miss"] == 1
-        rules.pick(st, 0, {"shot": 3, "n": 5, "ok": True})
+        rules.pick(st, 0, {"shot": 3, "n": 5, "box": 2, "ok": True})
         assert rules.resolve(st) == {"winner": 0, "why": "timeout"}
         st = rules.new()
         assert rules.resolve(st) is None
@@ -431,10 +505,11 @@ def check_words() -> None:
         assert len(set(pool)) == len(pool)
         for line in pool:
             line.format(a="x", b="y", pot=3)
+    assert set(texts.DARES) == set(GAMES)
     assert set(sg.REAL_WINS) < set(texts.END) and {"timeout", "quit", "draw", "asleep"} < set(texts.END)
     from telgame_site.mini.core import clean
 
-    for line in [*texts.EMOTES.values(), *texts.END.values(), *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:
+    for line in [*texts.EMOTES.values(), *texts.GADGETS.values(), *texts.CLOUD.values(), *(x for v in texts.LUCK.values() for x in v), *texts.END.values(), *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:
         assert clean(line) == line.strip(), line       # the app shows no emoji
     print("ok the words")
 
@@ -443,6 +518,7 @@ def main() -> None:
     random.seed(4)
     check_hide()
     check_far()
+    check_luck()
     check_clock_rules()
     check_secrets()
     check_words()
