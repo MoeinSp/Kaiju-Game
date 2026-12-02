@@ -51,7 +51,7 @@
 
 /* ── top damage ── */
 .wb-top > div { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
-.wb-top > div:last-child { border-bottom: 0; } .wb-top .me { background: rgba(58,214,255,.09); }
+.wb-top > div:last-child { border-bottom: 0; } .wb-top .me { background: rgba(74,163,255,.09); }
 .wb-top .rk { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700; font-size: 13px; color: var(--muted); background: rgba(255,255,255,.05); }
 .wb-top .rk.top1 { color: #1b1203; background: var(--gold); } .wb-top .rk.top2 { color: #10151f; background: #c8d3e6; } .wb-top .rk.top3 { color: #1b0e03; background: #d58a4f; }
 .wb-top .nm { flex: 1; min-width: 0; } .wb-top .nm .cut { display: block; }

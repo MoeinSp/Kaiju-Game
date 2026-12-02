@@ -158,6 +158,54 @@
       "</div>";
   }
 
+  /* The lobby must fit between the top bar and the tab bar on every phone — «نبرد» may never need a
+     scroll. Its height is the real window (Telegram's viewport, not 100dvh, which counts the bars
+     of some webviews); the kaiju picture is sized to what is left in the middle column, and when
+     the side tiles themselves don't fit, the fit levels make everything smaller step by step. */
+  var MIN_PIC = 118;
+  function fitPic(lb, minPic) {
+    var stage = lb.querySelector(".lb-stage"); if (!stage) return true;
+    var avail = stage.clientHeight, ok = true;
+    [].forEach.call(lb.querySelectorAll(".lb-side"), function (sd) { if (sd.offsetHeight > avail + 1) ok = false; });
+    var mid = lb.querySelector(".lb-mid"), hero = mid && mid.querySelector(".lb-hero"), pic = hero && hero.querySelector(".lb-pic");
+    if (!pic) return ok;
+    var gap = parseFloat(getComputedStyle(mid).rowGap) || 0, used = 0, n = 0;
+    [].forEach.call(mid.children, function (c) {
+      if (c.classList.contains("lb-tl")) return;
+      n++; if (c !== hero) used += c.offsetHeight;
+    });
+    used += gap * Math.max(0, n - 1);
+    [].forEach.call(hero.children, function (c) {
+      if (c === pic || c.classList.contains("lb-glow")) return;
+      var cs = getComputedStyle(c); used += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+    });
+    var size = Math.floor(Math.min(avail - used - 2, mid.clientWidth, 280));
+    lb.style.setProperty("--pic", Math.max(size, 72) + "px");
+    return ok && size >= minPic;
+  }
+  function fit(root) {
+    var lb = root.querySelector(".lobby"); if (!lb || !lb.offsetParent) return;
+    var tg = window.Telegram && Telegram.WebApp, vh = window.innerHeight;
+    if (tg && tg.viewportStableHeight > 300) vh = Math.min(vh, tg.viewportStableHeight);
+    var top = lb.getBoundingClientRect().top + (window.scrollY || 0);
+    var pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    lb.classList.remove("fit-1", "fit-2", "fit-3", "fit-x");
+    lb.style.height = Math.floor(vh - top - pad) + "px";
+    for (var lv = 0; lv <= 3; lv++) {
+      if (lv) lb.classList.add("fit-" + lv);
+      if (fitPic(lb, lv >= 3 ? 96 : MIN_PIC)) return;
+    }
+    lb.classList.add("fit-x"); lb.style.setProperty("--pic", MIN_PIC + "px");
+  }
+
+  var curRefit = null, listening = false;
+  function listenResize() {
+    if (listening) return; listening = true;
+    var run = function () { if (curRefit) curRefit(); };
+    window.addEventListener("resize", run);
+    try { var tg = window.Telegram && Telegram.WebApp; if (tg && tg.onEvent) tg.onEvent("viewportChanged", function (e) { if (!e || e.isStateStable) run(); }); } catch (e) {}
+  }
+
   K.screen("home", {
     tab: "home",
     render: function (root, params, ctx) {
@@ -170,13 +218,18 @@
         if (!me0 || !ctx.alive() || !ready) return;
         var html = lobby(me0, daily);
         if (html === shown) return;
-        shown = html; root.innerHTML = html; painted();   // the screen shows its skeleton until this first draw
+        shown = html; root.innerHTML = html; fit(root); painted();   // the screen shows its skeleton until this first draw
+        // the first draw can happen before the screen is attached: fit again once it is on the page
+        requestAnimationFrame(function () { if (ctx.alive()) fit(root); }); setTimeout(function () { if (ctx.alive()) fit(root); }, 350);
         if (K.coach) setTimeout(function () {
           if (!ctx.alive()) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);
       }
+      var refit = function () { if (ctx.alive()) fit(root); else if (curRefit === refit) curRefit = null; };
+      curRefit = refit; listenResize();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
       setTimeout(function () { ready = true; draw(); }, 700);   // a slow summary must not leave the screen empty
       (K.dy && K.dy.home ? K.dy.home() : K.api.get("daily/home/")).then(function (d) {
         daily = d; ready = true; if (K.setFestival) K.setFestival(d.festival && d.festival.element); draw();

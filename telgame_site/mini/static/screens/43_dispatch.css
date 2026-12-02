@@ -13,7 +13,7 @@
 .dp-run-h { display: flex; align-items: center; gap: 11px; }
 .dp-run .fighter { margin-top: 12px; }
 .dp-run-r { margin-top: 3px; line-height: 1.8; }
-.dp-run.ready { border-color: rgba(53,212,138,.42); background: linear-gradient(135deg, rgba(53,212,138,.1), rgba(58,214,255,.04)); }
+.dp-run.ready { border-color: rgba(53,212,138,.42); background: linear-gradient(135deg, rgba(53,212,138,.1), rgba(74,163,255,.04)); }
 .dp-cancel { margin-top: 10px; height: 40px; color: var(--muted); }
 
 /* the board */

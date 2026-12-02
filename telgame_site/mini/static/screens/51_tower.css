@@ -21,7 +21,7 @@
 .tw-mile-v { font-size: 13px; margin-top: 4px; line-height: 1.8; }
 .tw-lb > div { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .tw-lb > div:last-child { border-bottom: 0; }
-.tw-lb .me { background: rgba(58,214,255,.09); }
+.tw-lb .me { background: rgba(74,163,255,.09); }
 .tw-lb .rk { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700; font-size: 13px; color: var(--muted); background: rgba(255,255,255,.05); }
 .tw-lb .rk.top1 { color: #1b1203; background: var(--gold); } .tw-lb .rk.top2 { color: #10151f; background: #c8d3e6; } .tw-lb .rk.top3 { color: #1b0e03; background: #d58a4f; }
 .tw-lb .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -31,7 +31,7 @@
 .tw-steps span { height: 26px; display: grid; place-items: center; border-radius: 8px; font-size: 10.5px; font-weight: 700; color: var(--faint); background: rgba(255,255,255,.04); border: 1px solid var(--line); }
 .tw-steps i { font-style: normal; } .tw-steps svg { width: 12px; height: 12px; }
 .tw-steps .done { color: var(--good); background: rgba(53,212,138,.1); border-color: rgba(53,212,138,.3); }
-.tw-steps .cur { color: #06131a; background: linear-gradient(135deg, var(--accent), #7fe6ff); border-color: transparent; box-shadow: 0 0 14px rgba(58,214,255,.4); }
+.tw-steps .cur { color: #06131a; background: linear-gradient(135deg, var(--accent), #7fe6ff); border-color: transparent; box-shadow: 0 0 14px rgba(74,163,255,.4); }
 .tw-steps .boss { color: var(--mythic); border-color: rgba(255,77,109,.4); }
 .tw-steps .boss.cur { color: #fff; background: linear-gradient(135deg, #ff5470, #d93056); box-shadow: 0 0 14px rgba(255,84,112,.45); }
 .tw-steps .boss.done { color: var(--good); border-color: rgba(53,212,138,.3); }

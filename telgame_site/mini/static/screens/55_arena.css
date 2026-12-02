@@ -58,7 +58,7 @@
 /* tables (season standings, league / rank rewards, chest guide) */
 .ar-table > div, .ar-guide > div { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .ar-table > div:last-child, .ar-guide > div:last-child { border-bottom: 0; }
-.ar-table .me, .ar-guide .me { background: rgba(58,214,255,.09); box-shadow: 3px 0 0 var(--accent) inset; }
+.ar-table .me, .ar-guide .me { background: rgba(74,163,255,.09); box-shadow: 3px 0 0 var(--accent) inset; }
 .ar-table .rk { width: 26px; text-align: center; font-weight: 700; color: var(--muted); }
 .ar-table .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ar-table .nm small { font-size: 11px; }
 .ar-table .cp { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; white-space: nowrap; } .ar-table .cp svg { width: 14px; height: 14px; color: var(--cup); }
@@ -79,7 +79,7 @@ button.ar-chest:active { transform: scale(.97); }
 .ar-chest.empty { justify-content: flex-start; border-style: dashed; border-color: var(--line-2); background: none; color: var(--faint); }
 .ar-chest.locked img { filter: saturate(.75) brightness(.85); }
 .ar-chest.unlocking { border-color: rgba(255,171,61,.45); }
-.ar-chest.queued { border-color: rgba(58,214,255,.4); }
+.ar-chest.queued { border-color: rgba(74,163,255,.4); }
 .ar-chest.ready { border-color: rgba(255,200,87,.6); background: linear-gradient(180deg, rgba(255,200,87,.14), var(--bg-2)); box-shadow: 0 8px 26px rgba(255,190,59,.16); }
 .ar-chest.ready img { animation: ar-bob 1.6s ease-in-out infinite; }
 @keyframes ar-bob { 50% { transform: translateY(-4px) scale(1.03); } }

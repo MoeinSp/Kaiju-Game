@@ -10,7 +10,7 @@
 .mt-xs { margin-top: 4px; }
 .rc-search { display: flex; gap: 8px; } .rc-search .input { flex: 1; min-width: 0; } .rc-search .btn { flex: none; width: 48px; padding: 0; justify-content: center; }
 .rc-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 8px; } .rc-filters::-webkit-scrollbar { display: none; }
-.rc-mail { margin-bottom: 10px; } .rc-mail.unread { border-color: rgba(58,214,255,.45); box-shadow: inset 3px 0 0 var(--accent); }
+.rc-mail { margin-bottom: 10px; } .rc-mail.unread { border-color: rgba(74,163,255,.45); box-shadow: inset 3px 0 0 var(--accent); }
 .rc-body { margin-top: 6px; line-height: 1.7; }
 .rc-row { display: flex; align-items: center; gap: 6px; padding: 8px 0; } .rc-row + .rc-row { border-top: 1px solid var(--line); }
 .rc-link { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); font-size: 12px; direction: ltr; text-align: left; word-break: break-all; }

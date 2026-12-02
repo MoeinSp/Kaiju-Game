@@ -157,7 +157,7 @@
 @keyframes cr-halo { to { box-shadow: 0 0 0 16px rgba(53,212,138,0); } }
 @keyframes cr-sheen { to { transform: translateX(-120%); } }
 .cr-fuse > button { transition: background .15s; }
-.cr-fuse > button.on { background: rgba(58,214,255,.08); }
+.cr-fuse > button.on { background: rgba(74,163,255,.08); }
 .cr-check { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1.5px solid var(--line-2); color: transparent; }
 .cr-check svg { width: 15px; height: 15px; }
 .cr-fuse > button.on .cr-check { background: var(--accent); border-color: var(--accent); color: #06131a; }

@@ -47,7 +47,7 @@
 .shs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 /* real-money store entry — sits above the daily-shop tabs */
 .st-buycta { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; overflow: hidden; border-radius: 18px;
-  border: 1px solid rgba(58,214,255,.45); background: #0a1520; color: inherit; text-align: start;
+  border: 1px solid rgba(74,163,255,.45); background: #0a1520; color: inherit; text-align: start;
   box-shadow: 0 8px 22px rgba(0,0,0,.35), inset 0 0 0 1px rgba(155,240,255,.08); }
 .st-buycta > img { width: 88px; height: 88px; object-fit: cover; flex: none; }
 .st-buycta-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 0; }
@@ -56,7 +56,7 @@
 .st-buycta-b > small svg { width: 13px; height: 13px; }
 .st-buycta-b .sm { color: var(--muted); }
 .st-buycta-go { flex: none; width: 32px; height: 32px; margin-inline-end: 10px; border-radius: 50%; display: grid; place-items: center;
-  background: rgba(58,214,255,.18); color: var(--accent); }
+  background: rgba(74,163,255,.18); color: var(--accent); }
 .st-buycta-go svg { width: 16px; height: 16px; }
 .st-buycta:active { transform: scale(.985); }
 
@@ -156,7 +156,7 @@
 .gp-amt svg { width: 22px; height: 22px; }
 .gp-sub { font-size: 11.5px; color: #e6cf98; }
 .gp-buy { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border-radius: 11px; font-family: var(--display); font-size: 18px; color: #03222c;
-  background: linear-gradient(180deg, #74eaff, #24b9e0); border: 1px solid #b9f5ff; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px rgba(58,214,255,.25); }
+  background: linear-gradient(180deg, #6fb8ff, #1f6fe0); border: 1px solid #b9f5ff; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 0 14px rgba(74,163,255,.25); }
 .gp-buy svg { width: 19px; height: 19px; }
 /* the best-value pack: across the top, picture beside the text, gold frame and a shine */
 .gp.top { grid-column: 1 / -1; flex-direction: row; border: 1.5px solid #ffc53d; box-shadow: 0 0 0 1px #8a4b00, 0 0 26px rgba(255,170,40,.25); }

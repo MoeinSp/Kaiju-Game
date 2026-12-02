@@ -20,7 +20,7 @@
 .dy-ln:not(.sub) + .dy-ln:not(.sub), .dy-ln.sub + .dy-ln:not(.sub) { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 
 /* story quest card */
-.dy-quest.done { border-color: rgba(53,212,138,.4); background: linear-gradient(135deg, rgba(53,212,138,.1), rgba(58,214,255,.05)); }
+.dy-quest.done { border-color: rgba(53,212,138,.4); background: linear-gradient(135deg, rgba(53,212,138,.1), rgba(74,163,255,.05)); }
 .dy-quest-top { display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; }
 .dy-quest-t { display: block; font-size: 15.5px; line-height: 1.5; }
 .dy-quest-d { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
@@ -70,7 +70,7 @@
 .dy-chip:active { transform: scale(.95); }
 .dy-ms { display: flex; flex-direction: column; gap: 8px; }
 .dy-mc { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: rgba(16,21,34,.9); border: 1px solid rgba(255,255,255,.08); }
-.dy-mc-ic { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--accent); background: rgba(58,214,255,.1); border: 1px solid rgba(58,214,255,.25); }
+.dy-mc-ic { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--accent); background: rgba(74,163,255,.1); border: 1px solid rgba(74,163,255,.25); }
 .dy-mc-ic svg { width: 21px; height: 21px; }
 .dy-mc-t { display: block; font-size: 14px; font-weight: 700; line-height: 1.45; }
 .dy-mc-bar { position: relative; height: 16px; margin-top: 7px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.07); }

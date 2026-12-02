@@ -94,7 +94,7 @@
 .season-autumn #season-tint { background: radial-gradient(820px 460px at 82% -120px, rgba(255,140,40,.2), transparent 60%), radial-gradient(700px 420px at 0% 34%, rgba(200,70,30,.13), transparent 60%); }
 .season-winter #season-tint { background: radial-gradient(820px 460px at 82% -120px, rgba(170,225,255,.2), transparent 60%), radial-gradient(700px 420px at 0% 34%, rgba(225,240,255,.1), transparent 60%); }
 .season-spring #season-tint { background: radial-gradient(820px 460px at 82% -120px, rgba(120,230,140,.16), transparent 60%), radial-gradient(700px 420px at 0% 34%, rgba(255,150,200,.14), transparent 60%); }
-.season-summer #season-tint { background: radial-gradient(820px 460px at 82% -120px, rgba(255,210,80,.18), transparent 60%), radial-gradient(700px 420px at 0% 34%, rgba(58,214,255,.12), transparent 60%); }
+.season-summer #season-tint { background: radial-gradient(820px 460px at 82% -120px, rgba(255,210,80,.18), transparent 60%), radial-gradient(700px 420px at 0% 34%, rgba(74,163,255,.12), transparent 60%); }
 body[data-fest] #season-tint { background: radial-gradient(820px 460px at 82% -120px, color-mix(in srgb, var(--fest) 28%, transparent), transparent 60%),
   radial-gradient(700px 420px at 0% 34%, color-mix(in srgb, var(--fest) 16%, transparent), transparent 60%); }
 

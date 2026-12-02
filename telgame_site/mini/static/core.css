@@ -13,7 +13,7 @@
 :root {
   --bg: #080b12; --bg-2: #0d111b; --surface: #131927; --surface-2: #1a2233; --surface-3: #232d42; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);
   --text: #eaf0ff; --muted: #97a2ba; --faint: #6f7a93;   /* 7.4:1 and 4.6:1 on --bg (were 6:1 and 3.2:1) */
-  --accent: #3ad6ff; --accent-2: #8f6bff; --gold: #ffc857; --good: #35d48a; --warn: #ffab3d; --bad: #ff5470;
+  --accent: #4aa3ff; --accent-2: #8f6bff; --gold: #ffc857; --good: #35d48a; --warn: #ffab3d; --bad: #ff5470;
   --common: #9aa6ba; --rare: #4a94ff; --epic: #a96bff; --legendary: #ffbe3b; --mythic: #ff4d6d;
   --titan: #2fd6c3; --cosmic: #7b5cff;
   --fire: #ff6b3d; --water: #3aa8ff; --earth: #c1915a; --electric: #ffd84a; --crystal: #7cf0e2; --plasma: #ff62d0;
@@ -41,7 +41,7 @@ body {
    whole page on every scroll frame on Android */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(900px 420px at 85% -120px, rgba(58,214,255,.13), transparent 60%),
+    radial-gradient(900px 420px at 85% -120px, rgba(74,163,255,.13), transparent 60%),
     radial-gradient(700px 380px at 0% 0%, rgba(143,107,255,.12), transparent 60%); }
 body.sheet-open { overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -98,14 +98,14 @@ nav.tabs .in { display: flex; height: var(--tabs-h); max-width: 760px; margin: 0
 nav.tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--muted); position: relative; transition: color .2s; }
 nav.tabs button svg { width: 23px; height: 23px; transition: transform .2s; }
 nav.tabs button.on { color: var(--accent); font-weight: 700; }
-nav.tabs button.on svg { transform: translateY(-2px); filter: drop-shadow(0 0 8px rgba(58,214,255,.55)); }
+nav.tabs button.on svg { transform: translateY(-2px); filter: drop-shadow(0 0 8px rgba(74,163,255,.55)); }
 nav.tabs button.on::before { content: ""; position: absolute; top: 0; width: 34px; height: 3px; border-radius: 0 0 4px 4px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 nav.tabs .dot { position: absolute; top: 9px; inset-inline-end: calc(50% - 20px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 
 /* ── panels, headings ── */
 .panel { background: linear-gradient(180deg, var(--surface), var(--bg-2)); border: 1px solid var(--line); border-radius: var(--r); }
 .panel.pad { padding: 14px; }
-.panel.glow { border-color: rgba(58,214,255,.35); background: linear-gradient(135deg, rgba(58,214,255,.11), rgba(143,107,255,.07)); }
+.panel.glow { border-color: rgba(74,163,255,.35); background: linear-gradient(135deg, rgba(74,163,255,.11), rgba(143,107,255,.07)); }
 .panel.gold { border-color: rgba(255,200,87,.4); background: linear-gradient(135deg, rgba(255,200,87,.12), rgba(255,140,60,.06)); }
 h2, .h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin: 20px 2px 10px; color: #cfd8ee; }
 h2::after, .h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(270deg, transparent, var(--line) 40%); }
@@ -129,7 +129,7 @@ h2 svg, .h2 svg { color: var(--accent); }
 .flag-scroll > .btn { flex: 0 0 auto; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 999px; font-size: 13px; white-space: nowrap; color: var(--muted); background: var(--surface); border: 1px solid var(--line); transition: all .15s; }
 .chip svg { width: 15px; height: 15px; }
-.chip.on { color: #06131a; font-weight: 700; background: linear-gradient(135deg, var(--accent), #7fe6ff); border-color: transparent; box-shadow: 0 4px 16px rgba(58,214,255,.28); }
+.chip.on { color: #06131a; font-weight: 700; background: linear-gradient(135deg, var(--accent), #7fe6ff); border-color: transparent; box-shadow: 0 4px 16px rgba(74,163,255,.28); }
 .chip.on svg { color: #06131a; }
 .seg { display: flex; padding: 3px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 10px; }
 .seg button { flex: 1; height: 32px; border-radius: 9px; font-size: 12.5px; color: var(--muted); transition: all .15s; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
@@ -141,7 +141,7 @@ h2 svg, .h2 svg { color: var(--accent); }
        color: var(--text); background: var(--surface-2); border: 1px solid var(--line-2); transition: transform .1s, filter .15s; }
 .btn:active { transform: scale(.97); filter: brightness(.92); }
 .btn svg { width: 17px; height: 17px; }
-.btn.primary { color: #06131a; border-color: transparent; background: linear-gradient(135deg, var(--accent), #7fe6ff); box-shadow: 0 6px 20px rgba(58,214,255,.25); }
+.btn.primary { color: #06131a; border-color: transparent; background: linear-gradient(135deg, var(--accent), #7fe6ff); box-shadow: 0 6px 20px rgba(74,163,255,.25); }
 .btn.gold { color: #1b1203; border-color: transparent; background: linear-gradient(135deg, #ffd66b, #ffab3d); box-shadow: 0 6px 20px rgba(255,180,60,.25); }
 .btn.danger { color: #fff; border-color: transparent; background: linear-gradient(135deg, #ff5470, #d93056); box-shadow: 0 6px 20px rgba(255,84,112,.25); }
 .btn.good { color: #04130c; border-color: transparent; background: linear-gradient(135deg, #46e39a, #2bbd79); }
@@ -206,7 +206,7 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 .stat { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 7px; text-align: center; }
 .stat svg { width: 17px; height: 17px; } .stat b { display: block; font-size: 15px; line-height: 1.35; } .stat small { font-size: 11px; color: var(--muted); }
 .stat.hp svg { color: #ff5f7e; } .stat.atk svg { color: #ff9a3d; } .stat.def svg { color: #5aa9ff; } .stat.spd svg { color: #62e6b4; }
-.pow { display: inline-flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 12px; border-radius: 12px; background: rgba(8,11,18,.72); border: 1px solid rgba(58,214,255,.35); box-shadow: 0 0 18px rgba(58,214,255,.18) inset; }
+.pow { display: inline-flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 12px; border-radius: 12px; background: rgba(8,11,18,.72); border: 1px solid rgba(74,163,255,.35); box-shadow: 0 0 18px rgba(74,163,255,.18) inset; }
 .pow b { font-size: 19px; line-height: 1.2; color: var(--accent); } .pow small { font-size: 11px; color: var(--muted); }
 
 /* ── image grid (creatures / equipment) ── */
@@ -219,7 +219,7 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 .tile.titan { --rc: var(--titan); box-shadow: 0 0 0 1.5px var(--rc), 0 6px 24px rgba(47,214,195,.28); }
 .tile.cosmic { --rc: var(--cosmic); box-shadow: 0 0 0 1.5px var(--rc), 0 0 18px rgba(123,92,255,.35), 0 6px 24px rgba(255,92,225,.2); animation: cosmicGlow 3.2s ease-in-out infinite; }
 @keyframes cosmicGlow { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
-.tile.sel { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(58,214,255,.45); }
+.tile.sel { box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(74,163,255,.45); }
 .tile.dim { opacity: .42; }
 .tile .pic { aspect-ratio: 1 / 1; width: 100%; object-fit: cover; display: block; background: #05070c; }
 .tile .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,11,18,.25) 0%, transparent 28%, transparent 46%, rgba(8,11,18,.96) 100%); pointer-events: none; }
@@ -257,7 +257,7 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 .search svg { position: absolute; inset-inline-start: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--faint); }
 .search input, .input { width: 100%; height: 44px; padding: 0 14px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; outline: none; }
 .search input { padding-inline-start: 42px; }
-.search input:focus, .input:focus { border-color: rgba(58,214,255,.5); box-shadow: 0 0 0 3px rgba(58,214,255,.12); }
+.search input:focus, .input:focus { border-color: rgba(74,163,255,.5); box-shadow: 0 0 0 3px rgba(74,163,255,.12); }
 .search input::placeholder, .input::placeholder { color: var(--faint); }
 .count { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 2px 2px 10px; }
 .stepper { display: inline-flex; align-items: center; gap: 0; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); overflow: hidden; }
@@ -309,7 +309,7 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 @keyframes sk { to { transform: translateX(100%); } }
 @keyframes sh { to { background-position: -220% 0; } }
 .note { text-align: center; font-size: 11.5px; color: var(--faint); margin: 18px 0 0; }
-.callout { display: flex; gap: 10px; padding: 11px 13px; border-radius: 13px; font-size: 13px; color: #cfd8ee; background: rgba(58,214,255,.07); border: 1px solid rgba(58,214,255,.22); }
+.callout { display: flex; gap: 10px; padding: 11px 13px; border-radius: 13px; font-size: 13px; color: #cfd8ee; background: rgba(74,163,255,.07); border: 1px solid rgba(74,163,255,.22); }
 .callout svg { width: 18px; height: 18px; color: var(--accent); margin-top: 2px; }
 .callout.warn { background: rgba(255,171,61,.08); border-color: rgba(255,171,61,.3); } .callout.warn svg { color: var(--warn); }
 .callout.good { background: rgba(53,212,138,.08); border-color: rgba(53,212,138,.3); } .callout.good svg { color: var(--good); }
@@ -407,7 +407,7 @@ nav.tabs .dot.live { top: 11px; min-width: 9px; width: 9px; height: 9px; padding
 /* ───────── game skin (2026-10): a living background, glossier panels, a raised «نبرد» tab ───────── */
 body::before {
   background:
-    radial-gradient(900px 480px at 85% -140px, rgba(58,214,255,.16), transparent 60%),
+    radial-gradient(900px 480px at 85% -140px, rgba(74,163,255,.16), transparent 60%),
     radial-gradient(760px 420px at -5% 8%, rgba(143,107,255,.16), transparent 60%),
     radial-gradient(700px 520px at 50% 115%, rgba(255,77,109,.10), transparent 60%),
     repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 34px),
@@ -440,98 +440,6 @@ nav.tabs button:active .ti { transform: scale(.88); }
 nav.tabs .dot { top: 5px; inset-inline-end: calc(50% - 25px); z-index: 3; box-shadow: 0 0 0 2px #090c15; }
 nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 
-/* ── states: a little tighter, and the text may wrap nicely ── */
-.state { line-height: 1.8; text-wrap: balance; }
-.state .btn { min-width: 150px; }
-
-/* ── small phones (320–380 px wide) ── */
-@media (max-width: 380px) {
-  .hud .in { gap: 5px; padding-inline: 10px; }
-  .res { flex: 1 1 auto; justify-content: center; gap: 4px; height: 30px; padding: 0 7px 0 6px; font-size: 12px; }
-  .res svg { width: 14px; height: 14px; }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
-  .hub { gap: 8px; } .hubtile { min-height: 104px; padding: 10px; } .hubtile b { font-size: 14px; }
-  .btn { padding: 0 14px; } .btn.sm { padding: 0 10px; }
-  .btns { gap: 7px; }
-  .stats { gap: 6px; } .stat b { font-size: 14px; }
-  .hero .ttl { font-size: 18px; } .sheet .ttl { font-size: 19px; }
-  .tiles { gap: 8px; } .info { padding: 10px; gap: 9px; } .info b { font-size: 14px; }
-  nav.tabs { padding-inline: 2px; } nav.tabs button { font-size: 10.5px; }
-}
-@media (max-width: 340px) {
-  .res small { display: none; }           /* «30/30» → «30»: all five numbers stay on screen at 320 px */
-  .tiles.c3 { grid-template-columns: repeat(2, 1fr); }
-  .versus { gap: 4px; } .versus .vs { width: 32px; height: 32px; font-size: 11.5px; }
-}
-/* a phone held sideways: the notch is at the side */
-@media (orientation: landscape) {
-  .hud .in, .topbar, nav.tabs .in { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
-}
-
-/* ── browsers without color-mix() (iOS < 16.2, old Android WebViews): plain fallbacks ── */
-@supports not (color: color-mix(in srgb, red 50%, blue)) {
-  .tag { background: rgba(255,255,255,.07); }
-  .list .ic, .ico-box, .info .ic { background: rgba(255,255,255,.07); }
-  .hubtile::before { background: linear-gradient(180deg, rgba(8,11,18,.35) 0%, rgba(8,11,18,.55) 45%, rgba(8,11,18,.96) 100%); }
-  .hubtile .hi, .el { border-color: var(--line-2); }
-  .tile.common { --rc: rgba(154,166,186,.55); }
-}
-
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .sk::after { display: none; } }
-
-/* ───────── «فرم سیاه» (game/shadow.py): the animated dark aura, thicker per level ───────── */
-.shadow { --sh: .55; position: relative; }
-.shadow.s2 { --sh: .7; } .shadow.s3 { --sh: .85; } .shadow.s4 { --sh: 1; } .shadow.s5 { --sh: 1.2; }
-.tile.shadow, .hero.shadow .art, .fighter.shadow > img.tile {
-  box-shadow: 0 0 0 1.5px rgba(176, 110, 255, .9), 0 0 calc(18px * var(--sh)) rgba(150, 80, 255, calc(.55 * var(--sh))) !important;
-  animation: shadowPulse 2.6s ease-in-out infinite;
-}
-.tile.shadow, .hero.shadow .art { overflow: hidden; }
-@keyframes shadowPulse {
-  0%, 100% { box-shadow: 0 0 0 1.5px rgba(176,110,255,.85), 0 0 calc(14px * var(--sh)) rgba(150,80,255,calc(.45 * var(--sh))); }
-  50% { box-shadow: 0 0 0 1.5px rgba(214,170,255,1), 0 0 calc(30px * var(--sh)) rgba(170,90,255,calc(.85 * var(--sh))); }
-}
-.shadow .aura { position: absolute; inset: 0; pointer-events: none; z-index: 1;
-  background: radial-gradient(120% 90% at 50% 110%, rgba(110, 40, 200, calc(.55 * var(--sh))), transparent 60%),
-              radial-gradient(90% 60% at 50% -10%, rgba(60, 10, 120, calc(.5 * var(--sh))), transparent 70%);
-  mix-blend-mode: screen; }
-.shadow .aura i { position: absolute; bottom: -20%; width: 46%; height: 70%; border-radius: 50%;
-  background: radial-gradient(circle, rgba(170, 100, 255, calc(.45 * var(--sh))), transparent 65%);
-  filter: blur(6px); animation: shadowSmoke 4.5s ease-in-out infinite; }
-.shadow .aura i:nth-child(1) { left: -6%; animation-delay: 0s; }
-.shadow .aura i:nth-child(2) { left: 30%; animation-delay: 1.4s; }
-.shadow .aura i:nth-child(3) { right: -6%; animation-delay: 2.8s; }
-@keyframes shadowSmoke {
-  0% { transform: translateY(20%) scale(.8); opacity: 0; }
-  40% { opacity: 1; }
-  100% { transform: translateY(-75%) scale(1.25); opacity: 0; }
-}
-.shadow .shadow-tag { position: absolute; top: 6px; inset-inline-start: 6px; z-index: 2; padding: 2px 8px; border-radius: 999px;
-  font-size: 10.5px; font-weight: 700; color: #ecdcff; background: rgba(28, 10, 52, .82); border: 1px solid rgba(186, 128, 255, .8);
-  box-shadow: 0 0 10px rgba(160, 90, 255, .6); text-shadow: 0 0 6px rgba(200, 150, 255, .9); }
-.hero.shadow .art { position: relative; }
-.hero.shadow .shadow-tag { top: 10px; font-size: 12px; }
-.fighter.shadow .nm { color: #e3ccff; text-shadow: 0 0 8px rgba(170, 100, 255, .7); }
-.cr-head.shadow { border-color: rgba(176, 110, 255, .55); background: linear-gradient(160deg, rgba(90, 40, 170, .22), transparent 70%); }
-@media (prefers-reduced-motion: reduce) { .shadow, .shadow .aura i { animation: none !important; } }
-
-/* ───────── game skin (2026-10): a living background, glossier panels, a raised «نبرد» tab ───────── */
-body::before {
-  background:
-    radial-gradient(900px 480px at 85% -140px, rgba(58,214,255,.16), transparent 60%),
-    radial-gradient(760px 420px at -5% 8%, rgba(143,107,255,.16), transparent 60%),
-    radial-gradient(700px 520px at 50% 115%, rgba(255,77,109,.10), transparent 60%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 34px),
-    linear-gradient(180deg, #0a0e18, #070910 60%, #0a0812);
-}
-body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(140% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.55)); }
-.panel { background: linear-gradient(180deg, rgba(30,39,58,.92), rgba(13,17,27,.94)); border-color: rgba(255,255,255,.085);
-  box-shadow: 0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
-.hud { background: linear-gradient(180deg, rgba(8,11,18,.92), rgba(8,11,18,.78)); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
-
-
 /* ── hubs (battle / base / more), game style — K.renderHub in core.js ── */
 .hubx { position: relative; margin: -12px calc(-1 * max(14px, env(safe-area-inset-left, 0px))) 0; padding: 14px max(14px, env(safe-area-inset-left, 0px)) 6px;
   min-height: calc(100dvh - var(--hud-h) - var(--safe-top) - var(--tabs-h) - var(--safe-bottom) - 30px); overflow: hidden; }
@@ -540,7 +448,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .hubx > :not(.hx-bg) { position: relative; z-index: 2; }
 .hubx img.bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
 .hx-head { display: flex; flex-direction: column; gap: 1px; margin: 0 2px 12px; }
-.hx-head b { font-size: 25px; font-weight: 800; line-height: 1.3; text-shadow: 0 3px 12px #000, 0 0 22px rgba(58,214,255,.3); }
+.hx-head b { font-size: 25px; font-weight: 800; line-height: 1.3; text-shadow: 0 3px 12px #000, 0 0 22px rgba(74,163,255,.3); }
 .hx-head span { font-size: 12.5px; color: #c9d2e6; text-shadow: 0 1px 4px #000; }
 .hx-ic { position: absolute; top: 12px; inset-inline-start: 12px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 13px; color: var(--tc);
   background: rgba(8,11,18,.72); border: 1px solid color-mix(in srgb, var(--tc) 55%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--tc) 30%, transparent); }
@@ -584,7 +492,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 
 /* «بیشتر»: app-like icons under each group title */
 .hx-gh { display: flex; align-items: center; gap: 8px; margin: 14px 2px 10px; font-size: 14.5px; font-weight: 800; }
-.hx-gh svg { width: 18px; height: 18px; color: var(--accent); filter: drop-shadow(0 0 6px rgba(58,214,255,.5)); }
+.hx-gh svg { width: 18px; height: 18px; color: var(--accent); filter: drop-shadow(0 0 6px rgba(74,163,255,.5)); }
 .hx-gh::after { content: ""; flex: 1; height: 1px; background: linear-gradient(270deg, rgba(255,255,255,.2), transparent); }
 .hubx > .hx-gh:first-of-type { margin-top: 2px; }
 .hx-drawer { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
@@ -758,10 +666,10 @@ svg.i.art { fill: none; stroke: none; width: 1.3em; height: 1.3em; vertical-alig
   background: var(--elc, transparent); box-shadow: 0 0 10px 1px var(--elc, transparent); opacity: .9; }
 .tile .rl { display: block; font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: .2px; opacity: .95; text-shadow: 0 1px 2px #000; }
 /* while the picture loads (or when it never comes): a dark kaiju silhouette over a glow in the element's colour */
-.tile[data-el] { background: radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--elc, #3ad6ff) 34%, transparent), transparent 62%) center / 100% 100% no-repeat,
+.tile[data-el] { background: radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--elc, #4aa3ff) 34%, transparent), transparent 62%) center / 100% 100% no-repeat,
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23141a29' d='M20 90 26 64C17 58 15 46 22 38L17 25 28 31C32 23 40 19 48 21L52 10 56 21C66 21 75 29 75 40L87 35 81 48C85 56 83 66 74 70L79 90H66L62 75H40L35 90Z'/%3E%3Ccircle cx='42' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3Ccircle cx='58' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center 42% / 64% auto no-repeat, #05070c; }
 .tile[data-el] .pic { background: transparent; }
-.hero[data-el] .art { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--elc, #3ad6ff) 30%, transparent), transparent 60%),
+.hero[data-el] .art { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--elc, #4aa3ff) 30%, transparent), transparent 60%),
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23141a29' d='M20 90 26 64C17 58 15 46 22 38L17 25 28 31C32 23 40 19 48 21L52 10 56 21C66 21 75 29 75 40L87 35 81 48C85 56 83 66 74 70L79 90H66L62 75H40L35 90Z'/%3E%3Ccircle cx='42' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3Ccircle cx='58' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center 45% / auto 70% no-repeat, #05070c; }
 
 /* mythic: a gradient frame that keeps turning (a static one where @property is not supported) */
@@ -888,80 +796,160 @@ button.panel:active { transform: translateY(2px); filter: brightness(1.1); box-s
   .state .big, .loot .burst { box-shadow: 0 0 0 4px #0b0f18, inset 0 2px 0 rgba(255,255,255,.14); }
 }
 
-/* ═════════ theme «آزمایشگاه نئونی» (2026-10-22): one look for the whole app ═════════
-   A dark navy-teal lab lit by one neon colour. Colour now carries meaning only:
-     cyan  (--accent) = the action / the open or chosen thing      gold = a reward
-     red   = danger and fights                                       element / rarity colours = monster cards only
-   Buttons are lit glass with a neon edge (no thick 3D lips); the scene art is toned to the lab's
-   teal so photos from different sets read as one place. Loaded last: overrides the skins above. */
-:root { --neon: #3ad6ff; --neon-hi: #9bf0ff; --neon-deep: #0b5f7a; --lab: #050a10; --glass: rgba(10,20,32,.9); --glass-line: rgba(58,214,255,.18); }
+/* ═════════ theme «لابی» (2026-12): the whole app in the home lobby's look ═════════
+   Dark navy cards with a hairline edge, bright 3D keys (blue = the action / the open thing,
+   gold = a reward, green = confirm, red = a fight or a risk), gold accents for what matters,
+   and every hub tile in its own colour. Replaces the one-colour neon lab: same classes, no new
+   endless animations or drop-shadow filters (99_perf.css). Loaded last: overrides the skins above. */
+:root { --bg: #0a0e19; --accent: #4aa3ff; --card: rgba(18,24,39,.92); --card-hi: rgba(26,34,54,.94); --card-line: rgba(255,255,255,.08);
+  --key: #3b95ff; --key-2: #1f6fe0; --key-lip: #164f9e; --hi: #ffc531; --mute: #8d98b3;
+  --neon: var(--accent); --glass: var(--card); --glass-line: var(--card-line); --lab: var(--bg); }
+html { background: var(--bg); }
 
-/* the page: navy-teal with a faint hologram grid */
+/* the page: deep navy, a blue glow from the top corner and a violet one from the side — no grid */
 body::before {
   background:
-    radial-gradient(900px 500px at 80% -160px, rgba(58,214,255,.16), transparent 62%),
-    radial-gradient(700px 460px at 0% 30%, rgba(20,160,170,.10), transparent 62%),
-    repeating-linear-gradient(0deg, rgba(58,214,255,.045) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(90deg, rgba(58,214,255,.045) 0 1px, transparent 1px 32px),
-    linear-gradient(180deg, #071019, #050a10 55%, #04080d);
+    radial-gradient(900px 520px at 85% -170px, rgba(74,163,255,.2), transparent 62%),
+    radial-gradient(760px 480px at -12% 12%, rgba(143,107,255,.15), transparent 62%),
+    radial-gradient(820px 560px at 50% 125%, rgba(255,197,49,.07), transparent 60%),
+    linear-gradient(180deg, #0d1324, #0a0f1c 50%, #090c16);
 }
-#season-tint { opacity: .45; }
+body::after { background: radial-gradient(140% 90% at 50% 40%, transparent 60%, rgba(0,0,0,.4)); }
+#season-tint { opacity: .4; }
 
-/* scene art (lobby, hubs): toned to the lab's teal, a scanline sheen on top */
-.hx-bg::before { content: ""; position: absolute; inset: 0; z-index: 0; background: #0b5966; mix-blend-mode: color; opacity: .22; pointer-events: none; }
-.hx-bg::after { background: linear-gradient(180deg, rgba(5,10,16,.35), rgba(5,10,16,.66) 45%, var(--lab) 100%),
-  repeating-linear-gradient(0deg, rgba(155,240,255,.035) 0 1px, transparent 1px 4px); }
+/* scene art (hubs): the real colours of the picture, fading into the page */
+.hx-bg::before { content: none; }
+.hx-bg::after { background: linear-gradient(180deg, rgba(10,14,25,.18), rgba(10,14,25,.52) 45%, var(--bg) 100%); }
+.hubx-battle .hx-bg::after { background: linear-gradient(180deg, rgba(10,14,25,.3), rgba(10,14,25,.55) 40%, rgba(10,14,25,.74) 75%, var(--bg)); }
+.hx-head b { text-shadow: 0 3px 12px rgba(0,0,0,.8); }
+.hx-head span { color: #c9d2e6; }
 
-/* glass panels with a hairline neon edge */
-.panel { background: linear-gradient(180deg, rgba(14,26,40,.94), rgba(8,15,24,.95)); border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 rgba(155,240,255,.07), 0 8px 22px rgba(0,0,0,.35); }
-.panel.glow { border-color: rgba(58,214,255,.5); background: linear-gradient(180deg, rgba(14,48,64,.92), rgba(8,20,30,.95));
-  box-shadow: inset 0 1px 0 rgba(155,240,255,.14), 0 0 20px rgba(58,214,255,.16); }
-.panel.gold { border-color: rgba(255,200,87,.5); box-shadow: inset 0 1px 0 rgba(255,225,150,.14), 0 0 18px rgba(255,190,59,.12); }
-button.panel:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(155,240,255,.07), 0 0 0 1px rgba(58,214,255,.3); }
-.banner { border: 1px solid var(--glass-line); box-shadow: inset 0 1px 0 rgba(155,240,255,.1), 0 8px 22px rgba(0,0,0,.4); }
+/* top bar: a dark strip, the back key a navy square */
+.topbar { background: linear-gradient(180deg, rgba(10,14,25,.97), rgba(10,14,25,.86)); border-bottom: 1px solid rgba(255,255,255,.06); box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+.topbar .back, .iconbtn, .sheet .x { color: #fff; background: var(--card-hi); border: 1px solid rgba(255,255,255,.1); border-radius: 12px;
+  box-shadow: 0 2px 0 rgba(0,0,0,.45); transition: transform .1s var(--ease); }
+.topbar .back:active, .iconbtn:active, .sheet .x:active { transform: scale(.92); box-shadow: none; }
 
-/* buttons: lit glass. primary = the action, gold = take a reward, danger = a fight / a risk */
-.btn { color: #d6f6ff; background: var(--glass); border: 1px solid rgba(58,214,255,.26); text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(155,240,255,.08), 0 4px 12px rgba(0,0,0,.3); }
-.btn:active { transform: translateY(1px) scale(.99); background: rgba(58,214,255,.12); box-shadow: inset 0 1px 0 rgba(155,240,255,.08); }
-.btn.primary, .btn.good { color: #03222c; background: linear-gradient(180deg, #74eaff, #24b9e0); border: 1px solid #b9f5ff; text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 1px rgba(58,214,255,.25), 0 6px 18px rgba(58,214,255,.3); }
-.btn.gold { color: #3a2600; background: linear-gradient(180deg, #ffdf86, #eaa82a); border: 1px solid #fff1c4; text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 6px 18px rgba(255,190,59,.28); }
-.btn.danger { color: #fff; background: linear-gradient(180deg, #ff6f8c, #d92f58); border: 1px solid #ffb8c6; text-shadow: 0 1px 0 rgba(90,0,25,.4);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 18px rgba(255,60,100,.28); }
-.btn.primary:active, .btn.good:active, .btn.gold:active, .btn.danger:active { transform: translateY(1px) scale(.99); filter: brightness(.95); box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
-.btn.ghost { background: transparent; border-color: var(--glass-line); box-shadow: none; }
-.btn .cost { background: rgba(0,0,0,.18); box-shadow: none; }
+/* cards */
+.panel { background: linear-gradient(180deg, var(--card-hi), var(--card)); border: 1px solid var(--card-line); border-radius: 18px;
+  box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+.panel.glow { border-color: rgba(74,163,255,.42); background: linear-gradient(180deg, rgba(36,80,150,.5), var(--card) 72%); box-shadow: 0 8px 22px rgba(31,111,224,.16); }
+.panel.gold { border-color: rgba(255,197,49,.42); background: linear-gradient(180deg, rgba(120,86,14,.42), var(--card) 72%); box-shadow: 0 8px 22px rgba(255,176,32,.1); }
+button.panel { transition: transform .12s var(--ease); }
+button.panel:active { transform: scale(.98); filter: none; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+.banner { border: 1px solid var(--card-line); border-radius: 18px; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
 
-/* the open / chosen thing: neon cyan everywhere (tabs, chips, section keys, fields) */
-.seg { background: rgba(4,9,15,.85); border-color: var(--glass-line); }
-.seg button.on, .chip.on { color: #dffaff; background: rgba(58,214,255,.16); border: 1px solid rgba(58,214,255,.7); text-shadow: none;
-  box-shadow: inset 0 0 12px rgba(58,214,255,.18), 0 0 12px rgba(58,214,255,.25); }
-.chip.on svg { color: var(--neon); }
-.chip { background: var(--glass); border-color: var(--glass-line); box-shadow: none; }
-.h2 > svg.i:first-child { color: var(--neon); background: rgba(58,214,255,.12); border: 1px solid rgba(58,214,255,.45); box-shadow: 0 0 10px rgba(58,214,255,.2); }
-.h2::after { background: linear-gradient(270deg, transparent, rgba(58,214,255,.28) 30%, rgba(58,214,255,.12) 80%, transparent); height: 1px; }
-.search input:focus, .input:focus { border-color: var(--neon); box-shadow: inset 0 2px 5px rgba(0,0,0,.55), 0 0 0 3px rgba(58,214,255,.18); }
-.list > button:active { background: rgba(58,214,255,.08); }
-.topbar .back, .iconbtn, .sheet .x { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: none; }
-.stat { background: rgba(10,20,32,.85); border-color: var(--glass-line); box-shadow: none; }
-.sheet .box { background: linear-gradient(180deg, #0d1b28 0, #08121c 160px, #060c13); border-top: 1px solid rgba(58,214,255,.4); }
-.sheet .art::after { background: linear-gradient(180deg, transparent 55%, #08121c); }
-.toast { background: rgba(10,20,32,.96); border-color: var(--glass-line); box-shadow: 0 10px 24px rgba(0,0,0,.5); }
+/* buttons: bright 3D keys on a darker lip, pressed down when tapped */
+.btn { color: #fff; border-radius: 14px; background: linear-gradient(180deg, #2c3854, #1d2639); border: 1px solid rgba(255,255,255,.1); text-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 3px 0 #0a0e18; transition: transform .08s, box-shadow .08s; }
+.btn:active { transform: translateY(2px); background: linear-gradient(180deg, #2c3854, #1d2639); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 0 #0a0e18; }
+.btn.primary, .btn.good, .btn.gold, .btn.danger { font-family: var(--display); font-weight: 400; letter-spacing: .2px; border: 1px solid rgba(255,255,255,.25); }
+.btn.primary { color: #fff; background: linear-gradient(180deg, #4aa3ff, #1f6fe0); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 0 #164f9e, 0 8px 18px rgba(31,111,224,.28); }
+.btn.good { color: #fff; background: linear-gradient(180deg, #3fd277, #1c9450); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 4px 0 #0d5a2a, 0 8px 18px rgba(40,180,90,.24); }
+.btn.gold { color: #3a2600; background: linear-gradient(180deg, #ffd65e, #ffb020); border-color: rgba(255,240,190,.6); text-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 0 #9a6200, 0 8px 18px rgba(255,176,32,.24); }
+.btn.danger { color: #fff; background: linear-gradient(180deg, #ff6b7d, #e0354b); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 4px 0 #8c1a2a, 0 8px 18px rgba(224,53,75,.26); }
+.btn.primary:active { transform: translateY(3px); filter: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 0 #164f9e; }
+.btn.good:active { transform: translateY(3px); filter: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 #0d5a2a; }
+.btn.gold:active { transform: translateY(3px); filter: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 0 #9a6200; }
+.btn.danger:active { transform: translateY(3px); filter: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 #8c1a2a; }
+.btn.lg { border-radius: 18px; }
+.btn.lg.primary { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 0 #164f9e, 0 10px 24px rgba(31,111,224,.32); }
+.btn.lg.good { box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 6px 0 #0d5a2a, 0 10px 24px rgba(40,180,90,.26); }
+.btn.lg.gold { box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 0 #9a6200, 0 10px 24px rgba(255,176,32,.26); }
+.btn.lg.danger { box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 6px 0 #8c1a2a, 0 10px 24px rgba(224,53,75,.28); }
+.btn.lg:active { transform: translateY(4px); }
+.btn.ghost { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.12); box-shadow: none; }
+.btn.ghost:active { transform: scale(.97); background: rgba(255,255,255,.07); box-shadow: none; }
+.btn .cost { background: rgba(0,0,0,.22); box-shadow: none; text-shadow: none; }
+.btn:disabled { filter: grayscale(.5); box-shadow: none; }
 
-/* hubs and the battle map: one neon colour for every mode */
-.shs-card { --tc: var(--neon) !important; }
-.mp-node { --tc: var(--neon) !important; }   /* the map keeps one colour; the picture tiles show their own art */
-.mp-lines path { stroke: rgba(58,214,255,.75); }
-.mp-lines path.glow { stroke: rgba(58,214,255,.14); }
-.mp-name { background: rgba(6,14,22,.88); }
-.hx-go { color: #03222c; background: linear-gradient(180deg, #74eaff, #24b9e0); box-shadow: 0 0 12px rgba(58,214,255,.35); text-shadow: none; }
+/* the open / chosen thing: the blue key of the lobby's mode tabs */
+.seg { padding: 4px; gap: 4px; border-radius: 14px; background: rgba(8,11,20,.85); border: 1px solid var(--card-line); box-shadow: none; }
+.seg button { height: 34px; border-radius: 10px; color: var(--mute); font-weight: 800; border: 0; }
+.seg button.on { color: #fff; background: linear-gradient(180deg, #3b95ff, #2276e8); border: 0; text-shadow: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 10px rgba(34,118,232,.3); }
+.chip { color: #c9d2e6; background: var(--card); border: 1px solid rgba(255,255,255,.1); box-shadow: none; }
+.chip.on { color: #fff; background: linear-gradient(180deg, #3b95ff, #2276e8); border-color: transparent; text-shadow: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 10px rgba(34,118,232,.28); }
+.chip.on svg { color: #fff; }
+.chip:active { transform: scale(.95); box-shadow: none; }
 
-/* the result screen: the gold stays for the win, the button is the action colour */
-.rs .rs-btn { color: #03222c; background: linear-gradient(180deg, #74eaff, #1fb2db); border: 1px solid #b9f5ff; text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 26px rgba(58,214,255,.4); }
-.rs .rs-btn:active { transform: translateY(1px); box-shadow: 0 0 14px rgba(58,214,255,.3); }
-body .rs.lose .rs-btn { background: linear-gradient(180deg, #74eaff, #1fb2db); border-color: #b9f5ff; box-shadow: 0 0 22px rgba(58,214,255,.3); text-shadow: none; }
-body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(10,40,56,.86), rgba(3,6,10,.96)); }
+/* section titles: the icon on a small blue key, a hairline after */
+.h2 > svg.i:first-child { box-sizing: border-box; width: 26px; height: 26px; padding: 5px; border-radius: 9px; color: #fff; filter: none; border: 0;
+  background: linear-gradient(180deg, #4aa3ff, #1f6fe0); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 2px 0 #164f9e; }
+.h2::after { height: 1px; background: linear-gradient(270deg, transparent, rgba(255,255,255,.12) 30%, rgba(255,255,255,.05) 85%, transparent); }
+.h2 .more { color: var(--hi); font-weight: 700; }
+
+/* list rows and info boxes: coloured icon squares, quiet dividers */
+.list > * { border-bottom: 1px solid rgba(255,255,255,.06); box-shadow: none; }
+.list > *:last-child { border-bottom: 0; }
+.list > button:active { background: rgba(74,163,255,.07); }
+.list .ic, .ico-box, .info .ic { border-radius: 12px; background: color-mix(in srgb, currentColor 17%, #111726);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent); }
+.list .ic svg, .ico-box svg, .info .ic svg { filter: none; }
+.list .chev { width: auto; height: auto; border-radius: 0; color: #5d6880; background: none; box-shadow: none; }
+.info b { font-family: var(--display); font-weight: 400; font-size: 17px; }
+.info small { color: var(--mute); }
+
+/* fields */
+.search input, .input { background: rgba(6,9,17,.82); border: 1px solid rgba(255,255,255,.1); border-radius: 13px; box-shadow: none; }
+.search input:focus, .input:focus { border-color: #4aa3ff; box-shadow: 0 0 0 3px rgba(74,163,255,.18); }
+.stepper { background: rgba(6,9,17,.82); border: 1px solid rgba(255,255,255,.1); box-shadow: none; }
+.stepper button { background: var(--card-hi); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 2px 0 rgba(0,0,0,.45); }
+.stepper button:active { transform: translateY(2px); box-shadow: none; }
+
+/* bars: a soft track, a bright fill (blue by default, gold / green / red by kind) */
+.progress { background: rgba(255,255,255,.08); box-shadow: none; }
+.progress > i { background: linear-gradient(270deg, #3b95ff, #6fc0ff); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+.progress.gold > i { background: linear-gradient(270deg, #ff9f1a, #ffc531); }
+.progress.good > i { background: linear-gradient(270deg, #22c55e, #4ade80); }
+
+/* stat boxes */
+.stat { background: rgba(8,11,20,.55); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; box-shadow: none; }
+.stat small { color: var(--mute); }
+
+/* notes */
+.callout { border-radius: 14px; box-shadow: none; }
+
+/* empty / locked states and rewards: a medallion */
+.state .big { background: radial-gradient(circle at 50% 35%, #233052, #10162a); box-shadow: 0 0 0 4px rgba(10,14,25,.9), 0 0 20px color-mix(in srgb, currentColor 30%, transparent); }
+.loot .it { background: var(--card-hi); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+
+/* bottom sheets: a navy card sliding up */
+.sheet .box { background: linear-gradient(180deg, #172036 0, #10162a 200px, #0c111e); border-top: 1px solid rgba(255,255,255,.12); border-radius: 24px 24px 0 0;
+  box-shadow: 0 -14px 34px rgba(0,0,0,.55); }
+.sheet .art::after { background: linear-gradient(180deg, transparent 55%, #10162a); }
+.sheet .foot { background: linear-gradient(180deg, transparent, #0c111e 30%); }
+.sheet .grab { width: 44px; height: 5px; background: rgba(255,255,255,.2); box-shadow: none; }
+
+/* toasts */
+.toast { background: rgba(20,27,44,.97); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
+.toast.err { border-color: rgba(255,77,94,.55); }
+
+/* hubs: every tile in its own colour again; the map's path is gold */
+.mp-name { background: rgba(14,19,32,.92); border-color: color-mix(in srgb, var(--tc) 50%, rgba(255,255,255,.1)); }
+.mp-lines path { stroke: rgba(255,214,120,.72); }
+.mp-lines path.glow { stroke: rgba(255,190,80,.14); }
+.hx-gh svg { color: var(--hi); filter: none; }
+.hx-gh::after { background: linear-gradient(270deg, rgba(255,255,255,.14), transparent); }
+.hx-ic { background: rgba(8,11,20,.72); box-shadow: none; }
+.hx-ic svg { filter: none; }
+.hx-badge { background: #ff4d5e; box-shadow: 0 0 0 2px #0b0f1a; }
+.hx-badge.live { background: #3ddc84; }
+.hx-hcard { border-radius: 20px; box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06); }
+
+/* the result screen: gold for the win, the action key is blue */
+.rs .rs-btn { color: #fff; background: linear-gradient(180deg, #4aa3ff, #1f6fe0); border: 1px solid rgba(255,255,255,.25); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 0 #164f9e, 0 10px 24px rgba(31,111,224,.32); }
+.rs .rs-btn:active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 #164f9e; }
+body .rs.lose .rs-btn { background: linear-gradient(180deg, #4aa3ff, #1f6fe0); border-color: rgba(255,255,255,.25); text-shadow: 0 1px 2px rgba(0,0,0,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 0 #164f9e; }
+body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(24,32,56,.88), rgba(6,8,14,.96)); }
+
+/* browsers without color-mix(): plain squares */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .list .ic, .ico-box, .info .ic { background: rgba(255,255,255,.07); box-shadow: none; }
+  .mp-name { border-color: rgba(255,255,255,.14); }
+}
