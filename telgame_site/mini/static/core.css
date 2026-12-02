@@ -204,10 +204,10 @@ button.busy, [data-act].busy { pointer-events: none; }   /* anything tappable th
 /* ── stats (creature) ── */
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .stat { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 7px; text-align: center; }
-.stat svg { width: 17px; height: 17px; } .stat b { display: block; font-size: 15px; line-height: 1.35; } .stat small { font-size: 10.5px; color: var(--muted); }
+.stat svg { width: 17px; height: 17px; } .stat b { display: block; font-size: 15px; line-height: 1.35; } .stat small { font-size: 11px; color: var(--muted); }
 .stat.hp svg { color: #ff5f7e; } .stat.atk svg { color: #ff9a3d; } .stat.def svg { color: #5aa9ff; } .stat.spd svg { color: #62e6b4; }
 .pow { display: inline-flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 12px; border-radius: 12px; background: rgba(8,11,18,.72); border: 1px solid rgba(58,214,255,.35); box-shadow: 0 0 18px rgba(58,214,255,.18) inset; }
-.pow b { font-size: 19px; line-height: 1.2; color: var(--accent); } .pow small { font-size: 10px; color: var(--muted); }
+.pow b { font-size: 19px; line-height: 1.2; color: var(--accent); } .pow small { font-size: 11px; color: var(--muted); }
 
 /* ── image grid (creatures / equipment) ── */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
@@ -579,7 +579,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .hx-card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(8,11,18,.25), rgba(8,11,18,.55) 45%, rgba(8,11,18,.95)); }
 .hx-card .hx-ic { top: 14px; inset-inline-start: calc(50% - 18px); width: 36px; height: 36px; border-radius: 12px; }
 .hx-card b { font-size: 13.5px; line-height: 1.35; text-shadow: 0 1px 6px #000; }
-.hx-card small { font-size: 10px; color: #c5cee2; }
+.hx-card small { font-size: 11px; color: #c5cee2; }
 .hx-card .hx-badge { top: 8px; inset-inline-end: 8px; }
 
 /* «بیشتر»: app-like icons under each group title */
@@ -596,6 +596,17 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .hx-thumb .hx-ic { position: static; width: 38px; height: 38px; background: rgba(8,11,18,.55); }
 .hx-app b { max-width: 100%; font-size: 11.5px; font-weight: 700; line-height: 1.3; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hx-app .hx-badge { top: -5px; inset-inline-end: 2px; }
+/* a tile with a picture: the art itself, bright, in a neutral frame (like the home tiles) */
+.hx-thumb.pic { border: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.13), inset 0 0 0 2px rgba(0,0,0,.4), 0 6px 12px rgba(0,0,0,.45); }
+.hx-thumb.pic::before { display: none; }
+.hx-app b { font-size: 12px; color: #dbe2f2; }
+.hx-lock { position: absolute; inset: 0; margin: auto; z-index: 2; width: 22px; height: 24px; color: #ffd257; }
+.hx-card .hx-lock { inset: 18px 0 auto; }
+.hubx .locked img.bg { filter: grayscale(.8) brightness(.5); }
+.hubx .hx-app.locked, .hubx .hx-card.locked { filter: none; }
+.hubx .hx-app.locked b, .hubx .hx-card.locked b { color: #8d98b3; }
+.hx-card { border-color: rgba(255,255,255,.12); }
+.hx-card::before { background: linear-gradient(180deg, transparent 35%, rgba(8,11,18,.6) 62%, rgba(8,11,18,.95)); }
 @media (max-width: 380px) {
   .hx-hcard { flex-basis: 68%; height: 232px; } .hx-txt b { font-size: 19px; }
   .hx-card { height: 110px; } .hx-drawer { gap: 10px 6px; } .hx-thumb { border-radius: 17px; }
@@ -745,7 +756,7 @@ svg.i.art { fill: none; stroke: none; width: 1.3em; height: 1.3em; vertical-alig
   radial-gradient(120% 55% at 50% 108%, color-mix(in srgb, var(--elc, transparent) 40%, transparent), transparent 70%); }
 .tile[data-el]::after { content: ""; position: absolute; inset: auto 12% 0 12%; height: 2px; border-radius: 2px; z-index: 2; pointer-events: none;
   background: var(--elc, transparent); box-shadow: 0 0 10px 1px var(--elc, transparent); opacity: .9; }
-.tile .rl { display: block; font-size: 9.5px; font-weight: 700; line-height: 1.3; letter-spacing: .2px; opacity: .95; text-shadow: 0 1px 2px #000; }
+.tile .rl { display: block; font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: .2px; opacity: .95; text-shadow: 0 1px 2px #000; }
 /* while the picture loads (or when it never comes): a dark kaiju silhouette over a glow in the element's colour */
 .tile[data-el] { background: radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--elc, #3ad6ff) 34%, transparent), transparent 62%) center / 100% 100% no-repeat,
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23141a29' d='M20 90 26 64C17 58 15 46 22 38L17 25 28 31C32 23 40 19 48 21L52 10 56 21C66 21 75 29 75 40L87 35 81 48C85 56 83 66 74 70L79 90H66L62 75H40L35 90Z'/%3E%3Ccircle cx='42' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3Ccircle cx='58' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center 42% / 64% auto no-repeat, #05070c; }
@@ -941,7 +952,8 @@ button.panel:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba
 .toast { background: rgba(10,20,32,.96); border-color: var(--glass-line); box-shadow: 0 10px 24px rgba(0,0,0,.5); }
 
 /* hubs and the battle map: one neon colour for every mode */
-.hubx [data-hub], .shs-card { --tc: var(--neon) !important; }
+.shs-card { --tc: var(--neon) !important; }
+.mp-node { --tc: var(--neon) !important; }   /* the map keeps one colour; the picture tiles show their own art */
 .mp-lines path { stroke: rgba(58,214,255,.75); }
 .mp-lines path.glow { stroke: rgba(58,214,255,.14); }
 .mp-name { background: rgba(6,14,22,.88); }

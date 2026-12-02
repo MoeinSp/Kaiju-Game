@@ -54,7 +54,7 @@
 .dy-steps { display: flex; justify-content: space-between; gap: 4px; margin-top: 9px; }
 .dy-step { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--faint); }
 .dy-step svg { width: 26px; height: 26px; padding: 5px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line); }
-.dy-step small { font-size: 10px; }
+.dy-step small { font-size: 11px; }
 .dy-step.ready { color: var(--bc); } .dy-step.ready svg { border-color: currentColor; box-shadow: 0 0 10px color-mix(in srgb, var(--bc) 45%, transparent); }
 .dy-step.opened { color: var(--good); } .dy-step.opened svg { background: rgba(53,212,138,.12); border-color: rgba(53,212,138,.4); }
 .dy-pts b svg { color: var(--gold); }

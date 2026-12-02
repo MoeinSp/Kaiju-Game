@@ -875,6 +875,7 @@ window.K = (function () {
      sideways carousel of tall cards, the rest as a compact grid — or, in a hub with groups
      («بیشتر»), as rows of app-like icons under each group title. */
   var HUB_HERO = { base: ["buildings", "research"] };
+  var HX_LOCK = '<svg class="hx-lock" viewBox="0 0 12 13" aria-hidden="true"><rect x="1" y="5.5" width="10" height="7" rx="2" fill="currentColor"/><path d="M3.3 5.5V4a2.7 2.7 0 0 1 5.4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
   /* «نبرد» is a map: rows of round medallions (one in the middle, or a pair) joined by glowing
      paths, like the world map of a mobile RPG. Tiles not placed here are added below in pairs. */
   var HUB_MAP = { battle: { rows: [["hunt"], ["arena", "boss"], ["campaign", "dungeon"], ["tower", "tournament"], ["chests", "dispatch"]], big: ["hunt", "dungeon"] } };
@@ -945,12 +946,13 @@ window.K = (function () {
     }
     function cardHtml(t) {
       var p = parts(t);
-      return '<button class="hx-card' + (p.need ? " locked" : "") + '"' + p.attrs + ">" + p.art + p.icon + p.badge +
+      // a picture says what the section is: the line icon only stands in when there is no picture
+      return '<button class="hx-card' + (p.need ? " locked" : "") + '"' + p.attrs + ">" + p.art + (p.art ? (p.need ? HX_LOCK : "") : p.icon) + p.badge +
         "<b>" + K.esc(t.title) + "</b>" + (p.need ? "<small>" + K.esc(p.sub) + "</small>" : "") + "</button>";
     }
     function appHtml(t) {
       var p = parts(t, "s");
-      return '<button class="hx-app' + (p.need ? " locked" : "") + '"' + p.attrs + '><span class="hx-thumb">' + p.art + p.icon + "</span>" + p.badge +
+      return '<button class="hx-app' + (p.need ? " locked" : "") + '"' + p.attrs + '><span class="hx-thumb' + (p.art ? " pic" : "") + '">' + p.art + (p.art ? (p.need ? HX_LOCK : "") : p.icon) + "</span>" + p.badge +
         "<b>" + K.esc(t.title) + "</b></button>";
     }
     if (!items.length) html += K.state("hourglass", "به‌زودی", "این بخش داره آماده می‌شه.");

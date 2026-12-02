@@ -23,7 +23,7 @@
 .lb-vip { flex: none; font-style: normal; font-size: 10px; font-weight: 900; line-height: 1; padding: 3px 6px; border-radius: 6px; color: #3a2600; background: #ffc531; }
 .lb-xp { position: relative; display: block; max-width: 170px; height: 14px; margin-top: 6px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.08); }
 .lb-xp > i { position: absolute; inset: 0 0 0 auto; border-radius: 7px; background: linear-gradient(270deg, #22c55e, #4ade80); }
-.lb-xp > span { position: absolute; inset: 0; text-align: center; font-size: 10px; font-weight: 800; line-height: 14px; direction: ltr; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.lb-xp > span { position: absolute; inset: 0; text-align: center; font-size: 10.5px; font-weight: 800; line-height: 14px; direction: ltr; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .lb-lg { flex: none; display: flex; align-items: center; gap: 8px; }
 .lb-lg-t { display: flex; flex-direction: column; align-items: flex-end; text-align: end; max-width: 92px; }
 .lb-lg-t small { font-size: 11.5px; font-weight: 700; color: #7fe3b0; max-width: 100%; }
@@ -64,7 +64,7 @@
 .lb-lv.next { color: #2a3142; background: #b9c1d6; border-color: #556; }
 .lb-pass-bar { position: relative; flex: 1; height: 12px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.55); }
 .lb-pass-bar > i { position: absolute; inset: 0 0 0 auto; background: linear-gradient(270deg, #ffb020, #ffd257); }
-.lb-pass-bar > span { position: absolute; inset: 0; text-align: center; font-size: 9.5px; font-weight: 800; line-height: 12px; direction: ltr; color: #fff; text-shadow: 0 1px 2px #000; }
+.lb-pass-bar > span { position: absolute; inset: 0; text-align: center; font-size: 10.5px; font-weight: 800; line-height: 12px; direction: ltr; color: #fff; text-shadow: 0 1px 2px #000; }
 .lb-pass:active { transform: scale(.97); }
 
 .lb-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: center; }
@@ -139,7 +139,7 @@
   .lobby { gap: 7px; }
   .lb-card { padding: 6px 10px; } .lb-ava { width: 42px; height: 42px; }
   .lb-stage { min-height: 0; grid-template-columns: 54px minmax(0, 1fr) 54px; } .lb-side { gap: 6px; }
-  .lb-art { width: 48px; height: 48px; border-radius: 14px; } .lb-tile { width: 54px; gap: 2px; } .lb-tile small { font-size: 10px; }
+  .lb-art { width: 48px; height: 48px; border-radius: 14px; } .lb-tile { width: 54px; gap: 2px; } .lb-tile small { font-size: 10.5px; }
   .lb-pass { height: 52px; } .lb-pass-t { padding-top: 4px; font-size: 15px; }
   .lb-pic { width: min(100%, 160px); } .lb-kn { font-size: 19px; } .lb-chip { height: 22px; }
   .lb-goal { padding: 7px 10px; } .lb-goal > .grow > b { font-size: 14px; } .lb-g-row { margin-top: 5px; } .lb-g-go { width: 38px; height: 38px; }
@@ -147,3 +147,17 @@
   .lb-fight { height: 54px; } .lb-fight b { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { .lb-pic { animation: none !important; } }
+/* very short phones (≈640 px): everything down to the fight button must fit without scrolling */
+@media (max-height: 690px) {
+  .lobby { gap: 5px; padding-top: 6px; padding-bottom: 2px; }
+  .lb-xp { margin-top: 4px; }
+  .lb-art { width: 44px; height: 44px; border-radius: 13px; } .lb-tile { width: 56px; } .lb-side { gap: 5px; }
+  .lb-stage { grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 4px; }
+  .lb-collect { height: 25px; }
+  .lb-pass { height: 48px; } .lb-mid { gap: 6px; } .lb-mid.has-pass .lb-tl { top: 54px; }
+  .lb-pic { width: min(100%, 128px); } .lb-kn { font-size: 18px; margin-top: -6px; } .lb-st { margin-top: 2px; }
+  .lb-on { display: none; } .lb-bottom { position: relative; }
+  .lb-info { position: absolute; top: -12px; inset-inline-end: 54px; min-height: 0; padding: 0; z-index: 3; }   /* «دریافت همه» sits on the goal card's top edge, like a tag */
+  .lb-goal { padding: 6px 10px; } .lb-goal small { font-size: 10.5px; } .lb-goal > .grow > b { margin-top: 1px; } .lb-g-go { width: 34px; height: 34px; }
+  .lb-fight { height: 50px; margin-bottom: 2px; } .lb-fight b { font-size: 20px; line-height: 1.1; } .lb-fight small { font-size: 11px; }
+}

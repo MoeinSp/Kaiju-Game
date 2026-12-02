@@ -12,7 +12,7 @@
 .sr-q { padding: 0; background: none; cursor: pointer; font: inherit; color: inherit; position: relative; width: 52px; height: 52px; border-radius: 14px; overflow: hidden; border: 1px solid var(--glass-line, var(--line)); opacity: .55; }
 .sr-q img { width: 100%; height: 100%; object-fit: cover; }
 .sr-q.now { opacity: 1; border-color: var(--accent); box-shadow: 0 0 12px rgba(58,214,255,.35); }
-.sr-q .timer { position: absolute; inset: auto 0 0 0; padding: 1px 0; text-align: center; font-size: 10px; font-weight: 700; color: #fff; background: rgba(5,10,16,.8); }
+.sr-q .timer { position: absolute; inset: auto 0 0 0; padding: 1px 0; text-align: center; font-size: 11px; font-weight: 700; color: #fff; background: rgba(5,10,16,.8); }
 .sr-queue .btn { margin-inline-start: auto; }
 .sr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sr-card { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 16px; text-align: center; min-width: 0;
