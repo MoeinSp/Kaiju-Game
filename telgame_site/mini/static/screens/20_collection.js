@@ -231,26 +231,45 @@
   });
 
   // ── profile ──
-  function info(icon, color, label, value, cls) {
-    return '<div class="panel info ' + (cls || "") + '"' + (color ? ' style="color:' + color + '"' : "") + '><span class="ic">' + K.ic(icon) + "</span><span><small>" + label + "</small><b>" + value + "</b></span></div>";
+  function info(icon, color, label, value, cls, go) {
+    return '<button class="panel info pf-stat ' + (cls || "") + '"' + (go ? ' data-act="pf-go" data-go="' + go + '"' : "") + (color ? ' style="color:' + color + '"' : "") + '><span class="ic">' + K.ic(icon) + "</span><span><small>" + label + "</small><b>" + value + "</b></span>" +
+      (go ? '<span class="pf-chev">' + K.ic("chevron") + "</span>" : "") + "</button>";
   }
+  /* Profile: a header like the lobby's player card but bigger (the active kaiju as the avatar with
+     the lab level, name and VIP, the XP bar with its numbers, the league with its picture and cups),
+     the purses that are no longer on the top bar (DNA), then the stats — each opens its place. */
   K.screen("profile", {
     tab: "more", title: "پروفایل",
     render: function (root, params, ctx) {
+      function tileGo(id) { var t = K.hubTile(id); return t && t.go ? t.go : ""; }
       function draw(me) {
-        var tier = String(me.league.key || "bronze").split("_")[0];
-        root.innerHTML = '<div class="panel glow profile-head"><span class="ico-box lg t-accent">' + K.ic("flask") + '</span><span class="grow"><div class="nm cut">' + K.esc(me.lab_name) + '</div>' +
-          '<small class="muted">سطح آزمایشگاه ' + K.n(me.lab_level) + (me.subscription ? " · " + K.esc(me.subscription) : "") + "</small></span></div>" +
+        var tier = String(me.league.key || "bronze").split("_")[0], lp = me.lab_progress || {}, ratio = Math.max(0, Math.min(1, lp.ratio || 0));
+        var res = me.res || K.res || {}, ava = me.active && me.active.img ? K.sized(me.active.img, "s") : "";
+        var lgArt = K.hubArt ? K.hubArt({ id: "league", art: "league" }, "s") : "";
+        root.innerHTML = '<div class="pf-head" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')">' +
+          '<button class="pf-gear" data-act="pf-go" data-go="so_settings" aria-label="تنظیمات">' + K.ic("sliders") + "</button>" +
+          '<span class="pf-ava"' + (ava ? ' style="background-image:url(' + ava + ')"' : "") + '><b class="num">' + me.lab_level + "</b></span>" +
+          '<div class="pf-nm"><span class="cut">' + K.esc(me.lab_name) + "</span>" + (me.subscription ? '<i class="pf-vip">VIP</i>' : "") + "</div>" +
+          '<div class="pf-sub">سطح آزمایشگاه ' + K.n(me.lab_level) + (me.subscription ? " · " + K.esc(me.subscription) : "") + "</div>" +
+          '<div class="pf-xp"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i><span class="num">' + (lp.span ? K.n(lp.into || 0) + " / " + K.n(lp.span) + " XP" : Math.round(ratio * 100) + "%") + "</span></div>" +
+          '<button class="pf-league lg-' + tier + '" data-act="pf-go" data-go="' + (tileGo("league") || tileGo("leaderboard")) + '">' + (lgArt ? '<img src="' + lgArt + '" alt="">' : "") +
+            '<span class="grow"><small>لیگ</small><b>' + K.esc(me.league.name) + '</b></span><span class="pf-cup">' + K.ic("trophy") + '<b class="num">' + K.n(res.cup || 0) + "</b></span></button></div>" +
+          '<div class="pf-purse">' +
+            '<span class="t-coin">' + K.ic("coin") + '<b class="num">' + K.n(res.coins || 0) + "</b><small>طلا</small></span>" +
+            '<span class="t-dna">' + K.ic("dna") + '<b class="num">' + K.n(res.dna || 0) + "</b><small>DNA</small></span>" +
+            '<span class="t-gem">' + K.ic("gem") + '<b class="num">' + K.n(res.diamonds || 0) + "</b><small>الماس</small></span></div>" +
           '<div class="tiles">' +
-          info("medal", "", "لیگ", K.esc(me.league.name), "lg-" + tier) +
-          info("trophy", "var(--cup)", "رتبه‌ی کاپ", K.n(me.cup_rank)) +
-          info("claw", "var(--accent)", "هیولاها", K.n(me.creatures)) +
-          info("chest", "var(--accent-2)", "تجهیزات", K.n(me.equipment)) +
-          info("hall", "#62e6b4", "تالار مِهر", "سطح " + K.n(me.hall_level)) +
-          info("tower", "#ff8a5c", "برج موگن", "طبقه‌ی " + K.n(me.tower_floor)) +
-          info("calcheck", "var(--electric)", "ورود پشت‌سرهم", K.n(me.streak) + " روز") +
-          info("flask", "var(--accent)", "سطح آزمایشگاه", K.n(me.lab_level)) + "</div>";
+          info("trophy", "var(--cup)", "رتبه‌ی کاپ", K.n(me.cup_rank), "", tileGo("leaderboard")) +
+          info("claw", "var(--accent)", "هیولاها", K.n(me.creatures), "", "tab:creatures") +
+          info("chest", "var(--accent-2)", "تجهیزات", K.n(me.equipment), "", "tab:creatures") +
+          info("hall", "#62e6b4", "تالار مِهر", "سطح " + K.n(me.hall_level), "", "tab:base") +
+          info("tower", "#ff8a5c", "برج موگن", "طبقه‌ی " + K.n(me.tower_floor), "", tileGo("tower")) +
+          info("calcheck", "var(--electric)", "ورود پشت‌سرهم", K.n(me.streak) + " روز", "", "dy_today") + "</div>";
       }
+      K.on(root, "pf-go", function (el) {
+        var g = el.dataset.go; if (!g) return;
+        if (g.indexOf("tab:") === 0) K.tab(g.slice(4)); else if (K.hasScreen(g)) K.go(g);
+      });
       return K.meFast(function (me) { if (ctx.alive()) draw(me); }).then(draw);
     }
   });
