@@ -111,6 +111,41 @@ def _live(st: dict) -> dict:
 
 
 # ── home summary (cheap: opened on every visit of the home screen) ────────────
+PASS_HALL = 2   # same as api/events.py _HALL_REQ["battlepass"]
+
+
+def _players_this_hour() -> int:
+    """Players active in the game this hour and the last one (game/metrics.py hourly marks),
+    counted at most once a minute per web worker: every lobby shows it."""
+    import time
+
+    from django.core.cache import cache
+
+    hit = cache.get("home:players_hour")
+    if hit is not None:
+        return hit
+    from django.utils import timezone
+
+    from bio_lab.models import ActivityHour
+
+    now = timezone.localtime()
+    before = now - timezone.timedelta(hours=1)
+    n = (ActivityHour.objects.filter(day=now.date().isoformat(), hour=now.hour)
+         | ActivityHour.objects.filter(day=before.date().isoformat(), hour=before.hour)).values("user_id").distinct().count()
+    cache.set("home:players_hour", n, 60 + int(time.time()) % 7)   # the workers do not all expire together
+    return n
+
+
+def _pass_line(user, hall: int) -> dict | None:
+    """The lobby's «پاس فصلی» strip: tier and the way to the next one (None while it is locked)."""
+    if hall < PASS_HALL:
+        return None
+    from game import battlepass
+
+    st = battlepass.status(user)
+    return {"tier": st["tier"], "max": st["max_tier"], "into": st["into"], "span": st["span"], "claim": bool(st["has_claimable"])}
+
+
 @endpoint()
 def home(request, user):
     from game import story, today
@@ -122,6 +157,8 @@ def home(request, user):
         "wheel": bool(st["wheel"]), "dispatch_ready": st["dispatch_ready"], "boxes_ready": st["boxes_ready"],
         "free_boxes": len(st["free_boxes"]),   # the badge of the «باکس‌ها» tile (no request of its own)
         "quest": quest_dict(story.get_active_quest(user)),
+        "pass": _pass_line(user, st["hall"]),
+        "players": _players_this_hour(),
     })
     return out
 

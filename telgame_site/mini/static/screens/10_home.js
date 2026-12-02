@@ -1,53 +1,82 @@
-/* Home: a game «lobby» — the active kaiju on a glowing stage in the middle, round shortcut
-   buttons down both sides (daily rewards, missions, wheel, events on one side; shop, chests,
-   dungeon, alliance on the other), a strip for whatever is live right now, the story quest as
-   a slim banner and a big «نبرد» button. Everything that used to stack down the page (the
-   «پاداش امروز» card, the quest card) is one tap away instead. */
+/* Home: a game «lobby». Top: the player's card (avatar with level, name, XP bar, league and cups).
+   Middle: the active kaiju big and frameless, with picture tiles down both sides (daily rewards,
+   missions, wheel, events | shop, chests, dungeon, alliance) and the season pass above it.
+   Bottom: the next story goal, how many players are around, the mode tabs (hunt / arena /
+   dungeon) and one big «نبرد» button for the chosen mode.
+   Light on purpose: no endless blur/particle animations, small thumbnails for every tile, and
+   only the few most-opened screens are fetched ahead, once the phone is idle. */
 (function (K) {
   "use strict";
 
-  /* Every screen's first GET (all read-only), fetched once per visit after the lobby so any
-     section opens at once: the most-opened first (web log, 2026-10-29), then the rest. */
-  var PREFETCH = ["profile/creatures/", "hunt/", "arena/", "daily/today/", "dungeon/", "serums/", "merchant/", "shop/store/", "base/",
-    "worldboss/", "tower/", "tournament/", "arena/chests/", "dispatch/", "daily/missions/", "daily/wheel/", "daily/story/",
-    "events/week/", "events/pass/", "events/achievements/", "events/festival/", "shop/boxes/", "shop/energy/", "shop/vip/",
-    "shop/exchange/", "serums/backpack/", "breed/cave/", "breed/fusion/", "base/research/", "market/", "social/alliance/",
-    "profile/leaderboard/", "social/ranks/?board=power", "arena/league/", "arena/revenges/", "hunt/auto/", "social/settings/",
-    "profile/equipment/", "social/guide/"];
-  var PREFETCH_CACHED = ["profile/creatures/", "profile/equipment/", "social/guide/"];   // read through K.api.cached
+  /* Fetched quietly once per visit when the phone is idle, so these open at once (the most-opened
+     screens, web log 2026-10-29). Everything else loads when it is opened — 39 requests at start
+     made the app feel slow on weak phones. */
+  var PREFETCH = ["profile/creatures/", "hunt/", "arena/", "daily/today/", "daily/missions/", "shop/store/"];
+  var PREFETCH_CACHED = ["profile/creatures/"];   // read through K.api.cached
   var prefetched = false;
+  function slowNet() {
+    var c = navigator.connection || {};
+    return !!c.saveData || /(^|-)2g$/.test(c.effectiveType || "");
+  }
+  function idle(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 4000 }); else setTimeout(fn, 2500); }
+
+  /* the three fight modes under the big button: [tile id, tab label, subtitle] */
+  var MODES = [["hunt", "شکار", "حریف هم‌قدرت پیدا کن"], ["arena", "آرنا", "کاپ بگیر و بالا برو"], ["dungeon", "سیاه‌چال", "طبقه به طبقه پایین برو"]];
+  function modeNow() { try { var m = localStorage.getItem("kmode"); for (var i = 0; i < MODES.length; i++) if (MODES[i][0] === m) return m; } catch (e) {} return "hunt"; }
+  function setMode(m) { try { localStorage.setItem("kmode", m); } catch (e) {} }
 
   function badgeOf(id) { var v = K.badges && K.badges[id]; return v === "live" ? "live" : Number(v) || 0; }
   function tileGo(id) { var t = K.hubTile(id); return t ? t.go : null; }
   function dot(n) { return n === "live" ? '<i class="lb-dot live"></i>' : n ? '<i class="lb-dot num">' + (n > 99 ? "99+" : n) + "</i>" : ""; }
+  var LOCK = '<svg class="lb-lock" viewBox="0 0 12 13" aria-hidden="true"><rect x="1" y="5.5" width="10" height="7" rx="2" fill="currentColor"/><path d="M3.3 5.5V4a2.7 2.7 0 0 1 5.4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  function plate(me) {
-    var lp = me.lab_progress || {}, ratio = Math.max(0, Math.min(1, lp.ratio || 0)), C = 2 * Math.PI * 21;
-    var league = me.league || {}, tier = String(league.key || "bronze").split("_")[0];
-    return '<button class="lb-plate" data-act="profile">' +
-      '<span class="lb-ring"><svg viewBox="0 0 50 50"><defs><linearGradient id="lbrg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ad6ff"/><stop offset="1" stop-color="#8f6bff"/></linearGradient></defs>' +
-      '<circle cx="25" cy="25" r="21" fill="rgba(8,11,18,.7)" stroke="rgba(255,255,255,.1)" stroke-width="4"/>' +
-      '<circle cx="25" cy="25" r="21" fill="none" stroke="url(#lbrg)" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + (C * ratio).toFixed(1) + " " + C.toFixed(1) + '"/></svg>' +
-      '<b class="num">' + me.lab_level + "</b></span>" +
-      '<span class="lb-who"><span class="nm cut">' + K.esc(me.lab_name) + "</span>" +
-      '<span class="lb-tags">' + (league.name ? '<span class="lb-tag lg-' + tier + '">' + K.ic("medal") + K.esc(league.name) + "</span>" : "") +
-      (me.subscription ? '<span class="lb-tag vip">' + K.ic("crown", "f") + K.esc(me.subscription) + "</span>" : "") + "</span></span></button>";
+  /* the player's card: avatar (the active kaiju) with the lab level, name + VIP, the XP bar with
+     its numbers, and the league with the cups */
+  function card(me) {
+    var lp = me.lab_progress || {}, ratio = Math.max(0, Math.min(1, lp.ratio || 0));
+    var league = me.league || {}, cups = me.res && me.res.cup != null ? me.res.cup : (K.res && K.res.cup);
+    var ava = me.active && me.active.img ? K.sized(me.active.img, "s") : "";
+    var lgArt = K.hubArt({ id: "league", art: "league" }, "s");
+    return '<div class="lb-card">' +
+      '<button class="lb-ava" data-act="profile"' + (ava ? ' style="background-image:url(' + ava + ')"' : "") + '><b class="num">' + me.lab_level + "</b></button>" +
+      '<button class="lb-who" data-act="profile"><span class="lb-nm"><span class="cut">' + K.esc(me.lab_name) + "</span>" +
+        (me.subscription ? '<i class="lb-vip">VIP</i>' : "") + "</span>" +
+        '<span class="lb-xp"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i><span class="num">' +
+          (lp.span ? K.short(lp.into || 0) + " / " + K.short(lp.span) : Math.round(ratio * 100) + "%") + "</span></span></button>" +
+      '<button class="lb-lg" data-act="go" data-go="' + (tileGo("league") || tileGo("leaderboard") || "") + '">' +
+        '<span class="lb-lg-t"><small class="cut">' + K.esc(league.name || "لیگ") + '</small><b class="num">' + K.n(cups || 0) + "</b></span>" +
+        (lgArt ? '<img src="' + lgArt + '" alt="" decoding="async">' : "") + "</button></div>";
   }
 
-  function sideBtn(act, icon, label, color, badge, go) {
-    return '<button class="lb-side-btn" data-act="' + act + '"' + (go ? ' data-go="' + go + '"' : "") + ' style="--c:' + color + '">' +
-      '<span class="lb-orb">' + K.ic(icon) + dot(badge) + "</span><span class=\"lb-lbl\">" + label + "</span></button>";
+  /* a picture tile at the side of the stage */
+  function tile(id, label, badge, go, act) {
+    var t = K.hubTile(id) || { id: id, art: id === "today" ? "cat_rewards" : id }, art = K.hubArt(t, "s"), need = K.hubTile(id) ? K.hallNeed(t, K.me || {}) : 0;
+    return '<button class="lb-tile' + (need ? " locked" : "") + '" data-act="' + (act || "go") + '"' + (go ? ' data-go="' + go + '"' : "") + ' data-tile="' + id + '">' +
+      '<span class="lb-art">' + (art ? '<img src="' + art + '" alt="" decoding="async">' : "") + (need ? LOCK : "") + "</span>" +
+      (need ? "" : dot(badge)) + '<small class="cut">' + label + "</small></button>";
+  }
+
+  /* the season pass as a strip above the kaiju (from hall 2) */
+  function passStrip(p) {
+    if (!p) return "";
+    var r = p.span ? Math.max(0, Math.min(1, p.into / p.span)) : 1, art = K.hubArt({ id: "pass", art: "battlepass" }, "m");
+    return '<button class="lb-pass" data-act="go" data-go="' + (tileGo("pass") || "") + '">' + (art ? '<img src="' + art + '" alt="" decoding="async">' : "") +
+      '<b class="lb-pass-t">پاس فصلی</b>' + (p.claim ? '<i class="lb-dot num">' + p.claim + "</i>" : "") +
+      '<span class="lb-pass-row"><i class="lb-lv num">' + p.tier + '</i><span class="lb-pass-bar"><i style="width:' + (r * 100).toFixed(1) + '%"></i>' +
+      '<span class="num">' + (p.tier >= p.max ? "کامل" : K.n(p.into) + " / " + K.n(p.span)) + "</span></span>" +
+      '<i class="lb-lv next num">' + Math.min(p.max, p.tier + 1) + "</i></span></button>";
   }
 
   function stage(a) {
-    if (!a) return '<div class="lb-kaiju empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
-    return '<button class="lb-kaiju ' + a.rarity + K.shadowCls(a) + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
-      '<span class="lb-pedestal"></span>' +
-      '<span class="lb-card"><img src="' + a.img + '&s=l" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
-      '<span class="lb-name"><b class="cut">' + K.esc(a.name) + "</b>" + K.stars(a.star) + "</span>" +
-      '<span class="lb-power">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b>" + K.elTag(a.element) + "</span></button>";
+    if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
+    return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
+      '<span class="lb-glow"></span><span class="lb-pic"><img src="' + K.sized(a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
+      '<b class="lb-kn cut">' + K.esc(a.name) + "</b>" +
+      '<span class="lb-st">' + K.elTag(a.element) + '<span class="lb-chip">' + K.stars(a.star) + '</span><span class="lb-chip">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b></span></span></button>";
   }
 
+  /* what's live right now: small chips over the stage */
   function liveStrip(d) {
     var out = [];
     if (d.boss) out.push('<button class="lb-live" style="--c:var(--bad)" data-act="go" data-go="' + (tileGo("boss") || "") + '">' + K.ic("skull") + "غول سرگردان · " + K.n(d.boss.hits_left) + " ضربه</button>");
@@ -56,55 +85,76 @@
     return out.length ? '<div class="lb-strip">' + out.join("") + "</div>" : "";
   }
 
-  /* «دریافت همه»: whenever something is waiting (buildings, finished missions, free boxes, the
-     wheel, ready chests …) one golden banner takes all of it — the «امروز» screen's button, one tap from home */
-  var CHEST = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13h24v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#a8641c"/><path d="M4 13v-3a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v3z" fill="#d9892a"/>' +
-    '<path d="M4 13h24v3H4z" fill="#ffc53d"/><path d="M9 4.6V28M23 4.6V28" stroke="#ffc53d" stroke-width="2"/><path d="M13.6 11h4.8v8h-4.8z" fill="#ffe08a" stroke="#8a4b00" stroke-width="1.2"/></svg>';
-  function collect(d) {
-    if (!(d.collectable > 0)) return "";
-    return '<button class="lb-collect" data-act="collect"><span class="lb-c-ic">' + CHEST + '</span><span class="grow"><b>دریافت همه</b>' +
-      "<small>" + K.n(d.collectable) + ' جایزه منتظرته</small></span><span class="lb-c-go">بگیر</span></button>';
+  function rewardChip(rw) {
+    rw = rw || {};
+    if (rw.diamonds) return '<span class="lb-rw gem">+' + K.n(rw.diamonds) + " الماس</span>";
+    if (rw.coins) return '<span class="lb-rw">+' + K.short(rw.coins) + " طلا</span>";
+    if (rw.dna) return '<span class="lb-rw dna">+' + K.short(rw.dna) + " DNA</span>";
+    return "";
   }
-
-  function quest(q) {
-    if (!q) return "";
+  /* «هدف بعدی»: the story quest as one card with its step, progress and reward */
+  function goal(q, me) {
+    if (!q) return levelGoal(me);
     var ratio = q.target ? Math.min(1, q.cur / q.target) : 0;
-    return '<button class="lb-quest' + (q.done ? " done" : "") + '" data-act="quest">' +
-      '<span class="lb-q-ic">' + K.ic(q.done ? "gift" : "flag") + "</span>" +
-      '<span class="grow"><span class="xs muted cut" style="display:block">' + (q.done ? "پاداشت آماده‌ست!" : "قدم بعدی · " + K.esc(q.chapter_name)) + "</span>" +
-      '<b class="cut" style="display:block">' + K.esc(q.title) + "</b>" + K.bar(ratio, q.done ? "good" : "") + "</span>" +
-      '<span class="lb-q-go">' + (q.done ? "دریافت" : K.ic("chevron")) + "</span></button>";
+    return '<button class="lb-goal' + (q.done ? " done" : "") + '" data-act="quest">' +
+      '<span class="grow"><small>' + (q.done ? "پاداشت آماده‌ست!" : "هدف بعدی" + (q.total ? " · مرحله " + q.step + " از " + q.total : "")) + "</small>" +
+      '<b class="cut">' + K.esc(q.title) + "</b>" +
+      '<span class="lb-g-row"><span class="lb-g-bar"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="lb-g-n num">' + K.short(Math.min(q.cur, q.target)) + "/" + K.short(q.target) + "</span>" + rewardChip(q.reward) + "</span></span>" +
+      '<span class="lb-g-go">' + (q.done ? K.ic("gift") : ARROW) + "</span></button>";
   }
 
-  /* the season (or the running festival) as a small chip across from the player's plate */
-  function seasonChip(d) {
-    if (d.festival) return '<button class="lb-season fest" data-act="go" data-go="' + (tileGo("festival") || "") + '">' + K.ic("spark") + K.esc(d.festival.title) + "</button>";
-    return K.season ? '<span class="lb-season s-' + K.season.key + '"><i></i>' + K.season.label + "</span>" : "";
+  /* no story step left: the next lab level is the goal (from the profile's XP numbers) */
+  function levelGoal(me) {
+    var lp = me && me.lab_progress; if (!lp || !lp.span) return "";
+    var ratio = Math.max(0, Math.min(1, lp.ratio || 0));
+    return '<button class="lb-goal" data-act="profile"><span class="grow"><small>هدف بعدی · سطح آزمایشگاه</small>' +
+      "<b class=\"cut\">به سطح " + (Number(me.lab_level) + 1) + " برس</b>" +
+      '<span class="lb-g-row"><span class="lb-g-bar"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="lb-g-n num">' + K.short(lp.into || 0) + "/" + K.short(lp.span) + " XP</span></span></span>" +
+      '<span class="lb-g-go">' + ARROW + "</span></button>";
+  }
+
+  /* the players line, with «دریافت همه» beside it whenever something is waiting */
+  function infoRow(d) {
+    var on = d.players > 0 ? '<span class="lb-on"><i></i><b class="num">' + K.n(d.players) + "</b> نفر این ساعت بازی کردن</span>" : "<span></span>";
+    var col = d.collectable > 0 ? '<button class="lb-collect" data-act="collect">' + K.ic("gift") + "دریافت همه<b class=\"num\">" + K.n(d.collectable) + "</b></button>" : "";
+    return on || col ? '<div class="lb-info">' + on + col + "</div>" : "";
+  }
+
+  function modes(me) {
+    var cur = modeNow(), m = MODES.filter(function (x) { return x[0] === cur; })[0];
+    var t = K.hubTile(cur), need = t ? K.hallNeed(t, me) : 0;
+    if (need || !t) { cur = "hunt"; m = MODES[0]; }
+    return '<div class="lb-modes">' + MODES.map(function (x) {
+      var tt = K.hubTile(x[0]), lk = tt ? K.hallNeed(tt, me) : 0;
+      return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '">' + x[1] + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
+    }).join("") + "</div>" +
+      '<button class="lb-fight" data-act="fight" data-mode="' + cur + '"><b>نبرد</b><small>' + m[1] + " · " + m[2] + "</small></button>";
   }
 
   function lobby(me, d) {
     d = d || {};
-    var left = [
-      sideBtn("today", "gift", "پاداش امروز", "var(--gold)", d.collectable ? d.collectable : (d.waiting ? "live" : 0)),
-      sideBtn("go", "target", "مأموریت‌ها", "var(--good)", badgeOf("missions"), tileGo("missions")),
-      sideBtn("go", "wheel", "گردونه", "var(--accent-2)", d.wheel ? "live" : badgeOf("wheel"), tileGo("wheel")),
-      sideBtn("go", "calendar", "رویدادها", "var(--accent)", badgeOf("week") || badgeOf("festival"), tileGo(d.festival ? "festival" : "week")),
-    ];
     var right = [
-      sideBtn("go", "cart", "فروشگاه", "var(--coin)", badgeOf("shop") || badgeOf("boxes") || (d.free_boxes || 0), tileGo("shop")),
-      sideBtn("go", "chest", "جعبه‌ها", "var(--gold)", badgeOf("chests"), tileGo("chests")),
-      sideBtn("go", "skull", "سیاه‌چال", "var(--mythic)", badgeOf("dungeon"), tileGo("dungeon")),
-      sideBtn("go", "users", "اتحاد", "var(--rare)", badgeOf("alliance"), tileGo("alliance")),
+      tile("missions", "مأموریت‌ها", badgeOf("missions"), tileGo("missions")),
+      tile("today", "پاداش امروز", d.collectable ? d.collectable : (d.waiting ? "live" : 0), "", "today"),
+      tile("wheel", "گردونه", d.wheel ? "live" : badgeOf("wheel"), tileGo("wheel")),
+      tile(d.festival ? "festival" : "week", "رویدادها", badgeOf("week") || badgeOf("festival"), tileGo(d.festival ? "festival" : "week")),
+    ];
+    var left = [
+      tile("shop", "فروشگاه", badgeOf("shop") || badgeOf("boxes") || (d.free_boxes || 0), tileGo("shop")),
+      tile("chests", "جعبه‌ها", badgeOf("chests"), tileGo("chests")),
+      tile("dungeon", "سیاه‌چال", badgeOf("dungeon"), tileGo("dungeon")),
+      tile("alliance", "اتحاد", badgeOf("alliance"), tileGo("alliance")),
     ];
     return '<div class="lobby">' +
-      '<div class="lb-bg" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')"><i class="lb-fog"></i><i class="lb-motes"></i>' + (K.seasonFx ? K.seasonFx() : "") + "</div>" +
-      // across from the plate: the season chip and the «پیشنهاد ویژه» bubble with its countdown (08_offers.js)
-      '<div class="lb-top">' + plate(me) + '<div class="lb-tl">' + seasonChip(d) + (K.offers ? K.offers.bubble() : "") + "</div></div>" +
-      liveStrip(d) +
-      '<div class="lb-stage"><div class="lb-side">' + left.join("") + "</div>" + stage(me.active) + '<div class="lb-side">' + right.join("") + "</div></div>" +
-      collect(d) + quest(d.quest) +
-      '<div class="lb-cta"><button class="lb-fight" data-act="battle">' + K.ic("swords") + "<span>نبرد</span></button>" +
-      '<button class="lb-hunt" data-act="go" data-go="' + (tileGo("hunt") || "") + '">' + K.ic("target") + "<span>شکار</span></button></div>" +
+      '<div class="lb-bg" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')">' + (K.seasonFx ? K.seasonFx() : "") + "</div>" +
+      card(me) +
+      '<div class="lb-stage"><div class="lb-side">' + right.join("") + '</div><div class="lb-mid' + (d.pass ? " has-pass" : "") + '">' + passStrip(d.pass) + liveStrip(d) + stage(me.active) +
+      // the «پیشنهاد ویژه» bubble (08_offers.js) floats at the corner of the stage
+      '<div class="lb-tl">' + (K.offers ? K.offers.bubble() : "") + "</div></div>" +
+      '<div class="lb-side">' + left.join("") + "</div></div>" +
+      '<div class="lb-bottom">' + goal(d.quest, me) + infoRow(d) + modes(me) + "</div>" +
       "</div>";
   }
 
@@ -113,8 +163,8 @@
     render: function (root, params, ctx) {
       var me0 = null, daily = null;
       /* The lobby is drawn once the home summary is here (or after a short wait), and re-drawn only
-         when its HTML really changed: every re-draw rebuilt the whole scene (pictures, particles) and
-         the parts that arrived late (banner, bubble) pushed the screen down — it «jumped». */
+         when its HTML really changed: every re-draw rebuilt the whole scene and the parts that
+         arrived late pushed the screen down — it «jumped». */
       var shown = "", ready = false, painted, firstDraw = new Promise(function (ok) { painted = ok; });
       function draw() {
         if (!me0 || !ctx.alive() || !ready) return;
@@ -122,14 +172,16 @@
         if (html === shown) return;
         shown = html; root.innerHTML = html; painted();   // the screen shows its skeleton until this first draw
         if (K.coach) setTimeout(function () {
-          if (ctx.alive()) K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
+          if (!ctx.alive()) return;
+          K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
+            K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);
       }
       setTimeout(function () { ready = true; draw(); }, 700);   // a slow summary must not leave the screen empty
       (K.dy && K.dy.home ? K.dy.home() : K.api.get("daily/home/")).then(function (d) {
         daily = d; ready = true; if (K.setFestival) K.setFestival(d.festival && d.festival.element); draw();
-        // once the lobby is up, the most-opened screens are fetched quietly: they then open at once
-        if (K.prefetch && !prefetched) { prefetched = true; setTimeout(function () { K.prefetch(PREFETCH, PREFETCH_CACHED); }, 1500); }
+        // once the lobby is up and the phone is idle, the few most-opened screens are fetched quietly
+        if (K.prefetch && !prefetched && !slowNet()) { prefetched = true; setTimeout(function () { idle(function () { K.prefetch(PREFETCH, PREFETCH_CACHED); }); }, 2000); }
         // the offers come after the summary: the bubble is slotted in place (no re-draw), and once a day the card
         if (K.offers) K.offers.list().then(function () {
           if (!ctx.alive()) return;
@@ -144,15 +196,29 @@
         K.on(root, "creature", function (el) { K.go("creature", { id: +el.dataset.id }); });
         K.on(root, "today", function () { K.go("dy_today"); });
         K.on(root, "quest", function () { K.go("dy_story"); });
-        K.on(root, "battle", function () { K.tab("battle"); });
         K.on(root, "offer", function () { if (K.offers) K.offers.open(K.offers.top()); });
+        K.on(root, "mode", function (el) {
+          var id = el.dataset.mode, t = K.hubTile(id), need = t ? K.hallNeed(t, K.me || me0) : 0;
+          if (need) { K.locked(t, need); return; }
+          if (id === modeNow()) return;
+          K.haptic(); setMode(id); draw();
+        });
+        K.on(root, "fight", function (el) {
+          var t = K.hubTile(el.dataset.mode), need = t ? K.hallNeed(t, K.me || me0) : 0;
+          if (need) { K.locked(t, need); return; }
+          if (t && t.go) K.go(t.go, t.params); else K.tab("battle");
+        });
         var collecting = false;
         K.on(root, "collect", function (el) {
           if (collecting || !K.dy || !K.dy.collectAll) return; collecting = true;
           K.dy.collectAll(el).then(function () { return K.dy.home(); }).then(function (d) { collecting = false; daily = d; draw(); },
             function () { collecting = false; });
         });
-        K.on(root, "go", function (el) { if (el.dataset.go) K.go(el.dataset.go); });
+        K.on(root, "go", function (el) {
+          var id = el.dataset.tile, t = id && K.hubTile(id), need = t ? K.hallNeed(t, K.me || me0) : 0;
+          if (need) { K.locked(t, need); return; }
+          if (el.dataset.go) K.go(el.dataset.go, t && t.go === el.dataset.go ? t.params : undefined);
+        });
         return firstDraw;
       });
     }

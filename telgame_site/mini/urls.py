@@ -15,6 +15,7 @@ import json
 import mimetypes
 import os
 import pkgutil
+import re
 import threading
 from email.utils import formatdate
 from pathlib import Path
@@ -31,7 +32,11 @@ from telgame_site.mini.core import MINI_DIR, STATIC_DIR, _sig, meta
 
 THUMB_SIZE = 320          # grid tiles
 THUMB_SIZE_LARGE = 720    # detail views (`&s=l`)
+THUMB_SIZE_SMALL = 168    # icon tiles (`&s=s`): the lobby's shortcut tiles are 64 px wide
 _FONTS = {"regular": "Vazirmatn-Regular.ttf", "bold": "Vazirmatn-Bold.ttf", "display": "Lalezar-Regular.ttf"}
+# the app's faces since 2026-12: Vazirmatn 33 as WOFF2 (already compressed). The URL names the
+# version, so a new font file needs a new name here and in core.css / shell.html.
+_WOFF2 = {"vazirmatn33": "Vazirmatn-Variable.woff2", "vazirmatn33-xb": "Vazirmatn-ExtraBold.woff2"}
 _SDK = MINI_DIR.parent / "miniapp" / "telegram-web-app.js"
 IMMUTABLE = "public, max-age=31536000, immutable"
 
@@ -138,14 +143,47 @@ def shell(request):
 _BUNDLES: dict = {}   # kind -> (stamp, version, raw, gzipped); static files only, safe to keep per worker
 
 
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+
+
+def _strip_comments(text: str, kind: str) -> str:
+    """The sources are written for people: about a tenth of the shipped bytes were comments.
+    CSS: every /* ... */. JS: only WHOLE-line comments (a line starting with // or a /* ... */
+    block that starts a line), so nothing inside a string or a regex is touched; blank lines go too."""
+    if kind == "css":
+        return "\n".join(ln for ln in _CSS_COMMENT.sub("", text).split("\n") if ln.strip())
+    out, in_block = [], False
+    for line in text.split("\n"):
+        s = line.strip()
+        if in_block:
+            if "*/" in s:
+                in_block = False
+                rest = s.split("*/", 1)[1].strip()
+                if rest:
+                    out.append(rest)
+            continue
+        if not s or s.startswith("//"):
+            continue
+        if s.startswith("/*"):
+            if "*/" in s:
+                rest = s.split("*/", 1)[1].strip()
+                if rest:
+                    out.append(rest)
+            else:
+                in_block = True
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def _bundle(kind: str, files: list[str]):
-    """All css (or js) files joined into one body; rebuilt when any file changes."""
+    """All css (or js) files joined into one body, comments stripped; rebuilt when any file changes."""
     paths = [STATIC_DIR / rel for rel in files]
     stamp = tuple((p.name, p.stat().st_mtime_ns) for p in paths)
     hit = _BUNDLES.get(kind)
     if hit is None or hit[0] != stamp:
         sep = "\n;\n" if kind == "js" else "\n"
-        raw = sep.join(f"/* {p.name} */\n" + p.read_text(encoding="utf-8") for p in paths).encode("utf-8")
+        raw = sep.join(f"/* {p.name} */\n" + _strip_comments(p.read_text(encoding="utf-8"), kind) for p in paths).encode("utf-8")
         hit = (stamp, hashlib.sha1(raw).hexdigest()[:12], raw, gzip.compress(raw, 9, mtime=0))
         _BUNDLES[kind] = hit
     return hit[1], hit[2], hit[3]
@@ -182,13 +220,19 @@ def static_file(request, rel: str):
         raise Http404
     stat = target.stat()
     is_image = target.suffix.lower() in (".png", ".jpg", ".jpeg")
-    # pictures go out as WebP when the client takes it (the 135 KB logo PNG shrinks to a fraction)
-    converted = _thumb(target, 0, "webp") if is_image and _accepts(request, "image/webp", "Accept") else None
-    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}{"w" if converted else ""}"'
+    # pictures go out as WebP when the client takes it (the 135 KB logo PNG shrinks to a fraction);
+    # `?s=s` / `?s=m` ask for a small copy (an icon tile does not need the 640 px scene)
+    size = {"s": THUMB_SIZE_SMALL, "m": THUMB_SIZE}.get(request.GET.get("s"), 0) if is_image else 0
+    converted = None
+    if is_image and _accepts(request, "image/webp", "Accept"):
+        converted = _thumb(target, size, "webp")
+    if converted is None and size:
+        converted = _thumb(target, size, "jpeg")
+    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}{"w" if converted else ""}{size or ""}"'
     resp = _not_modified(request, etag)
     if resp is None:
         if converted is not None:
-            resp = FileResponse(open(converted, "rb"), content_type="image/webp")
+            resp = FileResponse(open(converted, "rb"), content_type="image/webp" if converted.suffix == ".webp" else "image/jpeg")
         else:
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if target.suffix in (".js", ".css", ".svg"):
@@ -213,6 +257,21 @@ def font(request, weight: str):
     if target is None or not target.exists():
         raise Http404
     return _send_packed(request, target, "font/ttf", "public, max-age=2592000, immutable")
+
+
+@require_GET
+def font_woff2(request, name: str):
+    """One WOFF2 face, kept by the browser for good (its URL changes with the file)."""
+    file = _WOFF2.get(name)
+    target = Path(settings.BASE_DIR) / "assets" / "fonts" / file if file else None
+    if target is None or not target.exists():
+        raise Http404
+    etag = f'"{name}-{target.stat().st_size:x}"'
+    resp = _not_modified(request, etag) or FileResponse(open(target, "rb"), content_type="font/woff2")
+    resp["ETag"] = etag
+    resp["Cache-Control"] = IMMUTABLE
+    resp["Access-Control-Allow-Origin"] = "*"
+    return resp
 
 
 # ── images ────────────────────────────────────────────────────────────────────
@@ -279,7 +338,7 @@ def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
 
 
 def _serve_thumb(request, source, cache: str):
-    size = THUMB_SIZE_LARGE if request.GET.get("s") == "l" else THUMB_SIZE
+    size = {"l": THUMB_SIZE_LARGE, "s": THUMB_SIZE_SMALL}.get(request.GET.get("s"), THUMB_SIZE)
     thumb = None
     if source:
         if _accepts(request, "image/webp", "Accept"):
@@ -343,6 +402,7 @@ urlpatterns = [
     path("sdk.js", sdk),
     path("s/<path:rel>", static_file),
     path("font/<str:weight>.ttf", font),
+    path("font/<str:name>.woff2", font_woff2),
     path("img/a/<path:rel>", asset_image),
     path("img/<str:kind>/<int:obj_id>.jpg", object_image),
     *_api_routes(),

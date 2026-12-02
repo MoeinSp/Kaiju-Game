@@ -13,10 +13,8 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
 .hud, .topbar, nav.tabs { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .topbar { background: linear-gradient(180deg, rgba(8,14,22,.98), rgba(8,14,22,.94)); }
 
-/* scene art: no colour-blend layer, no blurred animated fog / pedestal */
-.lb-bg::before, .hx-bg::before { display: none; }
-.lb-fog, .lb-pedestal { filter: none; }
-.lb-fog { opacity: .8; }
+/* scene art: no colour-blend layer */
+.hx-bg::before { display: none; }
 
 /* «فرم سیاه» aura: no blend mode and no blurred smoke (the soft gradients carry it), no box-shadow pulse */
 .shadow .aura { mix-blend-mode: normal; opacity: .85; }
@@ -24,12 +22,10 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
 .tile.shadow, .hero.shadow .art, .fighter.shadow > img.tile { animation: none !important; }
 
 /* mythic frame: still (it repainted every mythic card on every frame) */
-.tile.mythic:not(.shadow)::before, .panel.hero.mythic::before, .lb-kaiju.mythic .lb-card::before { animation: none !important; background: conic-gradient(from 210deg, #ff4d6d, #ffc53d, #a77bff, #3ad6ff, #ff4d6d); }
+.tile.mythic:not(.shadow)::before, .panel.hero.mythic::before { animation: none !important; background: conic-gradient(from 210deg, #ff4d6d, #ffc53d, #a77bff, #3ad6ff, #ff4d6d); }
 
-/* glow pulses → still glows; the fight button «breathes» by scale instead */
-.lobby .lb-fight { animation: perfBreath 2.6s ease-in-out infinite !important; }
-@keyframes perfBreath { 50% { transform: scale(1.018); } }
-.lobby .lb-collect, .lb-live, .lb-quest.done, .mp-node.hot .mp-med, .of-buy, nav.tabs button[data-tab="battle"].on .ti { animation: none !important; }
+/* glow pulses → still glows */
+.mp-node.hot .mp-med, .of-buy, nav.tabs button[data-tab="battle"].on .ti { animation: none !important; }
 .mp-node.hot .mp-med { box-shadow: 0 0 0 3px #0b0f18, 0 0 0 5px rgba(255,255,255,.28), 0 10px 20px rgba(0,0,0,.6), 0 0 34px color-mix(in srgb, var(--tc) 70%, transparent); }
 .mp-lines path { animation: none !important; }
 
@@ -40,12 +36,12 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
 
 /* the offer bubble is no taller than the player's plate: the timer sits on the picture, so the
    row never grows (and pushes the screen down) when the bubble arrives */
-.lobby .of-bubble { width: 52px; height: 52px; margin-top: 2px; }
+/* (the lobby places the bubble itself: 10_home.css .lb-tl) */
+.lobby .of-bubble { width: 52px; height: 52px; margin-top: 0; }
 .of-bimg { width: 52px; height: 52px; }
 .of-btime { position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 2; }
-.lb-top { min-height: 60px; }
 
-@media (prefers-reduced-motion: reduce) { .lobby .lb-fight, .shs-card.hot::before, .gp.top::before, .of-art::before { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .shs-card.hot::before, .gp.top::before, .of-art::before { animation: none !important; } }
 
 /* ═════════ pass 2 (2026-10-29): «it still hangs on a strong phone» ═════════
    Measured in the app: the JS and layout of every screen take a few ms, so the hangs were the
@@ -61,16 +57,16 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
    stay as still pictures; the loops that point at something to do (the fight button, a
    ready chest) keep moving, by transform only. */
 svg.i.art, .stars .on, .list .ic svg, .ico-box svg, .info .ic svg, .mp-ic svg, .res .ri, .hx-ic svg, .hx-gh svg,
-.lb-orb svg, nav.tabs button.on svg, nav.tabs button.on .ti svg, .lb-c-ic, .shs-coins, .rs-stars i, .coach-hand { filter: none !important; }
+nav.tabs button.on svg, nav.tabs button.on .ti svg, .lb-c-ic, .shs-coins, .rs-stars i, .coach-hand { filter: none !important; }
 
-/* still scenery: fog, motes, the shadow-form smoke and the pedestal glow */
-.lb-fog, .lb-motes, .lb-pedestal, .shadow .aura i { animation: none !important; }
+/* still scenery: the shadow-form smoke */
+.shadow .aura i { animation: none !important; }
 /* season particles: a few on the lobby only — not behind every hub */
 .hx-bg .season-fx { display: none; }
-.season-fx i:nth-child(n+9) { display: none; }
+.season-fx i:nth-child(n+7) { display: none; }
 
 /* blinking «live» dots and glow pulses become still marks */
-.lb-dot.live, .hx-badge.live, .wb-live::before, .timer.soon { animation: none !important; }
+.hx-badge.live, .wb-live::before, .timer.soon { animation: none !important; }
 .dy-hero-b, .dy-wheel-bulbs i, button.br-slot.empty, .wb-hpbar > i.low { animation: none !important; }
 .dy-wheel.spin .dy-wheel-bulbs i { animation: dy-bulb 1.4s steps(2) infinite !important; }   /* the bulbs flash only while the wheel turns */
 

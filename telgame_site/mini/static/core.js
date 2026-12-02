@@ -389,39 +389,41 @@ window.K = (function () {
   K.res = null;
   var resShown = "", energyTimer = null;
   var RES_TITLE = { coins: "طلا", dna: "دی‌ان‌ای", diamonds: "الماس", energy: "انرژی", cup: "کاپ" };
-  /* the bottom tabs: solid one-piece glyphs filled with the tab's colour (grey, cyan when open).
-     The monster's eyes and mouth and the castle's door are holes (evenodd), so they read on any fill. */
+  /* the bottom tabs: small colourful drawings (32×32). The open tab is full colour with a gold
+     label; the others are dimmed (core.css nav.tabs). */
   var TAB_SOLID = {
-    home: '<path d="M2.6 11.4 12 3.3l9.4 8.1-1.3 1.5-.9-.8V20a1 1 0 0 1-1 1h-4.4v-5.4h-3.6V21H5.8a1 1 0 0 1-1-1v-7.9l-.9.8z"/>',
-    creatures: '<path fill-rule="evenodd" d="M4.4 3.4 8 7.6a8.6 8.6 0 0 1 8 0l3.6-4.2.7 6.6c.8 1 1.2 2.3 1.2 3.6 0 5-4.2 8.4-9.5 8.4S2.5 18.6 2.5 13.6c0-1.3.4-2.6 1.2-3.6zM8 12.4l3.4 1.2-1 1.8C9 15.4 8.2 14 8 12.4zm8 0-3.4 1.2 1 1.8c1.4 0 2.2-1.4 2.4-3zM9.4 17.4h5.2l-.9 1.6h-3.4z"/>',
-    battle: '<path d="M3 3h3.6l9 9-1.8 1.8L3 6.6zM21 3h-3.6l-9 9 1.8 1.8L21 6.6zM6.4 14.2l3.4 3.4-1.4 1.4-1-1-2.6 2.6-1.4-1.4 2.6-2.6-1-1zM17.6 14.2l-3.4 3.4 1.4 1.4 1-1 2.6 2.6 1.4-1.4-2.6-2.6 1-1z"/>',
-    base: '<path d="M2.5 21V7.5h3v2h2v-2h3v3h3v-3h3v2h2v-2h3V21h-7v-4.2a2 2 0 0 0-4 0V21z"/>',
-    more: '<rect x="3" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="3" y="13.4" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="13.4" width="7.6" height="7.6" rx="2.2"/>'
+    home: '<path d="M5 15.5 16 5.5l11 10V27a1 1 0 0 1-1 1h-7v-7.5h-6V28H6a1 1 0 0 1-1-1z" fill="#3b82f6" stroke="#0b1530" stroke-width="2" stroke-linejoin="round"/><path d="M13 28v-7.5h6V28" fill="#ffd257" stroke="#0b1530" stroke-width="2" stroke-linejoin="round"/><path d="M2.8 15.2 16 3.6l13.2 11.6" fill="none" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    creatures: '<path d="M6 5.5l5 5h10l5-5V18c0 6-4.5 10-10 10S6 24 6 18z" fill="#a855f7" stroke="#1d0b30" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="17" r="2.7" fill="#fff"/><circle cx="20" cy="17" r="2.7" fill="#fff"/><circle cx="12.6" cy="17.4" r="1.25" fill="#1d0b30"/><circle cx="20.6" cy="17.4" r="1.25" fill="#1d0b30"/><path d="M13 23q3 2 6 0" fill="none" stroke="#1d0b30" stroke-width="1.8" stroke-linecap="round"/>',
+    battle: '<path d="M4.5 3.5h4l12 12-3 3-13-13zM27.5 3.5h-4l-12 12 3 3 13-13z" fill="#dbe4f0" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.6 19.4l5 5-1.8 1.8-1.5-1.5-3 3-2-2 3-3-1.5-1.5zM24.4 19.4l-5 5 1.8 1.8 1.5-1.5 3 3 2-2-3-3 1.5-1.5z" fill="#f59e0b" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/>',
+    base: '<path d="M4 28V10.5h4.5v3h3.5v-3h4v3h4v-3h3.5v3H28V28z" fill="#f97316" stroke="#2a1003" stroke-width="2" stroke-linejoin="round"/><path d="M13 28v-5.5a3 3 0 0 1 6 0V28z" fill="#2a1003"/><path d="M16 10.5V3.2l6 2.1-6 2.2" fill="#ef4444" stroke="#2a1003" stroke-width="1.6" stroke-linejoin="round"/>',
+    more: '<rect x="4" y="4" width="10.4" height="10.4" rx="3" fill="#22c55e" stroke="#052e16" stroke-width="2"/><rect x="17.6" y="4" width="10.4" height="10.4" rx="3" fill="#06b6d4" stroke="#05202e" stroke-width="2"/><rect x="4" y="17.6" width="10.4" height="10.4" rx="3" fill="#eab308" stroke="#2e2405" stroke-width="2"/><rect x="17.6" y="17.6" width="10.4" height="10.4" rx="3" fill="#ec4899" stroke="#2e0516" stroke-width="2"/>'
   };
-  /* the resource bar's icons: the thin line set, coloured by the plaque's t-<res> class */
-  var RES_LINE = { coin: "coin", dna: "dna", gem: "gem", energy: "bolt", cup: "trophy" };
-  function resLine(k) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[RES_LINE[k]] || "") + "</svg>"; }
-  /* The resource bar: an outlined pill per resource with its line icon beside the number, a small
-     «+» on what can be topped up and a thin fill line under the energy. A pill with a screen opens
-     it. 05_fx.js wraps this (count-up, flying rewards) and relies on .res.t-<key> > .ri / b. */
+  /* the resource bar's icons: small solid coins in the resource's colour (gold, gem, energy) */
+  var RES_SOLID = {
+    coin: '<circle cx="12" cy="12" r="10" fill="#f5b301"/><circle cx="12" cy="12" r="7" fill="#ffd84d" stroke="#c98a00" stroke-width="1.4"/><path d="M12 8.2v7.6M9.8 10.2h3.6a1.5 1.5 0 0 1 0 3h-2.8a1.5 1.5 0 0 0 0 3h3.6" fill="none" stroke="#a86a00" stroke-width="1.5" stroke-linecap="round"/>',
+    gem: '<circle cx="12" cy="12" r="10" fill="#1f7bff"/><path d="M8 7.6h8l2.6 3.4L12 18.4 5.4 11z" fill="#bfe3ff"/><path d="M5.4 11h13.2M9.6 7.6 8.6 11l3.4 7.4 3.4-7.4-1-3.4" fill="none" stroke="#5aa8ff" stroke-width="1"/>',
+    energy: '<circle cx="12" cy="12" r="10" fill="#f08c00"/><path d="M13.4 4.6 7.4 13h4.1l-1.2 6.4 6.3-8.6h-4.1z" fill="#fff3c4"/>'
+  };
+  var GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13.4 2l.6 2.4c.6.2 1.2.4 1.7.7l2.1-1.3 2 2-1.3 2.1c.3.5.5 1.1.7 1.7l2.4.6v2.8l-2.4.6c-.2.6-.4 1.2-.7 1.7l1.3 2.1-2 2-2.1-1.3c-.5.3-1.1.5-1.7.7l-.6 2.4h-2.8l-.6-2.4a7 7 0 0 1-1.7-.7l-2.1 1.3-2-2 1.3-2.1a7 7 0 0 1-.7-1.7L2.4 13.4v-2.8l2.4-.6c.2-.6.4-1.2.7-1.7L4.2 6.2l2-2 2.1 1.3c.5-.3 1.1-.5 1.7-.7L10.6 2zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
+  /* The resource bar: gold, diamonds and energy as dark pills (a coloured coin, the number, a green
+     «+» that opens the store) and a gear for the settings. DNA and cups live on their own screens.
+     05_fx.js wraps this (count-up, flying rewards) and relies on .res.t-<key> > .ri / b; a reward
+     whose pill is not here (dna, cup) simply rolls without flying. */
   K.setRes = function (res) {
     if (!res) return;
     var prev = K.res; K.res = res;
     // every response carries `res`; the bar is only rebuilt when a number really changed
-    var shown = [res.coins, res.dna, res.diamonds, res.energy, res.max_energy, res.cup].join("|");
+    var shown = [res.coins, res.diamonds, res.energy, res.max_energy].join("|");
     if (shown !== resShown) {
       resShown = shown;
-      var er = res.max_energy ? Math.max(0, Math.min(1, res.energy / res.max_energy)) : 0;
       // gold / diamonds open the real-money «خرید» store (sh_buy), not the daily gold shop
-      var items = [["coin", "coins", K.short(res.coins), "sh_buy", true], ["dna", "dna", K.short(res.dna), "", false],
-                   ["gem", "diamonds", K.short(res.diamonds), "sh_buy", true],
-                   ["energy", "energy", Number(res.energy) + "<small>/" + res.max_energy + "</small>", "sh_energy", true], ["cup", "cup", K.n(res.cup), "leaderboard", false]];
+      var items = [["coin", "coins", K.short(res.coins), "sh_buy"], ["gem", "diamonds", K.short(res.diamonds), "sh_buy"],
+                   ["energy", "energy", Number(res.energy) + "<small>/" + res.max_energy + "</small>", "sh_energy"]];
       hudIn.innerHTML = items.map(function (it) {
         var changed = prev && prev[it[1]] !== res[it[1]];
-        return '<button class="res t-' + it[0] + (it[4] ? " plus" : "") + (changed ? " bump" : "") + '"' + (it[3] ? ' data-go="' + it[3] + '"' : "") + ' title="' + RES_TITLE[it[1]] + '">' +
-          '<i class="ri">' + resLine(it[0]) + '</i><b class="num">' + it[2] + "</b>" + (it[4] ? '<i class="rp">+</i>' : "") +
-          (it[1] === "energy" ? '<i class="rf" style="width:calc((100% - 30px) * ' + er.toFixed(3) + ')"></i>' : "") + "</button>";
-      }).join("");
+        return '<button class="res t-' + it[0] + " plus" + (changed ? " bump" : "") + '" data-go="' + it[3] + '" title="' + RES_TITLE[it[1]] + '">' +
+          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg></i><b class="num">' + it[2] + '</b><i class="rp">+</i></button>';
+      }).join("") + '<button class="hud-gear" data-go="so_settings" title="تنظیمات">' + GEAR + "</button>";
     }
     // energy refills by itself: ask again when the server said the next point is due
     clearTimeout(energyTimer);
@@ -815,13 +817,20 @@ window.K = (function () {
   var HUB_STATIC = { buildings: "img/bg_base.jpg", research: "img/bg_research.jpg", energy: "img/bg_energy.jpg" };
   /* Section headings inside a hub: [first order, title, icon] — a tile belongs to the last group whose order it reaches. */
   var HUB_GROUPS = { more: [[0, "فروشگاه و بازار", "cart"], [20, "روزانه", "target"], [30, "رویدادها", "calendar"], [40, "اتحاد و جدول‌ها", "podium"], [85, "حساب و راهنما", "user"]] };
-  function hubArt(t) {
+  /* A picture URL asked at a smaller size: "s" ≈ 168 px (icons, tiles), "m" ≈ 320 px (cards).
+     The server answers with a cached webp/jpeg thumbnail (urls.py static_file / _serve_thumb). */
+  K.sized = function (url, s) {
+    if (!url || !s || url.indexOf("/app/") !== 0 || /[?&]s=/.test(url)) return url || "";
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "s=" + s;
+  };
+  function hubArt(t, size) {
     // the Mini App's own art (static/img/hub_<id>.jpg, the neon-lab set) comes first; the bot keeps its pictures
     var own = "img/hub_" + t.id + ".jpg";
-    if (KV[own]) return K.asset(own);
+    if (KV[own]) return K.sized(K.asset(own), size);
     var art = (K.meta && K.meta.art) || {};
-    return t.img || (HUB_STATIC[t.id] ? K.asset(HUB_STATIC[t.id]) : "") || art[t.art] || art[HUB_ART[t.id]] || art[t.id] || "";
+    return K.sized(t.img || (HUB_STATIC[t.id] ? K.asset(HUB_STATIC[t.id]) : "") || art[t.art] || art[HUB_ART[t.id]] || art[t.id] || "", size);
   }
+  K.hubArt = hubArt;
   /* The main-hall level a tile still needs for this player (0 = open). */
   function hallNeed(t, me) {
     var need = 0;
@@ -831,6 +840,22 @@ window.K = (function () {
     } catch (e) { need = 0; }
     return need && me && me.hall_level < need ? need : 0;
   }
+  K.hallNeed = hallNeed;
+  /* A locked section: a sheet with its picture, the hall level it needs and how far the player is,
+     instead of a toast that is gone before it is read. */
+  K.locked = function (t, need) {
+    var me = K.me || {}, have = Number(me.hall_level) || 0, art = t ? hubArt(t, "m") : "";
+    K.haptic("err");
+    var box = K.sheet('<div class="grab"></div><div class="lk">' +
+      '<div class="lk-art">' + (art ? '<img src="' + K.esc(art) + '" alt="" decoding="async">' : "") + '<span class="lk-ic">' + K.ic("lock") + "</span></div>" +
+      "<h3>" + K.esc(t && t.title || "قفله") + "</h3>" +
+      '<p class="lk-why">از سطح <b class="num">' + need + "</b> تالار مِهر باز می‌شه</p>" +
+      '<div class="lk-prog"><span>تالار مِهر الان</span><b class="num">' + have + " / " + need + "</b></div>" + K.bar(Math.min(1, have / need)) +
+      '<div class="lk-btns"><button class="btn primary" data-hall>' + K.ic("hall") + "ارتقای تالار</button>" +
+      '<button class="btn ghost" data-close>باشه</button></div></div>');
+    var b = box && box.querySelector("[data-hall]");
+    if (b) b.onclick = function () { K.closeSheet(); var h = K.hubTile("buildings"); if (h && h.go) K.go(h.go, h.params); else K.tab("base"); };
+  };
   /* Server-side badges ({tile id: number | "live"}, from /profile/me/ — see core.py `hub_badges`). */
   K.badges = {};
   function tileBadge(t, me) { try { return (t.badge ? t.badge(me) : K.badges[t.id]) || 0; } catch (e) { return 0; } }
@@ -857,7 +882,7 @@ window.K = (function () {
     var me = K.me || {}, items = (hubs[hub] || []).slice().sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
     var groups = HUB_GROUPS[hub] || [], heroIds = HUB_HERO[hub] || [], html = "";
     head = head || {};
-    html += '<div class="hx-bg"' + (head.img ? ' style="background-image:url(' + K.asset("img/" + head.img) + ')"' : "") + '><i class="lb-fog"></i><i class="lb-motes"></i>' + (K.seasonFx ? K.seasonFx() : "") + "</div>";
+    html += '<div class="hx-bg"' + (head.img ? ' style="background-image:url(' + K.asset("img/" + head.img) + ')"' : "") + "></div>";
     if (head.title) html += '<div class="hx-head"><b>' + head.title + "</b><span>" + (head.sub || "") + "</span></div>";
     var map = HUB_MAP[hub];
     if (map) { html += mapHtml(); heroIds = []; }
@@ -874,8 +899,8 @@ window.K = (function () {
       });
       html += out + (out ? "</div>" : "");
     } else if (rest.length) html += '<div class="hx-grid">' + rest.map(cardHtml).join("") + "</div>";
-    function parts(t) {
-      var badge = tileBadge(t, me), need = hallNeed(t, me), art = hubArt(t);
+    function parts(t, size) {
+      var badge = tileBadge(t, me), need = hallNeed(t, me), art = hubArt(t, size || "m");
       return {
         need: need, attrs: ' data-hub="' + K.esc(t.id) + '" style="--tc:' + (t.color || "var(--accent)") + '"',
         // the art is a lazy <img> (a CSS background would download every tile of a long menu at once)
@@ -894,7 +919,7 @@ window.K = (function () {
       rows.forEach(function (r) {
         var big = r.length === 1 && map.big.indexOf(r[0]) >= 0, m = big ? 96 : 78, h = big ? 168 : 150;
         pts.push(r.map(function (id, k) {
-          var x = r.length === 1 ? 50 : (k ? 76 : 24), t = byId[id], p = parts(t);
+          var x = r.length === 1 ? 50 : (k ? 76 : 24), t = byId[id], p = parts(t, big ? "m" : "s");
           nodes += '<button class="mp-node' + (big ? " big" : "") + (p.need ? " locked" : "") + (p.badge ? " hot" : "") + '"' +
             p.attrs.replace('style="', 'style="left:' + x + "%;top:" + (y + 6) + "px;--m:" + m + "px;") + ">" +
             '<span class="mp-med">' + p.art + '</span><span class="mp-ic">' + K.ic(p.need ? "lock" : t.icon) + "</span>" + p.badge +
@@ -924,7 +949,7 @@ window.K = (function () {
         "<b>" + K.esc(t.title) + "</b>" + (p.need ? "<small>" + K.esc(p.sub) + "</small>" : "") + "</button>";
     }
     function appHtml(t) {
-      var p = parts(t);
+      var p = parts(t, "s");
       return '<button class="hx-app' + (p.need ? " locked" : "") + '"' + p.attrs + '><span class="hx-thumb">' + p.art + p.icon + "</span>" + p.badge +
         "<b>" + K.esc(t.title) + "</b></button>";
     }
@@ -939,7 +964,7 @@ window.K = (function () {
       var b = ev.target.closest("[data-hub]"); if (!b) return;
       var t = root._khub.filter(function (x) { return x.id === b.dataset.hub; })[0]; if (!t) return;
       var need = hallNeed(t, K.me || {});    // asked NOW: the profile may have been refreshed since the tile was drawn
-      if (need) { K.haptic("err"); K.toast("این بخش از سطح " + need + " تالار مِهر باز می‌شه.", "err"); return; }
+      if (need) { K.locked(t, need); return; }
       if (t.go) K.go(t.go, t.params); else if (t.run) t.run();
     });
   };
@@ -1046,7 +1071,7 @@ window.K = (function () {
   K.start = function () {
     if (K.started) return; K.started = true;
     tabsEl.innerHTML = K.TABS.map(function (t) {
-      return '<button data-tab="' + t[0] + '"><i class="ti">' + (TAB_SOLID[t[0]] ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + TAB_SOLID[t[0]] + "</svg>" : K.ic(t[1])) + "</i><span>" + t[2] + "</span></button>";
+      return '<button data-tab="' + t[0] + '"><i class="ti">' + (TAB_SOLID[t[0]] ? '<svg viewBox="0 0 32 32" aria-hidden="true">' + TAB_SOLID[t[0]] + "</svg>" : K.ic(t[1])) + "</i><span>" + t[2] + "</span></button>";
     }).join("");
     tabsEl.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-tab]"); if (!b) return; K.haptic(); K.tab(b.dataset.tab); });
     // back from another app / a locked phone: numbers may be old

@@ -103,7 +103,7 @@
   K.offers.bubble = function () {
     var o = K.offers.top();
     if (!o) return "";
-    return '<button class="of-bubble" data-act="offer" aria-label="پیشنهاد ویژه"><span class="of-bimg"><img src="' + K.asset(o.art) + '" alt=""></span>' +
+    return '<button class="of-bubble" data-act="offer" aria-label="پیشنهاد ویژه"><span class="of-bimg"><img src="' + K.sized(K.asset(o.art), "s") + '" alt=""></span>' +
       (o.discount ? '<span class="of-boff num">-' + o.discount + "%</span>" : "") + (o.endAt ? '<span class="of-btime">' + clock(o) + "</span>" : "") + "</button>";
   };
 

@@ -4,10 +4,11 @@
    and add their own rules in static/screens/<name>.css, prefixed with their screen name.
    NO emoji anywhere — icons come from K.ic() (core.js). */
 
-@font-face { font-family: "Vazirmatn"; src: url("/app/font/regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Vazirmatn"; src: url("/app/font/bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
-/* «لاله‌زار» (OFL, assets/fonts): the game display face — titles, big numbers and the main buttons only */
-@font-face { font-family: "Lalezar"; src: url("/app/font/display.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+/* Vazirmatn 33 (OFL, assets/fonts): ONE variable WOFF2 holds every weight 100-900, so a 500, 600 or 800
+   is drawn by the font itself, never fake-bolded by the browser. The display face (titles, big numbers,
+   main buttons) is its ExtraBold cut under its own name: whatever weight a rule asks for, it stays ExtraBold. */
+@font-face { font-family: "Vazirmatn"; src: url("/app/font/vazirmatn33.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "KDisplay"; src: url("/app/font/vazirmatn33-xb.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
   --bg: #080b12; --bg-2: #0d111b; --surface: #131927; --surface-2: #1a2233; --surface-3: #232d42; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);
@@ -419,24 +420,117 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   box-shadow: 0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
 .hud { background: linear-gradient(180deg, rgba(8,11,18,.92), rgba(8,11,18,.78)); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 
-/* bottom bar: a dark glass strip under a thin cyan line. Every tab shows a solid one-piece icon
-   (TAB_SOLID in core.js) with its name under it; the open one turns cyan and glows. */
-nav.tabs { background: rgba(7,10,20,.94); border-top: 1px solid rgba(58,214,255,.24); box-shadow: 0 -10px 26px rgba(0,0,0,.5);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); overflow: visible; }
-nav.tabs .in { gap: 0; padding: 0 6px; align-items: stretch; }
-nav.tabs button { flex: 1 1 0; min-width: 0; height: var(--tabs-h); padding: 0; gap: 4px; justify-content: center; border-radius: 0; color: #7e89a6;
+/* bottom bar: a dark strip; every tab is a small colourful drawing (TAB_SOLID in core.js) with its
+   name under it. The open one is full colour with a gold name, the others are dimmed. */
+nav.tabs { background: #090c15; border-top: 1px solid rgba(255,255,255,.07); box-shadow: 0 -10px 26px rgba(0,0,0,.45); overflow: visible; }
+nav.tabs .in { gap: 0; padding: 0 4px; align-items: stretch; }
+nav.tabs button { flex: 1 1 0; min-width: 0; height: var(--tabs-h); padding: 0; gap: 3px; justify-content: center; border-radius: 0; color: #7d879f;
   background: none; border: 0; box-shadow: none; transition: color .2s; }
-nav.tabs button span { display: block; font-size: 11px; font-weight: 400; line-height: 1; }
-nav.tabs .ti { position: relative; width: 26px; height: 26px; display: grid; place-items: center; transition: transform .2s var(--ease); }
-nav.tabs .ti svg { width: 25px; height: 25px; fill: currentColor; stroke: none; transition: filter .2s; }
-nav.tabs button.on { color: var(--accent); }
-nav.tabs button.on span { font-weight: 700; }
-nav.tabs button.on .ti { transform: translateY(-1px); }
-nav.tabs button.on .ti svg { filter: drop-shadow(0 0 7px rgba(58,214,255,.8)); }
-nav.tabs button.on::before, nav.tabs button.on::after { display: none; }
+nav.tabs button span { display: block; font-size: 11.5px; font-weight: 600; line-height: 1; }
+nav.tabs .ti { position: relative; width: 32px; height: 30px; display: grid; place-items: center; transition: transform .2s var(--ease); }
+nav.tabs .ti svg { width: 28px; height: 28px; stroke: none; opacity: .45; transition: opacity .2s; }
+nav.tabs button.on { color: #ffc531; }
+nav.tabs button.on span { font-weight: 800; }
+nav.tabs button.on .ti { transform: translateY(-2px) scale(1.08); }
+nav.tabs button.on .ti svg { opacity: 1; filter: drop-shadow(0 3px 6px rgba(0,0,0,.55)); }
+nav.tabs button.on::before { display: block; content: ""; position: absolute; bottom: auto; top: 0; left: calc(50% - 17px); right: auto; width: 34px; height: 3px; border-radius: 0 0 3px 3px;
+  background: #ffc531; box-shadow: 0 0 10px rgba(255,197,49,.7); }
+nav.tabs button.on::after { display: none; }
 nav.tabs button:active .ti { transform: scale(.88); }
-nav.tabs .dot { top: 6px; inset-inline-end: calc(50% - 24px); z-index: 3; box-shadow: 0 0 0 2px #070a14; }
-nav.tabs .dot.live { top: 8px; inset-inline-end: calc(50% - 20px); }
+nav.tabs .dot { top: 5px; inset-inline-end: calc(50% - 25px); z-index: 3; box-shadow: 0 0 0 2px #090c15; }
+nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
+
+/* ── states: a little tighter, and the text may wrap nicely ── */
+.state { line-height: 1.8; text-wrap: balance; }
+.state .btn { min-width: 150px; }
+
+/* ── small phones (320–380 px wide) ── */
+@media (max-width: 380px) {
+  .hud .in { gap: 5px; padding-inline: 10px; }
+  .res { flex: 1 1 auto; justify-content: center; gap: 4px; height: 30px; padding: 0 7px 0 6px; font-size: 12px; }
+  .res svg { width: 14px; height: 14px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .hub { gap: 8px; } .hubtile { min-height: 104px; padding: 10px; } .hubtile b { font-size: 14px; }
+  .btn { padding: 0 14px; } .btn.sm { padding: 0 10px; }
+  .btns { gap: 7px; }
+  .stats { gap: 6px; } .stat b { font-size: 14px; }
+  .hero .ttl { font-size: 18px; } .sheet .ttl { font-size: 19px; }
+  .tiles { gap: 8px; } .info { padding: 10px; gap: 9px; } .info b { font-size: 14px; }
+  nav.tabs { padding-inline: 2px; } nav.tabs button { font-size: 10.5px; }
+}
+@media (max-width: 340px) {
+  .res small { display: none; }           /* «30/30» → «30»: all five numbers stay on screen at 320 px */
+  .tiles.c3 { grid-template-columns: repeat(2, 1fr); }
+  .versus { gap: 4px; } .versus .vs { width: 32px; height: 32px; font-size: 11.5px; }
+}
+/* a phone held sideways: the notch is at the side */
+@media (orientation: landscape) {
+  .hud .in, .topbar, nav.tabs .in { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+}
+
+/* ── browsers without color-mix() (iOS < 16.2, old Android WebViews): plain fallbacks ── */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .tag { background: rgba(255,255,255,.07); }
+  .list .ic, .ico-box, .info .ic { background: rgba(255,255,255,.07); }
+  .hubtile::before { background: linear-gradient(180deg, rgba(8,11,18,.35) 0%, rgba(8,11,18,.55) 45%, rgba(8,11,18,.96) 100%); }
+  .hubtile .hi, .el { border-color: var(--line-2); }
+  .tile.common { --rc: rgba(154,166,186,.55); }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .sk::after { display: none; } }
+
+/* ───────── «فرم سیاه» (game/shadow.py): the animated dark aura, thicker per level ───────── */
+.shadow { --sh: .55; position: relative; }
+.shadow.s2 { --sh: .7; } .shadow.s3 { --sh: .85; } .shadow.s4 { --sh: 1; } .shadow.s5 { --sh: 1.2; }
+.tile.shadow, .hero.shadow .art, .fighter.shadow > img.tile {
+  box-shadow: 0 0 0 1.5px rgba(176, 110, 255, .9), 0 0 calc(18px * var(--sh)) rgba(150, 80, 255, calc(.55 * var(--sh))) !important;
+  animation: shadowPulse 2.6s ease-in-out infinite;
+}
+.tile.shadow, .hero.shadow .art { overflow: hidden; }
+@keyframes shadowPulse {
+  0%, 100% { box-shadow: 0 0 0 1.5px rgba(176,110,255,.85), 0 0 calc(14px * var(--sh)) rgba(150,80,255,calc(.45 * var(--sh))); }
+  50% { box-shadow: 0 0 0 1.5px rgba(214,170,255,1), 0 0 calc(30px * var(--sh)) rgba(170,90,255,calc(.85 * var(--sh))); }
+}
+.shadow .aura { position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(120% 90% at 50% 110%, rgba(110, 40, 200, calc(.55 * var(--sh))), transparent 60%),
+              radial-gradient(90% 60% at 50% -10%, rgba(60, 10, 120, calc(.5 * var(--sh))), transparent 70%);
+  mix-blend-mode: screen; }
+.shadow .aura i { position: absolute; bottom: -20%; width: 46%; height: 70%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(170, 100, 255, calc(.45 * var(--sh))), transparent 65%);
+  filter: blur(6px); animation: shadowSmoke 4.5s ease-in-out infinite; }
+.shadow .aura i:nth-child(1) { left: -6%; animation-delay: 0s; }
+.shadow .aura i:nth-child(2) { left: 30%; animation-delay: 1.4s; }
+.shadow .aura i:nth-child(3) { right: -6%; animation-delay: 2.8s; }
+@keyframes shadowSmoke {
+  0% { transform: translateY(20%) scale(.8); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translateY(-75%) scale(1.25); opacity: 0; }
+}
+.shadow .shadow-tag { position: absolute; top: 6px; inset-inline-start: 6px; z-index: 2; padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; color: #ecdcff; background: rgba(28, 10, 52, .82); border: 1px solid rgba(186, 128, 255, .8);
+  box-shadow: 0 0 10px rgba(160, 90, 255, .6); text-shadow: 0 0 6px rgba(200, 150, 255, .9); }
+.hero.shadow .art { position: relative; }
+.hero.shadow .shadow-tag { top: 10px; font-size: 12px; }
+.fighter.shadow .nm { color: #e3ccff; text-shadow: 0 0 8px rgba(170, 100, 255, .7); }
+.cr-head.shadow { border-color: rgba(176, 110, 255, .55); background: linear-gradient(160deg, rgba(90, 40, 170, .22), transparent 70%); }
+@media (prefers-reduced-motion: reduce) { .shadow, .shadow .aura i { animation: none !important; } }
+
+/* ───────── game skin (2026-10): a living background, glossier panels, a raised «نبرد» tab ───────── */
+body::before {
+  background:
+    radial-gradient(900px 480px at 85% -140px, rgba(58,214,255,.16), transparent 60%),
+    radial-gradient(760px 420px at -5% 8%, rgba(143,107,255,.16), transparent 60%),
+    radial-gradient(700px 520px at 50% 115%, rgba(255,77,109,.10), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 34px),
+    linear-gradient(180deg, #0a0e18, #070910 60%, #0a0812);
+}
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(140% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.55)); }
+.panel { background: linear-gradient(180deg, rgba(30,39,58,.92), rgba(13,17,27,.94)); border-color: rgba(255,255,255,.085);
+  box-shadow: 0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
+.hud { background: linear-gradient(180deg, rgba(8,11,18,.92), rgba(8,11,18,.78)); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+
 
 /* ── hubs (battle / base / more), game style — K.renderHub in core.js ── */
 .hubx { position: relative; margin: -12px calc(-1 * max(14px, env(safe-area-inset-left, 0px))) 0; padding: 14px max(14px, env(safe-area-inset-left, 0px)) 6px;
@@ -509,27 +603,43 @@ nav.tabs .dot.live { top: 8px; inset-inline-end: calc(50% - 20px); }
 .hx-hero.duo { overflow: visible; } .hx-hero.duo .hx-hcard { flex: 1 1 0; min-width: 0; max-width: none; height: 236px; }
 .hx-hero.duo .hx-txt b { font-size: 18px; }
 
-/* ── resource bar, neon line (K.setRes in core.js): one outlined pill per resource, the thin line
-   icon BESIDE its number (never on top of it), coloured by the resource and lightly glowing ── */
-.hud .in { gap: 6px; padding: 9px 12px 8px; overflow: visible; }
-.res { position: relative; flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 9px; gap: 5px; justify-content: center; direction: ltr; border-radius: 999px;
-  background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.12); box-shadow: none; font: inherit; }
-.res .ri { flex: none; display: grid; place-items: center; width: 17px; height: 17px; filter: drop-shadow(0 0 4px currentColor); }
+/* ── resource bar (K.setRes in core.js): gold, diamonds, energy as dark pills — a coloured coin,
+   the number, a green «+» — and the settings gear at the far end ── */
+.hud .in { gap: 6px; padding: 8px 12px; overflow: visible; align-items: center; }
+.res { position: relative; flex: 0 1 auto; min-width: 0; height: 32px; padding: 0 4px 0 5px; gap: 6px; justify-content: flex-start; direction: ltr; border-radius: 16px;
+  background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); font: inherit;
+  transition: transform .12s var(--ease); }
+.res .ri { flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
 .res .ri svg { display: block; width: 100%; height: 100%; }
-.hud .res b { font-family: "Vazirmatn", system-ui, sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1; letter-spacing: 0; white-space: nowrap; color: #fff; text-shadow: none; }
-.res b small { font-size: 10px; font-weight: 400; color: #8f9bb5; }
-.res .rp { flex: none; width: 15px; height: 15px; margin-inline-start: 1px; border-radius: 50%; display: grid; place-items: center;
-  font-style: normal; font-size: 12px; font-weight: 700; line-height: 1; color: var(--good); border: 1px solid rgba(53,212,138,.6); }
-.res .rf { position: absolute; bottom: 3px; inset-inline-start: 12px; height: 2px; border-radius: 2px; background: currentColor; box-shadow: 0 0 6px currentColor; opacity: .85; }
-.res.t-gem { color: var(--diamond); }   /* the plaque is keyed by its icon (gem), the colour token by the resource */
-.res[data-go]:active { transform: scale(.96); }
+.hud .res b { font-family: "Vazirmatn", system-ui, sans-serif; font-size: 14px; font-weight: 800; line-height: 1; letter-spacing: 0; white-space: nowrap; color: #fff; text-shadow: none; }
+.res b small { font-size: 11px; font-weight: 600; color: #8d98b3; }
+.res .rp { flex: none; width: 21px; height: 21px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-size: 16px; font-weight: 900; line-height: 1;
+  color: #fff; background: linear-gradient(180deg, #34c46a, #1c9450); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 1px 0 #0d5a2a; }
+.res[data-go]:active, .hud-gear:active { transform: scale(.93); }
+.hud-gear { flex: none; margin-inline-start: auto; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: #f5a524;
+  background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); transition: transform .12s var(--ease); }
+.hud-gear svg { width: 19px; height: 19px; }
 @media (max-width: 380px) {
   .hud .in { gap: 4px; padding-inline: 8px; }
-  .res { padding: 0 6px; gap: 4px; }
-  .res .ri { width: 15px; height: 15px; }
-  .hud .res b { font-size: 12.5px; } .res b small { display: none; }
-  .res .rp { display: none; }
+  .res { gap: 4px; padding-inline-start: 4px; } .res .ri { width: 20px; height: 20px; }
+  .hud .res b { font-size: 13px; } .res .rp { width: 19px; height: 19px; font-size: 14px; }
+  .hud-gear { width: 32px; height: 32px; }
 }
+@media (max-width: 340px) { .res b small { display: none; } }
+
+/* ── the locked-section sheet (K.locked): its picture, the hall level it needs and how far you are ── */
+.lk { text-align: center; padding: 2px 4px 4px; }
+.lk-art { position: relative; width: 132px; height: 99px; margin: 4px auto 12px; border-radius: 20px; overflow: hidden; background: #0d111b;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 10px 24px rgba(0,0,0,.45); }
+.lk-art img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.75) brightness(.55); }
+.lk-ic { position: absolute; inset: 0; display: grid; place-items: center; color: #ffd257; }
+.lk-ic svg { width: 38px; height: 38px; stroke-width: 2.2; filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)); }
+.lk h3 { font-family: var(--display); font-size: 22px; line-height: 1.3; }
+.lk-why { margin-top: 4px; font-size: 14px; color: #c9d2e6; } .lk-why b { color: #ffd257; font-size: 16px; }
+.lk-prog { display: flex; justify-content: space-between; margin: 16px 2px 6px; font-size: 12.5px; color: var(--muted); }
+.lk-prog b { color: var(--text); direction: ltr; }
+.lk-btns { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 16px; }
+.lk-btns .btn { height: 46px; } .lk-btns .btn svg { width: 18px; height: 18px; }
 
 /* ── «نبرد» as a map: round medallions on paths (K.renderHub, HUB_MAP) ── */
 .hubx-battle .hx-bg { height: 100%; }
@@ -558,18 +668,14 @@ nav.tabs .dot.live { top: 8px; inset-inline-end: calc(50% - 20px); }
 .mp-node.locked { filter: grayscale(.8) brightness(.7); }
 
 /* ── display face: titles, big numbers, main buttons (Lalezar has one weight: never fake-bold it) ── */
-:root { --display: "Lalezar", "Vazirmatn", system-ui, sans-serif; }
-.hx-head b, .hx-txt b, .mp-name, .lb-fight span, .lb-hunt span, .lb-name b, .lb-power b, .lb-ring b, .topbar .ttl, .sheet .ttl, .loot h3,
-.banner .ttl, .h2, .res b, .btn.lg, .btn.primary, .cl-sort span, .lb-q-go {
+:root { --display: "KDisplay", "Vazirmatn", system-ui, sans-serif; }
+.hx-head b, .hx-txt b, .mp-name, .topbar .ttl, .sheet .ttl, .loot h3,
+.banner .ttl, .h2, .btn.lg, .btn.primary, .cl-sort span {
   font-family: var(--display); font-weight: 400; letter-spacing: .2px; }
 .hx-head b { font-size: 30px; line-height: 1.2; }
 .mp-name { font-size: 15px; } .mp-node.big .mp-name { font-size: 17px; }
-.lb-fight span { font-size: 26px; } .lb-hunt span { font-size: 14px; }
-.lb-name b { font-size: 21px; } .lb-power b { font-size: 17px; }
 .topbar .ttl { font-size: 19px; } .sheet .ttl { font-size: 23px; } .loot h3 { font-size: 24px; }
 .h2 { font-size: 16.5px; }
-.res b { font-size: 14.5px; letter-spacing: .4px; }
-@media (max-width: 380px) { .res b { font-size: 13.5px; } }
 
 /* ── screen changes: forward slides in from the reading side, «back» the other way, a tab fades ── */
 .wrap.enter.e-fwd { animation: scrIn .26s var(--ease) both; }
@@ -649,7 +755,7 @@ svg.i.art { fill: none; stroke: none; width: 1.3em; height: 1.3em; vertical-alig
 
 /* mythic: a gradient frame that keeps turning (a static one where @property is not supported) */
 @property --fa { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-.tile.mythic:not(.shadow)::before, .panel.hero.mythic::before, .lb-kaiju.mythic .lb-card::before {
+.tile.mythic:not(.shadow)::before, .panel.hero.mythic::before {
   content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; padding: 2px;
   background: conic-gradient(from var(--fa), #ff4d6d, #ffc53d, #a77bff, #3ad6ff, #ff4d6d);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
@@ -667,7 +773,7 @@ svg.i.art { fill: none; stroke: none; width: 1.3em; height: 1.3em; vertical-alig
 .stat.spd .sb i { background: linear-gradient(270deg, #62e6b4, #b2f5dc); box-shadow: 0 0 6px #62e6b4; }
 @keyframes sbGrow { from { transform: scaleX(0); } to { transform: none; } }
 .stat-note { padding: 0 14px 12px; margin-top: -6px; }
-@media (prefers-reduced-motion: reduce) { .tile.mythic::before, .panel.hero.mythic::before, .lb-kaiju.mythic .lb-card::before, .stat .sb i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tile.mythic::before, .panel.hero.mythic::before, .stat .sb i { animation: none; } }
 
 /* ───────── game skin, part 2: the inner screens ─────────
    The lobby, the hubs and the tab bar are built as game pieces — a bevelled face on a dark lip,
@@ -791,10 +897,7 @@ body::before {
 #season-tint { opacity: .45; }
 
 /* scene art (lobby, hubs): toned to the lab's teal, a scanline sheen on top */
-.lb-bg::before, .hx-bg::before { content: ""; position: absolute; inset: 0; z-index: 0; background: #0b5966; mix-blend-mode: color; opacity: .22; pointer-events: none; }
-.lb-bg::after { background: radial-gradient(120% 70% at 50% 52%, rgba(5,12,20,.2), rgba(5,10,16,.86) 70%),
-  linear-gradient(180deg, rgba(5,10,16,.55), transparent 30%, transparent 60%, var(--lab) 100%),
-  repeating-linear-gradient(0deg, rgba(155,240,255,.035) 0 1px, transparent 1px 4px); }
+.hx-bg::before { content: ""; position: absolute; inset: 0; z-index: 0; background: #0b5966; mix-blend-mode: color; opacity: .22; pointer-events: none; }
 .hx-bg::after { background: linear-gradient(180deg, rgba(5,10,16,.35), rgba(5,10,16,.66) 45%, var(--lab) 100%),
   repeating-linear-gradient(0deg, rgba(155,240,255,.035) 0 1px, transparent 1px 4px); }
 
@@ -837,22 +940,6 @@ button.panel:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba
 .sheet .art::after { background: linear-gradient(180deg, transparent 55%, #08121c); }
 .toast { background: rgba(10,20,32,.96); border-color: var(--glass-line); box-shadow: 0 10px 24px rgba(0,0,0,.5); }
 
-/* lobby: one colour for the side shortcuts, the fight button is THE action */
-.lobby .lb-side-btn { --c: var(--neon) !important; }
-.lobby .lb-orb { background: radial-gradient(circle at 50% 30%, rgba(58,214,255,.2), rgba(6,14,22,.92) 70%); border: 1px solid rgba(58,214,255,.45);
-  box-shadow: 0 0 14px rgba(58,214,255,.18), inset 0 1px 0 rgba(155,240,255,.15); }
-.lobby .lb-fight { color: #03222c; background: linear-gradient(180deg, #74eaff, #1fb2db); border: 1px solid #b9f5ff; text-shadow: none;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 1px rgba(58,214,255,.25), 0 0 30px rgba(58,214,255,.35); animation: labPulse 2.6s ease-in-out infinite; }
-.lobby .lb-fight:active { transform: translateY(1px) scale(.99); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 16px rgba(58,214,255,.3); }
-@keyframes labPulse { 50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 1px rgba(58,214,255,.35), 0 0 42px rgba(58,214,255,.5); } }
-.lobby .lb-hunt { background: var(--glass); border: 1px solid rgba(58,214,255,.4); box-shadow: 0 0 14px rgba(58,214,255,.12); }
-.lobby .lb-hunt:active { transform: translateY(1px); box-shadow: none; }
-.lobby .lb-hunt svg { color: var(--neon); }
-.lobby .lb-collect { box-shadow: 0 0 24px rgba(255,190,40,.3), inset 0 1px 0 rgba(255,255,255,.5); border-width: 1px; }
-.lobby .lb-collect:active { transform: translateY(1px); box-shadow: 0 0 12px rgba(255,190,40,.25); }
-.lobby .lb-c-go { color: #5a3600; background: #fff3cf; border: 1px solid #fff; box-shadow: none; text-shadow: none; }
-.lobby .lb-plate, .lobby .lb-season, .lobby .lb-power { background: rgba(6,14,22,.82); border-color: var(--glass-line); }
-
 /* hubs and the battle map: one neon colour for every mode */
 .hubx [data-hub], .shs-card { --tc: var(--neon) !important; }
 .mp-lines path { stroke: rgba(58,214,255,.75); }
@@ -866,4 +953,3 @@ button.panel:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba
 .rs .rs-btn:active { transform: translateY(1px); box-shadow: 0 0 14px rgba(58,214,255,.3); }
 body .rs.lose .rs-btn { background: linear-gradient(180deg, #74eaff, #1fb2db); border-color: #b9f5ff; box-shadow: 0 0 22px rgba(58,214,255,.3); text-shadow: none; }
 body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(10,40,56,.86), rgba(3,6,10,.96)); }
-@media (prefers-reduced-motion: reduce) { .lb-fight { animation: none; } }

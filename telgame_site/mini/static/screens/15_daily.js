@@ -269,17 +269,33 @@
   var mTab = "d";
   var TIER = { silver: ["chest", "#c9d3e6"], golden: ["chest", "var(--gold)"], magical: ["crystal", "var(--epic)"], mega: ["crown", "var(--mythic)"] };
 
+  /* one card per mission, all the same shape: icon, title, a bar with the numbers on it, the
+     reward and its points. A finished one turns green and moves to the end. */
+  function ratioOf(m) { return m.done ? 1 : m.target ? Math.max(0, Math.min(1, (m.progress || 0) / m.target)) : 0; }
   function missionRow(m) {
-    return '<div class="dy-m' + (m.done ? " done" : "") + '"><span class="ico-box" style="color:' + (m.done ? "var(--good)" : "var(--accent)") + '">' + K.ic(m.done ? "check" : "target") + "</span>" +
-      '<div class="grow"><div class="dy-m-h"><b>' + K.esc(m.label) + "</b>" +
-      (m.done ? '<span class="tag" style="color:var(--good)">انجام شد</span>' : '<span class="num sm b">' + num(m.progress) + " / " + num(m.target) + "</span>") + "</div>" +
-      (m.done ? "" : K.bar(m.target ? m.progress / m.target : 0)) +
-      '<div class="dy-m-r sm">' + rewardLine(m) + DOT + '<span class="t-gold b">' + K.ic("star") + " " + K.n(m.points) + " امتیاز</span></div></div></div>";
+    var r = ratioOf(m);
+    return '<div class="dy-mc' + (m.done ? " done" : r >= 0.75 ? " near" : "") + '"><span class="dy-mc-ic">' + K.ic(m.done ? "check" : "target") + "</span>" +
+      '<div class="grow"><b class="dy-mc-t">' + K.esc(m.label) + "</b>" +
+      '<div class="dy-mc-bar"><i style="width:' + (r * 100).toFixed(1) + '%"></i><span class="num">' + (m.done ? "انجام شد" : num(m.progress) + " / " + num(m.target)) + "</span></div>" +
+      '<div class="dy-mc-rw">' + rewardLine(m) + '<span class="dy-mc-pt">' + K.ic("star") + K.n(m.points) + "</span></div></div></div>";
   }
-  function missionList(list) {
-    var todo = list.filter(function (m) { return !m.done; }), done = list.filter(function (m) { return m.done; });
-    return (todo.length ? "" : '<div class="callout good mb">' + K.ic("check") + "<span>همه رو انجام دادی!</span></div>") +
-      '<div class="panel dy-ms">' + todo.concat(done).map(missionRow).join("") + "</div>";
+  /* filter chips over the list: all / ready to take (the boxes) / in progress / finished */
+  var mFilter = "all";
+  var FILTERS = [["all", "همه"], ["ready", "آماده‌ی دریافت"], ["doing", "در جریان"], ["done", "تمام‌شده"]];
+  function filterChips(list, readyBoxes) {
+    var n = { all: list.length, ready: readyBoxes, doing: list.filter(function (m) { return !m.done; }).length, done: list.filter(function (m) { return m.done; }).length };
+    return '<div class="dy-flt">' + FILTERS.map(function (f) {
+      return '<button class="dy-chip' + (f[0] === mFilter ? " on" : "") + (f[0] === "ready" && n.ready ? " hot" : "") + '" data-act="dy-flt" data-f="' + f[0] + '">' + f[1] +
+        '<span class="num">' + n[f[0]] + "</span></button>";
+    }).join("") + "</div>";
+  }
+  function missionList(list, readyBoxes) {
+    var todo = list.filter(function (m) { return !m.done; }).sort(function (a, b) { return ratioOf(b) - ratioOf(a); });   // the closest to done first
+    var done = list.filter(function (m) { return m.done; });
+    var shown = mFilter === "doing" ? todo : mFilter === "done" ? done : todo.concat(done);
+    var empty = mFilter === "done" ? "هنوز هیچ‌کدوم تموم نشده" : mFilter === "doing" ? "همه رو انجام دادی!" : "";
+    return filterChips(list, readyBoxes) + (!todo.length && mFilter === "all" ? '<div class="callout good mb">' + K.ic("check") + "<span>همه رو انجام دادی!</span></div>" : "") +
+      (shown.length ? '<div class="dy-ms">' + shown.map(missionRow).join("") + "</div>" : '<div class="dy-empty muted">' + empty + "</div>");
   }
   function boxRow(b, points) {
     var t = TIER[b.tier] || TIER.silver, ready = b.reached && !b.opened;
@@ -316,9 +332,9 @@
               return '<button data-act="dy-tab" data-t="' + t[0] + '">' + t[1] + (t[0] === "b" && t[2] ? '<span class="cnt">' + t[2] + "</span>" : "") + "</button>";
             }).join("") + "</div>";
 
-          html += '<div data-pane="d"><div class="dy-ph"><b>مأموریت‌های امروز</b><span class="sm muted">' + K.n(d.today_points) + " / " + K.n(d.today_max) + " امتیاز</span></div>" + missionList(d.daily) +
+          html += '<div data-pane="d"><div class="dy-ph"><b>مأموریت‌های امروز</b><span class="sm muted">' + K.n(d.today_points) + " / " + K.n(d.today_max) + " امتیاز</span></div>" + missionList(d.daily, ready.length) +
             '<p class="note">ریست روزانه (نیمه‌شب تهران): <span class="timer" data-until="' + dayEnd + '" data-done="ریست شد"></span></p></div>';
-          html += '<div data-pane="w"><div class="dy-ph"><b>مأموریت‌های هفتگی</b><span class="sm muted">کل هفته وقت داری</span></div>' + missionList(d.weekly) +
+          html += '<div data-pane="w"><div class="dy-ph"><b>مأموریت‌های هفتگی</b><span class="sm muted">کل هفته وقت داری</span></div>' + missionList(d.weekly, ready.length) +
             '<p class="note">ریست هفتگی (دوشنبه، نیمه‌شب تهران): <span class="timer" data-until="' + weekEnd + '" data-fmt="long" data-done="ریست شد"></span></p></div>';
           html += '<div data-pane="b"><div class="callout mb">' + K.ic("info") + "<span>با هر مأموریت امتیاز می‌گیری؛ به هر پله که برسی یه باکس باز می‌کنی. آخرین پله «باکس امگا»ست: برای کسی که تقریباً همه‌ی مأموریت‌های هفته رو انجام بده.</span></div>" +
             '<div class="panel dy-track">' + d.boxes.map(function (b) { return boxRow(b, d.points); }).join("") + "</div>" +
@@ -334,6 +350,12 @@
         draw();
         var fired = false, tick = ticker(root, function () { if (fired) return; fired = true; K.after(1500, ctx.reload); });
         K.on(root, "dy-tab", function (el) { K.haptic(); mTab = el.dataset.t; show(); });
+        // «آماده‌ی دریافت» is about the boxes: it opens their tab; the others filter the list in place
+        K.on(root, "dy-flt", function (el) {
+          K.haptic();
+          if (el.dataset.f === "ready") { mTab = "b"; show(); return; }
+          mFilter = el.dataset.f; draw(); tick();
+        });
         K.on(root, "dy-box", function (el) {
           if (busy) return; busy = true;
           K.api.post("daily/missions/box/", { index: +el.dataset.i }, el).then(function (r) {

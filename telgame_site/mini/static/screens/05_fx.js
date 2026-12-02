@@ -112,36 +112,44 @@
   K.fxHold = function () { hold++; K.sfx("collect"); };
   K.fxRelease = function (box, amounts) { hold = Math.max(0, hold - 1); flyFrom(box, amounts || {}); };
 
-  /* ── coach marks: a pointing hand + a bubble on an element, once per key on this device ── */
+  /* ── coach marks: the screen dims around one element (a spotlight), a hand taps on it and a
+     small card labelled «راهنما» explains it, with a «فهمیدم» button. Once per key on this device.
+     Any tap closes it; a tap inside the spotlight also goes through to the element. ── */
   var coachEl = null;
   function seen(key) { try { return localStorage.getItem("kcoach:" + key) === "1"; } catch (e) { return true; } }
   function markSeen(key) { try { localStorage.setItem("kcoach:" + key, "1"); } catch (e) {} }
   function uncoach() {
-    if (coachEl) { coachEl.remove(); coachEl = null; }
-    window.removeEventListener("pointerdown", uncoach, true); window.removeEventListener("scroll", uncoach, true);
+    if (coachEl) { var el = coachEl; coachEl = null; el.classList.add("out"); setTimeout(function () { el.remove(); }, 200); }
+    window.removeEventListener("scroll", uncoach, true);
   }
   K.coach = function (target, text, key) {
-    if (!target || !target.isConnected || seen(key) || coachEl || K.sheetOpen()) return;
-    var r = target.getBoundingClientRect();
-    if (!r.width || r.bottom < 60 || r.top > window.innerHeight - 90) return;   // only for something on screen
+    if (!target || !target.isConnected || seen(key) || coachEl || K.sheetOpen()) return false;
+    var r = target.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth;
+    if (!r.width || r.bottom < 60 || r.top > H - 90) return false;   // only for something on screen
     markSeen(key);
-    var el = coachEl = document.createElement("div");
-    var below = r.top < window.innerHeight * 0.55, x = r.left + r.width / 2, y = below ? r.bottom - 6 : r.top + 6;
+    var el = coachEl = document.createElement("div"), pad = 6;
+    var below = r.top + r.height / 2 < H * 0.5, x = r.left + r.width / 2;
     el.className = "coach " + (below ? "down" : "up");
-    el.style.left = x + "px"; el.style.top = y + "px";
-    el.innerHTML = '<i class="coach-ring"></i><i class="coach-hand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 3.5a2.2 2.2 0 0 1 4.4 0V14l.6-.1a2.2 2.2 0 0 1 2.6 1.4l.2.5.5-.1a2.2 2.2 0 0 1 2.6 1.5l.1.4.4-.1a2.1 2.1 0 0 1 2.6 2v4.6a8 8 0 0 1-8 8h-1.4a8 8 0 0 1-6.4-3.2l-4-5.4a2.2 2.2 0 0 1 3.4-2.8L12 18z" fill="#fff" stroke="#1b2335" stroke-width="1.6" stroke-linejoin="round"/></svg></i>' +
-      '<span class="coach-tip">' + K.esc(text) + "</span>";
+    el.innerHTML = '<i class="coach-spot" style="left:' + (r.left - pad) + "px;top:" + (r.top - pad) + "px;width:" + (r.width + pad * 2) + "px;height:" + (r.height + pad * 2) + 'px"></i>' +
+      '<i class="coach-hand" style="left:' + (x - 8) + "px;top:" + (below ? r.bottom - 10 : r.top - 34) + 'px"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 3.5a2.2 2.2 0 0 1 4.4 0V14l.6-.1a2.2 2.2 0 0 1 2.6 1.4l.2.5.5-.1a2.2 2.2 0 0 1 2.6 1.5l.1.4.4-.1a2.1 2.1 0 0 1 2.6 2v4.6a8 8 0 0 1-8 8h-1.4a8 8 0 0 1-6.4-3.2l-4-5.4a2.2 2.2 0 0 1 3.4-2.8L12 18z" fill="#fff" stroke="#1b2335" stroke-width="1.6" stroke-linejoin="round"/></svg></i>' +
+      '<div class="coach-card"><span class="coach-lbl">' + K.ic("info") + "راهنما</span><p>" + K.esc(text) + '</p><button class="coach-ok">فهمیدم</button></div>';
     document.body.appendChild(el);
-    var tip = el.querySelector(".coach-tip"), tw = tip.offsetWidth;   // keep the bubble on screen
-    tip.style.marginLeft = (Math.max(10, Math.min(window.innerWidth - tw - 10, x - tw / 2)) - x) + "px";
-    var mine = el, born = Date.now();
+    var card = el.querySelector(".coach-card"), ch = card.offsetHeight;
+    card.style.top = (below ? Math.min(H - ch - 12, r.bottom + pad + 34) : Math.max(12, r.top - pad - ch - 40)) + "px";
+    el.addEventListener("click", function (ev) {
+      var inSpot = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      uncoach();
+      if (inSpot && !ev.target.closest(".coach-card") && target.isConnected) target.click();
+    });
+    var mine = el;
     // gone with its target: a screen change (even one that no tap started) takes the hint away too
     (function watch() {
       if (coachEl !== mine) return;
-      if (!target.isConnected || Date.now() - born > 6500) return uncoach();
-      setTimeout(watch, 250);
+      if (!target.isConnected) return uncoach();
+      setTimeout(watch, 300);
     })();
-    window.addEventListener("pointerdown", uncoach, true); window.addEventListener("scroll", uncoach, true);
+    window.addEventListener("scroll", uncoach, true);
+    return true;
   };
 
   /* ── seasons: the scene's tint and falling particles follow the season (Tehran calendar), or the
