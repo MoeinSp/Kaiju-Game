@@ -68,11 +68,17 @@
       '<i class="lb-lv next num">' + Math.min(p.max, p.tier + 1) + "</i></span></button>";
   }
 
+  /* The active kaiju standing on a small hex plate, its name in Nastaliq on a dark plaque.
+     Every kaiju card is the same 4:3 picture with the kaiju in the middle and an English caption
+     strip from 86% of its height down: .lb-pic shows the middle 64% × 8–86% of it, so the whole
+     body is in, the caption never is, and the feet land on the plate. */
+  var PED = '<svg viewBox="0 0 180 46" aria-hidden="true"><defs><filter id="lbPedBl"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="lbPedTop" cx="45%" cy="40%"><stop offset="0" stop-color="#2e3758"/><stop offset="1" stop-color="#121729"/></radialGradient></defs><ellipse cx="90" cy="36" rx="84" ry="9" fill="#000" opacity=".8" filter="url(#lbPedBl)"/><polygon points="166.0,16.0 128.0,27.3 128.0,34.3 166.0,23.0" fill="#232a40" stroke="#e2a42a" stroke-width="1"/><polygon points="128.0,27.3 52.0,27.3 52.0,34.3 128.0,34.3" fill="#3b4566" stroke="#e2a42a" stroke-width="1"/><polygon points="52.0,27.3 14.0,16.0 14.0,23.0 52.0,34.3" fill="#2a3150" stroke="#e2a42a" stroke-width="1"/><polygon points="166.0,16.0 128.0,27.3 52.0,27.3 14.0,16.0 52.0,4.7 128.0,4.7" fill="url(#lbPedTop)" stroke="#ffd257" stroke-width="1.8"/><polygon points="142.0,16.0 116.0,22.9 64.0,22.9 38.0,16.0 64.0,9.1 116.0,9.1" fill="none" stroke="rgba(255,210,87,.45)"/></svg>';
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
     return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
-      '<span class="lb-glow"></span><span class="lb-pic"><img src="' + K.sized(a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
-      '<b class="lb-kn cut">' + K.esc(a.name) + "</b>" +
+      '<span class="lb-pic"><img src="' + K.sized(a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
+      '<span class="lb-ped">' + PED + "</span>" +
+      '<span class="lb-plate"><b class="lb-kn">' + K.esc(a.name) + "</b></span>" +
       '<span class="lb-st">' + K.elTag(a.element) + '<span class="lb-chip">' + K.stars(a.star) + '</span><span class="lb-chip">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b></span></span></button>";
   }
 
@@ -184,7 +190,33 @@
      scroll. Its height is the real window (Telegram's viewport, not 100dvh, which counts the bars
      of some webviews); the kaiju picture is sized to what is left in the middle column, and when
      the side tiles themselves don't fit, the fit levels make everything smaller step by step. */
-  var MIN_PIC = 118;
+  /* The name on the plaque: shrunk until it fits the column, then moved so its INK (not the line
+     box: Nastaliq sits low in its tall line) is centred on the plaque. Measured with a canvas,
+     so it works for every name; run again when the font arrives and on every refit. */
+  var nameCanvas = null;
+  function fitName(root) {
+    var el = root.querySelector(".lb-kn"); if (!el || !el.offsetParent) return;
+    var plate = el.parentNode, col = plate.parentNode, txt = el.textContent;
+    el.style.fontSize = ""; el.style.transform = "";
+    var cs = getComputedStyle(el), size = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || el.clientHeight;
+    var ctx = nameCanvas || (nameCanvas = document.createElement("canvas").getContext("2d"));
+    var font = function (sz) { ctx.font = "700 " + sz + "px " + cs.fontFamily; return ctx.measureText(txt); };
+    var m = font(size), pad = parseFloat(getComputedStyle(plate).paddingLeft) * 2 + parseFloat(cs.paddingLeft) * 2 + 4;
+    var ink = function (mm) { return Math.max(mm.width, (mm.actualBoundingBoxLeft || 0) + (mm.actualBoundingBoxRight || 0)); };
+    var room = col.clientWidth - pad;
+    if (room > 40 && ink(m) > room) { size = Math.max(12, Math.floor(size * room / ink(m))); el.style.fontSize = size + "px"; m = font(size); }
+    if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
+    var base = (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
+    var mid = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
+    el.style.transform = "translateY(" + (lh / 2 - mid).toFixed(1) + "px)";
+  }
+  function fitNameWhenReady(root) {
+    fitName(root);
+    var el = root.querySelector(".lb-kn");
+    if (el && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
+  }
+
+  var MIN_PIC = 118, PIC_AR = 0.915;   // .lb-pic is var(--pic) wide and PIC_AR × that tall
   function fitPic(lb, minPic) {
     var stage = lb.querySelector(".lb-stage"); if (!stage) return true;
     var avail = stage.clientHeight, ok = true;
@@ -201,7 +233,7 @@
       if (c === pic || c.classList.contains("lb-glow")) return;
       var cs = getComputedStyle(c); used += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
     });
-    var size = Math.floor(Math.min(avail - used - 2, mid.clientWidth, 280));
+    var size = Math.floor(Math.min((avail - used - 2) / PIC_AR, mid.clientWidth, 280));
     lb.style.setProperty("--pic", Math.max(size, 72) + "px");
     return ok && size >= minPic;
   }
@@ -215,9 +247,9 @@
     lb.style.height = Math.floor(vh - top - pad) + "px";
     for (var lv = 0; lv <= 3; lv++) {
       if (lv) lb.classList.add("fit-" + lv);
-      if (fitPic(lb, lv >= 3 ? 96 : MIN_PIC)) return;
+      if (fitPic(lb, lv >= 3 ? 96 : MIN_PIC)) { fitName(lb); return; }
     }
-    lb.classList.add("fit-x"); lb.style.setProperty("--pic", MIN_PIC + "px");
+    lb.classList.add("fit-x"); lb.style.setProperty("--pic", MIN_PIC + "px"); fitName(lb);
   }
 
   var curRefit = null, listening = false;
@@ -240,7 +272,7 @@
         if (!me0 || !ctx.alive() || !ready) return;
         var html = lobby(me0, daily);
         if (html === shown) return;
-        shown = html; root.innerHTML = html; fit(root); painted();   // the screen shows its skeleton until this first draw
+        shown = html; root.innerHTML = html; fit(root); fitNameWhenReady(root); painted();   // the screen shows its skeleton until this first draw
         // the first draw can happen before the screen is attached: fit again once it is on the page
         requestAnimationFrame(function () { if (ctx.alive()) fit(root); }); setTimeout(function () { if (ctx.alive()) fit(root); }, 350);
         if (K.coach) setTimeout(function () {

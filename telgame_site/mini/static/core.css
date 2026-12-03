@@ -9,6 +9,7 @@
    main buttons) is its ExtraBold cut under its own name: whatever weight a rule asks for, it stays ExtraBold. */
 @font-face { font-family: "Vazirmatn"; src: url("/app/font/vazirmatn33.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "KDisplay"; src: url("/app/font/vazirmatn33-xb.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "KNastaliq"; src: url("/app/font/nastaliq1.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 :root {
   --bg: #080b12; --bg-2: #0d111b; --surface: #131927; --surface-2: #1a2233; --surface-3: #232d42; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);

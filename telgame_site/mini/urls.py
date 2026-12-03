@@ -36,7 +36,9 @@ THUMB_SIZE_SMALL = 168    # icon tiles (`&s=s`): the lobby's shortcut tiles are 
 _FONTS = {"regular": "Vazirmatn-Regular.ttf", "bold": "Vazirmatn-Bold.ttf", "display": "Lalezar-Regular.ttf"}
 # the app's faces since 2026-12: Vazirmatn 33 as WOFF2 (already compressed). The URL names the
 # version, so a new font file needs a new name here and in core.css / shell.html.
-_WOFF2 = {"vazirmatn33": "Vazirmatn-Variable.woff2", "vazirmatn33-xb": "Vazirmatn-ExtraBold.woff2"}
+_WOFF2 = {"vazirmatn33": "Vazirmatn-Variable.woff2", "vazirmatn33-xb": "Vazirmatn-ExtraBold.woff2",
+          # the kaiju name on the home stage: Noto Nastaliq (OFL), Persian + Latin subset at weight 700
+          "nastaliq1": "NotoNastaliq-fa.woff2"}
 _SDK = MINI_DIR.parent / "miniapp" / "telegram-web-app.js"
 IMMUTABLE = "public, max-age=31536000, immutable"
 
