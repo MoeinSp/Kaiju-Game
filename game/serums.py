@@ -35,13 +35,13 @@ MAX_LEVEL = 5
 # key → label, short line, the lab level that unlocks it, effect per serum level (1..5)
 KINDS: dict[str, dict] = {
     "rage": {"label": "خشم", "where": "حمله‌ی آرنا", "unlock": 1, "fx": [10, 12, 14, 17, 20],
-             "text": "+{v}٪ قدرت در یک حمله‌ی آرنا"},
+             "text": "+{v}٪ قدرت در یک حمله‌ی آرنا (فقط زیر کاپ 4,000)"},
     "tracker": {"label": "ردیاب", "where": "شکار", "unlock": 1, "fx": [1.5, 1.75, 2.0, 2.25, 2.5],
                 "text": "غنیمت یک شکارِ برده ×{v}"},
     "warrior": {"label": "جنگاور", "where": "اتک گروهی", "unlock": 2, "fx": [10, 12, 14, 17, 20],
                 "text": "+{v}٪ قدرت در یک اتک گروهی"},
     "shell": {"label": "پوسته", "where": f"دفاع بعدی آرنا (تا {SHELL_HOURS} ساعت)", "unlock": 3, "fx": [10, 12, 14, 17, 20],
-              "text": "+{v}٪ قدرت مدافعت در حمله‌ی بعدی آرنا که بهت می‌شه"},
+              "text": "+{v}٪ قدرت مدافعت در حمله‌ی بعدی آرنا که بهت می‌شه (فقط زیر کاپ 4,000)"},
     "heal": {"label": "ترمیم", "where": "سیاه‌چال", "unlock": 3, "fx": [30, 35, 40, 45, 50],
              "text": "+{v}٪ جون به یکی از اعضای تیم سیاه‌چال"},
     "slayer": {"label": "غول‌کش", "where": "ضربه به غول", "unlock": 4, "fx": [15, 18, 22, 26, 30],
@@ -55,6 +55,19 @@ ARMED = ("rage", "tracker", "warrior", "shell", "slayer")     # wait for their m
 # lab and heal is used inside the dungeon.
 MOMENT = {"rage": "صفحه‌ی حمله‌ی آرنا", "tracker": "کارت شکار", "warrior": "پیش‌نمایش اتک گروه",
           "slayer": "صفحه‌ی غول سرگردان"}
+
+# From this cup up, the arena serums («خشم» for the attacker, «پوسته» for the defender) do nothing
+# and cannot be picked: at the top of the ladder every fight is decided by real power (owner,
+# 2026-12-03). The rule follows the player's OWN cup. A serum already armed when the player
+# crosses the line goes back on the shelf instead of being spent.
+ARENA_NO_SERUM_CUP = 4000
+ARENA_KINDS = ("rage", "shell")
+NO_SERUM_TEXT = f"از کاپ {ARENA_NO_SERUM_CUP:,} به بالا توی آرنا سرم استفاده نمی‌شه — اینجا فقط قدرت واقعی می‌جنگه."
+
+
+def arena_blocked(user, kind: str) -> bool:
+    return kind in ARENA_KINDS and user is not None and int(getattr(user, "cup", 0) or 0) >= ARENA_NO_SERUM_CUP
+
 
 # by building level: shelf size and minutes per serum
 CAPACITY = {1: 3, 2: 3, 3: 4, 4: 4, 5: 5}   # 3 places, +1 at levels 3 and 5
@@ -266,6 +279,8 @@ def state(user: User) -> dict:
 
 def peek(user: User, kind: str) -> float:
     """The multiplier an armed serum WILL give (cards show it), without spending it: 1.0 if none."""
+    if arena_blocked(user, kind):
+        return 1.0
     try:
         row = SerumLab.objects.filter(user_id=user.id).only("armed").first()
     except Exception:  # noqa: BLE001 — a card must never fail over a serum
@@ -291,6 +306,12 @@ def take(user: User, kind: str) -> float:
     if not a:
         return 1.0
     row.armed = {k: v for k, v in row.armed.items() if k != kind}
+    if arena_blocked(user, kind):
+        # high cup: not spent — back on the shelf (an expired shell is simply dropped)
+        if not (a.get("until") and a["until"] <= timezone.now().timestamp()):
+            row.stock = {**(row.stock or {}), kind: int((row.stock or {}).get(kind, 0)) + 1}
+        row.save(update_fields=["armed", "stock"])
+        return 1.0
     row.save(update_fields=["armed"])
     if a.get("until") and a["until"] <= timezone.now().timestamp():
         return 1.0
@@ -300,7 +321,7 @@ def take(user: User, kind: str) -> float:
 def moment(user: User, kind: str) -> dict | None:
     """What the action screen's serum toggle shows: None when there is nothing to offer (no lab,
     locked, none on the shelf and none chosen). Read-only, like stock_of()."""
-    if kind not in MOMENT:
+    if kind not in MOMENT or arena_blocked(user, kind):
         return None
     try:
         row = SerumLab.objects.filter(user_id=user.id).first()
@@ -338,6 +359,8 @@ def toggle(user: User, kind: str) -> dict | None:
     with transaction.atomic():
         row = _row(user, lock=True)
         on = kind in (row.armed or {})
+    if not on and arena_blocked(user, kind):
+        raise GameError(NO_SERUM_TEXT)
     if on:
         unarm(user, kind)
     else:
@@ -514,6 +537,8 @@ def use(user: User, kind: str, member_id: int | None = None, _moment: bool = Fal
     label = KINDS[kind]["label"]
     if kind in MOMENT and not _moment:
         raise GameError(f"«{label}» رو موقع استفاده انتخاب کن: توی {MOMENT[kind]} دکمه‌ی سرم رو بزن.")
+    if arena_blocked(user, kind):
+        raise GameError(NO_SERUM_TEXT)
     with transaction.atomic():
         user = lock_row(user) or User.objects.select_for_update().get(id=user.id)
         row, level = _fresh(user)
