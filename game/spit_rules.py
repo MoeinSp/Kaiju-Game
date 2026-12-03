@@ -15,7 +15,8 @@ one. 8 rounds; equal hearts → the smaller total of TRUE distances.
 «تف دوربرد» (far) — 7 targets worth 1 to 7 come up in random order, and each side has the spits
 1 to 7, each usable once. The stronger spit takes the target. Equal spits collide and the points
 wait in the pot. Once a game a player can call the headwind: the WEAKER spit wins that round
-(two headwinds cancel out). Most points wins, then most targets.
+(two headwinds cancel out; on equal spits it does nothing and is NOT spent). Most points wins,
+then most targets.
 
 «تف شانسی» (luck) — no thinking, only surprises. Every round 6 closed boxes hide 6 different
 gadgets out of 10, and each player opens one. Some wet the rival, some the one who opened them,
@@ -311,16 +312,22 @@ class Far:
                 me["wind"] = False
         pot = state["pot"] + value
         turned = winds[0] != winds[1]
+        calm = [False, False]
         if spits[0] == spits[1]:
+            # equal spits have no weaker one: a headwind called now does nothing, so it isn't spent
             winner = None
             state["pot"] = pot
+            for i in (0, 1):
+                if winds[i]:
+                    sides[i]["wind"], calm[i] = True, True
+            winds = [False, False]
         else:
             winner = 0 if (spits[0] > spits[1]) != turned else 1
             sides[winner]["pts"] += pot
             sides[winner]["won"] += 1
             state["pot"] = 0
         state["log"].append({"r": len(state["log"]) + 1, "v": value, "pot": pot, "n": spits, "wind": winds,
-                             "auto": auto, "w": winner})
+                             "calm": calm, "auto": auto, "w": winner})
         state["pick"] = [None, None]
         return cls._end(state)
 

@@ -363,11 +363,12 @@ window.K = (function () {
        message as a toast AND rejects, so `.then` only runs on success.
        A second identical POST (same path + body, or the same button) fired while the first is
        still running is IGNORED — its promise never settles — so a double tap cannot buy twice. */
-    post: function (path, body, btn) {
+    post: function (path, body, btn, quiet) {
       var key; try { key = path + "\n" + JSON.stringify(body || {}); } catch (e) { key = path; }
       if (posting[key] || (btn && btn._kbusy)) return new Promise(function () {});
       posting[key] = true; if (btn) btn._kbusy = true;
       return request("POST", path, body, btn).catch(function (err) {
+        if (quiet) throw err;     // a background save (4th argument): no toast, no buzz
         K.haptic("err");
         // out of energy → the toast offers the refill screen (registered by the shop module)
         // short of energy / gold → the way out as a sheet (08_offers.js), at most every 45 s; else a toast

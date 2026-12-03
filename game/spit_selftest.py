@@ -135,6 +135,15 @@ def check_far() -> None:
     assert st["log"][0]["w"] == 1 and not st["p"][0]["wind"] and not st["p"][1]["wind"]
     st, _ = play(order, (3, 3, True, False))          # a headwind can't break a tie
     assert st["log"][0]["w"] is None and st["pot"] == 4
+    # …and it isn't spent on a tie: still there for a later round
+    assert st["p"][0]["wind"] and st["log"][0]["calm"] == [True, False] and st["log"][0]["wind"] == [False, False]
+    st, _ = play(order, (3, 3, True, False), (2, 6, True, False))
+    assert st["log"][1]["w"] == 0 and not st["p"][0]["wind"]
+    # a half-made choice (no «ok») still counts when the clock runs out, headwind included
+    st = Far.new(); st["order"] = list(order)
+    Far.pick(st, 0, {"n": 2, "wind": True}); Far.pick(st, 1, {"n": 6, "ok": True})
+    Far.resolve(st)
+    assert st["log"][0]["w"] == 0 and st["log"][0]["auto"] == [False, False] and not st["p"][0]["wind"]
     st, end = play(order, *[(n, n, False, False) for n in range(1, 8)])
     assert end == {"winner": None, "why": "draw"} and st["log"][-1]["pot"] == 28
     # over as soon as nobody can catch up: 18 points and 2 targets left of 3 and 1

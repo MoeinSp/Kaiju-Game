@@ -87,6 +87,10 @@
     pat: function () { hiss(900, 500, 0.12, 0.22); tone("triangle", 240, 160, 0.09, 0.12); },
     dryer: function () { tone("sawtooth", 150, 210, 1.0, 0.035); hiss(700, 1000, 1.0, 0.14, 0, 0.8); },
     whoosh: function () { hiss(500, 1500, 0.28, 0.16, 0, 2); hiss(1500, 500, 0.28, 0.14, 0.26, 2); },
+    // «تف دوربرد»: an instrument, not a cartoon
+    tick: function (n) { tone("sine", 900 + (n || 0) * 60, 880 + (n || 0) * 60, 0.035, 0.05); },
+    chime: function () { tone("sine", 784, 784, 0.18, 0.09); tone("sine", 1175, 1175, 0.32, 0.07, 0.11); },
+    thud: function () { tone("sine", 160, 70, 0.22, 0.16); },
     squeak: function () { var f = rnd(600, 1000); tone("sine", f, f * 1.7, 0.09, 0.12); tone("sine", f * 1.7, f * 0.8, 0.12, 0.1, 0.09); }
   };
   function snd(name, arg) { try { SND[name](arg); } catch (e) {} }
@@ -117,7 +121,7 @@
     rival: ["منتظر {a} هستیم…", "{a} داره فکر می‌کنه…", "{a} هنوز انتخاب نکرده…", "{a} داره سبک‌سنگین می‌کنه…", "الان نوبت {a} هم می‌رسه…"],
     hurry: ["حریفت انتخابش رو کرده. منتظر توئه!", "حریفت آماده‌ست. تو چی؟", "فقط انتخاب تو مونده!", "حریفت داره نگاهت می‌کنه. بجنب!"],
     hide: ["اول مخفیانه قایم شو، بعد به زمین حریفت تف کن.", "یه جای خوب برای قایم شدن پیدا کن، بعد نشونه بگیر.", "حریفت نمی‌بینه کجا قایم می‌شی. خوب انتخاب کن!"],
-    far: ["یه زور انتخاب کن. حریفت تا آخر دور نمی‌بیندش.", "هر زور فقط یه بار! برای این هدف چقدر خرج می‌کنی؟", "تف قوی‌تر هدف رو می‌بره. مخفیانه انتخاب کن."],
+    far: ["زورت را مخفیانه انتخاب کن. حریف تا پایان دور آن را نمی‌بیند.", "هر زور فقط یک بار. برای این هدف چقدر خرج می‌کنی؟", "زور بیشتر هدف را می‌برد. زورهای باقی‌مانده‌ی حریف را زیر نظر داشته باش."],
     luck: ["یه جعبه بزن. همون انتخاب اول حسابه!", "شانست رو امتحان کن و یه جعبه بزن!", "توی هر جعبه یه چیز دیگه‌ست. یکی رو بزن!"],
     tickle: ["روی هیولاها هم بزن، قلقلکی‌ان!", "فکر نکن، فقط بزن!", "شاید این یکی شلنگ باشه!", "از اردک نترس، کاری نداره!", "دلت کدوم رو می‌گه؟", "چتر هم توی جعبه‌ها هست!"]
   };
@@ -411,7 +415,7 @@
         var el = document.createElement("div");
         function half(i, cls) { var w = S.who[i]; return '<div class="half ' + cls + '">' + face(w) + "<span><b class=\"cut\">" + K.esc(w.name) + '</b><small class="cut">' + (i === S.me ? "تو" : K.esc(w.lab)) + "</small></span></div>"; }
         el.className = "sp-vs " + S.game;
-        el.innerHTML = Art.scene(S.game) + half(foe(), "foe") + half(me(), "mine") + '<i class="vs"><b>VS</b></i><em>' + K.esc(G.title) + "</em>";
+        el.innerHTML = (S.game === "far" ? "" : Art.scene(S.game)) + half(foe(), "foe") + half(me(), "mine") + '<i class="vs"><b>VS</b></i><em>' + K.esc(G.title) + "</em>";
         el.onclick = function () { el.remove(); };
         document.body.appendChild(el);
         setTimeout(function () { if (el.isConnected) { snd("pop"); K.haptic("hit"); } }, 620);
@@ -440,6 +444,7 @@
       function locked() { return S.status !== "live" || playing || sending || S.ready[me()]; }
       function news() {
         var log = S.view.log, el = q("#sp-news"), row = log[log.length - 1];
+        if (S.game === "far" && row) return farNews(row);
         el.innerHTML = row ? row.say.map(function (t) { return "<p>" + K.esc(t) + "</p>"; }).join("")
           : "<p>" + line(S.game, S.id) + "</p>";
       }
@@ -621,108 +626,154 @@
       }
 
       // ── «تف دوربرد» ──
+      /* A range, drawn like an instrument rather than a cartoon: the round's target on top, then
+         one lane per player. A lane is a ruler of the strengths 1–7 (spent ones are crossed out,
+         the rival's too: they are public), and the spit is a bar that runs as far as its strength.
+         The headwind blows against the lanes; the shorter bar then takes the target. */
       function farShell() {
-        return '<div class="sp-stage far" id="sp-stage">' + Art.scene("far") + '<div class="sp-gust" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
-          who(foe()) +
-          '<div class="sp-mid"><span class="sp-pot" id="sp-pot"></span><span class="sp-tg" id="sp-tg"></span><b id="sp-tn"></b></div>' +
-          who(me()) + "</div>" +
-          '<div class="sp-left" id="sp-left"></div>';
+        return '<div class="sp-stage far fr" id="sp-stage">' +
+          '<div class="fr-top"><div class="fr-tgt" id="fr-tgt"><span class="fr-ring"><b class="num" id="fr-v"></b></span>' +
+          '<span class="fr-tgt-t"><small id="fr-tl"></small><b id="fr-pts"></b><em id="fr-pot"></em></span></div>' +
+          '<div class="fr-next" id="fr-next"></div></div>' +
+          '<div class="fr-lanes" id="fr-lanes">' + lane(foe()) + '<div class="fr-gust" aria-hidden="true"><i></i><i></i><i></i></div>' + lane(me()) + "</div>" +
+          '<div class="fr-rule" id="fr-rule"></div></div>';
       }
-      function leftHtml(i) {
-        var s = S.view.sides[i], out = "";
-        for (var n = 1; n <= S.view.top; n++) out += '<i class="' + (s.left.indexOf(n) >= 0 ? "" : "used") + '">' + n + "</i>";
-        return '<div><small class="cut">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + '</small><span class="sp-nums">' + out + '</span><span class="sp-w' + (s.wind ? "" : " used") + '">' + K.ic("wind") + "</span></div>";
+      function lane(i) {
+        var cells = "";
+        for (var n = 1; n <= 7; n++) cells += '<i class="fr-c" data-n="' + n + '"><b class="num">' + n + "</b></i>";
+        return '<div class="fr-lane ' + (i === S.me ? "mine" : "foe") + '" data-side="' + i + '">' + face(S.who[i]) +
+          '<div class="fr-track">' + cells + '<i class="fr-ghost"></i><i class="fr-bar"></i><b class="fr-n num"></b></div>' +
+          '<span class="fr-w" title="باد مخالف">' + K.ic("wind") + "</span></div>";
+      }
+      function laneEl(i) { return q('.fr-lane[data-side="' + i + '"]'); }
+      /* The bar of side `i` at strength n (0 = empty). */
+      function bar(i, n, cls) {
+        var el = laneEl(i), top = S.view.top;
+        el.style.setProperty("--w", (n / top).toFixed(4));
+        el.querySelector(".fr-n").textContent = n ? n : "";
+        el.classList.remove("win", "lose", "tie", "run");
+        if (cls) el.classList.add(cls);
+      }
+      function farTarget(v, pot) {
+        var t = q("#fr-tgt");
+        t.classList.toggle("none", !v);
+        if (!v) return;
+        q("#fr-v").textContent = v;
+        q("#fr-tl").textContent = "هدف این دور";
+        q("#fr-pts").innerHTML = '<span class="num">' + (v + pot) + "</span> امتیاز";
+        q("#fr-pot").textContent = pot ? v + " + " + pot + " از مساوی قبل" : "";
       }
       function drawFar() {
         var view = S.view, over = S.status === "done";
         [0, 1].forEach(function (i) {
           q('[data-pts="' + i + '"]').innerHTML = K.n(view.sides[i].pts);
-          var sk = q('.sp-who[data-side="' + i + '"] .kj');
-          if (over) { mood(sk, S.end.winner == null ? "idle" : S.end.winner === i ? "laugh" : "wet"); puff(sk, 0); }
-          else if (i === S.me && choice.n) { mood(sk, "puff"); puff(sk, choice.n / view.top); }
-          else { mood(sk, S.ready[i] && i !== S.me ? "puff" : i === S.me ? "idle" : "think"); puff(sk, S.ready[i] && i !== S.me ? 0.5 : 0); }
+          var el = laneEl(i), side = view.sides[i];
+          Array.prototype.forEach.call(el.querySelectorAll(".fr-c"), function (c) {
+            var n = Number(c.dataset.n);
+            c.classList.toggle("used", side.left.indexOf(n) < 0);
+            c.classList.toggle("pick", i === S.me && !over && choice.n === n);
+          });
+          el.querySelector(".fr-w").classList.toggle("used", !side.wind);
+          el.querySelector(".fr-w").classList.toggle("on", i === S.me && !!choice.wind && !over);
+          el.classList.toggle("ready", !over && !!S.ready[i]);
+          if (i === S.me) el.style.setProperty("--g", ((!over && choice.n ? choice.n : 0) / view.top).toFixed(4));
+          bar(i, 0);
         });
         q("#sp-stage").classList.toggle("windy", !!choice.wind && !over);
         var t = view.target;
-        q(".sp-mid").classList.toggle("none", !t);
-        if (t && q("#sp-tg").dataset.t !== String(t)) {
-          q("#sp-tg").dataset.t = t; q("#sp-tg").innerHTML = TARGET[t]; q("#sp-tn").textContent = META.targets[t];
-          pop(q("#sp-tg"), [{ transform: "translateY(-120px) rotate(-20deg)" }, { transform: "translateY(0) rotate(0)", offset: .6 }, { transform: "translateY(-14px)", offset: .8 }, { transform: "none" }], 620);
+        if (t && q("#fr-tgt").dataset.t !== String(t)) {
+          q("#fr-tgt").dataset.t = t;
+          pop(q("#fr-tgt .fr-ring"), [{ transform: "scale(.6)", opacity: 0 }, { transform: "scale(1.08)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }], 420);
         }
-        q("#sp-pot").innerHTML = t ? K.n(t + view.pot) + "<small>امتیاز</small>" : "";
-        q("#sp-pot").classList.toggle("more", !!view.pot);
-        q("#sp-left").innerHTML = leftHtml(foe()) + leftHtml(me()) +
-          (view.coming.length && !over ? '<p class="sp-why">هدف‌های بعدی (بی‌ترتیب): <span class="num">' + view.coming.join("  ") + "</span></p>" : "");
+        farTarget(t, view.pot);
+        q("#fr-next").innerHTML = view.coming.length && !over ? "<small>بعدی‌ها</small>" + view.coming.map(function (n) { return '<i class="num">' + n + "</i>"; }).join("") : "";
+        q("#fr-rule").textContent = choice.wind && !over ? "باد مخالف روشن است: این دور زور کمتر برنده می‌شود." : "زور بیشتر هدف را می‌برد. زورها تا پایان دور مخفی است.";
+      }
+      function foeLeft() {
+        var s = S.view.sides[foe()];
+        return "زورهای مانده‌ی حریف: " + (s.left.length ? '<span class="num fr-ltr">' + s.left.join("  ") + "</span>" : "-") + " · باد " + (s.wind ? "دارد" : "ندارد");
       }
       function farControls() {
-        var m = S.view.mine, can = !locked(), out = '<div class="sp-power">';
+        var m = S.view.mine, can = !locked(), out = '<div class="fr-power">';
         for (var n = 1; n <= S.view.top; n++) {
           var has = m.left.indexOf(n) >= 0;
-          out += '<button class="' + (choice.n === n ? "on" : "") + (has ? "" : " used") + '" data-act="power" data-n="' + n + '"' + (has && can ? "" : " disabled") + ' style="--s:' + (0.5 + n * 0.07).toFixed(2) + '" aria-label="زور ' + n + '">' +
-            '<i>' + BLOB + '</i><b class="num">' + n + "</b></button>";
+          out += '<button class="' + (choice.n === n ? "on" : "") + (has ? "" : " used") + '" data-act="power" data-n="' + n + '"' + (has && can ? "" : " disabled") + ' aria-label="زور ' + n + '">' +
+            '<i style="--h:' + (15 + n * 10) + '%"></i><b class="num">' + n + "</b></button>";
         }
-        out += '</div><button class="sp-trick' + (choice.wind ? " on" : "") + '" data-act="wind"' + (m.wind && can ? "" : " disabled") + ">" + K.ic("wind") +
-          "<span><b>" + (m.wind ? "باد مخالف" : "بادت خرج شده") + "</b><small>" + (m.wind ? "این دور تف ضعیف‌تر می‌بره (یه بار در بازی)" : "دیگه باید خودت فوت کنی") + "</small></span><i></i></button>";
-        return out + confirmBtn(!!choice.n, choice.n ? "تف کن! (" + choice.n + ")" : "تف کن!",
-          choice.n ? "«" + K.esc(META.spits[choice.n]) + "»" + (choice.wind ? " با باد مخالف. بپا تو صورت خودت برنگرده!" : "") : "یه زور انتخاب کن.");
+        out += '</div><button class="sp-trick fr-trick' + (choice.wind ? " on" : "") + '" data-act="wind"' + (m.wind && can ? "" : " disabled") + ">" + K.ic("wind") +
+          "<span><b>" + (m.wind ? "باد مخالف" : "باد مخالف استفاده شده") + "</b><small>" + (m.wind ? "این دور زور کمتر برنده می‌شود · یک بار در بازی" : "برای بقیه‌ی بازی فقط زور تعیین می‌کند") + "</small></span><i></i></button>";
+        return out + confirmBtn(!!choice.n, choice.n ? "ثبت زور " + choice.n + (choice.wind ? " با باد" : "") : "یک زور انتخاب کن", foeLeft());
       }
+      /* One line that says exactly what happened, instead of the jokes. */
+      function farResult(row) {
+        var names = [0, 1].map(function (i) { return i === S.me ? "تو" : S.who[i].name; }), calm = row.calm || [false, false];
+        var head = names[me()] + " " + row.n[me()] + " · " + names[foe()] + " " + row.n[foe()];
+        var out = [head];
+        [0, 1].forEach(function (i) { if (row.auto[i]) out.push(names[i] + " به موقع انتخاب نکرد و کمترین زور رفت."); });
+        if (row.w == null) {
+          out.push("برابر شد. " + row.pot + " امتیاز به دور بعد می‌رود.");
+          if (calm[0] || calm[1]) out.push("باد مخالف " + (calm[0] && calm[1] ? "هر دو" : names[calm.indexOf(true)]) + " اثری نداشت و خرج نشد.");
+        } else {
+          var turned = row.wind[0] !== row.wind[1], both = row.wind[0] && row.wind[1];
+          if (both) out.push("هر دو باد مخالف زدند و خنثی شد.");
+          else if (turned) out.push("باد مخالف " + names[row.wind.indexOf(true)] + ": زور کمتر برد.");
+          out.push((row.w === S.me ? "تو " : names[row.w] + " ") + row.pot + " امتیاز گرفت" + (row.w === S.me ? "ی." : "."));
+        }
+        return out;
+      }
+      function farNews(row) { q("#sp-news").innerHTML = farResult(row).map(function (t, k) { return "<p" + (k ? "" : ' class="fr-head"') + ">" + K.esc(t) + "</p>"; }).join(""); }
       function playFar(row) {
-        var host = q("#sp-stage"), ks = [0, 1].map(function (i) { return q('.sp-who[data-side="' + i + '"] .kj'); });
-        var target = q("#sp-tg"), turned = row.wind[0] !== row.wind[1], top = S.view.top;
+        var host = q("#sp-stage"), top = S.view.top, turned = row.wind[0] !== row.wind[1], calm = row.calm || [false, false];
         q("#sp-news").innerHTML = "";
         host.classList.remove("windy");
-        // the stage still shows this round's target, not the next one
-        if (target.dataset.t !== String(row.v)) { target.dataset.t = row.v; target.innerHTML = TARGET[row.v]; q("#sp-tn").textContent = META.targets[row.v]; }
-        q("#sp-pot").innerHTML = K.n(row.pot) + "<small>امتیاز</small>"; q(".sp-mid").classList.remove("none");
-        ks.forEach(function (k) { mood(k, "puff"); puff(k, 0); });
-        var max = Math.max(row.n[0], row.n[1]), chain = Promise.resolve();
-        for (var step = 1; step <= max; step++) (function (st) {
-          chain = chain.then(function () {
-            if (!ctx.alive()) return;
-            ks.forEach(function (k, i) { if (st <= row.n[i]) puff(k, st / top); }); snd("puff", st); return wait(150);
-          });
-        })(step);
-        return chain.then(function () {
+        q("#fr-tgt").dataset.t = row.v; farTarget(row.v, row.pot - row.v);
+        [0, 1].forEach(function (i) {
+          var el = laneEl(i);
+          el.classList.remove("ready"); el.style.setProperty("--g", "0");
+          Array.prototype.forEach.call(el.querySelectorAll(".fr-c"), function (c) { c.classList.remove("pick"); });
+          el.querySelector(".fr-w").classList.toggle("on", !!(row.wind[i] || calm[i]));
+          bar(i, 0);
+        });
+        q("#fr-rule").textContent = "زورها رو شد";
+        snd("tick");
+        return wait(450).then(function () {
           if (!ctx.alive()) return;
-          ks.forEach(function (k, i) { say(k.parentNode, "زور " + row.n[i] + (row.wind[i] ? " + باد!" : "")); });
-          return wait(700);
-        }).then(function () {
-          if (!ctx.alive()) return;
-          if (row.wind[0] || row.wind[1]) { host.classList.add("gust"); snd("wind"); K.haptic("hit"); banner(host, "باد مخالف!", turned ? "تف ضعیف‌تر می‌بره" : "بادها همدیگه رو خنثی کردن"); return wait(1300); }
-        }).then(function () {
-          if (!ctx.alive()) return;
-          var mid = centre(target, host), from = ks.map(function (k) { var c = centre(k, host); return { x: c.x, y: c.y + k.offsetHeight * 0.12 }; });
-          ks.forEach(function (k) { mood(k, "spit"); puff(k, 0); }); snd("ptoo");
-          var size = function (n) { return 0.55 + n * 0.1; };
-          if (row.w == null) {            // both meet over the target and it rains
-            var air = { x: mid.x, y: mid.y - 62 };
-            return Promise.all([0, 1].map(function (i) { return fly(host, from[i], air, size(row.n[i]), 46, 760); })).then(function () {
-              splash(host, air.x, air.y, true, word("clash")); ks.forEach(function (k) { mood(k, "scared"); }); quake(host);
-              fx(host).rain(air.x, air.y, 170, host.clientHeight - air.y - 24, 36);
-            });
+          if (row.wind[0] || row.wind[1] || calm[0] || calm[1]) {
+            host.classList.add("gust"); snd("wind"); K.haptic("hit");
+            q("#fr-rule").textContent = row.w == null && (calm[0] || calm[1]) ? "باد مخالف · زورها برابر" : turned ? "باد مخالف · زور کمتر می‌برد" : "دو باد مخالف · خنثی";
+            return wait(900);
           }
-          var win = row.w, lose = 1 - win, short = { x: from[lose].x + (mid.x - from[lose].x) * 0.55, y: mid.y + 34 };
-          var first = turned
-            ? fly(host, from[lose], { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, size(row.n[lose]), 50, 620).then(function () {   // the heavy one turns round…
-              return fly(host, { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, from[lose], size(row.n[lose]), 26, 560);
-            }).then(function () {                                                                                                                     // …and finds its owner
-              if (!ctx.alive()) return; splash(host, from[lose].x, from[lose].y, true); mood(ks[lose], "wet"); shake(ks[lose]); say(ks[lose].parentNode, word("ouch"));
-            })
-            : fly(host, from[lose], short, size(row.n[lose]), 70, 640).then(function () { if (!ctx.alive()) return; splash(host, short.x, short.y); mood(ks[lose], "sad"); });
-          var second = wait(turned ? 350 : 120).then(function () { return fly(host, from[win], mid, size(row.n[win]), 84, 700); }).then(function () {
-            if (!ctx.alive()) return;
-            splash(host, mid.x, mid.y, true, word("crash")); mood(ks[win], "laugh"); quake(host); float(host, from[win].x, from[win].y - 40, "+" + row.pot, "gold");
-            pop(target, [{ transform: "none", opacity: 1 }, { transform: "translateY(-18px) rotate(14deg)", opacity: 1, offset: .35 }, { transform: "translateY(90px) rotate(70deg)", opacity: 0 }], 900, { fill: "forwards", delay: 250 });
-          });
-          return Promise.all([first, second]);
         }).then(function () {
           if (!ctx.alive()) return;
-          host.classList.remove("gust"); news();
-          [0, 1].forEach(function (i) { var el = q('[data-pts="' + i + '"]'), to = S.view.sides[i].pts; if (el.textContent !== String(to)) { el.innerHTML = K.n(to); pop(el, [{ transform: "scale(1)" }, { transform: "scale(1.7)" }, { transform: "scale(1)" }], 500); } });
-          setTimeout(function () { if (ctx.alive()) snd(row.w == null ? "boing" : row.w === S.me ? "giggle" : "sad"); }, 150);
-          K.haptic(row.w === S.me ? "ok" : "hit");
-          return wait(2000);
-        }).then(function () { if (!ctx.alive()) return; target.getAnimations && target.getAnimations().forEach(function (a) { a.cancel(); }); target.dataset.t = ""; });
+          // both bars run at the same speed: the stronger one simply keeps going longer
+          var max = Math.max(row.n[0], row.n[1]), step = reduced ? 0 : 130;
+          [0, 1].forEach(function (i) { laneEl(i).classList.add("run"); laneEl(i).style.setProperty("--t", row.n[i] * step + "ms"); });
+          K.after(20, function () {
+            [0, 1].forEach(function (i) { laneEl(i).style.setProperty("--w", (row.n[i] / top).toFixed(4)); });
+          });
+          for (var s = 1; s <= max; s++) (function (s) { setTimeout(function () { if (ctx.alive()) snd("tick", s); }, s * step); })(s);
+          return wait(max * step + 260);
+        }).then(function () {
+          if (!ctx.alive()) return;
+          [0, 1].forEach(function (i) {
+            var el = laneEl(i); el.querySelector(".fr-n").textContent = row.n[i];
+            el.classList.remove("run");
+            el.classList.add(row.w == null ? "tie" : row.w === i ? "win" : "lose");
+          });
+          if (row.w == null) { q("#fr-rule").textContent = "برابر · امتیاز می‌ماند"; snd("thud"); K.haptic(); }
+          else {
+            q("#fr-rule").textContent = (row.w === S.me ? "این دور را بردی" : S.who[row.w].name + " این دور را برد") + " · " + row.pot + " امتیاز";
+            snd(row.w === S.me ? "chime" : "thud"); K.haptic(row.w === S.me ? "ok" : "hit");
+            var tg = q("#fr-tgt");
+            pop(tg, [{ transform: "none" }, { transform: "scale(1.05)" }, { transform: "none" }], 380);
+            var el = laneEl(row.w), c = centre(el.querySelector(".fr-n"), host);
+            float(host, c.x, c.y - 18, "+" + row.pot, "gold");
+          }
+          host.classList.remove("gust");
+          farNews(row);
+          [0, 1].forEach(function (i) { var el = q('[data-pts="' + i + '"]'), to = S.view.sides[i].pts; if (el.textContent !== String(to)) { el.innerHTML = K.n(to); pop(el, [{ transform: "scale(1)" }, { transform: "scale(1.5)" }, { transform: "scale(1)" }], 420); } });
+          return wait(1900);
+        });
       }
 
       // ── «تف شانسی» ──
@@ -919,7 +970,7 @@
         if (S.game === "hide") return [per("قلب مونده", function (i) { return sides[i].hp; }), per("تف‌های به هدف", count(function (r, i) { return r.s[i].hit; })),
           per("تف‌های یک‌قدمی", count(function (r, i) { return r.s[i].shot != null && !r.s[i].hit && (r.s[i].real != null ? r.s[i].real : r.s[i].ans) === 1; }))];
         if (S.game === "far") return [per("امتیاز", function (i) { return sides[i].pts; }), per("هدف‌هایی که زد", function (i) { return sides[i].won; }),
-          per("بهترین شکار", function (i) { return log.reduce(function (m, r) { return r.w === i ? Math.max(m, r.pot) : m; }, 0); })];
+          per("بیشترین امتیاز یک دور", function (i) { return log.reduce(function (m, r) { return r.w === i ? Math.max(m, r.pot) : m; }, 0); })];
         return [per("خیسی", function (i) { return sides[i].total; }), per("حریف رو خیس کرد", function (i) { return log.reduce(function (n, r) { var f = r.fx[i]; return n + (f && f.to.indexOf(1 - i) >= 0 ? f.n : 0); }, 0); }),
           per("اردک پیدا کرد", count(function (r, i) { return r.fx[i] && r.fx[i].g === "duck"; }))];
       }
@@ -927,10 +978,12 @@
         var e = S.end, won = e.winner === S.me, draw = e.winner == null, lies = e.lies || [], table = facts();
         var again = S.again || [false, false], i = me(), f = foe(), top = draw ? null : won ? i : f;
         q("#sp-news").innerHTML = "";
-        var html = '<div class="sp-end ' + (draw ? "draw" : won ? "won" : "lost") + '"><div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
+        var art = S.game === "far" ? farEnd(top)
+          : '<div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
           (draw ? '<span data-end="' + f + '">' + body(f, "wet") + '</span><span data-end="' + i + '">' + body(i, "wet") + "</span>"
-            : '<span class="win" data-end="' + top + '"><i class="crown">' + TARGET[7] + "</i>" + body(top, "laugh") + '</span><span class="lose" data-end="' + (1 - top) + '">' + body(1 - top, "wet") + "</span>") + "</div>" +
-          '<div class="sp-end-b"><h2 class="sp-t">' + (S.why === "asleep" ? "بازی لغو شد" : draw ? line("draw", S.id) : S.why === "quit" || S.why === "timeout" ? (won ? "بردی!" : "باختی!") : line(won ? "won" : "lost", S.id)) + "</h2><p>" + K.esc(e.say) + "</p>" +
+            : '<span class="win" data-end="' + top + '"><i class="crown">' + TARGET[7] + "</i>" + body(top, "laugh") + '</span><span class="lose" data-end="' + (1 - top) + '">' + body(1 - top, "wet") + "</span>") + "</div>";
+        var html = '<div class="sp-end ' + S.game + " " + (draw ? "draw" : won ? "won" : "lost") + '">' + art +
+          '<div class="sp-end-b"><h2 class="sp-t">' + (S.why === "asleep" ? "بازی لغو شد" : S.game === "far" ? (draw ? "مساوی" : won ? "بردی" : "باختی") : draw ? line("draw", S.id) : S.why === "quit" || S.why === "timeout" ? (won ? "بردی!" : "باختی!") : line(won ? "won" : "lost", S.id)) + "</h2><p>" + K.esc(e.say) + "</p>" +
           (table.length ? '<div class="sp-facts">' + face(S.who[i]) + "<b>نتیجه</b>" + face(S.who[f]) + table.map(function (t) {
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
           }).join("") + "</div>" : "") +
@@ -949,6 +1002,14 @@
         K.sfx(draw ? "coin" : won ? "win" : "lose"); setTimeout(function () { snd(draw ? "boing" : won ? "yay" : "sad"); }, 500);
         K.haptic(won ? "ok" : "hit"); K.invalidate("spit/");
         window.scrollTo(0, 0);
+      }
+      /* «تف دوربرد»'s result: the two players and the score, no cartoon. */
+      function farEnd(top) {
+        function side(i) {
+          return '<div class="fr-end-p' + (top === i ? " win" : top == null ? "" : " lose") + '" data-end="' + i + '">' + face(S.who[i]) +
+            '<b class="num">' + K.n(S.view.sides[i].pts) + '</b><small class="cut">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + "</small></div>";
+        }
+        return '<div class="sp-end-art far fr-end">' + side(foe()) + '<span class="fr-end-x">امتیاز</span>' + side(me()) + "</div>";
       }
       function prizeHtml(p) {
         if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + "کارت سرعت 30 دقیقه‌ای</span>";
@@ -999,20 +1060,20 @@
         } else {
           choice.shot = n; snd("drip"); K.haptic(); drawHide(); drawControls();
         }
+        saveDraft();
       });
       K.on(root, "lie", function () {
         if (locked() || !S.view.mine.lie) return;
-        choice.lie = !choice.lie; if (choice.lie) snd("nose"); K.haptic(); drawHide(); drawControls();
+        choice.lie = !choice.lie; if (choice.lie) snd("nose"); K.haptic(); drawHide(); drawControls(); saveDraft();
       });
       K.on(root, "power", function (el) {
         if (locked()) return;
         var n = Number(el.dataset.n); choice.n = choice.n === n ? null : n;
-        if (choice.n) snd("puff", n); K.haptic(); drawFar(); drawControls();
-        if (choice.n === S.view.top) say(q('.sp-who[data-side="' + me() + '"]'), word("full"));
+        if (choice.n) snd("tick", n); K.haptic(); drawFar(); drawControls(); saveDraft();
       });
       K.on(root, "wind", function () {
         if (locked() || !S.view.mine.wind) return;
-        choice.wind = !choice.wind; if (choice.wind) snd("wind"); K.haptic(); drawFar(); drawControls();
+        choice.wind = !choice.wind; if (choice.wind) snd("wind"); K.haptic(); drawFar(); drawControls(); saveDraft();
       });
       K.on(root, "box", function (el) {
         if (locked()) return;
@@ -1026,12 +1087,29 @@
         pop(el.querySelector(".kj"), [{ transform: "none" }, { transform: "scale(1.25,.72)", offset: .3 }, { transform: "scale(.88,1.16)", offset: .6 }, { transform: "none" }], 460);
         if (++pokes % 3 === 0) { say(el, word("poke")); snd("giggle"); }
       });
-      K.on(root, "fire", function () {
-        if (locked()) return;
+      function choiceBody() {
         var body = { id: S.id, round: S.round };
         if (S.game === "hide") { body.to = choice.to; body.shot = choice.shot; body.lie = !!choice.lie; }
         else { body.n = choice.n; body.wind = !!choice.wind; }
-        act("pick", body);
+        return body;
+      }
+      /* What is chosen so far goes to the server quietly (no «ok»), so a clock that runs out before
+         the button is pressed plays THIS choice, headwind included, not the weakest spit. */
+      var draftT = 0, draftP = Promise.resolve();
+      function saveDraft() {
+        clearTimeout(draftT);
+        if (S.solo || S.game === "luck") return;      // practice has no clock; a box is sent at once
+        draftT = setTimeout(function () {
+          if (!ctx.alive() || locked()) return;
+          var body = choiceBody(); body.draft = true;
+          draftP = draftP.then(function () { return K.api.post("spit/pick/", body, null, true).catch(function () {}); });
+        }, 300);
+      }
+      K.on(root, "fire", function () {
+        if (locked()) return;
+        var body = choiceBody();
+        clearTimeout(draftT); sending = true; drawControls();
+        draftP.then(function () { sending = false; if (ctx.alive()) act("pick", body); });
       });
       /* Send an action; polls that were already on their way are ignored until its answer is in. */
       function act(name, body) {

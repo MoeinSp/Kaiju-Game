@@ -104,13 +104,25 @@ def join(request, user, data):
 
 @endpoint("POST", track=False)
 def pick(request, user, data):
-    choice: dict = {"ok": True}
+    """A choice for this round. `draft: true` only stores it (no «ok»): what the player has
+    chosen so far then still counts when the clock runs out before they press the button."""
+    draft = data.get("draft") is True
+    choice: dict = {"ok": not draft}
     for key in ("to", "shot", "n", "box"):
         if data.get(key) is not None:
             choice[key] = need_int(data, key)
+        elif draft and key in data:
+            choice[key] = None
     for key in ("lie", "wind"):
         choice[key] = data.get(key) is True
-    return _snap(spitgame.pick(need_int(data, "id"), user.id, need_int(data, "round"), choice), user)
+    match_id, rnd = need_int(data, "id"), need_int(data, "round")
+    if not draft:
+        return _snap(spitgame.pick(match_id, user.id, rnd, choice), user)
+    try:
+        m = spitgame.pick(match_id, user.id, rnd, choice)
+    except GameError:       # the round was played meanwhile, or the real choice is already in
+        m = spitgame.look(match_id, user.id)
+    return _snap(m, user)
 
 
 @endpoint("POST", track=False)

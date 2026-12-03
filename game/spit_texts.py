@@ -39,6 +39,7 @@ GAMES = {
             "اگه زورها برابر باشه، تف‌ها وسط هوا به هم می‌خورن و امتیاز می‌مونه برای دور بعد.",
             "یه بار می‌تونی باد مخالف رو صدا بزنی: اون دور تف ضعیف‌تر می‌بره!",
             "اگه هر دو هم‌زمان باد رو صدا بزنین، بادها همدیگه رو خنثی می‌کنن.",
+            "اگه زورها برابر باشه، باد اثری نداره و خرج هم نمی‌شه.",
             "تف‌های باقی‌مونده‌ی حریف رو می‌بینی؛ حواست به حسابشون باشه.",
         ),
     },
@@ -196,6 +197,7 @@ WIND = (
     "باد مخالف! {b} قوی‌تر زد، ولی باد با {a} بود.",
     "باد مخالف! تف {b} وسط راه پشیمون شد و برگشت. {a} برد.",
 )
+CALM = "زورها برابر بود و باد اثری نداشت. باد مخالف {a} خرج نشد و هنوز دستشه."
 WINDS = (
     "هر دو باد رو صدا زدن و بادها همدیگه رو خنثی کردن.",
     "باد از دو طرف اومد و وسط راه گیج شد. انگار نه انگار!",
@@ -386,6 +388,10 @@ def _far_lines(deck: _Deck, row: dict, names, rounds: int) -> list[str]:
     if row["w"] is None:
         key, pile = ("tie_last", TIE_LAST) if row["r"] >= rounds else ("tie", TIE)
         out.append(deck.deal(key, pile).format(pot=row["pot"]))
+        calm = row.get("calm") or [False, False]
+        if any(calm):
+            who = "هر دو" if all(calm) else names[calm.index(True)]
+            out.append(CALM.format(a=who))
         return out
     blown = row["wind"][0] != row["wind"][1]
     line = deck.deal("wind", WIND) if blown else deck.deal(f"take{row['v']}", TAKE[row["v"]])
