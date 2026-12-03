@@ -1424,10 +1424,10 @@ async def autobackup_now_callback(update: Update, context: ContextTypes.DEFAULT_
         await query.answer("فقط مالک.", show_alert=True)
         return
     await query.answer("در حال ساخت بکاپ…")
-    from game.backup import create_backup
+    from bot.handlers.notify import make_backup
 
     try:
-        meta = await run_db(create_backup, "manual")
+        meta = await make_backup("manual")
         dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
         with open(meta["path"], "rb") as fh:
             await context.bot.send_document(

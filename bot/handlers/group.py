@@ -1661,8 +1661,18 @@ async def _pvp_attack_prompt(update, context, target_tg, via: str = "reply", han
 
     chat = update.effective_chat
     left_at = None
+
+    async def preview():
+        try:
+            return await run_db(_pvp_preview_sync, update.effective_user, target_tg), None
+        except GameError as exc:
+            return None, exc
+
+    # speed: the getChatMember call and the preview's DB work used to run one after the
+    # other (then the gate, then the reply) — now the first two overlap. The gate still
+    # wins over a preview error, as before.
     if not target_tg.is_bot and target_tg.id != update.effective_user.id:
-        live = await _live_left(context.bot, chat.id, target_tg.id)
+        live, (data, error) = await asyncio.gather(_live_left(context.bot, chat.id, target_tg.id), preview())
         left_at, t_name, never = await run_db(_left_gate_sync, chat, target_tg.id, live)
         if never:
             await update.message.reply_text(
@@ -1672,10 +1682,10 @@ async def _pvp_attack_prompt(update, context, target_tg, via: str = "reply", han
             await update.message.reply_text(
                 _left_block_text(t_name or html.escape(target_tg.full_name), left_at, via, handle), parse_mode="HTML")
             return
-    try:
-        data = await run_db(_pvp_preview_sync, update.effective_user, target_tg)
-    except GameError as exc:
-        await update.message.reply_text(alert_text(exc, 3500))
+    else:
+        data, error = await preview()
+    if error is not None:
+        await update.message.reply_text(alert_text(error, 3500))
         return
     text, keyboard = _pvp_prompt_render(update.effective_user.id, target_tg.id, *data)
     if left_at is not None:  # left, but still inside the grace window
@@ -2056,6 +2066,15 @@ def _attacker_group_shield_sync(tg_user):
     return group_shield_remaining_seconds(user)
 
 
+def _pvp_attack_unless_shielded_sync(chat, tg_user, target_id):
+    """→ ("shield", seconds) when the attacker still has a group shield (they confirm first),
+    else ("done", the fight's result) — one DB trip for the «حمله» tap instead of two."""
+    secs = _attacker_group_shield_sync(tg_user)
+    if secs and secs > 0:
+        return "shield", secs
+    return "done", _pvp_attack_sync(chat, tg_user, target_id)
+
+
 async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     _, attacker_id, target_id = query.data.split(":")
@@ -2064,8 +2083,14 @@ async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # If the attacker still has a group shield, attacking burns hours off it — take an
     # explicit تایید/لغو first (only when shielded; otherwise attack straight away).
-    shield_secs = await run_db(_attacker_group_shield_sync, update.effective_user)
-    if shield_secs and shield_secs > 0:
+    try:
+        kind, payload = await run_db(_pvp_attack_unless_shielded_sync, update.effective_chat,
+                                     update.effective_user, int(target_id))
+    except (RaidError, GameError) as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    if kind == "shield":
+        shield_secs = payload
         await query.answer()
         await safe_edit_message_text(
             query,
@@ -2087,7 +2112,7 @@ async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             ]),
         )
         return
-    await _pvp_attack_execute(update, context, query, int(attacker_id), int(target_id))
+    await _pvp_attack_show(update, context, query, payload)
 
 
 async def pvp_attack_confirmed_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2106,11 +2131,26 @@ async def _pvp_attack_execute(update, context, query, attacker_id: int, target_i
     except (RaidError, GameError) as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    # INSTANT defense report DM to the attacked player (no 5-minute delay)
+    await _pvp_attack_show(update, context, query, result)
+
+
+async def _send_defense_report_quietly(context, defense) -> None:
     from bot.handlers.notify import send_defense_report_now
 
-    await send_defense_report_now(context, result.get("defense"), group=True)
+    try:
+        await send_defense_report_now(context, defense, group=True)
+    except Exception:  # noqa: BLE001 — the defender's DM must never break the attacker's fight
+        import logging
+
+        logging.getLogger(__name__).exception("group defense report failed")
+
+
+async def _pvp_attack_show(update, context, query, result) -> None:
+    # the spinner stops and the result lands first; the defender's «you were attacked» DM
+    # (a DB read + a send to another chat) used to run BEFORE both — now it goes behind
     await query.answer("🟢 بردی!" if result["attacker_won"] else "🔴 باختی.")
+    if result.get("defense"):
+        context.application.create_task(_send_defense_report_quietly(context, result["defense"]))
     if result["attacker_won"]:
         new_coins_note = f" <i>(موجودی: <code>{result['new_coins']:,}</code>)</i>" if result.get("new_coins") is not None else ""
         reward_block = (

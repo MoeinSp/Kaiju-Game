@@ -578,6 +578,41 @@ async def levelup_drain_handler(update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 AUTOBACKUP_CHECK_SECONDS = 1800  # check every 30 min; the interval itself gates the actual run
+BACKUP_TIMEOUT_SECONDS = 900
+
+
+async def make_backup(label: str) -> dict:
+    """Build a DB backup in a SEPARATE process (`manage.py make_backup`) → {"name", "path"}.
+
+    A backup serialises the whole database. Inside the bot that work holds the GIL for
+    long stretches, and the bot froze for 10-25 s for everyone each time an auto backup
+    ran (prod, 2026-12-03 — «اتک» and its buttons hung). Falls back to the thread pool
+    only when manage.py isn't there."""
+    import json
+    import sys
+    from pathlib import Path
+
+    from django.conf import settings
+
+    manage = Path(settings.BASE_DIR) / "manage.py"
+    if not manage.exists():
+        from game.backup import create_backup
+
+        meta = await run_db(create_backup, label)
+        return {"name": meta["name"], "path": str(meta["path"])}
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, str(manage), "make_backup", label,
+        cwd=str(manage.parent), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), BACKUP_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise OSError("backup timed out")
+    if proc.returncode != 0:
+        raise OSError("backup failed: " + err.decode("utf-8", "replace")[-300:])
+    return json.loads(out.decode("utf-8").strip().splitlines()[-1])
 
 
 async def autobackup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -585,13 +620,12 @@ async def autobackup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     backup and DM it to the owner."""
     from config import OWNER_TELEGRAM_ID
     from game import botconfig
-    from game.backup import create_backup
 
     if not await run_db(botconfig.due_backup):
         return
     dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
     try:
-        meta = await run_db(create_backup, "auto")
+        meta = await make_backup("auto")
         with open(meta["path"], "rb") as fh:
             await context.bot.send_document(
                 chat_id=dest, document=fh, filename=meta["name"],

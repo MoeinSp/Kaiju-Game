@@ -96,8 +96,18 @@ def _manifest(object_count: int, label: str) -> dict[str, Any]:
     }
 
 
+_OBJECT_MARK = '{"model": "'
+_CHUNK = 1 << 20
+
+
 def create_backup(label: str = "") -> dict[str, Any]:
-    """Write a new backup file and return its metadata."""
+    """Write a new backup file and return its metadata.
+
+    The dump is written as text — never parsed back. The old version ran json.loads on
+    the whole dump and then json.load again (in describe_backup) to read the manifest:
+    two single C calls of 15-25 s each that hold the GIL, so the bot froze for everyone
+    while an auto backup ran (prod logs, 2026-12-03: jobs «missed by» 10-25 s every
+    1.5 h, and «اتک» / its buttons hung in the meantime)."""
     buffer = io.StringIO()
     call_command(
         "dumpdata",
@@ -107,20 +117,38 @@ def create_backup(label: str = "") -> dict[str, Any]:
         "--natural-primary",
         stdout=buffer,
     )
-    raw = buffer.getvalue() or "[]"
+    raw = buffer.getvalue().strip() or "[]"
     buffer.close()
-    objects = json.loads(raw)
-    del raw
+    # dumpdata's json starts every object with {"model": "…"; a quote can't appear
+    # unescaped inside a string, so this only counts objects (metadata for the listing)
+    count = raw.count(_OBJECT_MARK)
 
     label = _safe_label(label)
     stamp = timezone.now().strftime("%Y%m%d-%H%M%S")
     path = backup_dir() / f"{stamp}_{label}.json.gz"
-    payload = {"manifest": _manifest(len(objects), label), "objects": objects}
+    manifest = json.dumps(_manifest(count, label), ensure_ascii=False)
     with gzip.open(path, "wt", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False)
-    del payload
-    del objects
+        # same file as json.dump({"manifest": …, "objects": […]}) — manifest first, so
+        # describe_backup can read it from the head of the file
+        fh.write('{"manifest": ' + manifest + ', "objects": ')
+        for i in range(0, len(raw), _CHUNK):
+            fh.write(raw[i:i + _CHUNK])
+        fh.write("}")
+    del raw
     return describe_backup(path)
+
+
+def _read_manifest(path: Path) -> dict[str, Any] | None:
+    """The manifest from the first bytes of an archive (it is written first), without
+    unpacking the objects."""
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        head = fh.read(64 * 1024)
+    key = head.find('"manifest"')
+    start = head.find("{", key) if key >= 0 else -1
+    if start < 0:
+        return None
+    manifest, _end = json.JSONDecoder().raw_decode(head, start)
+    return manifest if isinstance(manifest, dict) else None
 
 
 def describe_backup(path: Path) -> dict[str, Any]:
@@ -131,15 +159,9 @@ def describe_backup(path: Path) -> dict[str, Any]:
     shouldn't take the whole listing page down.
     """
     stat = path.stat()
-    manifest: dict[str, Any] | None = None
     try:
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            # the manifest is first in the file, but json has no streaming reader
-            # here; these archives are small enough that a full parse is fine
-            data = json.load(fh)
-        if isinstance(data, dict) and isinstance(data.get("manifest"), dict):
-            manifest = data["manifest"]
-    except (OSError, ValueError):
+        manifest = _read_manifest(path)
+    except (OSError, ValueError, EOFError):
         manifest = None
     return {
         "name": path.name,
