@@ -558,6 +558,7 @@ def _bp_sync(tg_user):
         "cup": reward_chests.unopened(user, "tournament").count(),
         "war": reward_chests.unopened(user, "alliance_war").count(),
         "offer": reward_chests.unopened(user, "offer").count(),
+        "pass": reward_chests.unopened(user, "pass").count(),
         "picks": creature_pick.pending_count(user),
         "pick_label": creature_pick.pick_button_text(user),
         "next_rarity": creature_pick.next_rarity(user),
@@ -583,7 +584,7 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
         )
         lines.append(_DIV)
     rows = []
-    if not (v["boss"] or v["cup"] or v["war"] or v["offer"] or v["picks"]):
+    if not (v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"]):
         lines.append("📦 چیزی برای باز کردن: <i>نداری</i>")
     if v["boss"]:
         lines.append(f"🐉 جعبه‌های غول: <code>{v['boss']}</code>")
@@ -597,6 +598,9 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     if v["offer"]:
         lines.append(f"🎁 جعبه‌های بسته‌ی خریدنی: <code>{v['offer']}</code>")
         rows.append([btn("باز کردن جعبه‌ها", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:offer")])
+    if v.get("pass"):
+        lines.append(f"👑 جعبه‌های مسیر سلطنتی پاس: <code>{v['pass']}</code>")
+        rows.append([btn("جعبه‌های پاس", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:pass")])
     if v["picks"]:
         from game import constants as _c
 
@@ -660,4 +664,4 @@ async def open_chests(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(serum_lab, pattern=r"^sr:(home(?::[a-z]+)?|up|x|n|d|f|da|dax|mini|xq|xk:[a-z]+:\d+|[buc]:[a-z]+|ug:[a-z]+|d[sy]:[a-z]+|dq:\d+:[a-z]+|d[kx]:[qs]:[a-z]+:\d+|fy:\d+)$"))
     application.add_handler(CallbackQueryHandler(backpack, pattern=r"^bp:home(?::[a-z]+)?$"))
-    application.add_handler(CallbackQueryHandler(open_chests, pattern=r"^rc:open:offer$"))
+    application.add_handler(CallbackQueryHandler(open_chests, pattern=r"^rc:open:(offer|pass)$"))

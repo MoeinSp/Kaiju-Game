@@ -102,6 +102,24 @@
 .ev-cellic { position: absolute; top: 5px; inset-inline-end: 6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); background: rgba(8,11,18,.6); }
 .ev-cellic svg { width: 11px; height: 11px; }
 .ev-cell.ready .ev-cellic { color: #1b1203; background: var(--gold); } .ev-cell.got .ev-cellic { color: var(--good); }
+/* «مسیر سلطنتی» (gold subscription track) */
+.ev-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin-top: 14px; border-radius: 13px; background: var(--surface); border: 1px solid var(--line); }
+.ev-seg button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; padding: 9px 6px; border-radius: 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.ev-seg button svg { width: 14px; height: 14px; flex: none; }
+.ev-seg button.on { color: var(--text); background: var(--surface-3); }
+.ev-seg button.r.on { color: #1b1203; background: linear-gradient(135deg, #ffe08a, #f5a623); box-shadow: 0 4px 14px rgba(245,166,35,.3); }
+.ev-trackhead.royal span:first-child { color: var(--gold); }
+.ev-cell.royal { background: linear-gradient(135deg, rgba(245,166,35,.13), rgba(160,90,255,.06) 70%, var(--surface)); border-color: rgba(245,166,35,.32); }
+.ev-chestcell { flex-direction: column; justify-content: center; gap: 3px; padding: 6px; text-align: center; background: radial-gradient(circle at 50% 35%, rgba(255,214,107,.14), var(--surface) 70%); }
+.ev-chestcell img { width: 46px; height: 46px; object-fit: cover; border-radius: 10px; }
+.ev-chestcell b { font-size: 11px; line-height: 1.4; }
+.ev-chestcell.mega { border-color: rgba(255,120,200,.55); background: radial-gradient(circle at 50% 35%, rgba(255,110,190,.22), rgba(120,70,255,.1) 60%, var(--surface)); }
+.ev-chestcell.mega b { color: #ff9ad5; }
+.ev-chestcell.mega img { width: 54px; height: 54px; box-shadow: 0 0 18px rgba(255,110,190,.45); }
+.ev-royalad { display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; border-color: rgba(245,166,35,.45); background: linear-gradient(135deg, rgba(245,166,35,.16), rgba(160,90,255,.08)); }
+.ev-royalad small { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.8; color: var(--muted); }
+.ev-royalic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; color: #1b1203; background: linear-gradient(135deg, #ffe08a, #f5a623); }
+.ev-royalic svg { width: 20px; height: 20px; }
 
 /* achievements */
 .ev-ach { display: flex; align-items: flex-start; gap: 12px; padding: 12px; margin-bottom: 9px; }

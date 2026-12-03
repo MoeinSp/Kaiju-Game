@@ -214,9 +214,11 @@
             '<div class="sm">جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت و سرم — تا بازشون کنی اینجا می‌مونن.</div></div></div>';
           if (d.offer_chests) html += '<div class="h2">' + K.ic("gift") + 'جعبه‌های بسته‌ی خریدنی</div><div class="panel info"><span class="ic t-gold">' + K.ic("chest") +
             "</span><div class='grow'><b>" + K.n(d.offer_chests) + ' جعبه‌ی بازنشده</b><small class="muted">از بسته‌ای که خریدی</small></div><button class="btn sm gold" data-act="offer">باز کن</button></div>';
+          if (d.pass_chests) html += '<div class="h2">' + K.ic("crown") + 'جعبه‌های مسیر سلطنتی</div><div class="panel info"><span class="ic t-gold">' + K.ic("chest") +
+            "</span><div class='grow'><b>" + K.n(d.pass_chests) + ' جعبه‌ی بازنشده</b><small class="muted">جایزه‌ی پاس فصلی</small></div><button class="btn sm gold" data-act="passbox">باز کن</button></div>';
           if (d.mythic_picks) html += '<div class="h2">' + K.ic("spark") + 'اساطیری دلخواه</div><div class="panel info"><span class="ic t-mythic">' + K.ic("spark") +
             "</span><div class='grow'><b>" + K.n(d.mythic_picks) + ' بلیت باقی</b><small class="muted">گونه رو خودت انتخاب کن</small></div><button class="btn sm" data-act="pick">انتخاب</button></div>';
-          if (!d.boss_chests && !d.cup_chests && !d.war_chests && !d.offer_chests && !d.mythic_picks) html += '<div class="h2">' + K.ic("chest") + 'جعبه‌های جایزه</div><p class="note">چیزی برای باز کردن نداری.</p>';
+          if (!d.boss_chests && !d.cup_chests && !d.war_chests && !d.offer_chests && !d.pass_chests && !d.mythic_picks) html += '<div class="h2">' + K.ic("chest") + 'جعبه‌های جایزه</div><p class="note">چیزی برای باز کردن نداری.</p>';
           if (d.boss_chests) html += '<div class="h2">' + K.ic("skull") + 'جعبه‌های غول</div><div class="panel info"><span class="ic t-mythic">' + K.ic("chest") +
             "</span><div class='grow'><b>" + K.n(d.boss_chests) + ' جعبه‌ی بازنشده</b><small class="muted">از نبرد با غول سرگردان</small></div><button class="btn sm gold" data-act="boss">باز کن</button></div>';
           if (d.cup_chests) html += '<div class="h2">' + K.ic("trophy") + 'جعبه‌های جام</div><button class="panel info" data-act="cup"><span class="ic t-coin">' + K.ic("chest") +
@@ -242,9 +244,11 @@
           }).catch(function () { ctx.reload(); });
         });
         K.on(root, "cup", function () { K.go("tr_home"); });
-        K.on(root, "offer", function (el) {
-          K.api.post("serums/backpack/open/", { source: "offer" }, el).then(function (o) {
-            d.offer_chests = o.unopened;
+        K.on(root, "offer", openBoxes("offer"));
+        K.on(root, "passbox", openBoxes("pass"));
+        function openBoxes(source) { return function (el) {
+          K.api.post("serums/backpack/open/", { source: source }, el).then(function (o) {
+            if (source === "pass") d.pass_chests = o.unopened; else d.offer_chests = o.unopened;
             if (o.mythic_picks != null) d.mythic_picks = o.mythic_picks;
             draw();
             return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
@@ -253,7 +257,7 @@
               if (o.mythic_picks) K.go("cp_pick");
             });
           }).catch(function () {});
-        });
+        }; }
         K.on(root, "pick", function () { K.go("cp_pick"); });
         K.on(root, "war", function (el) {
           K.api.post("social/alliance/war/open/", {}, el).then(function (o) {

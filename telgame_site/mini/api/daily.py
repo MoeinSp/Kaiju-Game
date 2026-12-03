@@ -143,7 +143,10 @@ def _pass_line(user, hall: int) -> dict | None:
     from game import battlepass
 
     st = battlepass.status(user)
-    return {"tier": st["tier"], "max": st["max_tier"], "into": st["into"], "span": st["span"], "claim": bool(st["has_claimable"])}
+    # the strip's badge is a NUMBER: how many tier rewards wait to be claimed on the tracks the player owns
+    t = st["tier"]
+    claim = max(0, t - st["free_claimed"]) + (max(0, t - st["premium_claimed"]) if st["premium"] else 0) + (max(0, t - st["royal_claimed"]) if st["royal"] else 0)
+    return {"tier": t, "max": st["max_tier"], "into": st["into"], "span": st["span"], "claim": claim}
 
 
 @endpoint()

@@ -1312,6 +1312,7 @@ class PassProgress(models.Model):
     premium = models.BooleanField(default=False)
     free_claimed = models.IntegerField(default=0)
     premium_claimed = models.IntegerField(default=0)
+    royal_claimed = models.IntegerField(default=0)  # «مسیر سلطنتی» (gold subscription track)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

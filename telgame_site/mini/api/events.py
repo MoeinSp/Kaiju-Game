@@ -274,10 +274,23 @@ def _pass_state(user) -> dict:
         "premium": st["premium"], "premium_cost": st["premium_cost"],
         "free_claimed": st["free_claimed"], "premium_claimed": st["premium_claimed"],
         "has_claimable": st["has_claimable"],
+        "royal": st["royal"], "royal_claimed": st["royal_claimed"], "royal_name": st["royal_name"],
+        "royal_chests": st["royal_chests"], "royal_mega_every": battlepass.ROYAL_MEGA_EVERY,
         "seconds_left": battlepass.seconds_until_period_end(),
-        "tiers": [{"tier": t, "free": _reward(battlepass.free_reward(t)), "premium": _reward(battlepass.premium_reward(t))}
+        "tiers": [{"tier": t, "free": _reward(battlepass.free_reward(t)), "premium": _reward(battlepass.premium_reward(t)),
+                   "royal": _royal(battlepass.royal_reward(t))}
                   for t in range(1, st["max_tier"] + 1)],
     }
+
+
+def _royal(reward: dict) -> dict:
+    from game import battlepass
+
+    out = _reward(reward)
+    out["chest"] = reward["chest"]
+    out["chest_name"] = battlepass.chest_name(reward["chest"])
+    out["chest_img"] = asset_img(f"chests/{reward['chest']}_locked.jpg")
+    return out
 
 
 @endpoint()
@@ -294,7 +307,9 @@ def pass_claim(request, user, data):
     result = battlepass.claim(user)
     if not result["tiers"]:
         raise GameError("چیزی برای دریافت نیست.")
-    return {"tiers": result["tiers"], "reward": _reward(result["reward"], total=True), "state": _pass_state(user)}
+    chests = [{"kind": k, "name": battlepass.chest_name(k), "count": n} for k, n in (result["reward"].get("chests") or {}).items()]
+    return {"tiers": result["tiers"], "reward": _reward(result["reward"], total=True), "chests": chests,
+            "state": _pass_state(user)}
 
 
 @endpoint("POST")

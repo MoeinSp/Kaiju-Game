@@ -121,11 +121,12 @@ def _backpack(user) -> dict:
     cup = reward_chests.unopened(user, "tournament").count()
     war = reward_chests.unopened(user, "alliance_war").count()
     offer = reward_chests.unopened(user, "offer").count()
+    pass_chests = reward_chests.unopened(user, "pass").count()
     picks = creature_pick.pending_count(user)
     row = SerumLab.objects.filter(user_id=user.id).first()
     stock = {k: int(v) for k, v in ((row.stock if row else {}) or {}).items() if int(v) > 0}
     return {
-        "boss_chests": boss, "cup_chests": cup, "war_chests": war, "offer_chests": offer,
+        "boss_chests": boss, "cup_chests": cup, "war_chests": war, "offer_chests": offer, "pass_chests": pass_chests,
         "mythic_picks": picks,
         "speedups": [{"minutes": c.minutes, "count": c.count} for c in list_speedup_cards(user)],
         "serums": [{"key": k, "label": SR.KINDS[k]["label"], "count": stock[k], "img": f"img/serum_{k}.jpg"} for k in SR.ORDER if k in stock],
@@ -146,7 +147,7 @@ def backpack_open(request, user, data):
     from game import reward_chests, worldboss
     from telgame_site.mini.core import creature_dict
 
-    source = need_str(data, "source", ("offer",))
+    source = need_str(data, "source", ("offer", "pass"))
     from game import creature_pick
 
     results = reward_chests.open_all(user, source)

@@ -256,7 +256,18 @@
   });
 
   // ───────────────────────── season pass ─────────────────────────
-  var passAll = false;
+  var passAll = false, passView = "normal";
+  /* «مسیر سلطنتی»: gold + DNA and the tier's chest; the chest picture sits on the other side */
+  function royalCell(reward, state) {
+    var ic = state === "got" ? "check" : state === "ready" ? "gift" : state === "nopass" ? "lock" : "";
+    return '<div class="ev-cell royal ' + state + '">' + (ic ? '<span class="ev-cellic">' + K.ic(ic) + "</span>" : "") +
+      '<span class="ev-cellrw">' + K.amounts({ coins: reward.coins, dna: reward.dna }, "<br>") + "</span></div>";
+  }
+  function chestCell(reward, state) {
+    var mega = reward.chest === "mega";
+    return '<div class="ev-cell ev-chestcell ' + state + (mega ? " mega" : "") + '">' + (reward.chest_img ? '<img src="' + reward.chest_img + '" alt="">' : "") +
+      "<b>" + K.esc(reward.chest_name) + "</b></div>";
+  }
   function passCell(reward, state, kind) {
     var ic = state === "got" ? "check" : state === "ready" ? "gift" : state === "nopass" ? "lock" : "";
     return '<div class="ev-cell ' + kind + " " + state + '">' + (ic ? '<span class="ev-cellic">' + K.ic(ic) + "</span>" : "") + '<span class="ev-cellrw">' + rewardHtml(reward, "<br>") + "</span></div>";
@@ -268,12 +279,20 @@
       return K.api.get("events/pass/").then(function (d) {
         var at = Date.now() / 1000, busy = false;
         function track() {
-          var done = Math.min(d.free_claimed, d.premium ? d.premium_claimed : d.free_claimed);   // tiers with nothing left to take
+          var royal = passView === "royal";
+          var done = royal ? (d.royal ? d.royal_claimed : 0) : Math.min(d.free_claimed, d.premium ? d.premium_claimed : d.free_claimed);   // tiers with nothing left to take
           var rows = d.tiers.filter(function (t) { return passAll || t.tier > done; });
-          return '<div class="h2">' + K.ic("ticket") + "مسیر جوایز" + (done >= 1 ? '<button class="more" data-act="pall">' + (passAll ? "فقط مانده‌ها" : "همه‌ی مرحله‌ها") + "</button>" : "") + "</div>" +
-            '<div class="ev-trackhead"><span>رایگان</span><span></span><span>' + K.ic("crown") + "ویژه</span></div>" +
-            (rows.length ? '<div class="ev-track">' + rows.map(function (t) {
+          return '<div class="ev-seg"><button data-act="pview" data-v="normal" class="' + (royal ? "" : "on") + '">' + K.ic("ticket") + "رایگان و ویژه</button>" +
+              '<button data-act="pview" data-v="royal" class="r' + (royal ? " on" : "") + '">' + K.ic("crown") + K.esc(d.royal_name) + "</button></div>" +
+            '<div class="h2">' + K.ic(royal ? "crown" : "ticket") + (royal ? K.esc(d.royal_name) : "مسیر جوایز") + (done >= 1 ? '<button class="more" data-act="pall">' + (passAll ? "فقط مانده‌ها" : "همه‌ی مرحله‌ها") + "</button>" : "") + "</div>" +
+            (royal ? '<div class="ev-trackhead royal"><span>طلا و دی‌ان‌ای</span><span></span><span>جعبه</span></div>'
+                   : '<div class="ev-trackhead"><span>رایگان</span><span></span><span>' + K.ic("crown") + "ویژه</span></div>") +
+            (rows.length ? '<div class="ev-track' + (royal ? " royal" : "") + '">' + rows.map(function (t) {
               var reached = t.tier <= d.tier;
+              if (royal) {
+                var rs = !d.royal ? "nopass" : t.tier <= d.royal_claimed ? "got" : reached ? "ready" : "far";
+                return '<div class="ev-trow' + (reached ? " reached" : "") + (t.tier === d.tier + 1 ? " next" : "") + '">' + royalCell(t.royal, rs) + '<span class="ev-tnum num">' + t.tier + "</span>" + chestCell(t.royal, rs) + "</div>";
+              }
               var fs = t.tier <= d.free_claimed ? "got" : reached ? "ready" : "far";
               var ps = !d.premium ? "nopass" : t.tier <= d.premium_claimed ? "got" : reached ? "ready" : "far";
               return '<div class="ev-trow' + (reached ? " reached" : "") + (t.tier === d.tier + 1 ? " next" : "") + '">' + passCell(t.free, fs, "free") + '<span class="ev-tnum num">' + t.tier + "</span>" + passCell(t.premium, ps, "prem") + "</div>";
@@ -281,15 +300,17 @@
         }
         function draw() {
           var maxed = d.tier >= d.max_tier;
-          var ready = Math.max(0, d.tier - d.free_claimed) + (d.premium ? Math.max(0, d.tier - d.premium_claimed) : 0);
+          var ready = Math.max(0, d.tier - d.free_claimed) + (d.premium ? Math.max(0, d.tier - d.premium_claimed) : 0) + (d.royal ? Math.max(0, d.tier - d.royal_claimed) : 0);
           root.innerHTML = banner(d.banner, "پاس ماهانه" + (d.month ? " · " + d.month + " " + d.year : ""), (d.seconds_left > 0 ? timerHtml(at + d.seconds_left, "فصل تموم شد") + ' <span class="sm" style="color:#c5cee2">تا ریست</span>' : "")) +
             '<div class="panel pad mt ' + (d.premium ? "gold" : "glow") + '"><div class="flex between"><div class="flex"><span class="ev-tier num">' + d.tier + '</span><div><div class="b">سطح ' + K.n(d.tier) + " از " + K.n(d.max_tier) + '</div><div class="sm muted">' + K.n(d.points) + " امتیاز</div></div></div>" +
-            (d.premium ? K.tag("مسیر ویژه", "var(--gold)", "crown") : '<span class="tag plain">مسیر رایگان</span>') + "</div>" +
+            (d.royal ? K.tag(d.premium ? "ویژه + سلطنتی" : d.royal_name, "var(--gold)", "crown") : d.premium ? K.tag("مسیر ویژه", "var(--gold)", "crown") : '<span class="tag plain">مسیر رایگان</span>') + "</div>" +
             '<div style="margin:12px 0 6px">' + K.bar(d.span ? d.into / d.span : 1, d.premium ? "gold" : "", "thick") + "</div>" +
             '<div class="flex between sm muted"><span>' + (maxed ? "به آخرین مرحله‌ی پاس رسیدی!" : "تا سطح " + K.n(d.tier + 1)) + '</span><span class="num">' + num(d.into) + " / " + num(d.span) + "</span></div></div>" +
             (d.has_claimable || !d.premium ? '<div class="btns mt">' + (d.has_claimable ? '<button class="btn gold" data-act="pclaim">' + K.ic("gift") + "دریافت جوایز (" + ready + ")</button>" : "") +
               (d.premium ? "" : '<button class="btn" data-act="pbuy">' + K.ic("crown") + 'پاس ویژه <span class="cost t-diamond">' + K.ic("diamond") + K.n(d.premium_cost) + "</span></button>") + "</div>" : "") +
+            (d.royal_chests ? '<div class="btns mt"><button class="btn gold" data-act="pchests">' + K.ic("chest") + "باز کردن جعبه‌های پاس (" + K.n(d.royal_chests) + ")</button></div>" : "") +
             (!d.has_claimable && d.premium ? '<div class="callout good mt">' + K.ic("check") + "<div>همه‌ی جایزه‌های مرحله‌هایی که رسیدی رو گرفتی.</div></div>" : "") +
+            (d.royal ? "" : '<button class="panel pad mt ev-royalad" data-act="proyal"><span class="ev-royalic">' + K.ic("crown") + '</span><div class="grow"><b>' + K.esc(d.royal_name) + '</b><small>فقط با اشتراک طلایی: طلا و دی‌ان‌ای زیاد، یه جعبه توی هر سطح و هر ' + K.n(d.royal_mega_every) + " سطح یه جعبه‌ی امگا. جایزه‌ی سطح‌هایی که رسیدی هم باز می‌شه.</small></div>" + K.ic("chevron") + "</button>") +
             '<div id="ev-track">' + track() + "</div>" +
             '<div class="callout mt">' + K.ic("info") + "<div>کسب امتیاز از طریق: شکار، پیروزی در آرنا، ارتقای ساختمان و ورود روزانه. " + (d.premium ? "" : "پاس ویژه جایزه‌ی ویژه‌ی همه‌ی مرحله‌هایی که رسیدی رو هم باز می‌کنه.") + "</div></div>";
         }
@@ -297,11 +318,24 @@
         draw();
         var tick = watch(root, ctx);
         K.on(root, "pall", function () { K.haptic(); passAll = !passAll; root.querySelector("#ev-track").innerHTML = track(); });
+        K.on(root, "pview", function (el) { K.haptic(); passView = el.getAttribute("data-v") === "royal" ? "royal" : "normal"; root.querySelector("#ev-track").innerHTML = track(); });
+        K.on(root, "proyal", function () { if (K.hasScreen("sh_vip")) K.go("sh_vip"); });
+        K.on(root, "pchests", function (el) {
+          if (busy) return; busy = true;
+          K.api.post("serums/backpack/open/", { source: "pass" }, el).then(function (o) {
+            busy = false; d.royal_chests = o.unopened; draw(); tick();
+            return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+                              creatures: o.creatures, text: o.lines.join(" · "), button: o.mythic_picks ? "انتخاب اساطیری" : "عالیه" }).then(function () {
+              if (o.mythic_picks) K.go("cp_pick");
+            });
+          }, function () { busy = false; ctx.reload(); });
+        });
         K.on(root, "pclaim", function (el) {
           if (busy) return; busy = true;
           K.api.post("events/pass/claim/", {}, el).then(function (r) {
             busy = false; update(r.state);
-            reveal(r.reward, { title: "جوایز پاس دریافت شد!", text: "جایزه‌ی " + r.tiers + " مرحله", icon: "ticket" });
+            var box = (r.chests || []).map(function (c) { return c.count + "× " + c.name; }).join("، ");
+            reveal(r.reward, { title: "جوایز پاس دریافت شد!", text: "جایزه‌ی " + r.tiers + " مرحله" + (box ? " · جعبه‌ها توی انبار: " + box : ""), icon: "ticket" });
           }, function () { busy = false; ctx.reload(); });
         });
         K.on(root, "pbuy", function (el) {

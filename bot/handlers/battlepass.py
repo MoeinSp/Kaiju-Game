@@ -42,11 +42,13 @@ def _panel_reward(reward: dict) -> str:
     if reward.get("coins"):
         parts.append(f"{reward['coins']:,} طلا {get_emoji('coin')}")
     if reward.get("dna"):
-        parts.append(f"{reward['dna']} دی‌ان‌ای {get_emoji('dna')}")
+        parts.append(f"{reward['dna']:,} دی‌ان‌ای {get_emoji('dna')}")
     if reward.get("diamonds"):
         parts.append(f"{reward['diamonds']} الماس {get_emoji('diamond')}")
     if reward.get("speedup"):
         parts.append(f"۱× کارت سرعت {constants.speedup_plain_label(reward['speedup'])} ⏱")
+    if reward.get("chest"):
+        parts.append(f"{battlepass.chest_name(reward['chest'])} {get_emoji('chest')}")
     return " ┃ ".join(parts) or "—"
 
 
@@ -54,6 +56,8 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     bar = constants.render_bar(st["into"], st["span"], width=10)
     pct = round(100 * st["into"] / max(1, st["span"]))
     track = "✦ ویژه (Premium)" if st["premium"] else "رایگان (Free)"
+    if st["royal"]:
+        track += f" + 👑 {st['royal_name']}"
     left = _fmt_left(battlepass.seconds_until_period_end())
     div = "━━━━━━━━━━━━━━━━━━━━"
 
@@ -82,6 +86,7 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
             lines.append(f"▫️ <b>سطح {t}{final}:</b>")
             lines.append(f"🔹 رایگان: {_panel_reward(battlepass.free_reward(t))}")
             lines.append(f"🔸 ویژه: {_panel_reward(battlepass.premium_reward(t))}{flourish}")
+            lines.append(f"👑 سلطنتی: {_panel_reward(battlepass.royal_reward(t))}")
             lines.append("")
     else:
         lines.append(f"{get_emoji('trophy')} <b>به آخرین مرحله‌ی پاس رسیدی!</b>")
@@ -89,14 +94,27 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     lines.append(div)
     lines.append("")
     lines.append("💡 <b>کسب امتیاز از طریق:</b> شکار، پیروزی در آرنا، ارتقای ساختمان و ورود روزانه.")
+    if not st["royal"]:
+        lines.append(
+            f"👑 <b>{st['royal_name']}</b> فقط برای اشتراک طلاییه: طلا و دی‌ان‌ای زیاد، یه جعبه توی هر سطح "
+            f"و هر {battlepass.ROYAL_MEGA_EVERY} سطح یه جعبه‌ی امگا. با گرفتن اشتراک، جایزه‌ی سطح‌هایی که رسیدی هم باز می‌شه."
+        )
+    if st["royal_chests"]:
+        lines.append(f"{get_emoji('chest')} <b>جعبه‌های پاس بازنشده:</b> {st['royal_chests']}")
 
     rows = []
     if st["has_claimable"]:
         rows.append([btn("دریافت جوایز", emoji_key="btn_confirm", style=CONFIRM, callback_data="pass_claim")])
+    if st["royal_chests"]:
+        rows.append([btn(f"باز کردن جعبه‌های پاس ({st['royal_chests']})", emoji_key="btn_chest_open", style=CONFIRM,
+                         callback_data=f"rc:open:{battlepass.ROYAL_CHEST_SOURCE}")])
     if not st["premium"]:
         rows.append(
             [btn(f"خرید پاس ویژه ({st['premium_cost']} 💎)", emoji_key="btn_battlepass", style=SHOP, callback_data="pass_buy")]
         )
+    if not st["royal"] and not is_group:
+        rows.append([btn(f"{st['royal_name']} (اشتراک طلایی)", emoji_key="btn_sub_gold", style=SHOP,
+                         callback_data="sub_pick:gold")])
     if not is_group:
         rows.append([back_btn("menu:hub_city", "بازگشت به شهر")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)

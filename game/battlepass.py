@@ -145,6 +145,11 @@ def points_into_tier(points: int) -> tuple[int, int]:
     return points % POINTS_PER_TIER, POINTS_PER_TIER
 
 
+# Gold and DNA on the free and premium tracks are this many times the original amounts
+# (owner, 2026-12-03); diamonds and speed-up cards are unchanged.
+RESOURCE_MULT = 50
+
+
 def free_reward(tier: int) -> dict:
     """Free-track reward for a tier (1..MAX_TIER)."""
     if tier % 10 == 0:
@@ -152,8 +157,8 @@ def free_reward(tier: int) -> dict:
     if tier % 5 == 0:
         return {"speedup": 30}
     if tier % 3 == 0:
-        return {"dna": 12}
-    return {"coins": 120 + tier * 25}
+        return {"dna": 12 * RESOURCE_MULT}
+    return {"coins": (120 + tier * 25) * RESOURCE_MULT}
 
 
 def premium_reward(tier: int) -> dict:
@@ -162,7 +167,42 @@ def premium_reward(tier: int) -> dict:
         return {"diamonds": 60}
     if tier % 5 == 0:
         return {"diamonds": 25, "speedup": 60}
-    return {"diamonds": 6, "coins": 250 + tier * 35}
+    return {"diamonds": 6, "coins": (250 + tier * 35) * RESOURCE_MULT}
+
+
+# ── «مسیر سلطنتی»: the third track, only for players with a GOLD subscription ──────
+# No diamonds: a lot of gold and DNA plus a chest on every tier — silver, then golden
+# from tier 10 and magical from tier 20 — and an Omega chest on every ROYAL_MEGA_EVERY-th
+# tier. The chests wait unopened in the backpack (game.reward_chests, source "pass").
+ROYAL_NAME = "مسیر سلطنتی"
+ROYAL_MEGA_EVERY = 5
+ROYAL_CHEST_SOURCE = "pass"
+
+
+def royal_chest(tier: int) -> str:
+    if tier % ROYAL_MEGA_EVERY == 0:
+        return "mega"
+    if tier >= 20:
+        return "magical"
+    if tier >= 10:
+        return "golden"
+    return "silver"
+
+
+def royal_reward(tier: int) -> dict:
+    return {"coins": 30_000 + tier * 3_000, "dna": 1_500 + tier * 150, "chest": royal_chest(tier)}
+
+
+def has_royal(user: User) -> bool:
+    from game.subscription import get_subscription_tier
+
+    return get_subscription_tier(user) == "gold"
+
+
+def chest_name(chest_type: str) -> str:
+    from game.arena_chests import ARENA_CHEST_TIERS
+
+    return ARENA_CHEST_TIERS.get(chest_type, ARENA_CHEST_TIERS["silver"])["name"]
 
 
 def _grant(user: User, reward: dict) -> None:
@@ -218,7 +258,15 @@ def status(user: User) -> dict:
     into, span = points_into_tier(progress.points)
     free_claimable = tier > progress.free_claimed
     premium_claimable = progress.premium and tier > progress.premium_claimed
+    royal = has_royal(user)
+    royal_claimable = royal and tier > progress.royal_claimed
+    from game import reward_chests
+
     return {
+        "royal": royal,
+        "royal_claimed": progress.royal_claimed,
+        "royal_name": ROYAL_NAME,
+        "royal_chests": reward_chests.unopened(user, ROYAL_CHEST_SOURCE).count(),
         "season": progress.season_key,
         "points": progress.points,
         "tier": tier,
@@ -228,7 +276,7 @@ def status(user: User) -> dict:
         "premium": progress.premium,
         "free_claimed": progress.free_claimed,
         "premium_claimed": progress.premium_claimed,
-        "has_claimable": free_claimable or premium_claimable,
+        "has_claimable": free_claimable or premium_claimable or royal_claimable,
         "premium_cost": PREMIUM_COST_DIAMONDS,
     }
 
@@ -243,6 +291,10 @@ def reward_text(reward: dict) -> str:
         parts.append(f"{reward['diamonds']} 💎")
     if reward.get("speedup"):
         parts.append(f"کارت {reward['speedup']}د")
+    if reward.get("chest"):
+        parts.append(chest_name(reward["chest"]))
+    for kind, n in (reward.get("chests") or {}).items():
+        parts.append(f"{n}× {chest_name(kind)}")
     return " + ".join(parts) or "—"
 
 
@@ -257,14 +309,18 @@ def claim(user: User) -> dict:
     progress = PassProgress.objects.select_for_update().get(user=user, season_key=season_key())
     lock_row(user)
     tier = tier_for_points(progress.points)
-    totals: dict[str, int] = {}
+    totals: dict = {}
+    chests: dict[str, int] = {}
     claimed_tiers = 0
 
     def add(reward: dict) -> None:
         nonlocal claimed_tiers
         _grant(user, reward)
         for k, v in reward.items():
-            totals[k] = totals.get(k, 0) + v
+            if k == "chest":
+                chests[v] = chests.get(v, 0) + 1
+            else:
+                totals[k] = totals.get(k, 0) + v
 
     for t in range(progress.free_claimed + 1, tier + 1):
         add(free_reward(t))
@@ -273,12 +329,25 @@ def claim(user: User) -> dict:
         for t in range(progress.premium_claimed + 1, tier + 1):
             add(premium_reward(t))
             claimed_tiers += 1
+    royal = has_royal(user)
+    if royal:
+        from game import reward_chests
+
+        for t in range(progress.royal_claimed + 1, tier + 1):
+            reward = royal_reward(t)
+            add(reward)
+            reward_chests.give(user, reward["chest"], ROYAL_CHEST_SOURCE, ref=t)
+            claimed_tiers += 1
 
     progress.free_claimed = max(progress.free_claimed, tier)
     if progress.premium:
         progress.premium_claimed = max(progress.premium_claimed, tier)
-    progress.save(update_fields=["free_claimed", "premium_claimed", "updated_at"])
-    return {"tiers": claimed_tiers, "reward": totals}
+    if royal:
+        progress.royal_claimed = max(progress.royal_claimed, tier)
+    progress.save(update_fields=["free_claimed", "premium_claimed", "royal_claimed", "updated_at"])
+    if chests:
+        totals["chests"] = chests
+    return {"tiers": claimed_tiers, "reward": totals, "chests": sum(chests.values())}
 
 
 @transaction.atomic
