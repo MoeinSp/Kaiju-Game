@@ -117,3 +117,35 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 .rs.auto .rs-btn { position: relative; overflow: hidden; }
 .rs.auto .rs-btn::after { content: ""; position: absolute; inset: auto 0 0 0; height: 4px; background: rgba(255,255,255,.55); transform-origin: right; animation: rsAuto 2s linear .2s both; }
 @keyframes rsAuto { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* «نبرد»: the short fight scene before the result (K.duel). Only transform/opacity move. */
+.dl { position: fixed; inset: 0; z-index: 89; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: calc(24px + var(--safe-top, 0px)) 22px calc(24px + var(--safe-bottom, 0px));
+  background: radial-gradient(90% 50% at 50% 50%, rgba(74, 163, 255, .14), transparent 70%), rgba(5, 8, 15, .96); opacity: 0; transition: opacity .2s; }
+.dl.on { opacity: 1; } .dl.off { opacity: 0; }
+.dl-side { --hp: 1; --c: 74, 163, 255; display: flex; align-items: center; gap: 14px; }
+.dl-side.foe { --c: 255, 107, 125; flex-direction: row-reverse; text-align: left; }
+.dl-pic { position: relative; flex: none; width: 112px; height: 112px; border-radius: 26px; border: 3px solid rgb(var(--c)); background: #131a28; box-shadow: 0 10px 26px rgba(0, 0, 0, .45); }
+.dl-pic img { width: 100%; height: 100%; border-radius: 23px; object-fit: cover; object-position: 50% 30%; transition: opacity .3s; }
+.dl-pic .el { position: absolute; bottom: -8px; inset-inline-start: -8px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #0a0e19; border: 2px solid rgb(var(--c)); }
+.dl-pic .el svg { width: 16px; height: 16px; }
+.dl-pic::after { content: ""; position: absolute; inset: 0; border-radius: 23px; background: #ff3b5c; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.dl-side.hit .dl-pic::after { opacity: .45; transition: none; }
+.dl-info { flex: 1; min-width: 0; } .dl-info b { display: block; font-size: 16px; font-weight: 800; color: #fff; margin-bottom: 7px; }
+.dl-hp { position: relative; height: 16px; border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+.dl-hp i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--hp)); transition: transform .3s ease-out; background: linear-gradient(90deg, rgba(var(--c), .7), rgb(var(--c))); }
+.dl-side.foe .dl-hp i { transform-origin: 100% 50%; }
+.dl-side.low .dl-hp i { background: linear-gradient(90deg, #ff6b7d, #ff3b5c); }
+.dl-hp em { position: absolute; inset: 0; font-style: normal; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); direction: ltr; }
+.dl-side.down .dl-pic img { opacity: .35; } .dl-side.down .dl-pic { border-color: #5d6880; }
+.dl-side.up .dl-pic { border-color: #ffc531; box-shadow: 0 0 0 5px rgba(255, 197, 49, .18), 0 10px 26px rgba(0, 0, 0, .45); }
+.dl-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dl-mid b { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; font: 400 22px/1 var(--display); color: #0a0e19; background: #ffc531; box-shadow: 0 0 0 5px rgba(255, 197, 49, .16); }
+.dl-mid small { font-size: 12px; color: #aeb8cf; }
+.dl-mid em { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 2px 10px; border-radius: 99px; }
+.dl-mid em.up { color: #7fe3b0; background: rgba(63, 210, 119, .14); } .dl-mid em.down { color: #ff9fae; background: rgba(255, 107, 125, .14); }
+.dl-dmg { position: absolute; left: 50%; top: 18%; z-index: 2; font-style: normal; font-size: 20px; font-weight: 900; color: #fff; white-space: nowrap; direction: ltr;
+  text-shadow: 0 2px 0 #8c1a2a, 0 0 8px rgba(0, 0, 0, .7); transform: translateX(-50%); animation: dlDmg .9s ease-out both; pointer-events: none; }
+.dl-dmg.crit { font-size: 24px; color: #ffc531; text-shadow: 0 2px 0 #9a6200, 0 0 8px rgba(0, 0, 0, .7); }
+@keyframes dlDmg { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -44px) scale(1); } }
+.dl-skip { position: absolute; left: 0; right: 0; bottom: calc(18px + var(--safe-bottom, 0px)); text-align: center; font-size: 11.5px; color: #5d6880; }
+@media (max-height: 640px) { .dl-pic { width: 92px; height: 92px; border-radius: 22px; } .dl-pic img, .dl-pic::after { border-radius: 19px; } .dl { gap: 12px; } }

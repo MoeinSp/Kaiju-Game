@@ -113,8 +113,16 @@
   function showDetail(text) {
     K.sheet('<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">جزئیات نبرد</div><pre class="ar-log">' + K.esc(text || "جزئیاتی ثبت نشده.") + "</pre></div>");
   }
-  function afterFight(r) {
+  /* the short fight scene (K.duel) with the card that was attacked, then the result */
+  function afterFight(r, c) {
     K.invalidate("profile/creatures/");
+    var my = (c && c.my) || {}, o = (c && c.opponent) || {};
+    function pct(s) { return s && s.max_hp ? Math.round(100 * s.hp / s.max_hp) : 0; }
+    K.duel({ won: r.won, fight: { rounds: 3, mult: 1, hp: [pct(r.me), pct(r.foe)], max_hp: [r.me.max_hp > 1 ? r.me.max_hp : 0, r.foe.max_hp > 1 ? r.foe.max_hp : 0], crits: [0, 0] },
+             me: { name: my.name || r.me.name, img: my.img, element: my.element }, foe: { name: o.creature || r.foe.name, img: o.img, element: o.element || r.opponent.element } })
+      .then(function () { result(r); });
+  }
+  function result(r) {
     K.result({
       won: r.won, sub: (r.won ? "حریف: " : "باختی به ") + r.opponent.label, img: r.me && r.me.img,
       coins: r.won ? r.coins + r.plunder.coins + r.league.coins : 0, dna: r.won ? r.dna + r.plunder.dna + r.league.dna : 0, cup: r.cup_delta,
@@ -275,11 +283,12 @@
         return K.api.post("arena/find/", { seen: seen }, btn).then(function (c) { if (ctx.alive()) show(c); });
       }
       function showResult(r) {
+        var card = held;
         held = null; last = r;
         root.innerHTML = resultHtml(r, '<button class="btn danger lg block" data-act="next">' + K.ic("swords") + "حریف بعدی</button>" +
           '<div class="btns mt"><button class="btn" data-act="log">' + K.ic("list") + "جزئیات نبرد</button><button class=\"btn\" data-act=\"home\">" + K.ic("chevron") + "بازگشت به آرنا</button></div>");
         window.scrollTo(0, 0);
-        afterFight(r);
+        afterFight(r, card);
       }
       K.on(root, "attack", function (el) {
         if (!held || busy) return;
@@ -383,7 +392,7 @@
           ctx.setTitle(last.won ? "انتقام گرفتی" : "انتقام نگرفتی");
           root.innerHTML = resultHtml(last, '<div class="btns"><button class="btn" data-act="log">' + K.ic("list") + 'جزئیات نبرد</button><button class="btn primary" data-act="back">' + K.ic("chevron") + "انتقام‌ها</button></div>");
           window.scrollTo(0, 0);
-          afterFight(last);
+          afterFight(last, c);
         }).catch(function () {}).then(function () { busy = false; });
       });
     });

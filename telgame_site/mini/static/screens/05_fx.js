@@ -326,4 +326,78 @@
       else el.addEventListener("click", function (ev) { if (ev.target === el && Date.now() - opened > 700) close(); });
     });
   };
+
+  /* «نبرد»: a short scene of a fight the server has already decided, played before K.result.
+     K.duel({me: {name, img, element}, foe: {...}, won, fight: {rounds, hp: [me%, foe%], max_hp, crits, mult}})
+     → Promise. The health left on both sides is the server's own; the blows in between are
+     cosmetic (the fight is decided by power, game/combat.py). 3 exchanges at most, about 2 s,
+     and a tap ends it at once. */
+  K.duel = function (o) {
+    var f = o && o.fight;
+    if (!f || !f.hp || reduced) return Promise.resolve();
+    var won = !!o.won, maxHp = f.max_hp || [0, 0], crits = f.crits || [0, 0];
+    var ends = [won ? Math.max(4, f.hp[0]) : 0, won ? 0 : Math.max(4, f.hp[1])];   // the loser always falls
+    var turns = Math.min(3, Math.max(2, f.rounds || 3)), hits = [];
+    // the attacker (me) strikes first; each exchange is my blow then theirs, the last blow is the winner's
+    for (var t = 0; t < turns; t++) { hits.push(0); hits.push(1); }
+    if (hits[hits.length - 1] !== (won ? 0 : 1)) hits.pop();
+    var per = [0, 0]; hits.forEach(function (h) { per[h]++; });
+    var hp = [100, 100], cut = [(100 - ends[1]) / Math.max(1, per[0]), (100 - ends[0]) / Math.max(1, per[1])], crit = [crits[0] > 0, crits[1] > 0];
+    function side(cls, w) {
+      return '<div class="dl-side ' + cls + '"><div class="dl-pic">' + (w.img ? '<img src="' + K.esc(w.img) + '" alt="">' : "") +
+        '<span class="el e-' + K.esc(w.element || "") + '">' + K.ic(K.EL_ICON[w.element] || "atom") + "</span></div>" +
+        '<div class="dl-info"><b class="cut">' + K.esc(w.name || "") + '</b><div class="dl-hp"><i></i><em class="num">100%</em></div></div></div>';
+    }
+    var edge = f.mult > 1 ? "برتری عنصر با تو" : f.mult < 1 ? "برتری عنصر با حریف" : "";
+    var el = document.createElement("div");
+    el.className = "dl";
+    el.innerHTML = side("foe", o.foe || {}) + '<div class="dl-mid"><b>VS</b><small id="dl-r">راند 1</small>' + (edge ? '<em class="' + (f.mult > 1 ? "up" : "down") + '">' + edge + "</em>" : "") + "</div>" +
+      side("me", o.me || {}) + '<span class="dl-skip">برای رد شدن بزن</span>';
+    document.body.appendChild(el);
+    var sides = [el.querySelector(".dl-side.me"), el.querySelector(".dl-side.foe")];
+    function setHp(i, v) {
+      var s = sides[i]; s.style.setProperty("--hp", (v / 100).toFixed(3));
+      s.querySelector(".dl-hp em").textContent = Math.round(v) + "%";
+      s.classList.toggle("low", v <= 30);
+    }
+    function anim(node, frames, ms) { return node && node.animate ? node.animate(frames, { duration: ms, easing: "ease-out" }) : null; }
+    function blow(k) {
+      var a = hits[k], d = 1 - a, last = k === hits.length - 1, big = last || (crit[a] && k >= 2);
+      if (big && !last) crit[a] = false;      // one crit shown per side is enough
+      var dmg = last ? hp[d] - ends[d] : Math.min(hp[d] - ends[d] - 1, cut[a] * (0.75 + Math.random() * 0.5));
+      if (dmg < 0) dmg = 0;
+      var dir = a === 0 ? -1 : 1;   // me (bottom) hits upwards
+      anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateY(" + dir * 28 + "px) scale(1.06)", offset: .45 }, { transform: "none" }], 300);
+      setTimeout(function () {
+        if (!el.isConnected) return;
+        hp[d] = Math.max(ends[d], hp[d] - dmg); setHp(d, hp[d]);
+        sides[d].classList.add("hit"); setTimeout(function () { sides[d].classList.remove("hit"); }, 220);
+        anim(sides[d].querySelector(".dl-pic"), [0, -8, 7, -5, 3, 0].map(function (x) { return { transform: "translateX(" + x + "px)" }; }), 300);
+        var n = document.createElement("i"); n.className = "dl-dmg" + (big ? " crit" : "");
+        // the real HP lost when the side's max HP is known, else the share of its health bar
+        var shown = maxHp[d] ? Math.max(1, Math.round(dmg / 100 * maxHp[d])).toLocaleString("en-US") : Math.max(1, Math.round(dmg)) + "%";
+        n.textContent = (big && !last ? "بحرانی " : "") + "−" + shown;
+        sides[d].querySelector(".dl-pic").appendChild(n); setTimeout(function () { n.remove(); }, 900);
+        K.sfx("hit"); K.haptic(big ? "hit" : "");
+        if (last) { sides[d].classList.add("down"); sides[a].classList.add("up"); }
+      }, 140);
+    }
+    return new Promise(function (resolve) {
+      var done = false, timers = [];
+      function end() {
+        if (done) return; done = true; timers.forEach(clearTimeout);
+        el.classList.add("off"); setTimeout(function () { el.remove(); }, 200); resolve();
+      }
+      el.addEventListener("click", end);
+      requestAnimationFrame(function () { el.classList.add("on"); });
+      var at = 520, step = 360;
+      hits.forEach(function (h, k) {
+        timers.push(setTimeout(function () {
+          if (k && k % 2 === 0) { var r = el.querySelector("#dl-r"); if (r) r.textContent = "راند " + Math.min(f.rounds || 1, 1 + k / 2); }
+          blow(k);
+        }, at + k * step));
+      });
+      timers.push(setTimeout(end, at + hits.length * step + 650));
+    });
+  };
 })(window.K);

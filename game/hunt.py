@@ -4,7 +4,7 @@ from django.db import transaction
 
 from bio_lab.models import Creature, User
 from game import constants
-from game.combat import resolve_duel
+from game.combat import fight_summary, resolve_battle
 from game import lab
 from game.creature import GameError, add_xp, effective_stats
 
@@ -465,7 +465,8 @@ def resolve_hunt(user: User, player_creature: Creature, tier: str = "normal",
     loot_mult = loot_mult * alliance_boosts.mult(user, "loot")  # بوست اتحاد «غنیمت»
     research.attach_research(user, player_creature)
     wild = spawn_wild_creature(bench_for(user, seed, bench), tier, seed)   # the same wild the card showed
-    winner, log_text = resolve_duel(player_creature, wild)
+    fight = resolve_battle(player_creature, wild)      # = resolve_duel, plus the sides for the app's scene
+    winner, log_text = fight["winner"], fight["compact"]
     won = winner is player_creature
     reward_mult = HUNT_TIERS[tier]["reward_mult"]
     power = _player_power(player_creature)
@@ -507,6 +508,7 @@ def resolve_hunt(user: User, player_creature: Creature, tier: str = "normal",
         "lab_up": lab_up,
         "encounter_found": encounter_found,
         "log_text": log_text,
+        "fight": fight_summary(fight),
         "wild_name": wild.name,
         "tier": tier,
         "coins": coins,

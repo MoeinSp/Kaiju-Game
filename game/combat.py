@@ -239,6 +239,18 @@ def resolve_battle(creature_a: Creature, creature_b: Creature, *, seed: int | No
     }
 
 
+def fight_summary(r: dict) -> dict:
+    """What a front end needs to replay a resolve_battle() result as a short scene: rounds,
+    each side's health left (percent), crits, and the element edge for the attacker.
+    Attacker first. JSON-safe."""
+    sides = [r["a"], r["b"]]
+    return {
+        "rounds": r["rounds"], "mult": r["mult"],
+        "hp": [round(100 * max(0, s["hp"]) / max(1, s["max_hp"])) for s in sides],
+        "max_hp": [s["max_hp"] for s in sides], "crits": [s["crits"] for s in sides],
+    }
+
+
 def resolve_duel(creature_a: Creature, creature_b: Creature, *, seed: int | None = None, deterministic: bool = False,
                  power_a: int | None = None, power_b: int | None = None,
                  boss_b: bool = False) -> tuple[Creature, str]:

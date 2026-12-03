@@ -340,6 +340,7 @@ def attack(request, user, data):
         "lab_up": result["lab_up"] or None,
         "encounter_found": bool(result.get("encounter_found")),
         "log": battle_log(result["log_text"]),
+        "fight": result["fight"],
         # name/element/power/art of the wild are on the card the client attacked (same tier + seed)
         "enemy": {"name": result["wild_name"], "tier": card["tier"],
                   "tier_label": clean(hunt.HUNT_TIERS[card["tier"]]["label"])},
