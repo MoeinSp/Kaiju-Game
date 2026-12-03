@@ -123,6 +123,20 @@ def create_backup(label: str = "") -> dict[str, Any]:
     return describe_backup(path)
 
 
+def _read_manifest(path: Path) -> dict[str, Any] | None:
+    """The manifest from the first bytes of an archive (json.dump writes it first), without
+    unpacking the objects. A full json.load of an 11 MB archive took ~500 MB and got the
+    panel's web worker OOM-killed (502 on /panel/, 2026-12-03)."""
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        head = fh.read(64 * 1024)
+    key = head.find('"manifest"')
+    start = head.find("{", key) if key >= 0 else -1
+    if start < 0:
+        return None
+    manifest, _end = json.JSONDecoder().raw_decode(head, start)
+    return manifest if isinstance(manifest, dict) else None
+
+
 def describe_backup(path: Path) -> dict[str, Any]:
     """Metadata for one backup file, read without loading the objects.
 
@@ -131,15 +145,9 @@ def describe_backup(path: Path) -> dict[str, Any]:
     shouldn't take the whole listing page down.
     """
     stat = path.stat()
-    manifest: dict[str, Any] | None = None
     try:
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            # the manifest is first in the file, but json has no streaming reader
-            # here; these archives are small enough that a full parse is fine
-            data = json.load(fh)
-        if isinstance(data, dict) and isinstance(data.get("manifest"), dict):
-            manifest = data["manifest"]
-    except (OSError, ValueError):
+        manifest = _read_manifest(path)
+    except (OSError, ValueError, EOFError):
         manifest = None
     return {
         "name": path.name,

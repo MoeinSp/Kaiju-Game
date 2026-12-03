@@ -144,6 +144,12 @@ if _env_bool("DJANGO_BEHIND_PROXY"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     USE_X_FORWARDED_HOST = True
 
+# Own cookie names: other sites under the same parent domain can set a «csrftoken» /
+# «sessionid» for the whole domain, and two cookies with one name make the panel's login
+# fail CSRF (owner, 2026-12-03). Renaming signs everyone out of the panel once.
+SESSION_COOKIE_NAME = "kaiju_sessionid"
+CSRF_COOKIE_NAME = "kaiju_csrftoken"
+
 if not DEBUG:
     SESSION_COOKIE_HTTPONLY = True
     CSRF_COOKIE_HTTPONLY = False  # the panel posts plain forms, JS never reads it
