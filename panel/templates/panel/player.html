@@ -1,0 +1,183 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt %}
+{% block title %}{{ name }} — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .ph{display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:18px}
+  .av{width:58px; height:58px; border-radius:17px; display:grid; place-items:center; font-size:24px; font-weight:800; color:#fff;
+      background:linear-gradient(135deg,#4f8ff7,#8b6cf6); flex:0 0 58px}
+  .ph h2{margin:0} .ph .meta{color:var(--muted); font-size:13px}
+  .ph .meta span{margin-inline-end:12px; white-space:nowrap}
+  .ltrn{direction:ltr; display:inline-block; font-variant-numeric:tabular-nums}
+  .res{display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); margin-bottom:16px}
+  .two{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))}
+  .two .card{margin:0}
+  .kv{display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0; font-weight:600}
+  .seg{display:inline-flex; background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:3px; gap:2px}
+  .seg a{padding:4px 12px; border-radius:9px; color:var(--ink-2); font-size:13px; font-weight:600}
+  .seg a:hover{text-decoration:none; background:var(--panel-3)} .seg a.on{background:var(--accent); color:#fff}
+  .gh{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px}
+  .gh h3{margin:0}
+  table.src td,table.src th{padding:8px 7px} table.src td.v{direction:ltr; text-align:left; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .bar{height:6px; border-radius:3px; background:rgba(148,163,184,.1); margin-top:4px; overflow:hidden}
+  .bar i{display:block; height:100%; border-radius:3px}
+  details.day{border-top:1px solid var(--line); padding:8px 0}
+  details.day summary{cursor:pointer; display:flex; justify-content:space-between; gap:10px; font-size:14px; list-style:none}
+  details.day summary::-webkit-details-marker{display:none}
+  details.day summary::before{content:"‹"; color:var(--muted); margin-inline-end:6px; transition:transform .15s}
+  details.day[open] summary::before{transform:rotate(-90deg)}
+  details.day summary .t{flex:1}
+  details.day summary .s{direction:ltr; color:var(--ink-2); font-size:12.5px; font-variant-numeric:tabular-nums}
+  details.day table{margin-top:6px; font-size:13px}
+  .actions form{margin:0}
+  .actions .row{margin-bottom:10px}
+  .actions input[type=number]{width:120px}
+  .act-grid{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+  .act-box{background:var(--panel-2); border:1px solid var(--line); border-radius:13px; padding:13px 14px}
+  .act-box h4{margin:0 0 8px; font-size:14px}
+  .act-box p{margin:0 0 10px; color:var(--muted); font-size:12.5px}
+  .mini-t td,.mini-t th{padding:6px 7px; font-size:13px}
+  .actbar{display:flex; gap:4px; align-items:flex-end; height:60px; direction:ltr}
+  .actbar div{flex:1; background:var(--accent); border-radius:3px 3px 0 0; min-height:2px; opacity:.85}
+  .actlbl{display:flex; gap:4px; direction:ltr; font-size:10.5px; color:var(--muted)} .actlbl span{flex:1; text-align:center}
+</style>
+{% endblock %}
+{% block content %}
+<p class="hint" style="margin:0 0 10px"><a href="{% url 'panel:players' %}">بازیکنان</a> · <a href="{% url 'panel:gainers' %}">بیشترین درآمد</a></p>
+<div class="ph">
+  <div class="av">{{ initial }}</div>
+  <div>
+    <h2><bdi>{{ name }}</bdi> {% if p.is_banned %}<span class="pill off">مسدود</span>{% else %}<span class="pill on">فعال</span>{% endif %}
+      {% if sub_active %}<span class="pill" style="border-color:#d28e05;color:#ffd166">اشتراک {{ p.subscription_tier|default:"" }}</span>{% endif %}</h2>
+    <div class="meta">
+      <span>شناسه <b class="ltrn">{{ p.id }}</b></span>
+      {% if p.lab_name %}<span>آزمایشگاه «{{ p.lab_name }}»</span>{% endif %}
+      {% if p.first_name %}<span>اسم: {{ p.first_name }}</span>{% endif %}
+      <span>عضو از <b class="ltrn">{{ p.created_at|date:"Y-m-d" }}</b></span>
+      <span>آخرین ورود <b class="ltrn">{{ p.last_login_day|default:"—" }}</b></span>
+    </div>
+  </div>
+</div>
+
+<div class="res">
+  <div class="stat"><div class="n">{{ p.coins|num }}</div><div class="l">طلا</div></div>
+  <div class="stat"><div class="n">{{ p.dna_fragments|num }}</div><div class="l">دی‌ان‌ای</div></div>
+  <div class="stat"><div class="n">{{ p.diamonds|num }}</div><div class="l">الماس</div></div>
+  <div class="stat"><div class="n">{{ p.cup|num }}</div><div class="l">کاپ</div></div>
+  <div class="stat"><div class="n">{{ lab_level }}</div><div class="l">سطح آزمایشگاه (XP {{ p.lab_xp|num }})</div></div>
+  <div class="stat"><div class="n">{{ creature_total|num }}</div><div class="l"><a href="{% url 'panel:player_creatures' p.id %}">هیولاها — مدیریت</a></div></div>
+</div>
+
+<div class="card">
+  <div class="gh">
+    <h3>منابعی که گرفته، دقیقاً از کجا</h3>
+    <div class="seg">{% for x in periods %}<a href="?n={{ x }}" class="{% if x == n %}on{% endif %}">{% if x == 1 %}امروز{% else %}{{ x }} روز{% endif %}</a>{% endfor %}</div>
+  </div>
+  {% if gains.sources %}
+  <div class="scroll"><table class="src">
+    <tr><th>فعالیت / منبع</th><th style="text-align:left">طلا</th><th style="text-align:left">دی‌ان‌ای</th><th style="text-align:left">الماس</th></tr>
+    {% for s in gains.sources %}
+      <tr>
+        <td>{{ s.label }}</td>
+        <td class="v">{{ s.coins|num }}<div class="bar"><i style="width:{{ s.coins_pct|floatformat:1 }}%;background:#d28e05"></i></div></td>
+        <td class="v">{{ s.dna|num }}<div class="bar"><i style="width:{{ s.dna_pct|floatformat:1 }}%;background:#00a888"></i></div></td>
+        <td class="v">{{ s.diamonds|num }}<div class="bar"><i style="width:{{ s.diamonds_pct|floatformat:1 }}%;background:#9887ef"></i></div></td>
+      </tr>
+    {% endfor %}
+    <tr><th>جمع</th><th class="v" style="text-align:left">{{ gains.totals.coins|num }}</th><th class="v" style="text-align:left">{{ gains.totals.dna|num }}</th><th class="v" style="text-align:left">{{ gains.totals.diamonds|num }}</th></tr>
+  </table></div>
+  <p class="hint" style="margin:14px 0 4px">روز به روز (روی هر روز بزن تا ریزش باز بشه):</p>
+  {% for d in gains.days %}
+    <details class="day" {% if forloop.first %}open{% endif %}>
+      <summary><span class="t">{{ d.label }}</span><span class="s">طلا {{ d.coins|num }} · دی‌ان‌ای {{ d.dna|num }} · الماس {{ d.diamonds|num }}</span></summary>
+      {% if d.rows %}
+        <table class="mini-t"><tr><th>منبع</th><th>طلا</th><th>دی‌ان‌ای</th><th>الماس</th></tr>
+          {% for r in d.rows %}<tr><td>{{ r.label }}</td><td class="num">{{ r.coins|num }}</td><td class="num">{{ r.dna|num }}</td><td class="num">{{ r.diamonds|num }}</td></tr>{% endfor %}
+        </table>
+      {% else %}<p class="hint" style="margin:6px 0 0">این روز چیزی نگرفته.</p>{% endif %}
+    </details>
+  {% endfor %}
+  {% else %}
+    <p class="hint">توی این بازه هیچ درآمدی ثبت نشده.</p>
+  {% endif %}
+  <p class="hint" style="margin:10px 0 0">خرج‌ها ثبت نمی‌شن؛ این جدول فقط ورودی‌هاست. «اعطای ادمین» یعنی شارژ از پنل یا دستور ادمین.</p>
+</div>
+
+<div class="two">
+  <div class="card">
+    <h3>مشخصات</h3>
+    <dl class="kv">
+      <dt>یوزرنیم</dt><dd class="ltrn">{% if p.username %}@{{ p.username }}{% else %}—{% endif %}</dd>
+      <dt>اتحاد</dt><dd>{{ alliance|default:"—" }}</dd>
+      <dt>اشتراک</dt><dd>{% if sub_active %}{{ p.subscription_tier|default:"فعال" }} تا <span class="ltrn">{{ p.subscription_until|date:"Y-m-d H:i" }}</span>{% else %}ندارد{% endif %}</dd>
+      <dt>انرژی</dt><dd class="ltrn">{{ p.energy }}</dd>
+      <dt>استریک ورود</dt><dd>{{ p.login_streak }} روز</dd>
+      <dt>دعوت‌کننده</dt><dd>{% if referrer %}<a href="{% url 'panel:player_detail' referrer.id %}"><bdi>{{ referrer_name }}</bdi></a>{% else %}—{% endif %}</dd>
+      <dt>دعوت کرده</dt><dd>{{ invited|num }} نفر</dd>
+      <dt>آموزش</dt><dd>{% if p.onboarding_completed %}تموم کرده{% else %}تموم نکرده{% endif %}</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h3>فعالیت 7 روز اخیر</h3>
+    <p class="hint">چند ساعتِ مختلف از هر روز توی بازی بوده:</p>
+    <div class="actbar">{% for d, c in activity reversed %}<div style="height:{% widthratio c 24 100 %}%" title="{{ d }}: {{ c }} ساعت"></div>{% endfor %}</div>
+    <div class="actlbl">{% for d, c in activity reversed %}<span>{{ c }}</span>{% endfor %}</div>
+    {% if actions %}
+      <p class="hint" style="margin:14px 0 6px">کارهایی که کرده (7 روز):</p>
+      <table class="mini-t">{% for a, c in actions %}<tr><td>{{ a }}</td><td class="num">{{ c|num }}</td></tr>{% endfor %}</table>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>هیولاها و ساختمون‌ها</h3>
+    <p class="hint">{% for r, c in rarities %}{{ r }} ×{{ c }}{% if not forloop.last %} · {% endif %}{% empty %}هیولایی نداره.{% endfor %}</p>
+    {% if top_creatures %}<table class="mini-t"><tr><th>بهترین‌ها</th><th>ستاره</th><th>سطح</th></tr>
+      {% for c in top_creatures %}<tr><td>{{ c.name }}</td><td>{{ c.star_level }}</td><td>{{ c.level }}</td></tr>{% endfor %}</table>{% endif %}
+    <p style="margin:10px 0"><a href="{% url 'panel:player_creatures' p.id %}">همه‌ی هیولاها، ضعیف کردن، حذف یا اعطای هیولا ←</a></p>
+    {% if buildings %}<p class="hint" style="margin:0">{% for b, lv in buildings %}{{ b }} L{{ lv }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+  <div class="card">
+    <h3>نبرد و خرید</h3>
+    <p class="hint">30 روز اخیر: {{ attacks.n|num }} حمله، {{ attacks.won|num }} برد، {{ attacks.loot|num }} طلای غارت.</p>
+    {% if recent_attacks %}<table class="mini-t"><tr><th>زمان</th><th>حریف</th><th>نتیجه</th><th>غارت</th></tr>
+      {% for a in recent_attacks %}<tr><td class="num">{{ a.created_at|date:"m-d H:i" }}</td><td>{{ a.defender_label }}{% if a.is_fake_defender %} (ربات){% endif %}</td><td>{% if a.attacker_won %}برد{% else %}باخت{% endif %}</td><td class="num">{{ a.loot_gold|num }}</td></tr>{% endfor %}</table>{% endif %}
+    <p class="hint" style="margin:14px 0 6px">خریدها:</p>
+    {% if purchases %}<table class="mini-t"><tr><th>زمان</th><th>مبلغ</th><th>چی</th><th>وضعیت</th></tr>
+      {% for b in purchases %}<tr><td class="num">{{ b.created_at|date:"Y-m-d" }}</td><td class="num">{{ b.price_toman|num }}</td><td>{% if b.subscription_tier %}اشتراک {{ b.subscription_tier }}{% else %}{% if b.diamonds %}{{ b.diamonds|num }} الماس {% endif %}{% if b.coins %}{{ b.coins|num }} طلا{% endif %}{% endif %}</td><td>{{ b.status }}</td></tr>{% endfor %}</table>
+    {% else %}<p class="hint">خریدی نداشته.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card actions" style="margin-top:16px">
+  <h3>مدیریت این بازیکن</h3>
+  <div class="act-grid">
+    <div class="act-box">
+      <h4>شارژ یا کسر منابع</h4><p>عدد منفی یعنی کسر. هیچ منبعی زیر صفر نمی‌ره.</p>
+      <form method="post">{% csrf_token %}<div class="row">
+        <input name="coins" type="number" placeholder="طلا" dir="ltr"><input name="dna" type="number" placeholder="دی‌ان‌ای" dir="ltr"><input name="diamonds" type="number" placeholder="الماس" dir="ltr">
+      </div><button name="action" value="charge" class="green">اعمال</button></form>
+    </div>
+    <div class="act-box">
+      <h4>صفر کردن همه‌ی منابع</h4><p>طلا، دی‌ان‌ای و الماس این بازیکن رو صفر می‌کنه. هیولاها دست نمی‌خورن.</p>
+      <form method="post" onsubmit="return confirm('همه‌ی طلا، دی‌ان‌ای و الماس {{ name|escapejs }} صفر بشه؟')">{% csrf_token %}<button name="action" value="zero" class="red">صفر کن</button></form>
+    </div>
+    <div class="act-box">
+      <h4>مسدودی</h4><p>بازیکن مسدود نمی‌تونه بازی کنه.</p>
+      <form method="post">{% csrf_token %}{% if p.is_banned %}<button name="action" value="unban" class="green">رفع مسدودی</button>{% else %}<button name="action" value="ban" class="red">مسدود کن</button>{% endif %}</form>
+    </div>
+    <div class="act-box">
+      <h4>کاپ و سطح</h4>
+      <form method="post" class="row">{% csrf_token %}<input name="cup" type="number" value="{{ p.cup }}" dir="ltr"><button name="action" value="cup">ثبت کاپ</button></form>
+      <form method="post" class="row" style="margin-top:8px">{% csrf_token %}<input name="level" type="number" value="{{ lab_level }}" min="1" dir="ltr"><button name="action" value="level">ثبت سطح آزمایشگاه</button></form>
+    </div>
+    <div class="act-box">
+      <h4>ساختمون‌ها</h4><p>همه‌ی ساختمون‌ها رو به آخرین سطح می‌بره.</p>
+      <form method="post" onsubmit="return confirm('همه‌ی ساختمون‌ها ماکس بشن؟')">{% csrf_token %}<button name="action" value="max_buildings">ماکس کن</button></form>
+    </div>
+    <div class="act-box" style="border-color:rgba(240,82,82,.5)">
+      <h4>ریست کامل</h4><p>همه‌چیز این بازیکن پاک می‌شه و از اول شروع می‌کنه. برگشت‌پذیر نیست. برای تأیید بنویس «{{ reset_phrase }}».</p>
+      <form method="post" class="row" onsubmit="return confirm('مطمئنی؟ همه‌ی پیشرفت {{ name|escapejs }} پاک می‌شه.')">{% csrf_token %}<input name="confirm" placeholder="{{ reset_phrase }}" style="width:110px"><button name="action" value="reset" class="red">ریست کن</button></form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -109,6 +109,108 @@ def stats(request):
     return render(request, "panel/stats.html", {"page": "stats", "data": data, "periods": stats_mod.PERIODS})
 
 
+@staff_member_required(login_url="panel:login")
+def gainers(request):
+    from panel import gainers as g
+
+    field, n = g.clean(request.GET.get("f"), request.GET.get("n"))
+    return render(request, "panel/gainers.html", {
+        "page": "gainers", "field": field, "n": n, "data": g.top(field, n),
+        "fields": g.FIELDS, "periods": g.PERIODS, "field_label": g.FIELDS[field],
+    })
+
+
+PLAYER_RESET_PHRASE = "ریست"
+
+
+@staff_member_required(login_url="panel:login")
+def player_detail(request, user_id: int):
+    """Everything about one player on one page, and every moderation action on it."""
+    from bio_lab.models import ActivityHour, AttackLog, Building, DailyActionLog, PurchaseRequest
+    from game import constants, lab
+    from panel import gainers as g
+    from panel.stats import ACTION_LABELS
+
+    user = User.objects.filter(id=user_id).first()
+    if user is None:
+        messages.error(request, "این بازیکن پیدا نشد.")
+        return redirect("panel:players")
+    ident = str(user.id)
+
+    if request.method == "POST":
+        action = _post_action(request)
+        try:
+            if action == "charge":
+                _, changed = moderation.charge_user(ident, coins=_int(request, "coins"), dna=_int(request, "dna"),
+                                                    diamonds=_int(request, "diamonds"))
+                names = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
+                messages.success(request, "موجودی جدید: " + ("، ".join(f"{names[k]} {v:,}" for k, v in changed.items()) or "بدون تغییر"))
+            elif action == "zero":
+                user.refresh_from_db()
+                if not (user.coins or user.dna_fragments or user.diamonds):
+                    raise GameError("موجودی این بازیکن از قبل صفره.")
+                moderation.charge_user(ident, coins=-user.coins, dna=-user.dna_fragments, diamonds=-user.diamonds)
+                messages.success(request, "طلا، دی‌ان‌ای و الماس این بازیکن صفر شد.")
+            elif action == "ban":
+                moderation.set_banned(ident, True)
+                messages.success(request, "بازیکن مسدود شد.")
+            elif action == "unban":
+                moderation.set_banned(ident, False)
+                messages.success(request, "مسدودی برداشته شد.")
+            elif action == "cup":
+                _, cup = moderation.set_cup(ident, _int(request, "cup"))
+                messages.success(request, f"کاپ شد {cup:,}.")
+            elif action == "level":
+                _, lv = moderation.set_lab_level(ident, _int(request, "level", 1))
+                messages.success(request, f"سطح آزمایشگاه شد {lv}.")
+            elif action == "max_buildings":
+                r = moderation.admin_max_buildings(ident)
+                messages.success(request, f"{r['count']} ساختمون به سطح {r['max_level']} رسید.")
+            elif action == "reset":
+                if (request.POST.get("confirm") or "").strip() != PLAYER_RESET_PHRASE:
+                    raise GameError(f"برای ریست کامل باید کلمه‌ی «{PLAYER_RESET_PHRASE}» رو بنویسی.")
+                moderation.reset_user(ident)
+                messages.success(request, "همه‌ی پیشرفت این بازیکن پاک شد و از اول شروع می‌کنه.")
+        except GameError as exc:
+            messages.error(request, str(exc))
+        return redirect(f"{reverse('panel:player_detail', args=[user_id])}?n={request.GET.get('n', '3')}")
+
+    _, n = g.clean(None, request.GET.get("n") or 3)
+    keys = g.day_keys(7)
+    creatures = Creature.objects.filter(owner=user)
+    by_rarity = dict(creatures.values_list("rarity").annotate(c=Count("id")))
+    activity = dict(ActivityHour.objects.filter(user_id=user.id, day__in=keys).values_list("day").annotate(c=Count("id")))
+    acts = {}
+    for r in DailyActionLog.objects.filter(user=user, day__in=keys).values("action").annotate(c=Sum("count")):
+        acts[r["action"]] = r["c"]
+    month_ago = timezone.now() - timedelta(days=30)
+    attacks = AttackLog.objects.filter(attacker=user, created_at__gte=month_ago).aggregate(
+        n=Count("id"), won=Count("id", filter=Q(attacker_won=True)), loot=Sum("loot_gold"))
+    referrer = User.objects.filter(id=user.referred_by).only("id", "username", "first_name", "lab_name").first()         if user.referred_by else None
+    context = {
+        "page": "players", "p": user, "name": g.plain_name(user), "n": n, "periods": g.PERIODS,
+        "initial": (g.plain_name(user).lstrip("@") or "?")[:1].upper(),
+        "lab_level": lab.level_for_xp(user.lab_xp),
+        "alliance": user.alliance.name if user.alliance_id else None,
+        "sub_active": bool(user.subscription_until and user.subscription_until > timezone.now()),
+        "creature_total": sum(by_rarity.values()),
+        "rarities": [(constants.RARITY_LABELS.get(k, k), v) for k, v in sorted(by_rarity.items(), key=lambda kv: -kv[1])],
+        "top_creatures": creatures.order_by("-star_level", "-level")[:6],
+        "buildings": [(constants.BUILDING_LABELS.get(b.building_type, b.building_type), b.level)
+                      for b in Building.objects.filter(owner=user).order_by("-level")],
+        "gains": g.player_gains(user.id, n),
+        "activity": [(d, activity.get(d, 0)) for d in keys],
+        "actions": sorted(((ACTION_LABELS.get(k, k), v) for k, v in acts.items()), key=lambda kv: -kv[1]),
+        "attacks": attacks,
+        "recent_attacks": AttackLog.objects.filter(attacker=user).order_by("-id")[:8],
+        "purchases": PurchaseRequest.objects.filter(user=user).order_by("-id")[:10],
+        "invited": User.objects.filter(referred_by=user.id).count(),
+        "referrer": referrer, "referrer_name": g.plain_name(referrer) if referrer else None,
+        "reset_phrase": PLAYER_RESET_PHRASE,
+    }
+    return render(request, "panel/player.html", context)
+
+
 # --- button colours --------------------------------------------------------
 
 

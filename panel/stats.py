@@ -11,7 +11,6 @@ the web container is small, so a refresh storm must not turn into a query storm.
 from __future__ import annotations
 
 import datetime
-import re
 
 from django.core.cache import cache
 from django.db.models import Count, Q, Sum
@@ -210,10 +209,9 @@ def _economy(days: list[datetime.date]) -> dict:
                   .order_by("-day", "-diamonds").values("user_id", "day", "source", "coins", "dna", "diamonds")[:40])
     if spikes:
         from bio_lab.models import User
-        from bio_lab.repository import display_name
+        from panel.gainers import plain_name
 
-        names = {u.id: (re.sub(r"<[^>]+>", "", display_name(u)).strip(), u.is_banned)   # drop <tg-emoji> markup
-                 for u in User.objects.filter(id__in={r["user_id"] for r in spikes})}
+        names = {u.id: (plain_name(u), u.is_banned) for u in User.objects.filter(id__in={r["user_id"] for r in spikes})}
         for r in spikes:
             r["name"], r["banned"] = names.get(r["user_id"], ("(حذف‌شده)", False))
             r["source_label"] = labels.get(r["source"], r["source"])

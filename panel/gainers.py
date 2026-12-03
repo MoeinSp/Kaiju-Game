@@ -1,0 +1,144 @@
+"""«بیشترین درآمد»: who gained the most gold / DNA / diamonds lately, and from what.
+
+Everything comes from DailyResourceGain (game/ledger.py), which already keeps one row per
+player, day and source. The table is indexed on (user, day), so:
+
+* the top list is one GROUP BY over a few days of rows, plus one query for those 100
+  players' per-source split, plus one for their names; cached for two minutes;
+* a single player's breakdown is an indexed lookup of at most 7 days of their own rows.
+
+The ledger is per game DAY, not per hour, so "1 day" means today since midnight.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.core.cache import cache
+from django.db.models import Sum
+from django.utils import timezone
+
+FIELDS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
+PERIODS = (1, 2, 3, 7)
+LIMIT = 100
+CACHE_SECONDS = 120
+PALETTE = ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263")
+
+
+def plain_name(u) -> str:
+    """A display name for HTML templates (they escape it): no Telegram markup, no badges."""
+    if u is None:
+        return "(حذف‌شده)"
+    if u.username:
+        return f"@{u.username}"
+    return u.first_name or u.lab_name or f"بازیکن {u.id}"
+
+
+def day_keys(n: int) -> list[str]:
+    today = timezone.localdate()
+    return [(today - datetime.timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def clean(field: str | None, n) -> tuple[str, int]:
+    field = field if field in FIELDS else "coins"
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        n = 1
+    return field, (n if n in PERIODS else 1)
+
+
+def _labels() -> dict:
+    from panel.stats import _source_labels
+
+    return _source_labels()
+
+
+def top(field: str, n: int) -> dict:
+    """The LIMIT players who gained the most of `field` over the last n game days."""
+    from bio_lab.models import DailyResourceGain, User
+    from panel.stats import SPIKE
+
+    key = f"panel_gainers:v1:{field}:{n}"
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    keys = day_keys(n)
+    base = DailyResourceGain.objects.filter(day__in=keys, **{f"{field}__gt": 0})
+    total = base.aggregate(t=Sum(field))["t"] or 0
+    players = base.values("user_id").distinct().count()
+    rows = list(base.values("user_id").annotate(t=Sum(field)).order_by("-t")[:LIMIT])
+    ids = [r["user_id"] for r in rows]
+    labels = _labels()
+    split: dict[int, dict[str, int]] = {}
+    peak: dict[int, int] = {}
+    for r in (DailyResourceGain.objects.filter(user_id__in=ids, day__in=keys, **{f"{field}__gt": 0})
+              .values("user_id", "source", "day").annotate(v=Sum(field))):
+        split.setdefault(r["user_id"], {})
+        split[r["user_id"]][r["source"]] = split[r["user_id"]].get(r["source"], 0) + r["v"]
+        peak[r["user_id"]] = max(peak.get(r["user_id"], 0), r["v"])
+    users = {u.id: u for u in User.objects.filter(id__in=ids).only(
+        "id", "username", "first_name", "lab_name", "is_banned", "coins", "dna_fragments", "diamonds")}
+    balance_field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[field]
+    # one colour per source across the whole page, in order of how much it gave overall
+    order = {}
+    for parts in split.values():
+        for src, v in parts.items():
+            order[src] = order.get(src, 0) + v
+    colours = {src: PALETTE[i] if i < len(PALETTE) else "#64748b"
+               for i, (src, _) in enumerate(sorted(order.items(), key=lambda kv: -kv[1]))}
+    out = []
+    for rank, r in enumerate(rows, 1):
+        u = users.get(r["user_id"])
+        parts = sorted(split.get(r["user_id"], {}).items(), key=lambda kv: -kv[1])
+        t = r["t"] or 0
+        out.append({
+            "rank": rank, "id": r["user_id"], "name": plain_name(u), "lab": (u.lab_name if u else "") or "",
+            "banned": bool(u and u.is_banned), "total": t,
+            "share": (100.0 * t / total) if total else 0,
+            "balance": getattr(u, balance_field, 0) if u else 0,
+            "spike": peak.get(r["user_id"], 0) >= SPIKE[field],
+            "parts": [{"src": s, "label": labels.get(s, s), "v": v, "pct": 100.0 * v / t if t else 0,
+                       "color": colours.get(s, "#64748b")} for s, v in parts],
+        })
+    data = {"rows": out, "total": total, "players": players, "days": keys,
+            "legend": [{"label": labels.get(s, s), "color": c} for s, c in colours.items()][:9],
+            "generated": timezone.localtime().strftime("%H:%M")}
+    cache.set(key, data, CACHE_SECONDS)
+    return data
+
+
+def player_gains(user_id: int, n: int) -> dict:
+    """One player's gains over the last n days, by source and by day."""
+    from bio_lab.models import DailyResourceGain
+    from game.battlepass import gregorian_to_jalali
+
+    keys = day_keys(n)
+    labels = _labels()
+    rows = list(DailyResourceGain.objects.filter(user_id=user_id, day__in=keys)
+                .values("day", "source", "coins", "dna", "diamonds"))
+    by_src: dict[str, dict] = {}
+    by_day = {d: {"day": d, "coins": 0, "dna": 0, "diamonds": 0, "rows": []} for d in keys}
+    tot = {"coins": 0, "dna": 0, "diamonds": 0}
+    for r in rows:
+        s = by_src.setdefault(r["source"], {"src": r["source"], "label": labels.get(r["source"], r["source"]),
+                                            "coins": 0, "dna": 0, "diamonds": 0})
+        for f in tot:
+            v = r[f] or 0
+            s[f] += v
+            by_day[r["day"]][f] += v
+            tot[f] += v
+        by_day[r["day"]]["rows"].append({"label": labels.get(r["source"], r["source"]),
+                                         "coins": r["coins"], "dna": r["dna"], "diamonds": r["diamonds"]})
+    sources = sorted(by_src.values(), key=lambda s: (-s["coins"], -s["diamonds"], -s["dna"]))
+    for s in sources:
+        for f in tot:
+            s[f"{f}_pct"] = (100.0 * s[f] / tot[f]) if tot[f] else 0
+    days = []
+    for d in keys:
+        b = by_day[d]
+        b["rows"].sort(key=lambda x: (-(x["coins"] or 0), -(x["diamonds"] or 0)))
+        y, m, dd = gregorian_to_jalali(*map(int, d.split("-")))
+        b["label"] = f"{y}/{m:02d}/{dd:02d}"
+        days.append(b)
+    return {"sources": sources, "days": days, "totals": tot, "n": n}
