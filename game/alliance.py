@@ -123,9 +123,11 @@ def _join_stamp(user: User, alliance: Alliance) -> None:
     user.save(update_fields=["alliance", "alliance_joined_at"])
     # every way in (auto-join, approved request, invite, link) passes here: the player's other
     # invites close and «پاداش رشد» is paid when it applies (game/alliance_recruit.py)
-    from game import alliance_recruit
+    from game import alliance_boosts, alliance_recruit
 
     alliance_recruit.on_joined(user, alliance)
+    # a bigger alliance pays more per boost: time bought at a cheaper tier shrinks to match
+    alliance_boosts.on_member_joined(alliance.id)
 
 
 def join_alliance(user: User, name: str) -> Alliance:

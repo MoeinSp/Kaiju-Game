@@ -1,7 +1,15 @@
 """«بوست‌های اتحاد» — temporary alliance-wide buffs bought from the treasury.
 
-Five keys, each 1M gold / +24h. Buying while active extends the timer (stackable up
-to BOOST_MAX_DAYS of remaining time). Leader or deputy buys; every eligible member
+Five keys, +24h each. The price follows the alliance's member count (COST_TIERS: 200K for
+1–5 members up to 1M for 21–30). Buying while active extends the timer (stackable up
+to BOOST_MAX_DAYS of remaining time).
+
+No cheap boosts by shrinking first: every row remembers the price its remaining time was
+paid at (`rate`). When members join and the alliance reaches a dearer tier, reprice() cuts
+the remaining time by the same ratio (bought 10 days at 200K, now 400K → 5 days left) and
+tells the leader and deputy. The reverse never happens: members leaving don't add time.
+
+Leader or deputy buys; every eligible member
 gets the effect. Join mid-day → active after Tehran midnight. Expiry is checked live,
 so a boost that ends mid-day stops for everyone on the next read.
 """
@@ -16,7 +24,9 @@ from django.utils import timezone
 
 from game.creature import GameError
 
-BOOST_COST = 1_000_000
+BOOST_COST = 1_000_000   # the dearest tier (kept for old callers / texts)
+# (up to this many members, price of +24h in treasury gold)
+COST_TIERS = ((5, 200_000), (10, 400_000), (15, 600_000), (20, 800_000), (30, 1_000_000))
 BOOST_HOURS = 24
 BOOST_MAX_DAYS = 365  # remaining-time cap: 365 × +24h buys ≈ one year
 CACHE_SECONDS = 15
@@ -61,6 +71,88 @@ BOOSTS: dict[str, dict] = {
 }
 
 _CACHE: dict[int, tuple[float, dict[str, datetime.datetime]]] = {}
+
+
+def cost_for(members: int) -> int:
+    for top, cost in COST_TIERS:
+        if members <= top:
+            return cost
+    return COST_TIERS[-1][1]
+
+
+def member_count(alliance_id: int) -> int:
+    from bio_lab.models import User
+
+    return User.objects.filter(alliance_id=alliance_id).count()
+
+
+def _fmt_left(seconds: float) -> str:
+    seconds = max(0, int(round(seconds / 60.0)) * 60)   # whole minutes: 23h59m58s reads as 24h
+    d, rem = divmod(seconds, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    if d:
+        return f"{d} روز و {h} ساعت" if h else f"{d} روز"
+    if h:
+        return f"{h} ساعت و {m} دقیقه" if m else f"{h} ساعت"
+    return f"{m} دقیقه" if m else "کمتر از یک دقیقه"
+
+
+@transaction.atomic
+def reprice(alliance_id: int, notify: bool = True) -> list[dict]:
+    """The alliance may have grown into a dearer tier since its boosts were bought: shrink each
+    active boost's remaining time by rate / current price, so the gold paid buys the same
+    member-hours. Never lengthens anything. Returns what changed (and DMs the managers)."""
+    from bio_lab.models import Alliance, AllianceBoost
+
+    now = timezone.now()
+    members = member_count(alliance_id)
+    price = cost_for(members)
+    rows = list(AllianceBoost.objects.select_for_update()
+                .filter(alliance_id=alliance_id, expires_at__gt=now, rate__lt=price))
+    changed = []
+    for row in rows:
+        left = (row.expires_at - now).total_seconds()
+        new_left = left * row.rate / price
+        changed.append({"key": row.key, "title": BOOSTS.get(row.key, {}).get("title", row.key),
+                        "before": left, "after": new_left, "old_rate": row.rate})
+        row.expires_at = now + datetime.timedelta(seconds=new_left)
+        row.rate = price
+        row.save(update_fields=["expires_at", "rate"])
+    if changed:
+        invalidate(alliance_id)
+        if notify:
+            al = Alliance.objects.filter(id=alliance_id).only("id", "name", "leader_id", "deputy_id").first()
+            if al is not None:
+                _notify_repriced(al, members, price, changed)
+    return changed
+
+
+def _notify_repriced(al, members: int, price: int, changed: list[dict]) -> None:
+    from game import alliance_recruit
+
+    lines = [f"اعضای اتحاد «{al.name}» به {members} نفر رسید و قیمت هر بوست شد {price:,} طلا.",
+             "بوست‌هایی که با قیمت کمتر خریده شده بودن، به همون نسبت زمانشون کم شد:"]
+    for c in changed:
+        lines.append(f"• {c['title']}: {_fmt_left(c['before'])} ← {_fmt_left(c['after'])}")
+    lines.append("کم شدن اعضا زمانی اضافه نمی‌کنه.")
+    for uid in {al.leader_id, al.deputy_id} - {None}:
+        try:
+            alliance_recruit.send_mail(uid, "ally_note", "زمان بوست‌های اتحاد کم شد", "\n".join(lines))
+        except Exception:  # noqa: BLE001 — the repricing itself already happened
+            pass
+
+
+def on_member_joined(alliance_id: int | None) -> None:
+    """Called from alliance._join_stamp (every way into an alliance passes there)."""
+    if not alliance_id:
+        return
+    try:
+        reprice(int(alliance_id))
+    except Exception:  # noqa: BLE001 — a join must never fail because of boosts
+        import logging
+
+        logging.getLogger(__name__).exception("boost reprice failed for alliance %s", alliance_id)
 
 
 def _today_start() -> datetime.datetime:
@@ -186,9 +278,12 @@ def buy(user, key: str) -> dict:
     al = Alliance.objects.select_for_update().get(id=user.alliance_id)
     if not alliance_mod._is_manager(user, al):
         raise GameError("فقط رهبر یا قائم‌مقام اتحاد می‌تونه بوست بخره.")
-    if al.treasury_gold < BOOST_COST:
+    reprice(al.id)            # time bought before the alliance grew is brought to today's price first
+    members = member_count(al.id)
+    cost = cost_for(members)
+    if al.treasury_gold < cost:
         raise GameError(
-            f"خزانه کافی نیست. این بوست {BOOST_COST:,} طلا می‌خواد و "
+            f"خزانه کافی نیست. با {members} عضو، این بوست {cost:,} طلا می‌خواد و "
             f"الان {al.treasury_gold:,} طلا توی خزانه‌ست."
         )
     now = timezone.now()
@@ -205,17 +300,22 @@ def buy(user, key: str) -> dict:
             f"سقف تمدید این بوست {BOOST_MAX_DAYS} روزه. "
             "اول صبر کن کمی از زمانش کم بشه، بعد دوباره بخر."
         )
-    al.treasury_gold -= BOOST_COST
+    al.treasury_gold -= cost
     al.save(update_fields=["treasury_gold"])
     if row is None:
         AllianceBoost.objects.create(
-            alliance=al, key=key, expires_at=extended, bought_by=user,
+            alliance=al, key=key, expires_at=extended, bought_by=user, rate=cost,
         )
     else:
+        # the remaining time keeps its own price: the new rate is the time-weighted blend
+        left = max(0.0, (base - now).total_seconds())
+        add = BOOST_HOURS * 3600.0
+        old_rate = row.rate if left else cost
+        row.rate = round((left * old_rate + add * cost) / (left + add))
         row.expires_at = extended
         row.bought_by = user
         row.bought_at = now
-        row.save(update_fields=["expires_at", "bought_by", "bought_at"])
+        row.save(update_fields=["expires_at", "bought_by", "bought_at", "rate"])
     invalidate(al.id)
     defn = BOOSTS[key]
     return {
@@ -223,7 +323,8 @@ def buy(user, key: str) -> dict:
         "title": defn["title"],
         "desc": defn["desc"],
         "emoji": defn["emoji"],
-        "cost": BOOST_COST,
+        "cost": cost,
+        "members": members,
         "expires_at": extended,
         "treasury": al.treasury_gold,
         "hours": BOOST_HOURS,
@@ -242,6 +343,12 @@ def panel(user) -> dict | None:
     al = Alliance.objects.filter(id=user.alliance_id).first()
     if al is None:
         return None
+    try:
+        reprice(al.id)        # normally done on join; this catches any other way members grew
+    except Exception:  # noqa: BLE001
+        pass
+    members = member_count(al.id)
+    cost = cost_for(members)
     now = timezone.now()
     active = active_for_alliance(al.id)
     eligible = member_eligible(user)
@@ -254,7 +361,7 @@ def panel(user) -> dict | None:
             "emoji": defn["emoji"],
             "title": defn["title"],
             "desc": defn["desc"],
-            "cost": BOOST_COST,
+            "cost": cost,
             "active": on,
             "seconds_left": max(0, int((exp - now).total_seconds())) if on else 0,
             # for this viewer: alliance has it, but join-day gate blocks them
@@ -263,7 +370,9 @@ def panel(user) -> dict | None:
     return {
         "name": al.name,
         "treasury": al.treasury_gold,
-        "cost": BOOST_COST,
+        "cost": cost,
+        "members": members,
+        "tiers": [{"upto": top, "cost": c} for top, c in COST_TIERS],
         "hours": BOOST_HOURS,
         "max_days": BOOST_MAX_DAYS,
         "is_manager": alliance_mod._is_manager(user, al),

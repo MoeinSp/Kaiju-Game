@@ -325,6 +325,10 @@ class AllianceBoost(models.Model):
     expires_at = models.DateTimeField()
     bought_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     bought_at = models.DateTimeField(auto_now_add=True)
+    # the price per 24h the REMAINING time was bought at (a blend when extended at another
+    # price). It never goes down; when the alliance grows into a dearer tier the remaining
+    # time shrinks by rate / new price and the rate rises to that price (alliance_boosts.reprice)
+    rate = models.BigIntegerField(default=1_000_000)
 
     class Meta:
         constraints = [

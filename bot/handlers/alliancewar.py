@@ -454,13 +454,25 @@ def _boosts_sync(tg_user):
 
 def _boosts_render(info: dict) -> tuple[str, InlineKeyboardMarkup]:
     max_days = info.get("max_days") or alliance_boosts.BOOST_MAX_DAYS
+    members = info.get("members", 0)
+    tier_lines, low = [], 1
+    for t in info.get("tiers") or []:
+        mark = "◀️ " if low <= members <= t["upto"] else "▫️ "
+        tier_lines.append(f"{mark}{low}-{t['upto']} عضو: <code>{t['cost']:,}</code> طلا")
+        low = t["upto"] + 1
     lines = [
         f"✨ <b>بوست‌های اتحاد {info['name']}</b>",
         f"<blockquote>💰 خزانه: <b>{info['treasury']:,}</b> طلا\n"
-        f"هر خرید <b>{info['cost']:,}</b> طلا از خزانه و <b>+{info['hours']} ساعت</b> به تایمر اضافه می‌کنه "
+        f"👥 با <b>{members}</b> عضو، هر خرید <b>{info['cost']:,}</b> طلا از خزانه و <b>+{info['hours']} ساعت</b> به تایمر اضافه می‌کنه "
         f"(حتی اگه فعاله؛ سقف باقی‌مانده {max_days} روز).\n"
         "فقط رهبر و قائم‌مقام می‌خرن؛ اثرش برای همه‌ی اعضای واجد شرایطه.</blockquote>",
     ]
+    if tier_lines:
+        lines.append(
+            "<blockquote expandable>📊 <b>قیمت بر اساس تعداد اعضا</b>\n" + "\n".join(tier_lines) + "\n"
+            "اگه بعد از خرید اعضا زیاد بشن و قیمت بره بالا، زمان باقی‌مونده به همون نسبت کم می‌شه "
+            "و به رهبر و قائم‌مقام خبر داده می‌شه. کم شدن اعضا زمانی اضافه نمی‌کنه.</blockquote>"
+        )
     if info["joined_today"]:
         lines.append(
             "\n⚠️ <b>شما تازه به اتحاد ملحق شدید.</b>\n"

@@ -402,23 +402,26 @@ window.K = (function () {
   /* the resource bar's icons: small solid coins in the resource's colour (gold, gem, energy) */
   var RES_SOLID = {
     coin: '<circle cx="12" cy="12" r="10" fill="#f5b301"/><circle cx="12" cy="12" r="7" fill="#ffd84d" stroke="#c98a00" stroke-width="1.4"/><path d="M12 8.2v7.6M9.8 10.2h3.6a1.5 1.5 0 0 1 0 3h-2.8a1.5 1.5 0 0 0 0 3h3.6" fill="none" stroke="#a86a00" stroke-width="1.5" stroke-linecap="round"/>',
+    dna: '<circle cx="12" cy="12" r="10" fill="#14a86b"/><path d="M8.6 5.6c0 4.3 6.8 4.3 6.8 8.6s-6.8 4.3-6.8 4.2M15.4 5.6c0 4.3-6.8 4.3-6.8 8.6s6.8 4.3 6.8 4.2" fill="none" stroke="#e9fff4" stroke-width="1.7" stroke-linecap="round"/><path d="M9.6 8h4.8M9.6 16.4h4.8" stroke="#9ff0c8" stroke-width="1.4" stroke-linecap="round"/>',
     gem: '<circle cx="12" cy="12" r="10" fill="#1f7bff"/><path d="M8 7.6h8l2.6 3.4L12 18.4 5.4 11z" fill="#bfe3ff"/><path d="M5.4 11h13.2M9.6 7.6 8.6 11l3.4 7.4 3.4-7.4-1-3.4" fill="none" stroke="#5aa8ff" stroke-width="1"/>',
     energy: '<circle cx="12" cy="12" r="10" fill="#f08c00"/><path d="M13.4 4.6 7.4 13h4.1l-1.2 6.4 6.3-8.6h-4.1z" fill="#fff3c4"/>'
   };
   var GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13.4 2l.6 2.4c.6.2 1.2.4 1.7.7l2.1-1.3 2 2-1.3 2.1c.3.5.5 1.1.7 1.7l2.4.6v2.8l-2.4.6c-.2.6-.4 1.2-.7 1.7l1.3 2.1-2 2-2.1-1.3c-.5.3-1.1.5-1.7.7l-.6 2.4h-2.8l-.6-2.4a7 7 0 0 1-1.7-.7l-2.1 1.3-2-2 1.3-2.1a7 7 0 0 1-.7-1.7L2.4 13.4v-2.8l2.4-.6c.2-.6.4-1.2.7-1.7L4.2 6.2l2-2 2.1 1.3c.5-.3 1.1-.5 1.7-.7L10.6 2zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
-  /* The resource bar: gold, diamonds and energy as dark pills (a coloured coin, the number, a green
-     «+» that opens the store) and a gear for the settings. DNA and cups live on their own screens.
+  /* The resource bar: gold, DNA, diamonds and energy as dark pills (a coloured coin, the number, a
+     green «+» that opens the store / exchange) and a gear for the settings. Cups live on their own screen.
      05_fx.js wraps this (count-up, flying rewards) and relies on .res.t-<key> > .ri / b; a reward
-     whose pill is not here (dna, cup) simply rolls without flying. */
+     whose pill is not here (cup) simply rolls without flying. */
   K.setRes = function (res) {
     if (!res) return;
     var prev = K.res; K.res = res;
     // every response carries `res`; the bar is only rebuilt when a number really changed
-    var shown = [res.coins, res.diamonds, res.energy, res.max_energy].join("|");
+    var shown = [res.coins, res.dna, res.diamonds, res.energy, res.max_energy].join("|");
     if (shown !== resShown) {
       resShown = shown;
       // gold / diamonds open the real-money «خرید» store (sh_buy), not the daily gold shop
-      var items = [["coin", "coins", K.short(res.coins), "sh_buy"], ["gem", "diamonds", K.short(res.diamonds), "sh_buy"],
+      // DNA's «+» opens the exchange (gold → DNA)
+      var items = [["coin", "coins", K.short(res.coins), "sh_buy"], ["dna", "dna", K.short(res.dna), "sh_exchange"],
+                   ["gem", "diamonds", K.short(res.diamonds), "sh_buy"],
                    ["energy", "energy", Number(res.energy) + "<small>/" + res.max_energy + "</small>", "sh_energy"]];
       hudIn.innerHTML = items.map(function (it) {
         var changed = prev && prev[it[1]] !== res[it[1]];

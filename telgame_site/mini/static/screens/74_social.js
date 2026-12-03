@@ -66,10 +66,28 @@
       return '<div><span class="ic t-accent">' + K.ic("spark") + '</span><span class="t"><span class="b">' + K.esc(b.title) +
         "</span><small>" + K.esc(b.desc) + "</small>" + note + "</span>" + status + buy + "</div>";
     }).join("") + "</div>" +
-      '<p class="note">هر خرید ' + K.short(a.boost_cost) + " طلا از خزانه و +" + K.n(a.boost_hours || 24) +
+      '<p class="note">با ' + K.n(a.boost_members || a.member_count || 0) + " عضو، هر خرید " + K.short(a.boost_cost) +
+      " طلا از خزانه و +" + K.n(a.boost_hours || 24) +
       " ساعت به تایمر اضافه می‌کنه (حتی روی بوست فعال، تا سقف " + K.n(a.boost_max_days || 365) +
-      " روز). فقط رهبر و قائم‌مقام می‌خرن؛ تموم شدنش اثرش رو همون لحظه قطع می‌کنه.</p>";
+      " روز). فقط رهبر و قائم‌مقام می‌خرن؛ تموم شدنش اثرش رو همون لحظه قطع می‌کنه.</p>" +
+      tiersHtml(a);
     return h;
+  }
+  function tiersHtml(a) {
+    var t = a.boost_tiers || [];
+    if (!t.length) return "";
+    var from = 1, cur = a.boost_members || a.member_count || 0;
+    var rows = t.map(function (x) {
+      var on = cur >= from && cur <= x.upto;
+      var r = '<span class="tag"' + (on ? ' style="color:var(--gold);border-color:var(--gold)"' : "") + ">" +
+        K.n(from) + "-" + K.n(x.upto) + " عضو: " + (x.cost % 1e6 ? K.short(x.cost) : '<span class="num">' + x.cost / 1e6 + "M</span>") + "</span>";
+      from = x.upto + 1;
+      return r;
+    }).join(" ");
+    return '<div class="panel mb" style="padding:10px 12px"><div class="b mb">' + K.ic("coin") + " قیمت بر اساس تعداد اعضا</div>" +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">' + rows + "</div>" +
+      '<p class="note" style="margin:8px 0 0">اگه بعد از خرید اعضا زیاد بشن و قیمت بره بالا، زمان باقی‌مونده‌ی بوست‌ها به همون نسبت کم می‌شه ' +
+      "و به رهبر و قائم‌مقام خبر داده می‌شه. کم شدن اعضا زمانی اضافه نمی‌کنه.</p></div>";
   }
   function warHtml(a) {
     var w = a.war, h = '<div class="h2">' + K.ic("swords") + "جنگ یک‌روزه</div>";
