@@ -580,7 +580,7 @@ window.K = (function () {
   /* Progress bar: K.bar(0.4, "gold"|"good"|"bad"|"", "thick") */
   K.bar = function (ratio, kind, extra) { return '<div class="progress ' + (kind || "") + " " + (extra || "") + '"><i style="width:' + Math.max(0, Math.min(100, (ratio || 0) * 100)).toFixed(1) + '%"></i></div>'; };
   /* Empty / error state */
-  K.state = function (icon, title, text, btnHtml) { return '<div class="state"><div class="big">' + K.ic(icon) + "</div><b>" + K.esc(title) + "</b>" + K.esc(text || "") + (btnHtml ? "<br>" + btnHtml : "") + "</div>"; };
+  K.state = function (icon, title, text, btnHtml) { return '<div class="state" data-ic="' + K.esc(icon) + '"><div class="big">' + K.ic(icon) + "</div><b>" + K.esc(title) + "</b>" + K.esc(text || "") + (btnHtml ? "<br>" + btnHtml : "") + "</div>"; };
   /* Loading placeholder shown while a screen's render() is running. A screen picks one with
      `skeleton: "grid" | "hub" | "detail" | "list"` in its K.screen definition (default: three blocks). */
   K.skeleton = function (kind) {
@@ -783,6 +783,7 @@ window.K = (function () {
       var y = soft ? scrollTop() : (cur.scrollY || 0);
       if (soft && !acted) topact.innerHTML = "";
       view.classList.remove("reloading");
+      dressState(root, cur.name);
       view.innerHTML = ""; view.appendChild(root);
       if (!soft) { view.classList.remove("e-fwd", "e-back", "e-tab"); void view.offsetWidth; view.classList.add("enter", "e-" + navDir); }
       window.scrollTo(0, y);
@@ -852,6 +853,19 @@ window.K = (function () {
     return K.sized(t.img || (HUB_STATIC[t.id] ? K.asset(HUB_STATIC[t.id]) : "") || art[t.art] || art[HUB_ART[t.id]] || art[t.id] || "", size);
   }
   K.hubArt = hubArt;
+  /* A screen that is nothing but a K.state (locked / empty / all done) gets the full-page look:
+     a card with the screen's own hub art on top and the icon in a gold hex under it. */
+  function dressState(root, name) {
+    var st = root.lastElementChild;
+    if (!st || !st.classList.contains("state")) return;
+    st.classList.add("st-full");
+    if (st.previousElementSibling) return;   // under a hero / header: the card only, that hero is the art
+    var art = "";
+    Object.keys(hubs).some(function (k) { return hubs[k].some(function (t) { if (t.go === name) { art = hubArt(t, "m"); return true; } return false; }); });
+    if (!art) return;
+    st.classList.add("has-art");
+    st.insertAdjacentHTML("afterbegin", '<div class="stx-art"><img src="' + K.esc(art) + '" alt="" decoding="async"></div>');
+  }
   /* The main-hall level a tile still needs for this player (0 = open). */
   function hallNeed(t, me) {
     var need = 0;

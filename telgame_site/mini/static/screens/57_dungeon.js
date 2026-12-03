@@ -71,9 +71,10 @@
   function homeHtml(d) {
     if (!d.unlocked) {
       var done = Math.min(d.stage, d.unlock_stage);
-      return '<div class="panel pad dg-locked center">' + '<div class="dg-sigil">' + K.ic("lock") + "</div>" +
-        '<div class="ttl">سیاه‌چال</div><p class="lead">بعد از فتح هر ' + K.n(d.unlock_stage) + " مرحله‌ی دانجن باز می‌شه.</p>" +
-        K.bar(done / d.unlock_stage, "gold", "thick") + '<div class="sm muted mt">' + K.n(done) + " از " + K.n(d.unlock_stage) + " مرحله</div>" +
+      // the shared full-page state look (core.js dressState adds the dungeon art on top)
+      return '<div class="state dg-locked" data-ic="lock"><div class="big">' + K.ic("lock") + "</div>" +
+        "<b>سیاه‌چال هنوز قفله</b>بعد از فتح " + K.n(d.unlock_stage) + " مرحله‌ی دانجن باز می‌شه." +
+        '<div class="dg-lock-bar">' + K.bar(done / d.unlock_stage, "gold", "thick") + '<div class="sm muted">مرحله‌ی دانجن: ' + K.frac(done, d.unlock_stage) + "</div></div>" +
         '<p class="note">یه سیاه‌چال پر از نبرد و در مرموز، با باس آخر، رون‌های سیاه و آثار باستانی.</p></div>';
     }
     var art = (K.meta && K.meta.art && K.meta.art.dungeon) || "";

@@ -2,8 +2,8 @@
 .dg-banner { min-height: 104px; align-items: flex-end; background: radial-gradient(420px 180px at 70% -30px, rgba(150,90,255,.35), transparent 70%), linear-gradient(160deg, #120a22, #06070d); border-color: rgba(150,90,255,.3); }
 .dg-banner.sm-banner { min-height: 78px; }
 .dg-banner .pow { text-align: end; font-size: 13px; line-height: 1.8; }
-.dg-locked .dg-sigil, .dg-finish .dg-sigil { width: 64px; height: 64px; margin: 4px auto 8px; display: grid; place-items: center; border-radius: 50%; color: var(--mythic); background: radial-gradient(circle, rgba(150,90,255,.25), transparent 70%); }
-.dg-locked .dg-sigil svg, .dg-finish .dg-sigil svg { width: 34px; height: 34px; }
+.dg-finish .dg-sigil { width: 64px; height: 64px; margin: 4px auto 8px; display: grid; place-items: center; border-radius: 50%; color: var(--mythic); background: radial-gradient(circle, rgba(150,90,255,.25), transparent 70%); }
+.dg-finish .dg-sigil svg { width: 34px; height: 34px; }
 .dg-rn { color: var(--mythic); }
 .dg-team { margin-top: 12px; }
 .dg-team .dg-down { opacity: .45; filter: grayscale(.8); }
@@ -76,3 +76,5 @@
 .dg-tp-h { display: flex; align-items: center; gap: 5px; margin: 14px 0 8px; } .dg-tp-h svg { width: 14px; height: 14px; }
 .dg-tp-list.full > button { opacity: .5; }
 .sheet .foot.dg-tp-foot { z-index: 3; padding-bottom: 4px; }   /* above the list rows (they are positioned): the button read faded under them */
+.state.dg-locked .dg-lock-bar { max-width: 260px; margin: 16px auto 4px; display: grid; gap: 8px; }
+.state.dg-locked .note { margin-top: 10px; }

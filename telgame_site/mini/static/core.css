@@ -976,3 +976,25 @@ body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(24,32,56,.
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
   .list .ic, .ico-box, .info .ic { background: rgba(255,255,255,.07); box-shadow: none; }
 }
+
+/* full-page state (core.js dressState): locked / empty / all-done screens */
+.state.st-full { position: relative; overflow: hidden; margin-top: 4px; padding: 30px 20px 26px; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.08); color: #9aa6c4;
+  background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--st-c) 20%, transparent), transparent 70%), linear-gradient(180deg, #17213a, #0f1526); }
+.state { --st-c: var(--accent); }
+.state[data-ic="lock"] { --st-c: var(--gold); }
+.state.st-full.has-art { padding-top: 0; background: linear-gradient(180deg, #141c31, #0f1526); }
+.state.st-full .stx-art { position: relative; height: 170px; margin: 0 -20px; }
+.state.st-full .stx-art img { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(.8) saturate(.9); }
+.state.st-full[data-ic="lock"] .stx-art img { filter: grayscale(.55) brightness(.6); }
+.state.st-full .stx-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,28,49,0) 30%, #141c31 96%); }
+.state .big, .state.st-full .big { position: relative; z-index: 1; width: 84px; height: 94px; margin: 0 auto 14px; border: 0; border-radius: 0; box-shadow: none;
+  color: var(--st-c); background: linear-gradient(160deg, #ffe39a, #d4972c 50%, #7a4c12);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.state.st-full.has-art .big { margin-top: -50px; }
+.state .big::before { content: ""; position: absolute; inset: 4px; clip-path: inherit;
+  background: radial-gradient(circle at 50% 32%, #2a3a62, #0e1426 75%); }
+.state .big svg { position: relative; width: 36px; height: 36px; }
+.state.st-full b { font-family: var(--display); font-size: 19px; color: #fff; margin-bottom: 6px; }
+.state.st-full .btn { margin-top: 12px; }
+.state:not(.st-full) .big { width: 68px; height: 76px; } .state:not(.st-full) .big svg { width: 30px; height: 30px; }

@@ -389,10 +389,18 @@
     s += '<circle r="' + R + '" fill="url(#dy-wg)"/>';
     SEGS.forEach(function (g, i) {
       s += '<g transform="rotate(' + (i * STEP) + ')"><g transform="translate(-11 -82) scale(.92)" fill="none" stroke="' + g[3] + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (K.icons[g[1]] || "") + "</g>" +
-        '<text x="0" y="-46" text-anchor="middle" font-size="8.6" font-weight="700" fill="#eaf0ff">' + g[2] + "</text></g>";
+        '<text class="dy-wlbl" data-i="' + i + '" x="0" y="-46" text-anchor="middle" dominant-baseline="central" font-size="8.6" font-weight="700" fill="#eaf0ff">' + g[2] + "</text></g>";
     });
     return s + '<circle r="' + R + '" fill="none" stroke="rgba(255,200,87,.8)" stroke-width="3"/><circle r="19" fill="#131927" stroke="rgba(255,200,87,.8)" stroke-width="2.5"/>' +
       '<g transform="translate(-10 -10) scale(.84)" fill="none" stroke="#ffc857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + K.icons.star + "</g></svg>";
+  }
+  /* Persian read upside down is unreadable: every label that sits in the lower half of the wheel
+     (at the disc's current turn `deg`) is flipped around its own centre so it reads upright. */
+  function orientLabels(root, deg) {
+    [].forEach.call(root.querySelectorAll(".dy-wlbl"), function (t) {
+      var a = (((+t.getAttribute("data-i") * STEP + deg) % 360) + 360) % 360;
+      if (a > 90 && a < 270) t.setAttribute("transform", "rotate(180 0 -46)"); else t.removeAttribute("transform");
+    });
   }
   /* the ring of bulbs around the wheel (it does not turn) */
   function bulbs() {
@@ -426,6 +434,7 @@
             : '<div class="panel pad center"><b class="dy-block">چرخش امروزت رو زدی</b><span class="sm muted">چرخش بعدی: </span><span class="timer" data-until="' + resetAt + '" data-done="آماده‌ست"></span></div>';
         }
         drawFoot();
+        orientLabels(root, 0);
         var fired = false, tick = ticker(root, function () { if (fired) return; fired = true; K.after(1200, ctx.reload); });
 
         K.on(root, "dy-spin", function (el) {
@@ -448,6 +457,7 @@
             setTimeout(function () {
               if (!ctx.alive()) { K.toast("جایزه‌ی گردونه: " + r.label, "ok"); return; }
               wrap.classList.remove("spin"); wrap.classList.add("won");
+              orientLabels(root, deg);
               var slice = root.querySelector('.dy-slice[data-i="' + i + '"]');
               if (slice) slice.classList.add("hit");
               K.after(quick ? 0 : 550, function () {
