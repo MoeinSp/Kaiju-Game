@@ -25,7 +25,7 @@
   /* safe areas: the phone's own (notch, home bar) and Telegram's full-screen header */
   --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
-  --hud-h: 49px;
+  --hud-h: 51px;
   --ease: cubic-bezier(.2,.8,.2,1);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -526,7 +526,7 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 /* ── resource bar (K.setRes in core.js): gold, diamonds, energy as dark pills — a coloured coin,
    the number, a green «+» — and the settings gear at the far end ── */
 .hud .in { gap: 6px; padding: 8px 12px; overflow: visible; align-items: center; }
-.res { position: relative; flex: none; height: 32px; padding: 0 10px 0 4px; gap: 5px; justify-content: flex-start; direction: ltr; border-radius: 16px;
+.res { position: relative; flex: 1 1 auto; min-width: max-content; max-width: 150px; height: 34px; padding: 0 10px 0 4px; gap: 5px; justify-content: center; justify-content: flex-start; direction: ltr; border-radius: 16px;
   background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); font: inherit;
   transition: transform .12s var(--ease); }
 .res .ri { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
@@ -534,18 +534,20 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 .hud .res b { font-family: "Vazirmatn", system-ui, sans-serif; font-size: 14px; font-weight: 800; line-height: 1; letter-spacing: 0; white-space: nowrap; color: #fff; text-shadow: none; }
 .res b small { font-size: 11px; font-weight: 600; color: #8d98b3; }
 /* «+» is a small green badge on the coin's corner, so it never spills onto the next pill */
-.res .rp { position: absolute; right: -4px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; line-height: 1;
+.res .rp { position: absolute; right: -4px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; line-height: 1;
   color: #fff; background: linear-gradient(180deg, #34c46a, #1c9450); box-shadow: 0 0 0 1.5px rgba(6,9,17,.95); }
 .res[data-go]:active, .hud-gear:active { transform: scale(.93); }
-.hud-gear { flex: none; margin-inline-start: auto; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: #f5a524;
+.hud-gear { flex: none; margin-inline-start: auto; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; color: #f5a524;
   background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); transition: transform .12s var(--ease); }
 .hud-gear svg { width: 19px; height: 19px; }
 @media (max-width: 380px) {
   .hud .in { gap: 4px; padding-inline: 8px; }
-  .res { gap: 4px; padding: 0 8px 0 4px; } .res .ri { width: 20px; height: 20px; }
+  .res { gap: 4px; padding: 0 8px 0 4px; height: 32px; } .res .ri { width: 20px; height: 20px; }
   .hud .res b { font-size: 13px; }
   .hud-gear { width: 32px; height: 32px; }
 }
+/* the pills grow to share the whole row (no empty gap before the gear on wider phones) */
+@media (min-width: 400px) { .res { height: 36px; } }
 @media (max-width: 340px) { .res b small { display: none; } }
 /* set by hudFit() in core.js when the row still overflows */
 .hud.tight .in { gap: 3px; padding-inline: 6px; } .hud.tight .res { gap: 3px; padding: 0 6px 0 3px; height: 30px; }
