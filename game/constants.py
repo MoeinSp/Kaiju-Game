@@ -265,10 +265,22 @@ def base_power_cap(element=None) -> int:
 # does: 20% of the maxed mythic+25 kaiju already sat AT the cap (prod 2026-11-28), so without this
 # the new tiers would have changed nothing for exactly the players they were made for.
 EQUIP_GEAR_CAP_BONUS = {"titan": 200, "cosmic": 400}
+# Worn MYTHIC gear above +25 (forge level 6, owner 2026-12-03) lifts the ceiling too: +20 per level
+# past +25, so a +30 piece gives +100 and a full +30 set +400. Sized from the raw gain: +25 → +30
+# is about half of what +25 → titan +1 adds, and titan +1 (+200) stays the bigger lift.
+# MAX_KAIJU_POWER itself does not move — hunt loot, arena bots, tower and mines are anchored on it.
+EQUIP_HIGH_LEVEL_CAP_RARITY = "mythic"
+EQUIP_HIGH_LEVEL_CAP_PER_LEVEL = 20
 
 
 def gear_cap_bonus(equipped_items) -> int:
-    return sum(EQUIP_GEAR_CAP_BONUS.get(getattr(i, "rarity", ""), 0) for i in (equipped_items or ()))
+    total = 0
+    for i in (equipped_items or ()):
+        rarity = getattr(i, "rarity", "")
+        total += EQUIP_GEAR_CAP_BONUS.get(rarity, 0)
+        if rarity == EQUIP_HIGH_LEVEL_CAP_RARITY:
+            total += EQUIP_HIGH_LEVEL_CAP_PER_LEVEL * max(0, int(getattr(i, "level", 0) or 0) - EQUIPMENT_SOFT_LEVEL)
+    return total
 
 
 def power_cap(creature, equipped_items=None) -> int:

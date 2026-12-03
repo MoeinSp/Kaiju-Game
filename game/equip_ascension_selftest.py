@@ -404,6 +404,13 @@ def test_level_30():
     _ok("+26 needs 6 shards", constants.hard_upgrade_shard_cost(26) == 6)
     _ok("+30 fails 40%", abs(constants.hard_upgrade_fail_chance(30) - 0.40) < 1e-9)
     _ok("transfer fee of +25 unchanged", constants.equip_transfer_cost("mythic", 25) == constants.EQUIP_TRANSFER_COST["mythic"])
+    from types import SimpleNamespace as _NS
+    g = lambda r, l: _NS(rarity=r, level=l)
+    _ok("4x mythic +30 lift the cap by 400", constants.gear_cap_bonus([g("mythic", 30)] * 4) == 400)
+    _ok("mythic +25 lifts nothing", constants.gear_cap_bonus([g("mythic", 25)] * 4) == 0)
+    _ok("mythic +27 lifts 40", constants.gear_cap_bonus([g("mythic", 27)]) == 40)
+    _ok("legendary +30 lifts nothing", constants.gear_cap_bonus([g("legendary", 30)]) == 0)
+    _ok("titan +1 (200) > mythic +30 (100)", constants.gear_cap_bonus([g("titan", 1)]) > constants.gear_cap_bonus([g("mythic", 30)]))
     _wipe()
 
 
