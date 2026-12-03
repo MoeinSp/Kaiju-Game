@@ -877,17 +877,25 @@ window.K = (function () {
      («بیشتر»), as rows of app-like icons under each group title. */
   var HUB_HERO = { base: ["buildings", "research"] };
   var HX_LOCK = '<svg class="hx-lock" viewBox="0 0 12 13" aria-hidden="true"><rect x="1" y="5.5" width="10" height="7" rx="2" fill="currentColor"/><path d="M3.3 5.5V4a2.7 2.7 0 0 1 5.4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  /* «نبرد» is a map: rows of round medallions (one in the middle, or a pair) joined by glowing
-     paths, like the world map of a mobile RPG. Tiles not placed here are added below in pairs. */
-  var HUB_MAP = { battle: { rows: [["hunt"], ["arena", "boss"], ["campaign", "dungeon"], ["tower", "tournament"], ["chests", "dispatch"]], big: ["hunt", "dungeon"] } };
+  /* «نبرد» is a hall of gates («تالار دروازه‌ها»): every mode is an arched portal with its art
+     inside and a rim in its own colour. Hunt is the big gate on top; the Mugen tower is a tall
+     narrow gate with two small ones stacked beside it. A row is {ids, h} (gate height, px) or
+     {tall, stack, h}; tiles not placed here are added at the end, three to a row. */
+  var HUB_HALL = { battle: [
+    { ids: ["hunt"], h: 210 },
+    { ids: ["arena", "boss", "dungeon"], h: 138 },
+    { tall: "tower", stack: ["tournament", "campaign"], h: 236 },
+    { ids: ["chests", "dispatch", "spit"], h: 104 }
+  ] };
+  var GATE_SHAPE = { hunt: "goth", tower: "tall", boss: "point" };
   K.renderHub = function (root, hub, head) {
     var me = K.me || {}, items = (hubs[hub] || []).slice().sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
     var groups = HUB_GROUPS[hub] || [], heroIds = HUB_HERO[hub] || [], html = "";
     head = head || {};
     html += '<div class="hx-bg"' + (head.img ? ' style="background-image:url(' + K.asset("img/" + head.img) + ')"' : "") + "></div>";
     if (head.title) html += '<div class="hx-head"><b>' + head.title + "</b><span>" + (head.sub || "") + "</span></div>";
-    var map = HUB_MAP[hub];
-    if (map) { html += mapHtml(); heroIds = []; }
+    var map = HUB_HALL[hub];
+    if (map) { html += hallHtml(); heroIds = []; }
     var hero = heroIds.map(function (id) { return items.filter(function (t) { return t.id === id; })[0]; }).filter(Boolean);
     var rest = map ? [] : items.filter(function (t) { return hero.indexOf(t) < 0; });
     if (hero.length) html += '<div class="hx-hero' + (hero.length < 3 ? " duo" : "") + '">' + hero.map(heroHtml).join("") + "</div>";
@@ -912,32 +920,35 @@ window.K = (function () {
         sub: need ? "از سطح " + need + " تالار مِهر" : (t.sub || "")
       };
     }
-    function mapHtml() {
+    function gateHtml(t, h, shape) {
+      var p = parts(t, h > 150 ? "m" : "s");
+      return '<button class="pt pt-' + shape + (p.need ? " locked" : "") + (p.badge ? " hot" : "") + '"' + p.attrs.replace('style="', 'style="--h:' + h + "px;") + ">" +
+        '<span class="pt-gate"><span class="pt-rim"></span><span class="pt-in">' + p.art + '<span class="pt-fog"></span></span><span class="pt-stone"></span>' +
+        '<span class="pt-ic">' + K.ic(p.need ? "lock" : t.icon) + "</span>" + p.badge + "</span>" +
+        '<span class="pt-name">' + K.esc(t.title) + '</span><small class="pt-sub">' + K.esc(p.sub) + "</small></button>";
+    }
+    function hallHtml() {
       var byId = {}; items.forEach(function (t) { byId[t.id] = t; });
-      var rows = map.rows.map(function (r) { return r.filter(function (id) { return byId[id]; }); }).filter(function (r) { return r.length; });
-      var placed = [].concat.apply([], rows), extra = items.filter(function (t) { return placed.indexOf(t.id) < 0; }).map(function (t) { return t.id; });
-      for (var i = 0; i < extra.length; i += 2) rows.push(extra.slice(i, i + 2));
-      var y = 0, nodes = "", pts = [], lines = "";
-      rows.forEach(function (r) {
-        var big = r.length === 1 && map.big.indexOf(r[0]) >= 0, m = big ? 96 : 78, h = big ? 168 : 150;
-        pts.push(r.map(function (id, k) {
-          var x = r.length === 1 ? 50 : (k ? 76 : 24), t = byId[id], p = parts(t, big ? "m" : "s");
-          nodes += '<button class="mp-node' + (big ? " big" : "") + (p.need ? " locked" : "") + (p.badge ? " hot" : "") + '"' +
-            p.attrs.replace('style="', 'style="left:' + x + "%;top:" + (y + 6) + "px;--m:" + m + "px;") + ">" +
-            '<span class="mp-med">' + p.art + '</span><span class="mp-ic">' + K.ic(p.need ? "lock" : t.icon) + "</span>" + p.badge +
-            '<span class="mp-name">' + K.esc(t.title) + '</span><small class="mp-sub">' + K.esc(p.sub) + "</small></button>";
-          return [x, y + 6 + m / 2];
-        }));
-        y += h;
+      var placed = [], out = "";
+      function shapeOf(id) { return GATE_SHAPE[id] || "arch"; }
+      function row(ids, h) {
+        ids = ids.filter(function (id) { return byId[id]; });
+        if (!ids.length) return;
+        placed = placed.concat(ids);
+        out += '<div class="pt-row n' + ids.length + '">' + ids.map(function (id) { return gateHtml(byId[id], h, shapeOf(id)); }).join("") + "</div>";
+      }
+      map.forEach(function (r) {
+        if (!r.tall) return row(r.ids, r.h);
+        var stack = r.stack.filter(function (id) { return byId[id]; });
+        if (!byId[r.tall]) return row(stack, Math.round(r.h / 2));
+        placed = placed.concat([r.tall], stack);
+        var small = stack.length ? Math.round((r.h - 64 * (stack.length - 1)) / stack.length) : 0;
+        out += '<div class="pt-row pt-split">' + gateHtml(byId[r.tall], r.h, shapeOf(r.tall)) +
+          (stack.length ? '<div class="pt-stack">' + stack.map(function (id) { return gateHtml(byId[id], small, shapeOf(id)); }).join("") + "</div>" : "") + "</div>";
       });
-      for (var j = 1; j < pts.length; j++) pts[j - 1].forEach(function (a, ai) {
-        pts[j].forEach(function (b, bi) {
-          if (pts[j - 1].length === 2 && pts[j].length === 2 && ai !== bi) return;   // pair → pair: each side keeps to its own lane
-          var ym = (a[1] + b[1]) / 2, d = "M" + a[0] + " " + a[1] + "C" + a[0] + " " + ym + " " + b[0] + " " + ym + " " + b[0] + " " + b[1];
-          lines += '<path class="glow" d="' + d + '"/><path d="' + d + '"/>';
-        });
-      });
-      return '<div class="mp" style="height:' + (y + 4) + 'px"><svg class="mp-lines" viewBox="0 0 100 ' + (y + 4) + '" preserveAspectRatio="none" aria-hidden="true">' + lines + "</svg>" + nodes + "</div>";
+      var extra = items.filter(function (t) { return placed.indexOf(t.id) < 0; }).map(function (t) { return t.id; });
+      for (var i = 0; i < extra.length; i += 3) row(extra.slice(i, i + 3), 104);
+      return '<div class="pt-hall">' + out + "</div>";
     }
     function heroHtml(t) {
       var p = parts(t);
@@ -960,7 +971,7 @@ window.K = (function () {
     var old = root.querySelector(".hx-hero"), keep = old ? old.scrollLeft : 0;   // a re-draw must not snap the carousel back
     root.innerHTML = '<div class="hubx hubx-' + hub + '">' + html + "</div>";
     if (keep) { var nw = root.querySelector(".hx-hero"); if (nw) nw.scrollLeft = keep; }
-    if (map && K.coach) setTimeout(function () { K.coach(root.querySelector('.mp-node[data-hub="dungeon"]:not(.locked) .mp-med'), "سیاه‌چال باز شده! یه سر بزن", "map_dungeon"); }, 900);
+    if (map && K.coach) setTimeout(function () { K.coach(root.querySelector('.pt[data-hub="dungeon"]:not(.locked) .pt-gate'), "سیاه‌چال باز شده! یه سر بزن", "map_dungeon"); }, 900);
     var bound = !!root._khub; root._khub = items;
     if (bound) return;                       // re-drawn in place: the click handler is already there
     root.addEventListener("click", function (ev) {

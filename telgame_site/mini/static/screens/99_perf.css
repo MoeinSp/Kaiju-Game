@@ -25,9 +25,8 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
 .tile.mythic:not(.shadow)::before, .panel.hero.mythic::before { animation: none !important; background: conic-gradient(from 210deg, #ff4d6d, #ffc53d, #a77bff, #3ad6ff, #ff4d6d); }
 
 /* glow pulses → still glows */
-.mp-node.hot .mp-med, .of-buy, nav.tabs button[data-tab="battle"].on .ti { animation: none !important; }
-.mp-node.hot .mp-med { box-shadow: 0 0 0 3px #0b0f18, 0 0 0 5px rgba(255,255,255,.28), 0 10px 20px rgba(0,0,0,.6), 0 0 34px color-mix(in srgb, var(--tc) 70%, transparent); }
-.mp-lines path { animation: none !important; }
+.pt.hot .pt-gate, .of-buy, nav.tabs button[data-tab="battle"].on .ti { animation: none !important; }
+.pt.hot .pt-gate { filter: drop-shadow(0 0 20px color-mix(in srgb, var(--tc) 80%, transparent)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
 
 /* shine sweeps: the light band moves by transform (it used to animate background-position) */
 .shs-card.hot::before, .gp.top::before, .of-art::before { background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.22) 50%, transparent 70%) !important;

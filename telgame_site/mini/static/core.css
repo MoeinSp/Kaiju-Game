@@ -560,39 +560,50 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 .lk-btns { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 16px; }
 .lk-btns .btn { height: 46px; } .lk-btns .btn svg { width: 18px; height: 18px; }
 
-/* ── «نبرد» as a map: round medallions on paths (K.renderHub, HUB_MAP) ── */
+/* ── «نبرد» as a hall of gates (K.renderHub, HUB_HALL): arched portals, art inside, rim in the tile's colour ── */
 .hubx-battle .hx-bg { height: 100%; }
 .hubx-battle .hx-bg::after { background: linear-gradient(180deg, rgba(8,11,18,.35), rgba(8,11,18,.62) 40%, rgba(8,11,18,.78) 75%, var(--bg)); }
-.mp { position: relative; margin: 0 -6px; }
-.mp-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
-.mp-lines path { fill: none; stroke: rgba(255,214,120,.7); stroke-width: 3; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; animation: mpFlow 1.4s linear infinite; }
-.mp-lines path.glow { stroke: rgba(255,190,80,.13); stroke-width: 11; stroke-dasharray: none; animation: none; }
-@keyframes mpFlow { to { stroke-dashoffset: -22; } }
-.mp-node { position: absolute; z-index: 1; width: 156px; margin-left: -78px; display: flex; flex-direction: column; align-items: center; --tc: var(--accent); }
-.mp-med { position: relative; width: var(--m); height: var(--m); border-radius: 50%; overflow: hidden; isolation: isolate; background: #0d111b; border: 3px solid var(--tc);
-  box-shadow: 0 0 0 3px #0b0f18, 0 0 0 5px rgba(255,255,255,.18), 0 10px 20px rgba(0,0,0,.6), 0 0 26px color-mix(in srgb, var(--tc) 45%, transparent); transition: transform .15s var(--ease); }
-.mp-med::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 35%, transparent 45%, rgba(8,11,18,.55)); }
-.mp-ic { position: absolute; top: calc(var(--m) - 15px); left: 50%; width: 30px; height: 30px; margin-left: -15px; z-index: 2; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tc) 65%, #fff 35%), var(--tc) 60%, color-mix(in srgb, var(--tc) 60%, #000 40%));
+.pt-hall { position: relative; display: flex; flex-direction: column; gap: 16px; padding-bottom: 6px; }
+.pt-row { display: grid; gap: 10px; align-items: end; }
+.pt-row.n1 { grid-template-columns: 1fr; } .pt-row.n2 { grid-template-columns: 1fr 1fr; } .pt-row.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.pt-split { grid-template-columns: 1.08fr 1fr; align-items: stretch; }
+.pt-stack { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+.pt { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; --tc: var(--accent); }
+.pt-gate { position: relative; display: block; width: 100%; height: var(--h); transition: transform .15s var(--ease);
+  filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); filter: drop-shadow(0 0 12px color-mix(in srgb, var(--tc) 55%, transparent)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
+.pt-rim, .pt-in { position: absolute; }
+.pt-rim { inset: 0; background: conic-gradient(from 200deg, var(--tc), #0b1222 22%, var(--tc) 45%, #0b1222 70%, var(--tc)); }
+.pt-in { inset: 4px; overflow: hidden; background: #0d111b; }
+.pt-in .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pt-fog { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 20%, transparent 40%, rgba(6,9,16,.5)), linear-gradient(0deg, rgba(6,9,16,.55), transparent 38%); }
+.pt-stone { position: absolute; left: -5px; right: -5px; bottom: -7px; height: 12px; border-radius: 4px; background: linear-gradient(180deg, #2b3550, #121826); border-top: 1px solid rgba(255,255,255,.16); }
+/* the shapes: a round arch, a pointed arch (boss), a tall gothic gate (hunt), a tall narrow tower gate */
+.pt-arch .pt-rim, .pt-arch .pt-in { clip-path: polygon(0 100%,0 34%,3% 24%,8% 15%,15% 8%,24% 3%,34% .6%,50% 0,66% .6%,76% 3%,85% 8%,92% 15%,97% 24%,100% 34%,100% 100%); }
+.pt-point .pt-rim, .pt-point .pt-in { clip-path: polygon(0 100%,0 40%,5% 27%,13% 15%,24% 6%,37% 1.5%,50% 0,63% 1.5%,76% 6%,87% 15%,95% 27%,100% 40%,100% 100%); }
+.pt-goth .pt-rim, .pt-goth .pt-in { clip-path: polygon(0 100%,0 30%,6% 18%,14% 9%,26% 3%,40% .5%,50% 0,60% .5%,74% 3%,86% 9%,94% 18%,100% 30%,100% 100%); }
+.pt-tall .pt-rim, .pt-tall .pt-in { clip-path: polygon(0 100%,0 22%,8% 12%,20% 5%,35% 1.2%,50% 0,65% 1.2%,80% 5%,92% 12%,100% 22%,100% 100%); }
+.pt-ic { position: absolute; left: 50%; bottom: 4px; width: 28px; height: 28px; margin-left: -14px; z-index: 2; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: var(--tc); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tc) 65%, #fff 35%), var(--tc) 60%, color-mix(in srgb, var(--tc) 60%, #000 40%));
   border: 2px solid #0b0f18; box-shadow: 0 3px 8px rgba(0,0,0,.55); }
-.mp-ic svg { width: 16px; height: 16px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-.mp-name { margin-top: 19px; padding: 3px 12px 4px; border-radius: 9px; font-size: 13.5px; font-weight: 800; white-space: nowrap; text-shadow: 0 1px 3px #000;
-  background: linear-gradient(180deg, #2c3854, #141b2b); border: 1px solid color-mix(in srgb, var(--tc) 55%, transparent); box-shadow: 0 4px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1); }
-.mp-node.big .mp-name { font-size: 15.5px; padding: 4px 16px 5px; }
-.mp-sub { margin-top: 3px; max-width: 150px; font-size: 10.5px; line-height: 1.4; color: #c5cee2; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mp-node .hx-badge { top: -2px; inset-inline-end: calc(50% - var(--m) / 2 - 6px); }
-.mp-node.hot .mp-med { animation: mpPulse 2.2s ease-in-out infinite; }
-@keyframes mpPulse { 50% { box-shadow: 0 0 0 3px #0b0f18, 0 0 0 5px rgba(255,255,255,.32), 0 10px 20px rgba(0,0,0,.6), 0 0 40px color-mix(in srgb, var(--tc) 80%, transparent); } }
-.mp-node:active .mp-med { transform: scale(.93); }
-.mp-node.locked { filter: grayscale(.8) brightness(.7); }
+.pt-ic svg { width: 15px; height: 15px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+.pt-goth .pt-ic { width: 34px; height: 34px; margin-left: -17px; bottom: 10px; } .pt-goth .pt-ic svg { width: 18px; height: 18px; }
+.pt .hx-badge { top: 18%; inset-inline-end: 4px; }
+.pt-name { margin-top: 12px; max-width: 100%; font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #000; }
+.pt-goth .pt-name { font-size: 18px; margin-top: 14px; }
+.pt-sub { margin-top: 1px; max-width: 100%; font-size: 10.5px; line-height: 1.4; color: #c5cee2; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt.hot .pt-gate { animation: ptPulse 2.2s ease-in-out infinite; }
+@keyframes ptPulse { 50% { filter: drop-shadow(0 0 22px color-mix(in srgb, var(--tc) 85%, transparent)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); } }
+.pt:active .pt-gate { transform: scale(.96); }
+.pt.locked .pt-gate { filter: grayscale(.85) brightness(.6) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
+.pt.locked .pt-name, .pt.locked .pt-sub { opacity: .7; }
 
 /* ── display face: titles, big numbers, main buttons (Lalezar has one weight: never fake-bold it) ── */
 :root { --display: "KDisplay", "Vazirmatn", system-ui, sans-serif; }
-.hx-head b, .hx-txt b, .mp-name, .topbar .ttl, .sheet .ttl, .loot h3,
+.hx-head b, .hx-txt b, .pt-name, .topbar .ttl, .sheet .ttl, .loot h3,
 .banner .ttl, .h2, .btn.lg, .btn.primary, .cl-sort span {
   font-family: var(--display); font-weight: 400; letter-spacing: .2px; }
 .hx-head b { font-size: 30px; line-height: 1.2; }
-.mp-name { font-size: 15px; } .mp-node.big .mp-name { font-size: 17px; }
+.pt-name { font-size: 15px; } .pt-goth .pt-name { font-size: 20px; }
 .topbar .ttl { font-size: 19px; } .sheet .ttl { font-size: 23px; } .loot h3 { font-size: 24px; }
 .h2 { font-size: 16.5px; }
 
@@ -928,10 +939,7 @@ button.panel:active { transform: scale(.98); filter: none; box-shadow: 0 4px 12p
 .toast { background: rgba(20,27,44,.97); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
 .toast.err { border-color: rgba(255,77,94,.55); }
 
-/* hubs: every tile in its own colour again; the map's path is gold */
-.mp-name { background: rgba(14,19,32,.92); border-color: color-mix(in srgb, var(--tc) 50%, rgba(255,255,255,.1)); }
-.mp-lines path { stroke: rgba(255,214,120,.72); }
-.mp-lines path.glow { stroke: rgba(255,190,80,.14); }
+/* hubs: every tile in its own colour again */
 .hx-gh svg { color: var(--hi); filter: none; }
 .hx-gh::after { background: linear-gradient(270deg, rgba(255,255,255,.14), transparent); }
 .hx-ic { background: rgba(8,11,20,.72); box-shadow: none; }
@@ -951,5 +959,4 @@ body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(24,32,56,.
 /* browsers without color-mix(): plain squares */
 @supports not (color: color-mix(in srgb, red 50%, blue)) {
   .list .ic, .ico-box, .info .ic { background: rgba(255,255,255,.07); box-shadow: none; }
-  .mp-name { border-color: rgba(255,255,255,.14); }
 }
