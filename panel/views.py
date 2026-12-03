@@ -97,6 +97,18 @@ def dashboard(request):
     return render(request, "panel/dashboard.html", context)
 
 
+@staff_member_required(login_url="panel:login")
+def stats(request):
+    from panel import stats as stats_mod
+
+    try:
+        n = int(request.GET.get("n") or 30)
+    except ValueError:
+        n = 30
+    data = stats_mod.build(n, fresh=request.GET.get("fresh") == "1")
+    return render(request, "panel/stats.html", {"page": "stats", "data": data, "periods": stats_mod.PERIODS})
+
+
 # --- button colours --------------------------------------------------------
 
 

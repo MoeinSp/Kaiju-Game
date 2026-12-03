@@ -5,35 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ورود — پنل Kaiju Legends</title>
 <style>
+  @font-face{font-family:"VazirPanel";src:url("/app/font/regular.ttf") format("truetype");font-weight:100 500;font-display:swap}
+  @font-face{font-family:"VazirPanel";src:url("/app/font/bold.ttf") format("truetype");font-weight:600 900;font-display:swap}
+  *{box-sizing:border-box}
   body{
-    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-    background:#0d1117; color:#e6edf3;
-    font-family:"Vazirmatn","Segoe UI",Tahoma,system-ui,sans-serif; font-size:15px;
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;
+    background:#0b1018; color:#e8eef6;
+    background-image:radial-gradient(900px 500px at 85% 0%, rgba(79,143,247,.16), transparent 60%),
+                     radial-gradient(700px 420px at 0% 100%, rgba(139,108,246,.14), transparent 60%);
+    font-family:"VazirPanel","Vazirmatn","Segoe UI",Tahoma,system-ui,sans-serif; font-size:15px;
   }
   .box{
-    background:#161b22; border:1px solid #2a3038; border-radius:14px;
-    padding:26px 24px; width:min(360px,92vw);
+    background:linear-gradient(180deg, rgba(25,33,45,.94), rgba(19,26,36,.94)); border:1px solid #263142; border-radius:20px;
+    padding:30px 26px 26px; width:min(380px,100%); box-shadow:0 20px 60px rgba(0,0,0,.45);
   }
-  h1{font-size:19px; margin:0 0 4px}
-  p.sub{color:#8b949e; font-size:13px; margin:0 0 20px}
-  label{display:block; font-size:13px; color:#8b949e; margin:12px 0 5px}
+  .logo{width:52px; height:52px; border-radius:15px; display:grid; place-items:center; margin-bottom:14px;
+        background:linear-gradient(135deg,#4f8ff7,#8b6cf6); box-shadow:0 8px 24px rgba(79,143,247,.4)}
+  h1{font-size:20px; font-weight:800; margin:0 0 4px}
+  p.sub{color:#8392a7; font-size:13px; margin:0 0 20px}
+  label{display:block; font-size:13px; color:#b9c4d3; margin:14px 0 6px; font-weight:600}
   input{
-    width:100%; background:#1c2129; color:#e6edf3; border:1px solid #2a3038;
-    border-radius:8px; padding:9px 11px; font:inherit;
+    width:100%; background:#19212d; color:#e8eef6; border:1px solid #263142;
+    border-radius:11px; padding:10px 12px; font:inherit;
   }
-  input:focus{outline:2px solid #2f81f7; outline-offset:-1px}
+  input:focus{outline:2px solid #4f8ff7; outline-offset:-1px; border-color:transparent}
   button{
-    width:100%; margin-top:18px; background:#2f81f7; color:#fff; border:0;
-    border-radius:8px; padding:10px; font:inherit; font-size:15px; cursor:pointer;
+    width:100%; margin-top:22px; background:linear-gradient(180deg,#4f97f7,#2f7be6); color:#fff; border:0;
+    border-radius:11px; padding:11px; font:inherit; font-size:15px; font-weight:700; cursor:pointer;
   }
-  .err{background:rgba(218,54,51,.12); border:1px solid #da3633; border-radius:8px;
+  button:hover{filter:brightness(1.08)}
+  .err{background:rgba(240,82,82,.10); border:1px solid rgba(240,82,82,.55); border-radius:11px;
        padding:9px 12px; font-size:13px; margin-bottom:12px}
 </style>
 </head>
 <body>
   <form class="box" method="post">
     {% csrf_token %}
-    <h1>🧬 پنل Kaiju Legends</h1>
+    <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3c0 6 10 6 10 12 0 3-2 5-2 6M17 3c0 6-10 6-10 12 0 3 2 5 2 6"/><path d="M8.5 7h7M8.5 17h7"/></svg></div>
+    <h1>پنل Kaiju Legends</h1>
     <p class="sub">با حساب staff جنگو وارد شو.</p>
     {% if form.errors %}<div class="err">نام کاربری یا رمز درست نیست.</div>{% endif %}
     <label for="id_username">نام کاربری</label>

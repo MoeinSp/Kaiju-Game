@@ -1,123 +1,198 @@
 {% comment %}
 Panel shell. All CSS is inline on purpose: the panel has to work on a bare VPS
 behind whatever reverse proxy the operator set up, and a missing static file
-must never be the reason they can't reach the restore button.
+must never be the reason they can't reach the restore button. The font is the
+Mini App's own copy (same origin); if it fails the system font takes over.
 {% endcomment %}<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1018">
 <title>{% block title %}پنل Kaiju Legends{% endblock %}</title>
 <style>
+  @font-face{font-family:"VazirPanel";src:url("/app/font/regular.ttf") format("truetype");font-weight:100 500;font-display:swap}
+  @font-face{font-family:"VazirPanel";src:url("/app/font/bold.ttf") format("truetype");font-weight:600 900;font-display:swap}
   :root{
-    --bg:#0d1117; --panel:#161b22; --panel-2:#1c2129; --line:#2a3038;
-    --ink:#e6edf3; --muted:#8b949e;
-    --blue:#2f81f7; --green:#2ea043; --red:#da3633; --amber:#d29922;
-    --radius:12px;
+    color-scheme:dark;
+    --bg:#0b1018; --panel:#131a24; --panel-2:#19212d; --panel-3:#202a38; --line:#263142; --line-2:#334155;
+    --ink:#e8eef6; --ink-2:#b9c4d3; --muted:#8392a7;
+    --blue:#338ced; --green:#0aac23; --red:#dc3c3d; --amber:#fbb315; --violet:#9887ef; --aqua:#00a888;
+    --accent:#4f8ff7; --accent-2:#8b6cf6;
+    --good:#22c55e; --warn:#fbb315; --bad:#f05252;
+    --radius:16px; --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px rgba(0,0,0,.25);
   }
   *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
   body{
-    margin:0; background:var(--bg); color:var(--ink);
-    font-family:"Vazirmatn","Segoe UI",Tahoma,system-ui,sans-serif;
-    font-size:15px; line-height:1.8;
+    margin:0; color:var(--ink); background:var(--bg);
+    background-image:radial-gradient(1200px 600px at 100% -10%, rgba(79,143,247,.10), transparent 60%),
+                     radial-gradient(900px 500px at -10% 110%, rgba(139,108,246,.08), transparent 60%);
+    background-attachment:fixed;
+    font-family:"VazirPanel","Vazirmatn","Segoe UI",Tahoma,system-ui,sans-serif;
+    font-size:15px; line-height:1.75; font-feature-settings:"ss01";
   }
-  a{color:var(--blue); text-decoration:none}
+  a{color:#7fb1ff; text-decoration:none}
   a:hover{text-decoration:underline}
-  .layout{display:flex; min-height:100vh; flex-wrap:wrap}
+  .num,.ltr{direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums}
+
+  /* ── shell ── */
+  .layout{display:flex; min-height:100vh}
   aside{
-    width:230px; flex:0 0 230px; background:var(--panel);
-    border-inline-start:1px solid var(--line); padding:18px 12px;
+    width:252px; flex:0 0 252px; position:sticky; top:0; height:100vh; overflow-y:auto;
+    background:linear-gradient(180deg, rgba(19,26,36,.96), rgba(13,19,28,.96));
+    border-inline-start:1px solid var(--line); padding:18px 12px 22px; z-index:30;
   }
-  aside h1{font-size:16px; margin:0 0 4px; padding:0 8px}
-  aside .sub{color:var(--muted); font-size:12px; padding:0 8px; margin-bottom:16px}
+  .brand{display:flex; align-items:center; gap:11px; padding:4px 8px 16px}
+  .logo{
+    width:40px; height:40px; border-radius:12px; flex:0 0 40px; display:grid; place-items:center;
+    background:linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow:0 6px 18px rgba(79,143,247,.35);
+  }
+  .logo svg{width:22px; height:22px; color:#fff}
+  .brand b{display:block; font-size:15px; font-weight:800; letter-spacing:.2px}
+  .brand small{display:block; color:var(--muted); font-size:12px; line-height:1.4}
+  nav .sep{color:var(--muted); font-size:11px; font-weight:700; padding:16px 12px 6px; letter-spacing:.6px}
   nav a{
-    display:block; padding:9px 12px; border-radius:9px; color:var(--ink);
-    margin-bottom:3px; font-size:14px;
+    display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:11px; color:var(--ink-2);
+    margin-bottom:2px; font-size:14px; font-weight:500; position:relative; transition:background .15s,color .15s;
   }
-  nav a:hover{background:var(--panel-2); text-decoration:none}
-  nav a.on{background:var(--blue); color:#fff}
-  nav .sep{color:var(--muted); font-size:11px; padding:12px 12px 4px; letter-spacing:.4px}
-  main{flex:1 1 460px; padding:22px clamp(14px,3vw,32px); min-width:0}
-  h2{margin:0 0 6px; font-size:22px}
-  .lead{color:var(--muted); margin:0 0 20px; font-size:14px}
+  nav a svg{width:18px; height:18px; flex:0 0 18px; opacity:.85}
+  nav a:hover{background:var(--panel-2); color:var(--ink); text-decoration:none}
+  nav a.on{background:linear-gradient(90deg, rgba(79,143,247,.08), rgba(79,143,247,.22)); color:#fff}
+  nav a.on::before{content:""; position:absolute; inset-inline-start:-12px; top:8px; bottom:8px; width:3px; border-radius:3px; background:var(--accent)}
+  nav a.on svg{opacity:1; color:#9cc2ff}
+  nav a .badge{margin-inline-start:auto; font-size:11px; padding:0 7px; border-radius:999px; background:var(--panel-3); color:var(--muted); direction:ltr}
+  nav a.hot{background:linear-gradient(90deg, rgba(139,108,246,.10), rgba(79,143,247,.14)); color:#fff; border:1px solid rgba(124,140,255,.25)}
+  .logout{margin-top:14px}
+  .logout button{width:100%; justify-content:center}
+  main{flex:1 1 auto; padding:26px clamp(14px,3vw,36px) 48px; min-width:0}
+  .topbar{display:none}
+  .scrim{display:none}
+
+  /* ── type ── */
+  h2{margin:0 0 4px; font-size:24px; font-weight:800; letter-spacing:-.2px}
+  .lead{color:var(--muted); margin:0 0 22px; font-size:14px}
+  .page-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:20px}
+  .page-head .lead{margin:0}
+
+  /* ── surfaces ── */
   .card{
-    background:var(--panel); border:1px solid var(--line);
-    border-radius:var(--radius); padding:16px 18px; margin-bottom:16px;
+    background:linear-gradient(180deg, rgba(25,33,45,.92), rgba(19,26,36,.92));
+    border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px; margin-bottom:16px;
+    box-shadow:var(--shadow);
   }
-  .card h3{margin:0 0 10px; font-size:16px}
-  .card .hint{color:var(--muted); font-size:13px; margin:0 0 12px}
-  .grid{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
-  .stat{background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:12px 14px}
-  .stat .n{font-size:22px; font-weight:700}
-  .stat .l{color:var(--muted); font-size:12px}
+  .card h3{margin:0 0 10px; font-size:16px; font-weight:700}
+  .card .hint,.hint{color:var(--muted); font-size:13px; margin:0 0 12px}
+  .grid{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .stat{background:var(--panel-2); border:1px solid var(--line); border-radius:13px; padding:13px 15px; position:relative; overflow:hidden}
+  .stat .n{font-size:23px; font-weight:800; direction:ltr; text-align:right; font-variant-numeric:tabular-nums}
+  .stat .l{color:var(--muted); font-size:12.5px}
   table{width:100%; border-collapse:collapse; font-size:14px}
-  th,td{padding:9px 8px; border-bottom:1px solid var(--line); text-align:right; vertical-align:middle}
-  th{color:var(--muted); font-weight:600; font-size:12px}
+  th,td{padding:10px 9px; border-bottom:1px solid var(--line); text-align:right; vertical-align:middle}
+  th{color:var(--muted); font-weight:600; font-size:12px; background:rgba(255,255,255,.015)}
+  tr:hover td{background:rgba(255,255,255,.015)}
   .scroll{overflow-x:auto}
+
+  /* ── controls ── */
   input,select,textarea{
     background:var(--panel-2); color:var(--ink); border:1px solid var(--line);
-    border-radius:8px; padding:8px 10px; font:inherit; font-size:14px; max-width:100%;
+    border-radius:10px; padding:8px 11px; font:inherit; font-size:14px; max-width:100%;
   }
-  input:focus,select:focus,textarea:focus{outline:2px solid var(--blue); outline-offset:-1px}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent}
   input[type=file]{padding:6px}
   button{
-    background:var(--panel-2); color:var(--ink); border:1px solid var(--line);
-    border-radius:8px; padding:8px 14px; font:inherit; font-size:14px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--panel-3); color:var(--ink); border:1px solid var(--line-2);
+    border-radius:10px; padding:8px 15px; font:inherit; font-size:14px; font-weight:600; cursor:pointer;
+    transition:filter .15s, border-color .15s, transform .05s;
   }
   button:hover{border-color:var(--muted)}
-  button.blue{background:var(--blue); border-color:var(--blue); color:#fff}
-  button.green{background:var(--green); border-color:var(--green); color:#fff}
-  button.red{background:var(--red); border-color:var(--red); color:#fff}
+  button:active{transform:translateY(1px)}
+  button.blue{background:linear-gradient(180deg,#4f97f7,#2f7be6); border-color:transparent; color:#fff}
+  button.green{background:linear-gradient(180deg,#18b544,#0b952b); border-color:transparent; color:#fff}
+  button.red{background:linear-gradient(180deg,#e5484d,#c93035); border-color:transparent; color:#fff}
+  button.blue:hover,button.green:hover,button.red:hover{filter:brightness(1.08)}
   .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
   .msgs{margin-bottom:16px}
-  .msg{padding:10px 14px; border-radius:9px; margin-bottom:8px; font-size:14px; border:1px solid}
-  .msg.success{background:rgba(46,160,67,.12); border-color:var(--green)}
-  .msg.error{background:rgba(218,54,51,.12); border-color:var(--red)}
-  .msg.warning,.msg.info{background:rgba(210,153,34,.12); border-color:var(--amber)}
-  .pill{display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; border:1px solid var(--line)}
-  .pill.on{background:var(--green); border-color:var(--green); color:#fff}
-  .pill.off{background:var(--red); border-color:var(--red); color:#fff}
-  .danger-zone{border-color:var(--red)}
-  code{background:var(--panel-2); padding:1px 6px; border-radius:5px; font-size:13px; direction:ltr; display:inline-block}
-  @media (max-width:760px){
-    aside{width:100%; flex:1 1 100%; border:0; border-bottom:1px solid var(--line)}
-    nav{display:flex; flex-wrap:wrap; gap:4px}
-    nav a{flex:1 1 auto; text-align:center}
-    nav .sep{display:none}
+  .msg{padding:11px 15px; border-radius:12px; margin-bottom:8px; font-size:14px; border:1px solid}
+  .msg.success{background:rgba(34,197,94,.10); border-color:rgba(34,197,94,.5)}
+  .msg.error{background:rgba(240,82,82,.10); border-color:rgba(240,82,82,.55)}
+  .msg.warning,.msg.info{background:rgba(251,179,21,.10); border-color:rgba(251,179,21,.5)}
+  .pill{display:inline-block; padding:1px 10px; border-radius:999px; font-size:12px; border:1px solid var(--line-2)}
+  .pill.on{background:rgba(34,197,94,.16); border-color:rgba(34,197,94,.55); color:#7ee2a0}
+  .pill.off{background:rgba(240,82,82,.14); border-color:rgba(240,82,82,.55); color:#ff9a9a}
+  .danger-zone{border-color:rgba(240,82,82,.5)}
+  code{background:var(--panel-3); padding:1px 7px; border-radius:6px; font-size:13px; direction:ltr; display:inline-block}
+
+  /* ── mobile: the sidebar becomes a drawer ── */
+  @media (max-width:900px){
+    aside{position:fixed; inset-block:0; inset-inline-start:0; transform:translateX(105%); transition:transform .22s ease; box-shadow:-20px 0 40px rgba(0,0,0,.4)}
+    body.nav-open aside{transform:none}
+    body.nav-open .scrim{display:block; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:20}
+    .topbar{
+      display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:15;
+      margin:-26px calc(-1 * clamp(14px,3vw,36px)) 18px; padding:10px 16px;
+      background:rgba(11,16,24,.86); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+      border-bottom:1px solid var(--line);
+    }
+    .topbar button{padding:7px 9px}
+    .topbar b{font-size:15px}
+    main{padding-top:26px}
   }
 </style>
+{% block head %}{% endblock %}
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.3-1.1-1.7-1.1-3 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h2M11 10h2M15 10h2M8 14h8"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7Z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/></symbol>
+    <symbol id="i-gavel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6M11 7l6 6M12.5 5.5l-4 4 6 6 4-4"/><path d="m10 12-7 7 2 2 7-7"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M9 9v11"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8 6 12l4 4M6 12h10"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-dna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3c0 6 10 6 10 12 0 3-2 5-2 6M17 3c0 6-10 6-10 12 0 3 2 5 2 6"/><path d="M8.5 7h7M8.5 17h7"/></symbol>
+  </defs>
+</svg>
 <div class="layout">
-  <aside>
-    <h1>🧬 Kaiju Legends</h1>
-    <div class="sub">پنل مدیریت — {{ request.user.username }}</div>
+  <aside id="side">
+    <div class="brand">
+      <div class="logo"><svg><use href="#i-dna"/></svg></div>
+      <div><b>Kaiju Legends</b><small>پنل مدیریت · {{ request.user.username }}</small></div>
+    </div>
     <nav>
-      <a href="{% url 'panel:dashboard' %}" class="{% if page == 'dashboard' %}on{% endif %}">داشبورد</a>
+      <a href="{% url 'panel:dashboard' %}" class="{% if page == 'dashboard' %}on{% endif %}"><svg><use href="#i-home"/></svg>داشبورد</a>
+      <a href="{% url 'panel:stats' %}" class="{% if page == 'stats' %}on{% else %}hot{% endif %}"><svg><use href="#i-chart"/></svg>آمار و پیشرفت</a>
       <div class="sep">ظاهر بات</div>
-      <a href="{% url 'panel:button_styles' %}" class="{% if page == 'button_styles' %}on{% endif %}">🎨 رنگ دکمه‌ها</a>
-      <a href="{% url 'panel:button_emoji' %}" class="{% if page == 'button_emoji' %}on{% endif %}" style="display:flex;justify-content:space-between;align-items:center">
-        <span>🎛 ایموجی دکمه‌ها</span>
-        {% if nav_button_emoji_stat %}<span class="pill" style="font-size:11px;padding:1px 6px;margin:0">{{ nav_button_emoji_stat }}</span>{% endif %}
-      </a>
-      <a href="{% url 'panel:text_emoji' %}" class="{% if page == 'text_emoji' %}on{% endif %}" style="display:flex;justify-content:space-between;align-items:center">
-        <span>✨ ایموجی متن‌ها</span>
-        {% if nav_text_emoji_stat %}<span class="pill" style="font-size:11px;padding:1px 6px;margin:0">{{ nav_text_emoji_stat }}</span>{% endif %}
-      </a>
-      <a href="{% url 'panel:loadouts' %}" class="{% if page == 'loadouts' %}on{% endif %}">🗂 لودآوت‌ها</a>
+      <a href="{% url 'panel:button_styles' %}" class="{% if page == 'button_styles' %}on{% endif %}"><svg><use href="#i-palette"/></svg>رنگ دکمه‌ها</a>
+      <a href="{% url 'panel:button_emoji' %}" class="{% if page == 'button_emoji' %}on{% endif %}"><svg><use href="#i-keys"/></svg>ایموجی دکمه‌ها{% if nav_button_emoji_stat %}<span class="badge">{{ nav_button_emoji_stat }}</span>{% endif %}</a>
+      <a href="{% url 'panel:text_emoji' %}" class="{% if page == 'text_emoji' %}on{% endif %}"><svg><use href="#i-spark"/></svg>ایموجی متن‌ها{% if nav_text_emoji_stat %}<span class="badge">{{ nav_text_emoji_stat }}</span>{% endif %}</a>
+      <a href="{% url 'panel:loadouts' %}" class="{% if page == 'loadouts' %}on{% endif %}"><svg><use href="#i-layers"/></svg>لودآوت‌ها</a>
       <div class="sep">بازی</div>
-      <a href="{% url 'panel:players' %}" class="{% if page == 'players' %}on{% endif %}">👥 بازیکنان</a>
-      <a href="{% url 'panel:auctions' %}" class="{% if page == 'auctions' %}on{% endif %}">🏛 مزایده‌های بازار سیاه</a>
-      <a href="{% url 'panel:channels' %}" class="{% if page == 'channels' %}on{% endif %}">📡 جوین اجباری</a>
+      <a href="{% url 'panel:players' %}" class="{% if page == 'players' %}on{% endif %}"><svg><use href="#i-users"/></svg>بازیکنان</a>
+      <a href="{% url 'panel:auctions' %}" class="{% if page == 'auctions' %}on{% endif %}"><svg><use href="#i-gavel"/></svg>مزایده‌های بازار سیاه</a>
+      <a href="{% url 'panel:channels' %}" class="{% if page == 'channels' %}on{% endif %}"><svg><use href="#i-radio"/></svg>جوین اجباری</a>
       <div class="sep">سیستم</div>
-      <a href="{% url 'panel:backups' %}" class="{% if page == 'backups' %}on{% endif %}">💾 پشتیبان‌گیری</a>
-      <a href="/admin/">🗃 ادمین جنگو</a>
-      <form method="post" action="{% url 'panel:logout' %}" style="margin-top:10px">
-        {% csrf_token %}<button type="submit" style="width:100%">خروج</button>
+      <a href="{% url 'panel:backups' %}" class="{% if page == 'backups' %}on{% endif %}"><svg><use href="#i-disk"/></svg>پشتیبان‌گیری</a>
+      <a href="/admin/"><svg><use href="#i-db"/></svg>ادمین جنگو</a>
+      <form method="post" action="{% url 'panel:logout' %}" class="logout">
+        {% csrf_token %}<button type="submit"><svg width="16" height="16"><use href="#i-out"/></svg>خروج</button>
       </form>
     </nav>
   </aside>
+  <div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
   <main>
+    <div class="topbar">
+      <button type="button" aria-label="منو" onclick="document.body.classList.toggle('nav-open')"><svg width="20" height="20"><use href="#i-menu"/></svg></button>
+      <b>Kaiju Legends</b>
+    </div>
     {% if messages %}
       <div class="msgs">
         {% for message in messages %}<div class="msg {{ message.tags }}">{{ message }}</div>{% endfor %}
@@ -126,5 +201,6 @@ must never be the reason they can't reach the restore button.
     {% block content %}{% endblock %}
   </main>
 </div>
+{% block scripts %}{% endblock %}
 </body>
 </html>

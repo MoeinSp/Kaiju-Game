@@ -4,6 +4,17 @@
 <h2>داشبورد</h2>
 <p class="lead">وضعیت کلی بازی و ظاهر بات، در یک نگاه.</p>
 
+<a href="{% url 'panel:stats' %}" class="card" style="display:flex;align-items:center;gap:16px;text-decoration:none;color:inherit;border-color:rgba(124,140,255,.35);background:linear-gradient(100deg,rgba(79,143,247,.16),rgba(139,108,246,.12))">
+  <div style="width:46px;height:46px;flex:0 0 46px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,#4f8ff7,#8b6cf6)">
+    <svg width="24" height="24" style="color:#fff"><use href="#i-chart"/></svg>
+  </div>
+  <div style="flex:1">
+    <b style="font-size:16px">آمار و پیشرفت</b>
+    <div class="hint" style="margin:0">فعال‌ها، تازه‌واردها، ماندگاری، درآمد، تورم الماس و طلا، فعالیت‌ها و خطاها — همه روی نمودار، با جمع‌بندی خودکار مشکل‌ها.</div>
+  </div>
+  <span style="font-size:22px;color:#9cc2ff">&larr;</span>
+</a>
+
 <div class="card">
   <h3>بازی</h3>
   <div class="grid">
@@ -19,9 +30,9 @@
 <div class="card">
   <h3>اقتصاد در گردش</h3>
   <div class="grid">
-    <div class="stat"><div class="n">{{ stats.coins|floatformat:0 }}</div><div class="l">💰 کل طلای بازیکنان</div></div>
-    <div class="stat"><div class="n">{{ stats.dna|floatformat:0 }}</div><div class="l">🧬 کل دی‌ان‌ای</div></div>
-    <div class="stat"><div class="n">{{ stats.diamonds|floatformat:0 }}</div><div class="l">💎 کل الماس</div></div>
+    <div class="stat"><div class="n">{{ stats.coins|floatformat:0 }}</div><div class="l">کل طلای بازیکنان</div></div>
+    <div class="stat"><div class="n">{{ stats.dna|floatformat:0 }}</div><div class="l">کل دی‌ان‌ای</div></div>
+    <div class="stat"><div class="n">{{ stats.diamonds|floatformat:0 }}</div><div class="l">کل الماس</div></div>
   </div>
 </div>
 

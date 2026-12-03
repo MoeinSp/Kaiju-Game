@@ -1,0 +1,621 @@
+{% extends "panel/base.html" %}
+{% block title %}آمار و پیشرفت — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .seg{display:inline-flex; background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:3px; gap:2px}
+  .seg a{padding:5px 13px; border-radius:9px; color:var(--ink-2); font-size:13px; font-weight:600}
+  .seg a:hover{text-decoration:none; background:var(--panel-3)}
+  .seg a.on{background:var(--accent); color:#fff}
+  .tools{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .tools .muted{color:var(--muted); font-size:12.5px}
+  .tools a.refresh{font-size:13px; color:var(--ink-2); border:1px solid var(--line); border-radius:10px; padding:5px 11px; background:var(--panel-2)}
+
+  .jump{display:flex; gap:6px; flex-wrap:wrap; margin:-6px 0 18px}
+  .jump a{font-size:12.5px; color:var(--ink-2); background:var(--panel-2); border:1px solid var(--line); border-radius:999px; padding:3px 12px}
+  .jump a:hover{text-decoration:none; border-color:var(--line-2); color:#fff}
+
+  .sec{margin:30px 0 12px; display:flex; align-items:baseline; gap:10px; scroll-margin-top:70px}
+  .sec h3{margin:0; font-size:18px; font-weight:800}
+  .sec span{color:var(--muted); font-size:13px}
+
+  /* verdict */
+  .verdict{display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); margin-bottom:6px}
+  .vd{display:flex; gap:11px; align-items:flex-start; background:var(--panel-2); border:1px solid var(--line); border-radius:14px; padding:12px 14px}
+  .vd .ic{flex:0 0 28px; height:28px; border-radius:9px; display:grid; place-items:center; font-weight:900; font-size:15px}
+  .vd b{display:block; font-size:14px; margin-bottom:1px}
+  .vd p{margin:0; color:var(--ink-2); font-size:13px; line-height:1.7}
+  .vd.bad{border-color:rgba(240,82,82,.45)} .vd.bad .ic{background:rgba(240,82,82,.16); color:#ff8a8a}
+  .vd.warn{border-color:rgba(251,179,21,.4)} .vd.warn .ic{background:rgba(251,179,21,.15); color:#ffd166}
+  .vd.good{border-color:rgba(34,197,94,.4)} .vd.good .ic{background:rgba(34,197,94,.15); color:#6ee79a}
+  .vd.flat .ic{background:var(--panel-3); color:var(--ink-2)}
+
+  /* kpi tiles */
+  .kpis{display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+  .kpi{background:linear-gradient(180deg, rgba(32,42,56,.9), rgba(25,33,45,.9)); border:1px solid var(--line); border-radius:15px; padding:13px 15px 10px; position:relative; overflow:hidden; min-height:118px}
+  .kpi .l{color:var(--muted); font-size:12.5px; font-weight:600}
+  .kpi .n{font-size:25px; font-weight:800; direction:ltr; text-align:right; font-variant-numeric:tabular-nums; line-height:1.45; margin-top:2px}
+  .kpi .n small{font-size:13px; color:var(--muted); font-weight:600}
+  .kpi .d{font-size:12px; font-weight:700; direction:rtl}
+  .kpi .d .ltr{display:inline-block}
+  .kpi .sub{font-size:11.5px; color:var(--muted)}
+  .kpi svg.spark{position:absolute; left:14px; top:44px; width:64px; height:26px; opacity:.95}
+  @media (max-width:520px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+    .kpi{padding:11px 12px 9px; min-height:112px}
+    .kpi .n{font-size:20px}
+    .kpi svg.spark{display:none}
+    .card{padding:15px 14px}
+    .hb{grid-template-columns:minmax(70px,auto) 1fr auto}
+    .hb .nm{max-width:120px}
+  }
+  .up{color:#5fdc8c} .down{color:#ff8080} .same{color:var(--muted)}
+
+  /* chart cards */
+  .charts{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+  .charts .card{margin:0}
+  .ch-head{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:6px}
+  .ch-head h4{margin:0; font-size:15px; font-weight:700}
+  .ch-head p{margin:2px 0 0; color:var(--muted); font-size:12.5px; line-height:1.6}
+  .ch-head .tbtn{font-size:11.5px; padding:3px 9px; border-radius:8px; background:transparent; color:var(--muted); border:1px solid var(--line); font-weight:600; white-space:nowrap}
+  .legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--ink-2); margin:4px 0 2px}
+  .legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-inline-end:5px; vertical-align:-1px}
+  .legend i.ln{height:3px; border-radius:2px; vertical-align:3px; width:14px}
+  .legend i.dash{background:repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px)!important}
+  .plot{position:relative; direction:ltr}
+  .plot svg{display:block; width:100%; overflow:visible}
+  .plot .axis{fill:var(--muted); font-size:10.5px; font-family:inherit}
+  .plot .grid line{stroke:rgba(148,163,184,.12)}
+  .plot .zero{stroke:rgba(148,163,184,.35)}
+  .tip{position:absolute; pointer-events:none; z-index:5; background:rgba(9,13,20,.96); border:1px solid var(--line-2); border-radius:11px; padding:8px 11px; font-size:12px; min-width:150px; box-shadow:0 10px 30px rgba(0,0,0,.45); direction:rtl; display:none; white-space:nowrap}
+  .tip .t{color:var(--muted); font-size:11.5px; margin-bottom:3px}
+  .tip .r{display:flex; justify-content:space-between; gap:14px}
+  .tip .r span:first-child i{display:inline-block; width:8px; height:8px; border-radius:2px; margin-inline-end:6px}
+  .tip .r b{direction:ltr; font-variant-numeric:tabular-nums}
+  .empty{color:var(--muted); font-size:13px; padding:26px 0; text-align:center}
+  .tview{display:none; max-height:280px; overflow:auto; margin-top:6px}
+  .tview table{font-size:12.5px} .tview td,.tview th{padding:5px 8px}
+  .card.show-table .tview{display:block} .card.show-table .plot,.card.show-table .legend{display:none}
+
+  /* horizontal bars */
+  .hb{display:grid; grid-template-columns:minmax(90px,auto) 1fr auto; gap:6px 10px; align-items:center; font-size:13px}
+  .hb .nm{color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px}
+  .hb .tr{height:12px; background:rgba(148,163,184,.08); border-radius:4px; overflow:hidden}
+  .hb .br{height:100%; border-radius:4px}
+  .hb .v{direction:ltr; font-variant-numeric:tabular-nums; color:var(--ink); font-weight:600; min-width:40px; text-align:left}
+  .hb .v small{color:var(--muted); font-weight:500}
+
+  /* heat table */
+  table.heat td,table.heat th{text-align:center; padding:6px 6px; font-variant-numeric:tabular-nums}
+  table.heat td:first-child,table.heat th:first-child{text-align:right}
+  table.heat td.c{border-radius:6px; border:2px solid var(--panel); color:#fff; font-weight:700; direction:ltr}
+  table.heat td.na{color:var(--muted); font-weight:400}
+
+  .mini{display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+  .mini .stat .n{font-size:19px}
+  .split{display:flex; height:14px; border-radius:6px; overflow:hidden; gap:2px; margin:10px 0 6px}
+  .split div{height:100%}
+  .tabs{display:inline-flex; gap:2px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:2px}
+  .tabs button{padding:3px 11px; font-size:12px; border:0; background:transparent; color:var(--ink-2); border-radius:8px}
+  .tabs button.on{background:var(--panel-3); color:#fff}
+  .err-list td{font-size:12.5px} .err-list td.msg{direction:ltr; text-align:left; color:var(--ink-2); max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>آمار و پیشرفت</h2>
+    <p class="lead">همه‌ی عددهای مهم بازی روی نمودار — {{ data.today_full }}</p>
+  </div>
+  <div class="tools">
+    <div class="seg">
+      {% for p in periods %}<a href="?n={{ p }}" class="{% if p == data.n %}on{% endif %}">{{ p }} روز</a>{% endfor %}
+    </div>
+    <a class="refresh" href="?n={{ data.n }}&fresh=1">به‌روزرسانی</a>
+    <span class="muted">محاسبه: {{ data.generated }}</span>
+  </div>
+</div>
+
+<div class="jump">
+  <a href="#s-verdict">جمع‌بندی</a><a href="#s-players">بازیکن‌ها</a><a href="#s-retention">ماندگاری</a>
+  <a href="#s-money">درآمد</a><a href="#s-economy">اقتصاد</a><a href="#s-actions">فعالیت‌ها</a>
+  <a href="#s-battles">نبردها</a><a href="#s-growth">رشد</a><a href="#s-health">سلامت</a>
+</div>
+
+<div class="sec" id="s-verdict"><h3>جمع‌بندی</h3><span>چی خوب پیش رفته، کجا مشکل داریم</span></div>
+<div class="verdict" id="verdict"></div>
+
+<div class="kpis" id="kpis" style="margin-top:14px"></div>
+
+<div class="sec" id="s-players"><h3>بازیکن‌ها</h3><span>فعال‌ها، تازه‌واردها، ساعت‌های شلوغی</span></div>
+<div class="charts">
+  <div class="card" data-chart="dau"></div>
+  <div class="card" data-chart="new"></div>
+  <div class="card" data-chart="hourly"></div>
+  <div class="card" data-chart="d1"></div>
+  <div class="card" data-chart="hours"></div>
+  <div class="card" data-chart="private"></div>
+</div>
+
+<div class="sec" id="s-retention"><h3>ماندگاری</h3><span>تازه‌واردها چقدر می‌مونن و کجا می‌رن</span></div>
+<div class="charts">
+  <div class="card">
+    <div class="ch-head"><div><h4>برگشت گروه‌های تازه‌وارد</h4><p>از تازه‌واردهای هر روز، چند درصد روز 1، 3 و 7 برگشتن. هر چی پررنگ‌تر بهتر.</p></div></div>
+    <div class="scroll" id="cohorts"></div>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>قیف پیشرفت بازیکن‌ها</h4><p>از همه‌ی ثبت‌نامی‌ها چند نفر به هر مرحله رسیدن (بدون مسدودها).</p></div></div>
+    <div id="funnel"></div>
+    <p class="hint" id="funnel-recent" style="margin:12px 0 0"></p>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>پخش سطح آزمایشگاه</h4><p>بازیکن‌ها الان کجای بازی‌ان.</p></div></div>
+    <div id="buckets"></div>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>ریزش هفتگی</h4><p>فعال‌های هفته‌ی قبل که این هفته هم اومدن یا نیومدن، و برگشتی‌ها.</p></div></div>
+    <div id="churn"></div>
+  </div>
+</div>
+
+<div class="sec" id="s-money"><h3>درآمد</h3><span>خریدهای تأییدشده</span></div>
+<div class="mini" id="money-tiles" style="margin-bottom:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))"></div>
+<div class="charts">
+  <div class="card" data-chart="revenue"></div>
+  <div class="card" data-chart="purchases"></div>
+</div>
+
+<div class="sec" id="s-economy"><h3>اقتصاد</h3><span>منابع در گردش، از کجا میان و کجا می‌رن</span></div>
+<div class="charts">
+  <div class="card" id="src-card">
+    <div class="ch-head">
+      <div><h4>تولید روزانه به تفکیک منبع</h4><p>هر روز چقدر از هر منبع وارد بازی شده.</p></div>
+      <div class="tabs" id="src-tabs"><button data-f="diamonds" class="on">الماس</button><button data-f="coins">طلا</button><button data-f="dna">دی‌ان‌ای</button></div>
+    </div>
+    <div id="src-chart"></div>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>سهم هر منبع در کل بازه</h4><p id="share-sub">الماس</p></div></div>
+    <div id="src-share"></div>
+  </div>
+  <div class="card" data-chart="eco_diamonds"></div>
+  <div class="card" data-chart="eco_coins"></div>
+  <div class="card" data-chart="eco_dna"></div>
+  <div class="card" data-chart="net_diamonds"></div>
+  <div class="card" id="spike-card" style="grid-column:1/-1">
+    <div class="ch-head"><div><h4>جهش‌های مشکوک منابع</h4><p id="spike-sub"></p></div></div>
+    <div class="scroll" id="spikes"></div>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>دارایی بازیکن‌های فعال (7 روز)</h4><p>میانگین در برابر میانه — فاصله‌ی زیاد یعنی چند نفر بیشتر منابع رو دارن.</p></div></div>
+    <div id="holdings"></div>
+  </div>
+</div>
+
+<div class="sec" id="s-actions"><h3>فعالیت‌ها و دکمه‌ها</h3><span>بازیکن‌ها چی‌کار می‌کنن</span></div>
+<div class="charts">
+  <div class="card" data-chart="actions"></div>
+  <div class="card" data-chart="per_player"></div>
+  <div class="card">
+    <div class="ch-head"><div><h4>فعالیت‌ها: این هفته در برابر هفته‌ی قبل</h4><p>7 روز آخر بازه، در برابر 7 روز قبلش.</p></div></div>
+    <div class="scroll" id="action-table" style="max-height:360px"></div>
+  </div>
+  <div class="card" data-chart="clicks"></div>
+  <div class="card">
+    <div class="ch-head"><div><h4>پرکاربردترین دکمه‌ها (7 روز)</h4><p id="clicks-sub"></p></div></div>
+    <div id="top-buttons"></div>
+  </div>
+  <div class="card">
+    <div class="ch-head"><div><h4>کم‌استفاده‌ترین منوها (7 روز)</h4><p>بخش‌هایی که کسی سراغشون نمی‌ره — یا جاشون بده یا جذاب نیستن.</p></div></div>
+    <div id="low-menus"></div>
+  </div>
+</div>
+
+<div class="sec" id="s-battles"><h3>نبردها</h3><span>آرنا و حمله‌ها</span></div>
+<div class="charts">
+  <div class="card" data-chart="battles"></div>
+  <div class="card" data-chart="battle_players"></div>
+  <div class="card" data-chart="battle_win"></div>
+  <div class="card" data-chart="battle_loot"></div>
+</div>
+
+<div class="sec" id="s-growth"><h3>رشد</h3><span>دعوت، گروه‌ها، اتحادها (7 روز اخیر)</span></div>
+<div class="charts">
+  <div class="card"><div class="ch-head"><div><h4>دعوت دوستان</h4></div></div><div id="g-ref"></div></div>
+  <div class="card"><div class="ch-head"><div><h4>گروه‌ها و اتحادها</h4></div></div><div id="g-groups"></div></div>
+  <div class="card"><div class="ch-head"><div><h4>تقویم تازه‌وارد و چالش دوستان</h4></div></div><div id="g-newbie"></div></div>
+</div>
+
+<div class="sec" id="s-health"><h3>سلامت</h3><span>خطاهای مینی‌اپ و سرور</span></div>
+<div class="charts">
+  <div class="card" data-chart="errors"></div>
+  <div class="card">
+    <div class="ch-head"><div><h4>خطاهای پرتکرار (7 روز)</h4><p>جزئیات کامل در ادمین جنگو، بخش «خطاهای مینی‌اپ».</p></div></div>
+    <div class="scroll" id="err-list"></div>
+  </div>
+</div>
+
+{{ data|json_script:"stats-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+"use strict";
+const D = JSON.parse(document.getElementById("stats-data").textContent);
+const PAL = ["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef","#eb6263"];
+const GOOD = "#22c55e", BAD = "#f05252", MUTED = "#64748b";
+const N = D.labels.length, LAST = N - 1;
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ── number formatting (English digits, like the bot) ──
+const fmt = v => v == null ? "—" : Math.round(v).toLocaleString("en-US");
+const fmt1 = v => v == null ? "—" : (Math.round(v * 10) / 10).toLocaleString("en-US");
+const pct = v => v == null ? "—" : fmt1(v) + "%";
+function compact(v){
+  if (v == null) return "";
+  const a = Math.abs(v);
+  if (a >= 1e9) return (v / 1e9).toFixed(a >= 1e10 ? 0 : 1).replace(/\.0$/, "") + "B";
+  if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+  if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "K";
+  return String(Math.round(v * 10) / 10);
+}
+const sum = a => a.reduce((s, v) => s + (v || 0), 0);
+const avg = a => { const b = a.filter(v => v != null); return b.length ? sum(b) / b.length : null; };
+function change(now, before){ if (now == null || !before) return null; return 100 * (now - before) / before; }
+function deltaHtml(ch, invert, suffix){
+  if (ch == null || !isFinite(ch)) return '<span class="same">—</span>';
+  const good = invert ? ch < 0 : ch > 0;
+  const cls = Math.abs(ch) < 2 ? "same" : (good ? "up" : "down");
+  const arrow = Math.abs(ch) < 2 ? "＝" : (ch > 0 ? "▲" : "▼");
+  return `<span class="${cls}">${arrow} <span class="ltr">${Math.abs(ch).toFixed(0)}%</span>${suffix ? " " + suffix : ""}</span>`;
+}
+
+// ── scales ──
+function niceStep(range, ticks){
+  const raw = range / ticks, mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), r = raw / mag;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+}
+function yScale(min, max, ticks){
+  if (max === min){ max = max + (Math.abs(max) || 1); }
+  const step = niceStep(max - min, ticks);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const out = []; for (let v = lo; v <= hi + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return {lo, hi, ticks: out};
+}
+const NS = "http://www.w3.org/2000/svg";
+
+// ── the chart: line / bar / stacked bar, one y axis, hover crosshair + tooltip ──
+const charts = [];
+function chart(host, cfg){
+  const card = host.closest(".card");
+  host.innerHTML = "";
+  const series = cfg.series.filter(s => s.data.some(v => v != null && v !== 0) || cfg.keepEmpty);
+  if (!series.length){ host.innerHTML = '<div class="empty">برای این بازه داده‌ای ثبت نشده.</div>'; return; }
+  if (series.length > 1 || cfg.legend){
+    const lg = document.createElement("div"); lg.className = "legend";
+    lg.innerHTML = series.map(s => `<span><i class="${s.type === "line" || cfg.type === "line" ? "ln" : ""} ${s.dash ? "dash" : ""}" style="background:${s.color};color:${s.color}"></i>${esc(s.name)}</span>`).join("");
+    host.appendChild(lg);
+  }
+  const plot = document.createElement("div"); plot.className = "plot"; host.appendChild(plot);
+  const tip = document.createElement("div"); tip.className = "tip"; plot.appendChild(tip);
+  const labels = cfg.labels || D.labels, full = cfg.full || D.full, n = labels.length;
+  const draw = () => {
+    const W = Math.max(plot.clientWidth, 260), H = cfg.h || 210;
+    const m = {l: 44, r: 8, t: 10, b: 24};
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const stacked = cfg.type === "bar" && cfg.stack;
+    let lo = 0, hi = 0;
+    for (let i = 0; i < n; i++){
+      if (stacked){
+        let p = 0, q = 0; series.forEach(s => { const v = s.data[i] || 0; if (v >= 0) p += v; else q += v; });
+        hi = Math.max(hi, p); lo = Math.min(lo, q);
+      } else series.forEach(s => { const v = s.data[i]; if (v != null){ hi = Math.max(hi, v); lo = Math.min(lo, v); } });
+    }
+    if (cfg.max != null) hi = Math.max(hi, cfg.max);
+    if (cfg.minAuto && cfg.type === "line"){   // totals: zoom into the moving part
+      const vals = series.flatMap(s => s.data.filter(v => v != null));
+      lo = Math.min(...vals); hi = Math.max(...vals); const pad = (hi - lo) * .15 || hi * .05; lo -= pad; hi += pad;
+    }
+    const ys = yScale(lo, hi, 4);
+    const y = v => m.t + ih - (v - ys.lo) / (ys.hi - ys.lo) * ih;
+    const band = iw / n, x = i => m.l + band * (i + .5);
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    let s = `<defs>${series.map((sr, k) => `<linearGradient id="g${cfg.id}${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${sr.color}" stop-opacity=".28"/><stop offset="1" stop-color="${sr.color}" stop-opacity="0"/></linearGradient>`).join("")}</defs>`;
+    s += '<g class="grid">' + ys.ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join("") + "</g>";
+    s += ys.ticks.map(t => `<text class="axis" x="${m.l - 7}" y="${y(t) + 3.5}" text-anchor="end">${cfg.yfmt ? cfg.yfmt(t) : compact(t)}</text>`).join("");
+    if (ys.lo < 0) s += `<line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>`;
+    const every = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(iw / 58))));
+    for (let i = n - 1; i >= 0; i -= every) s += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(labels[i])}</text>`;
+    // bars
+    const bars = series.filter(sr => (sr.type || cfg.type) === "bar");
+    if (bars.length){
+      const groups = stacked ? 1 : bars.length;
+      const bw = Math.max(2, Math.min(34, band * .72 / groups));
+      for (let i = 0; i < n; i++){
+        let pos = 0, neg = 0;
+        const partial = cfg.partialLast && i === n - 1;
+        bars.forEach((sr, k) => {
+          const v = sr.data[i]; if (!v) return;
+          let y0, y1;
+          if (stacked){ if (v >= 0){ y0 = pos; pos += v; y1 = pos; } else { y0 = neg; neg += v; y1 = neg; } }
+          else { y0 = 0; y1 = v; }
+          const bx = stacked ? x(i) - bw / 2 : x(i) - bw * groups / 2 + bw * k;
+          let top = y(Math.max(y0, y1)), bot = y(Math.min(y0, y1));
+          const isTop = stacked ? (v >= 0 ? !bars.slice(k + 1).some(o => (o.data[i] || 0) > 0) : !bars.slice(k + 1).some(o => (o.data[i] || 0) < 0)) : true;
+          if (stacked && !isTop){ if (v >= 0) top += 1; else bot -= 1; }
+          if (stacked && k > 0){ if (v >= 0) bot -= 1; else top += 1; }
+          const h = Math.max(1, bot - top), r = isTop ? Math.min(4, bw / 2, h) : 0;
+          const col = sr.posneg ? (v >= 0 ? sr.posneg[0] : sr.posneg[1]) : sr.color;
+          const op = partial ? .5 : 1;
+          if (v >= 0) s += `<path d="M${bx},${bot}V${top + r}q0,-${r} ${r},-${r}H${bx + bw - r}q${r},0 ${r},${r}V${bot}Z" fill="${col}" opacity="${op}"/>`;
+          else s += `<path d="M${bx},${top}V${bot - r}q0,${r} ${r},${r}H${bx + bw - r}q${r},0 ${r},-${r}V${top}Z" fill="${col}" opacity="${op}"/>`;
+          if (!stacked && sr.bw === undefined) {}
+        });
+      }
+    }
+    // lines
+    series.filter(sr => (sr.type || cfg.type) === "line").forEach((sr, k) => {
+      const kk = series.indexOf(sr);
+      let d = "", started = false, firstI = -1, lastI = -1;
+      for (let i = 0; i < n; i++){
+        const v = sr.data[i];
+        if (v == null){ started = false; continue; }
+        d += (started ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); started = true;
+        if (firstI < 0) firstI = i; lastI = i;
+      }
+      if (!d) return;
+      if (sr.area && !sr.data.slice(firstI, lastI + 1).some(v => v == null))
+        s += `<path d="${d}L${x(lastI)},${y(Math.max(ys.lo, 0))}L${x(firstI)},${y(Math.max(ys.lo, 0))}Z" fill="url(#g${cfg.id}${kk})"/>`;
+      s += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${sr.dash ? 'stroke-dasharray="5 4"' : ""} ${sr.faint ? 'opacity=".55"' : ""}/>`;
+      if (!sr.dash && lastI >= 0) s += `<circle cx="${x(lastI)}" cy="${y(sr.data[lastI])}" r="4" fill="${sr.color}" stroke="#131a24" stroke-width="2"/>`;
+      // isolated points (a value between two gaps) still need a mark
+      for (let i = 0; i < n; i++) if (sr.data[i] != null && sr.data[i - 1] == null && sr.data[i + 1] == null && i !== lastI)
+        s += `<circle cx="${x(i)}" cy="${y(sr.data[i])}" r="3" fill="${sr.color}"/>`;
+    });
+    s += `<line class="guide" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="rgba(226,232,240,.35)" stroke-dasharray="3 3" style="display:none"/>`;
+    s += `<g class="hl"></g><rect class="hit" x="${m.l}" y="0" width="${iw}" height="${H}" fill="transparent"/>`;
+    svg.innerHTML = s;
+    plot.querySelectorAll("svg").forEach(e => e.remove());
+    plot.insertBefore(svg, tip);
+    const guide = svg.querySelector(".guide"), hl = svg.querySelector(".hl"), hit = svg.querySelector(".hit");
+    const move = ev => {
+      const r = svg.getBoundingClientRect();
+      const px = (ev.clientX - r.left) * (W / r.width);
+      const i = Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / band)));
+      guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.style.display = "";
+      hl.innerHTML = series.filter(sr => (sr.type || cfg.type) === "line" && sr.data[i] != null)
+        .map(sr => `<circle cx="${x(i)}" cy="${y(sr.data[i])}" r="4.5" fill="${sr.color}" stroke="#131a24" stroke-width="2"/>`).join("");
+      const rows = series.map(sr => [sr, sr.data[i]]).filter(([sr, v]) => v != null || !cfg.hideNull);
+      let html = `<div class="t">${esc(full[i] || labels[i])}${cfg.partialLast && i === n - 1 ? " · تا این لحظه" : ""}</div>`;
+      html += rows.map(([sr, v]) => `<div class="r"><span><i style="background:${sr.color}"></i>${esc(sr.name)}</span><b>${(sr.fmt || cfg.fmt || fmt)(v)}</b></div>`).join("");
+      if (stacked && series.length > 1) html += `<div class="r" style="border-top:1px solid var(--line);margin-top:4px;padding-top:3px"><span>جمع</span><b>${(cfg.fmt || fmt)(sum(series.map(sr => sr.data[i])))}</b></div>`;
+      if (cfg.extraTip) html += cfg.extraTip(i);
+      tip.innerHTML = html; tip.style.display = "block";
+      const tx = x(i) / W * r.width, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(r.width - tw, tx > r.width / 2 ? tx - tw - 14 : tx + 14)) + "px";
+      tip.style.top = "6px";
+    };
+    const leave = () => { tip.style.display = "none"; guide.style.display = "none"; hl.innerHTML = ""; };
+    hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
+    hit.addEventListener("pointerleave", leave);
+  };
+  draw(); charts.push(draw);
+  // table view (the accessible fallback, and handy for exact numbers)
+  if (card){
+    let tv = card.querySelector(".tview");
+    if (!tv){ tv = document.createElement("div"); tv.className = "tview"; card.appendChild(tv); }
+    tv.innerHTML = "<table><tr><th>روز</th>" + series.map(sr => `<th>${esc(sr.name)}</th>`).join("") + "</tr>" +
+      labels.map((l, i) => `<tr><td>${esc(full[i] || l)}</td>` + series.map(sr => `<td class="num">${(sr.fmt || cfg.fmt || fmt)(sr.data[i])}</td>`).join("") + "</tr>").reverse().join("") + "</table>";
+  }
+}
+let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => charts.forEach(f => f()), 120); });
+
+// a chart card with a header (title, explanation, table toggle)
+let cid = 0;
+function card(key, title, sub, cfg){
+  const el = document.querySelector(`[data-chart="${key}"]`); if (!el) return;
+  el.innerHTML = `<div class="ch-head"><div><h4>${esc(title)}</h4>${sub ? `<p>${sub}</p>` : ""}</div><button class="tbtn" type="button">جدول</button></div><div class="body"></div>`;
+  el.querySelector(".tbtn").onclick = e => { el.classList.toggle("show-table"); e.target.textContent = el.classList.contains("show-table") ? "نمودار" : "جدول"; };
+  cfg.id = "c" + (++cid);
+  chart(el.querySelector(".body"), cfg);
+}
+
+function hbars(el, rows, opts){
+  opts = opts || {};
+  if (!rows.length){ el.innerHTML = '<div class="empty">داده‌ای نیست.</div>'; return; }
+  const max = Math.max(...rows.map(r => r.value), 1), base = opts.base || null;
+  el.innerHTML = '<div class="hb">' + rows.map((r, i) => {
+    const w = 100 * r.value / max;
+    const extra = base ? ` <small>${pct(100 * r.value / base)}</small>` : (opts.share ? ` <small>${pct(100 * r.value / opts.share)}</small>` : "");
+    const col = r.color || opts.color || PAL[0];
+    return `<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="tr"><div class="br" style="width:${w.toFixed(1)}%;background:${col}"></div></div><div class="v">${(opts.fmt || fmt)(r.value)}${extra}</div>`;
+  }).join("") + "</div>";
+}
+
+function spark(vals, color){
+  const v = vals.map(x => x == null ? null : +x), ok = v.filter(x => x != null);
+  if (ok.length < 2) return "";
+  const lo = Math.min(...ok), hi = Math.max(...ok), W = 74, H = 28, n = v.length;
+  let d = "", st = false;
+  v.forEach((x, i) => { if (x == null){ st = false; return; } const px = (i / (n - 1)) * W, py = H - 3 - (hi === lo ? .5 : (x - lo) / (hi - lo)) * (H - 6); d += (st ? "L" : "M") + px.toFixed(1) + "," + py.toFixed(1); st = true; });
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+const A = D.activity, NW = D.new, M = D.money, R = D.retention, E = D.economy, AC = D.actions,
+      B = D.buttons, BT = D.battles, H = D.health, G = D.growth;
+
+// ── verdict ──
+const ICON = {bad: "!", warn: "؟", good: "✓", flat: "＝"};
+$("#verdict").innerHTML = D.verdict.length ? D.verdict.map(v =>
+  `<div class="vd ${v.level}"><div class="ic">${ICON[v.level]}</div><div><b>${esc(v.title)}</b><p>${esc(v.text)}</p></div></div>`).join("")
+  : '<div class="vd flat"><div class="ic">＝</div><div><b>هنوز داده‌ی کافی نیست</b><p>چند روز که بگذره، جمع‌بندی خودکار اینجا میاد.</p></div></div>';
+
+// ── KPI tiles ──
+const y1 = LAST - 1;                         // yesterday: the last whole day
+const wk = (a, end) => a.slice(Math.max(0, end - 6), end + 1);
+const newW = sum(wk(NW.total, y1)), newP = sum(wk(NW.total, y1 - 7));
+const hoursW = avg(wk(A.hours, y1)), hoursP = avg(wk(A.hours, y1 - 7));
+const kpis = [
+  {l: "فعال امروز (تا الان)", n: fmt(A.dau[LAST]), d: deltaHtml(change(A.dau[LAST], A.dau[y1])), sub: "نسبت به کل دیروز", sp: A.dau, c: PAL[0]},
+  {l: "میانگین فعال 7 روزه", n: fmt(A.avg7[y1]), d: deltaHtml(change(A.avg7[y1], A.avg7[y1 - 7])), sub: "نسبت به هفته‌ی قبل", sp: A.avg7, c: PAL[0]},
+  {l: "فعال هفته / ماه", n: `${fmt(D.kpi.wau)} <small>/ ${fmt(D.kpi.mau)}</small>`, d: `<span class="same">چسبندگی <span class="ltr">${pct(D.kpi.stickiness)}</span></span>`, sub: "میانگین روزانه ÷ فعال ماه"},
+  {l: "تازه‌وارد 7 روز", n: fmt(newW), d: deltaHtml(change(newW, newP)), sub: "نسبت به 7 روز قبلش", sp: NW.total, c: PAL[2]},
+  {l: "برگشت روز اول", n: pct(R.d1), d: `<span class="same">روز 3: <span class="ltr">${pct(R.d3)}</span> · روز 7: <span class="ltr">${pct(R.d7)}</span></span>`, sub: "میانگین 14 گروه اخیر", sp: NW.d1, c: PAL[6]},
+  {l: "ساعت بازی هر نفر در روز", n: fmt1(hoursW), d: deltaHtml(change(hoursW, hoursP)), sub: "میانگین 7 روز", sp: A.hours, c: PAL[4]},
+  {l: "فروش 7 روز (تومان)", n: fmt(M.w7.toman), d: deltaHtml(change(M.w7.toman, M.wp7.toman)), sub: `امروز ${fmt(M.today.toman)} · ${fmt(M.w7.buyers)} خریدار در هفته`, sp: M.toman, c: PAL[3]},
+  {l: "اشتراک فعال", n: fmt(M.subs), d: `<span class="same">${fmt(M.ever_buyers)} نفر تا حالا خرید کردن</span>`, sub: M.pending ? `${M.pending} رسید منتظر تأیید` : "رسید منتظری نیست"},
+];
+$("#kpis").innerHTML = kpis.map(k => `<div class="kpi"><div class="l">${k.l}</div><div class="n">${k.n}</div><div class="d">${k.d}</div><div class="sub">${k.sub || ""}</div>${k.sp ? spark(k.sp, k.c) : ""}</div>`).join("");
+
+// ── players ──
+card("dau", "بازیکن فعال روزانه", "هر بازیکنی که توی روز حداقل یه کار کرده. خط‌چین = میانگین 7 روزه (روند واقعی).",
+  {type: "line", partialLast: true, series: [
+    {name: "فعال روزانه", data: A.dau, color: PAL[0], area: true},
+    {name: "میانگین 7 روزه", data: A.avg7, color: "#cbd5e1", dash: true}]});
+card("new", "تازه‌واردها", "با دعوت دوستان در برابر بقیه (گروه‌ها، تبلیغ، جست‌وجو).",
+  {type: "bar", stack: true, partialLast: true, series: [
+    {name: "بدون دعوت", data: NW.organic, color: PAL[0]},
+    {name: "با دعوت", data: NW.invited, color: PAL[1]}]});
+const hh = Array.from({length: 24}, (_, i) => String(i));
+card("hourly", "بازیکن فعال ساعت به ساعت", "امروز در برابر دیروز — شلوغ‌ترین ساعت‌ها برای رویداد و پیام همگانی.",
+  {type: "line", labels: hh, full: hh.map(h => `ساعت ${h}:00`), series: [
+    {name: "امروز", data: D.hourly.now.map((v, i) => i <= D.hourly.upto ? v : null), color: PAL[0], area: true},
+    {name: "دیروز", data: D.hourly.before, color: "#94a3b8", dash: true}]});
+card("d1", "برگشت روز اول تازه‌واردها", "از تازه‌واردهای هر روز، چند درصد فرداش برگشتن. بالای 35% خوبه، زیر 25% یعنی شروع بازی مشکل داره.",
+  {type: "line", fmt: pct, yfmt: v => v + "%", series: [{name: "برگشت روز اول", data: NW.d1, color: PAL[6], area: true}]});
+card("hours", "ساعت بازی هر نفر", "به‌طور میانگین هر بازیکن فعال توی چند ساعتِ مختلفِ روز سر زده — عمق درگیری.",
+  {type: "line", fmt: fmt1, series: [{name: "ساعت در روز", data: A.hours, color: PAL[4], area: true}]});
+card("private", "کاربران پیوی و دکمه‌ها", "بازیکن‌هایی که توی چت خصوصی بات یا با دکمه‌ها بازی کردن (نه فقط گروه).",
+  {type: "bar", partialLast: true, series: [{name: "کاربر پیوی", data: A.private, color: PAL[2]}]});
+
+// ── retention ──
+(function(){
+  const c = R.cohorts;
+  const cell = v => v == null ? '<td class="na">—</td>' : `<td class="c" style="background:rgba(51,140,237,${(0.12 + Math.min(v, 70) / 70 * .78).toFixed(2)})">${fmt1(v)}%</td>`;
+  $("#cohorts").innerHTML = '<table class="heat"><tr><th>روز ورود</th><th>تعداد</th><th>روز 1</th><th>روز 3</th><th>روز 7</th></tr>' +
+    c.slice().reverse().map(r => `<tr><td title="${esc(r.full)}">${esc(r.full)}</td><td class="num">${fmt(r.new)}</td>${cell(r.d1)}${cell(r.d3)}${cell(r.d7)}</tr>`).join("") +
+    `<tr><th>میانگین</th><th></th>${cell(R.d1)}${cell(R.d3)}${cell(R.d7)}</tr></table>`;
+  const top = R.funnel[0] ? R.funnel[0].value : 0;
+  hbars($("#funnel"), R.funnel.map((f, i) => ({name: f.name, value: f.value, color: PAL[0]})), {base: top});
+  const rc = R.recent || {};
+  if (rc.total) $("#funnel-recent").innerHTML = `تازه‌واردهای 30 روز اخیر (${fmt(rc.total)} نفر): سطح 3 <b class="ltr">${pct(100 * rc.l3 / rc.total)}</b> · سطح 5 <b class="ltr">${pct(100 * rc.l5 / rc.total)}</b> · سطح 10 <b class="ltr">${pct(100 * rc.l10 / rc.total)}</b>`;
+  const bt = sum(R.buckets.map(b => b.value));
+  hbars($("#buckets"), R.buckets.map(b => ({name: b.name, value: b.value, color: PAL[2]})), {share: bt});
+  const ch = R.churn, tot = Math.max(ch.prev7, 1);
+  $("#churn").innerHTML = `<div class="mini">
+      <div class="stat"><div class="n">${fmt(ch.prev7)}</div><div class="l">فعال هفته‌ی قبل</div></div>
+      <div class="stat"><div class="n" style="color:#6ee79a">${fmt(ch.kept)}</div><div class="l">موندن (${pct(100 * ch.kept / tot)})</div></div>
+      <div class="stat"><div class="n" style="color:#ff8a8a">${fmt(ch.lost)}</div><div class="l">رفتن (${pct(100 * ch.lost / tot)})</div></div>
+      <div class="stat"><div class="n" style="color:#9cc2ff">${fmt(ch.came)}</div><div class="l">جدید یا برگشتی این هفته</div></div></div>
+    <div class="split"><div style="flex:${ch.kept};background:${PAL[5]}"></div><div style="flex:${ch.lost};background:${PAL[7]}"></div></div>
+    <div class="legend"><span><i style="background:${PAL[5]}"></i>موندن</span><span><i style="background:${PAL[7]}"></i>رفتن</span></div>`;
+})();
+
+// ── money ──
+$("#money-tiles").innerHTML = [
+  ["امروز", fmt(M.today.toman), `${M.today.n} خرید`], ["دیروز", fmt(M.yday.toman), `${M.yday.n} خرید`],
+  ["7 روز", fmt(M.w7.toman), deltaHtml(change(M.w7.toman, M.wp7.toman), false, "از هفته‌ی قبل")],
+  ["30 روز", fmt(M.w30.toman), `${fmt(M.w30.buyers)} خریدار`],
+  ["درآمد هر خریدار (30 روز)", fmt(M.arppu30), "تومان"], ["نرخ خرید", pct(M.conv30), `از ${fmt(M.mau)} فعال ماه`],
+  ["اشتراک / بسته (بازه)", `${compact(M.split.sub)} / ${compact(M.split.pack)}`, `${M.split.sub_n} اشتراک · ${M.split.pack_n} بسته`],
+  ["رسید منتظر", fmt(M.pending), M.pending ? '<span class="down">باید بررسی بشه</span>' : "همه بررسی شدن"],
+].map(t => `<div class="stat"><div class="n">${t[1]}</div><div class="l">${t[0]}</div><div class="l">${t[2]}</div></div>`).join("");
+card("revenue", "درآمد روزانه (تومان)", "اشتراک‌ها در برابر بسته‌های الماس/طلا.",
+  {type: "bar", stack: true, partialLast: true, series: [
+    {name: "بسته", data: M.pack, color: PAL[3]}, {name: "اشتراک", data: M.sub, color: PAL[6]}]});
+card("purchases", "تعداد خرید روزانه", "خریدهای تأییدشده.",
+  {type: "bar", partialLast: true, series: [{name: "خرید", data: M.count, color: PAL[3]}]});
+
+// ── economy ──
+const RES = {diamonds: "الماس", coins: "طلا", dna: "دی‌ان‌ای"};
+function srcChart(f){
+  const ss = E.sources[f] || [];
+  const host = $("#src-chart");
+  chart(host, {id: "src" + f, type: "bar", stack: true, partialLast: true, legend: true,
+    series: ss.map((s, i) => ({name: s.name, data: s.data, color: s.key === "_other" ? MUTED : PAL[i % 8]}))});
+  const tot = sum(ss.map(s => s.total));
+  $("#share-sub").textContent = `${RES[f]} — جمع ${fmt(tot)} در ${N} روز`;
+  hbars($("#src-share"), ss.map((s, i) => ({name: s.name, value: s.total, color: s.key === "_other" ? MUTED : PAL[i % 8]})), {share: tot, fmt: compact});
+}
+document.querySelectorAll("#src-tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#src-tabs button").forEach(o => o.classList.toggle("on", o === b)); srcChart(b.dataset.f);
+});
+srcChart("diamonds");
+const snapNote = E.diamonds.some(v => v == null) ? " روزهایی که عکس‌برداری ساعتی نبوده خالی‌ان." : "";
+card("eco_diamonds", "کل الماس در دست بازیکن‌ها", "اگه تند بالا بره یعنی الماس زیادی پخش می‌شه و ارزشش کم می‌شه." + snapNote,
+  {type: "line", minAuto: true, series: [{name: "الماس", data: E.diamonds, color: PAL[6], area: true}]});
+card("eco_coins", "کل طلا در دست بازیکن‌ها", "روند تورم طلا." + snapNote,
+  {type: "line", minAuto: true, series: [{name: "طلا", data: E.coins, color: PAL[3], area: true}]});
+card("eco_dna", "کل دی‌ان‌ای در دست بازیکن‌ها", "" + snapNote,
+  {type: "line", minAuto: true, series: [{name: "دی‌ان‌ای", data: E.dna, color: PAL[2], area: true}]});
+card("net_diamonds", "تولید و مصرف الماس در روز", "تولید = جمع همه‌ی منبع‌ها؛ تغییر خالص = فرق کل الماس با دیروز (منفی یعنی بیشتر خرج شده تا تولید).",
+  {type: "bar", series: [
+    {name: "تولید", data: E.minted.diamonds, color: PAL[6]},
+    {name: "تغییر خالص", data: E.net.diamonds, color: PAL[2], posneg: [PAL[2], PAL[7]]}]});
+$("#holdings").innerHTML = `<div class="scroll"><table><tr><th></th><th>میانگین</th><th>میانه</th><th>کل بازی</th><th>تغییر از 7 روز قبل</th></tr>` +
+  [["طلا", "coins"], ["الماس", "diamonds"], ["دی‌ان‌ای", "dna"]].map(([nm, k]) => {
+    const wa = M.week_ago ? M.week_ago[k] : null;
+    return `<tr><td>${nm}</td><td class="num">${fmt(M.avg[k])}</td><td class="num">${fmt(M.median[k])}</td><td class="num">${compact(M.totals[k])}</td><td>${deltaHtml(change(M.totals[k], wa), true)}</td></tr>`;
+  }).join("") + `</table></div><p class="hint" style="margin:10px 0 0">${fmt(M.active7)} بازیکن فعال 7 روز اخیر. رشد کمتر = اقتصاد سالم‌تر.</p>`;
+
+(function(){
+  const sp = E.spikes || [], L = E.spike_limits;
+  $("#spike-sub").textContent = `یک بازیکن، یک منبع، یک روز: بیشتر از ${compact(L.diamonds)} الماس، ${compact(L.coins)} طلا یا ${compact(L.dna)} دی‌ان‌ای. باگ، هک یا شارژ دستی بزرگ — این‌ها توی نمودارهای بالا حساب نشدن.`;
+  if (!sp.length){ $("#spikes").innerHTML = '<div class="empty">توی این بازه هیچ دریافت غیرعادی‌ای نبوده.</div>'; return; }
+  $("#spike-card").classList.add("danger-zone");
+  $("#spikes").innerHTML = '<table><tr><th>روز</th><th>بازیکن</th><th>شناسه</th><th>منبع</th><th>الماس</th><th>طلا</th><th>دی‌ان‌ای</th></tr>' +
+    sp.map(r => `<tr><td class="num">${esc(r.day)}</td><td>${esc(r.name)}${r.banned ? ' <span class="pill off">مسدود</span>' : ""}</td><td class="num"><a href="../players/?q=${r.user_id}">${r.user_id}</a></td><td>${esc(r.source_label)}</td><td class="num">${r.diamonds ? fmt(r.diamonds) : "—"}</td><td class="num">${r.coins ? compact(r.coins) : "—"}</td><td class="num">${r.dna ? compact(r.dna) : "—"}</td></tr>`).join("") + "</table>";
+})();
+
+// ── actions ──
+card("actions", "فعالیت‌های روزانه", "تعداد کارهایی که بازیکن‌ها انجام دادن، 7 فعالیت اصلی جدا.",
+  {type: "bar", stack: true, partialLast: true, series: AC.series.map((s, i) => ({name: s.name, data: s.data, color: s.key === "_other" ? MUTED : PAL[i % 8]}))});
+card("per_player", "فعالیت به ازای هر بازیکن", "کل فعالیت‌ها تقسیم بر بازیکن فعال — اگه پایین بیاد یعنی بازیکن‌ها کمتر درگیرن.",
+  {type: "line", fmt: fmt1, series: [{name: "فعالیت هر نفر", data: AC.per_player, color: PAL[1], area: true}]});
+$("#action-table").innerHTML = '<table><tr><th>فعالیت</th><th>این هفته</th><th>هفته‌ی قبل</th><th>تغییر</th></tr>' +
+  AC.table.filter(r => r.week || r.prev).map(r => `<tr><td>${esc(r.name)}</td><td class="num">${fmt(r.week)}</td><td class="num">${fmt(r.prev)}</td><td>${deltaHtml(change(r.week, r.prev))}</td></tr>`).join("") + "</table>";
+card("clicks", "کل ضربه روی دکمه‌ها", "هر کلیک روی دکمه‌های بات در روز.",
+  {type: "bar", partialLast: true, series: [{name: "کلیک", data: B.per_day, color: PAL[0]}]});
+$("#clicks-sub").textContent = `جمع ${fmt(B.week_total)} کلیک در 7 روز`;
+hbars($("#top-buttons"), B.top.map(r => ({name: r.name, value: r.value, color: PAL[0]})), {share: B.week_total});
+hbars($("#low-menus"), B.low_menus.map(r => ({name: r.name, value: r.value, color: PAL[7]})));
+
+// ── battles ──
+card("battles", "تعداد نبردها", "حمله‌های آرنا و گروه در روز.",
+  {type: "bar", partialLast: true, series: [{name: "نبرد", data: BT.count, color: PAL[7]}]});
+card("battle_players", "بازیکن‌هایی که جنگیدن", "تعداد حمله‌کننده‌های متفاوت در روز.",
+  {type: "line", series: [{name: "جنگجو", data: BT.players, color: PAL[1], area: true}]});
+card("battle_win", "درصد برد حمله‌کننده و حریف ربات", "اگه برد خیلی بالا باشه نبردها بی‌هیجانه؛ حریف ربات زیاد یعنی بازیکن واقعی کم پیدا می‌شه.",
+  {type: "line", fmt: pct, yfmt: v => v + "%", max: 100, series: [
+    {name: "برد حمله‌کننده", data: BT.win, color: PAL[5]}, {name: "حریف ربات", data: BT.fake, color: PAL[4], dash: true}]});
+card("battle_loot", "طلای غارت‌شده در نبردها", "",
+  {type: "bar", partialLast: true, series: [{name: "غارت", data: BT.loot, color: PAL[3]}]});
+
+// ── growth ──
+(function(){
+  const rf = G.referral, gr = G.groups, al = G.alliances, nb = G.newbie || {}, du = G.duels || {}, wr = G.wars || {};
+  const st = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $("#g-ref").innerHTML = `<div class="mini">${st(fmt(rf.new7), `دعوتی از ${fmt(rf.all7)} تازه‌وارد`)}${st(pct(rf.all7 ? 100 * rf.new7 / rf.all7 : null), "سهم دعوت")}
+    ${st(`${fmt(rf.grown30)} <small style="font-size:12px;color:var(--muted)">/ ${fmt(rf.joined30)}</small>`, "دعوتی‌هایی که پیشرفت کردن (30 روز)")}</div>` +
+    (rf.top.length ? '<p class="hint" style="margin:14px 0 6px">بهترین دعوت‌کننده‌ها</p><div id="g-top"></div>' : "");
+  if (rf.top.length) hbars($("#g-top"), rf.top.map(t => ({name: t[0], value: t[1], color: PAL[1]})));
+  $("#g-groups").innerHTML = `<div class="mini">${st(fmt(gr.total), "گروه")}${st(fmt(gr.new7), "گروه جدید")}${st(fmt(gr.active7), "گروه فعال (3+ نفر)")}
+    ${st(fmt(gr.added7), "اضافه‌شده با دعوت")}${st(fmt(al.total), "اتحاد")}${st(fmt(al.home), "اتحاد با گروه خانه")}${st(fmt(al.members), "عضو اتحاد")}${st(fmt(wr.n), "جنگ اتحاد")}</div>`;
+  $("#g-newbie").innerHTML = `<p class="hint" style="margin:0 0 8px">تقویم تازه‌وارد: چند نفر به روز 1، 3 و 7 رسیدن</p><div id="g-nb"></div>
+    <div class="mini" style="margin-top:14px">${st(fmt(du.links), "لینک چالش ساخته‌شده")}${st(fmt(du.runs), "چالش بازی‌شده")}${st(fmt(du.won), "چالش برده‌شده")}${st(fmt(du.newcomers), "تازه‌وارد از چالش")}</div>`;
+  hbars($("#g-nb"), [{name: "واجد شرایط", value: nb.eligible || 0}, {name: "روز 1", value: nb.d1 || 0}, {name: "روز 3", value: nb.d3 || 0}, {name: "روز 7", value: nb.d7 || 0}], {base: nb.eligible || 1, color: PAL[2]});
+})();
+
+// ── health ──
+card("errors", "خطاهای مینی‌اپ", "خطای سرور (کد API کرش کرده) و خطای مرورگر بازیکن. صفر ایده‌آله.",
+  {type: "bar", stack: true, partialLast: true, series: [
+    {name: "سرور", data: H.server, color: PAL[7]}, {name: "مرورگر", data: H.client, color: PAL[3]}]});
+$("#err-list").innerHTML = H.common.length ? '<table class="err-list"><tr><th>نوع</th><th>کجا</th><th>پیام</th><th>تعداد</th></tr>' +
+  H.common.map(e => `<tr><td>${e.kind === "server" ? "سرور" : "مرورگر"}</td><td class="num" style="direction:ltr">${esc(e.where)}</td><td class="msg" title="${esc(e.message)}">${esc(e.message)}</td><td class="num">${fmt(e.n)}</td></tr>`).join("") + "</table>"
+  : '<div class="empty">هفته‌ی اخیر هیچ خطایی ثبت نشده.</div>';
+})();
+</script>
+{% endblock %}
