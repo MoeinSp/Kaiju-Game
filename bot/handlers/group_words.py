@@ -122,20 +122,8 @@ def _creature_card(user, creature, equipped, slots) -> tuple[str, InlineKeyboard
         f"{get_emoji('atk')} قدرت کل: <code>{combat_rating(stats):,}</code>",
         f"{get_emoji('diamond_box')} تجهیزات: <code>{filled}</code>/<code>{len(slots)}</code> جایگاه پر",
     ]
-    rows = [
-        [
-            btn("ارتقا", emoji_key="btn_upgrade", style=BUILD, url=f"https://t.me/{BOT_USERNAME}?start=upgrade"),
-            btn("تجهیزات", emoji_key="btn_inventory", style=NAV, callback_data=_scoped("equipment", user.id)),
-        ],
-        [
-            btn("کلکسیون", emoji_key="btn_collection", style=NAV, callback_data=_scoped("collection", user.id)),
-            btn("تغذیه", emoji_key="btn_feed", style=BUILD, url=f"https://t.me/{BOT_USERNAME}?start=feed"),
-        ],
-        [
-            _pm_button("ورود به بازی (پیوی)", emoji_key="btn_creature", start_param="group"),
-        ],
-    ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    # no buttons on the group «هیولا» card (owner, 2026-12-03): it is a read-only card
+    return "\n".join(lines), None
 
 
 def _equipment_card(user, creature, slots) -> tuple[str, InlineKeyboardMarkup]:
