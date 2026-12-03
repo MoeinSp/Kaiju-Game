@@ -93,14 +93,14 @@
       return '<div style="color:' + color + '"><span class="ic">' + K.ic(icon) + '</span><span class="t">' + title + (small ? "<small>" + small + "</small>" : "") + '</span><span class="v">' + amountsHtml + "</span></div>";
     }
     if (r.won) {
-      rows += row("gift", "var(--gold)", "غنیمت", K.amounts({ coins: r.coins, dna: r.dna }) || K.n(0));
-      if (r.plunder.coins || r.plunder.dna) rows += row("building", "var(--warn)", "از معدن‌های حریف", K.amounts(r.plunder));
+      // the rival's mines are part of the loot — one line (owner, 2026-12-03)
+      rows += row("gift", "var(--gold)", "غنیمت", K.amounts({ coins: r.coins + (r.plunder.coins || 0), dna: r.dna + (r.plunder.dna || 0) }) || K.n(0));
       if (r.league.coins || r.league.dna) rows += row("medal", "var(--cup)", "پاداش لیگ " + K.esc(r.league.name), K.amounts(r.league));
     }
     rows += row("trophy", "var(--cup)", "کاپ", '<span class="' + (r.cup_delta >= 0 ? "t-good" : "t-bad") + '">' + signed(r.cup_delta) + "</span>",
       "الان " + K.n(r.new_cup) + (r.weak_loss ? " · هیولات زیر " + K.n(r.fair_pct) + "٪ قوی‌ترین هیولات بود؛ کاپ کسی عوض نشد" : ""));
     var chest = r.chest ? '<button class="panel ar-won-chest mt" data-act="to-chests"><img src="' + (r.chest.img || "") + '" alt=""><span class="grow"><b>جعبه‌ی جدید: ' + K.esc(r.chest.name) + '</b><small class="muted">جایگاه ' + K.n(r.chest.slot) + " — برو بازش کن</small></span>" + K.ic("chevron") + "</button>"
-      : r.slots_full ? '<div class="callout warn mt">' + K.ic("chest") + "<div>جایگاه‌های جعبه‌ات پر بود؛ جعبه‌ی جدیدی نگرفتی.</div></div>" : "";
+      : "";
     var missions = r.missions.length ? '<div class="h2">' + K.ic("calcheck") + 'مأموریت‌های کامل‌شده</div><div class="panel list">' + r.missions.map(function (m) {
       return '<div style="color:var(--good)"><span class="ic">' + K.ic("check") + '</span><span class="t">' + K.esc(m.label) + "<small>" + (m.weekly ? "هفتگی" : "روزانه") + '</small></span><span class="v">' + K.amounts(m) + "</span></div>";
     }).join("") + "</div>" : "";

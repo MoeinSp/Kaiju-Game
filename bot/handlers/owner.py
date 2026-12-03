@@ -428,6 +428,7 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             ],
             [btn("شارژ همگانی خودکار", emoji_key="btn_gift", style=ADMIN, callback_data="admin_menu:autogift")],
             [btn("خطاهای مینی‌اپ", emoji_key="btn_report", style=ADMIN, callback_data="admin_menu:app_errors")],
+            [btn("ساعت غول سرگردان", emoji_key="btn_worldboss", style=ADMIN, callback_data="admin_menu:wboss_times")],
             [
                 btn("تخفیف همگانی", emoji_key="btn_gift", style=ADMIN, callback_data="admin_menu:global_sale"),
                 btn("تخفیف اشتراک", emoji_key="btn_vip", style=ADMIN, callback_data="admin_menu:sub_discount"),
@@ -568,6 +569,58 @@ async def autobackup_set_callback(update: Update, context: ContextTypes.DEFAULT_
     await run_db(botconfig.set_backup_interval, hours)
     await query.answer("ذخیره شد." if hours else "خاموش شد.")
     await autobackup_panel(update, context)
+
+
+# ── world boss: fixed daily times ─────────────────────────────────────────────
+def _wboss_times_state_sync():
+    from game import worldboss
+
+    return worldboss.format_times(), worldboss.next_spawn_at(), worldboss.current_boss() is not None
+
+
+def _wboss_times_markup(times: str, nxt, active: bool) -> tuple[str, InlineKeyboardMarkup]:
+    from game import worldboss
+
+    lines = [
+        "👹 <b>ساعت غول سرگردان</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"🕒 ساعت‌های هر روز: <b>{times}</b>",
+        f"⏳ هر غول <code>{worldboss.DURATION_MINUTES}</code> دقیقه می‌مونه.",
+    ]
+    if active:
+        lines.append("🟢 الان یه غول فعاله.")
+    if nxt is not None:
+        lines.append(f"➡️ غول بعدی: <code>{timezone.localtime(nxt):%Y-%m-%d %H:%M}</code>")
+    lines += ["", "<i>ساعت‌ها به وقت تهران‌ان و توی صفحه‌ی غول به بازیکن‌ها نشون داده می‌شن؛ "
+              "برای اومدن غول دیگه پیام فرستاده نمی‌شه.</i>"]
+    rows = [
+        [btn("تغییر ساعت‌ها", emoji_key="btn_settings", style=PRIMARY, callback_data="admin_menu:wboss_times_set")],
+        [back_btn("admin_menu:admin_home", "بازگشت به پنل ادمین")],
+    ]
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def wboss_times_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _is_admin(update):
+        return
+    text, keyboard = _wboss_times_markup(*await run_db(_wboss_times_state_sync))
+    if update.callback_query:
+        await safe_edit_message_text(update.callback_query, text, parse_mode="HTML", reply_markup=keyboard)
+    else:
+        await update.effective_message.reply_text(text, parse_mode="HTML", reply_markup=keyboard)
+
+
+async def wboss_times_set_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _is_admin(update):
+        return
+    context.user_data[AWAITING_ADMIN_KEY] = {"action": "wboss_times"}
+    await update.effective_message.reply_text(
+        "🕒 ساعت‌های غول رو بفرست (به وقت تهران، با فاصله یا کاما).\n"
+        "مثال: <code>17:00 21:00</code> یا <code>13:30, 18, 22:15</code>\n"
+        f"<i>حداکثر 6 بار در روز؛ فاصله‌ی دو غول حداقل 30 دقیقه.</i>",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("admin_menu:wboss_times", "انصراف")]]),
+    )
 
 
 # ── cheat-finder ──────────────────────────────────────────────────────────────
@@ -6099,6 +6152,19 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         await message.reply_text(f"{get_emoji('confirm')} سقف خرید ثبت شد.\n\n" + text_out, parse_mode="HTML", reply_markup=keyboard)
         return
 
+    if action == "wboss_times":
+        from game import worldboss
+
+        try:
+            await run_db(worldboss.set_spawn_times, text)
+        except GameError as exc:
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(f"{get_emoji('warning')} {exc}\nدوباره بفرست.", parse_mode="HTML")
+            return
+        text_out, keyboard = _wboss_times_markup(*await run_db(_wboss_times_state_sync))
+        await message.reply_text("✅ ساعت‌های غول ذخیره شد.\n\n" + text_out, parse_mode="HTML", reply_markup=keyboard)
+        return
+
     if action == "energy_cost":
         digits = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
         if not digits.isdigit() or int(digits) <= 0:
@@ -6619,6 +6685,8 @@ _ADMIN_MENU_ACTIONS.update(
         "gift_all": gift_all_start,
         "autogift": autogift_panel,
         "app_errors": app_errors_panel,
+        "wboss_times": wboss_times_panel,
+        "wboss_times_set": wboss_times_set_start,
         "sub_discount": _sub_discount_panel,
         "global_sale": _global_sale_panel,
         "autogift_toggle": autogift_toggle,

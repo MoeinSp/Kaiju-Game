@@ -33,12 +33,12 @@ _AWAIT_KEY = "breeding_parent_a"
 def _format_remaining(seconds: float) -> str:
     seconds = max(0, int(seconds))
     hours, rem = divmod(seconds, 3600)
-    minutes, _ = divmod(rem, 60)
+    minutes, secs = divmod(rem, 60)
     if hours:
-        return f"{hours} ساعت و {minutes} دقیقه"
+        return f"{hours} ساعت" + (f" و {minutes} دقیقه" if minutes else "")
     if minutes:
         return f"{minutes} دقیقه"
-    return "چند لحظه"
+    return f"{max(1, secs)} ثانیه"
 
 
 def _panel_sync(tg_user):

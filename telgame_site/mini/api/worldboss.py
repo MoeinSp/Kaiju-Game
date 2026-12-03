@@ -6,8 +6,8 @@ Nothing to carry between requests: the boss, the player's hits and damage are ro
 and the boss, spends 1 energy and counts the hit (3 per boss) in one transaction — a repeated
 request is simply the next hit, or a refusal once the three are used.
 
-The EXACT time of the next boss is a surprise in the bot («زمان دقیقش غافل‌گیریه»), so the
-panel only names the window it falls in — the timestamp never leaves the server.
+The boss comes at fixed daily times (set from the admin panel), so the panel names the next
+one and the seconds until it.
 """
 
 from __future__ import annotations
@@ -30,14 +30,12 @@ def _name(value) -> str:
 
 
 def _next_window(moment) -> dict | None:
-    """«امروز/فردا بین ساعت X تا Y» — the same reading as the bot's panel."""
-    if moment is None:
+    """«امروز/فردا ساعت HH:MM» + the seconds until it — the same reading as the bot's panel."""
+    if moment is None or moment <= timezone.now():
         return None
     local = timezone.localtime(moment)
-    window = next((w for w in worldboss.SPAWN_WINDOWS if w[0] <= local.hour < w[1]), None)
-    if window is None:
-        return None
-    return {"today": local.date() == timezone.localdate(), "from": window[0], "to": window[1]}
+    return {"today": local.date() == timezone.localdate(), "at": local.strftime("%H:%M"),
+            "in": int((moment - timezone.now()).total_seconds())}
 
 
 def _rules() -> dict:
@@ -46,7 +44,7 @@ def _rules() -> dict:
     return {
         "hits": worldboss.HITS_PER_PLAYER, "energy_cost": worldboss.ENERGY_COST,
         "minutes": worldboss.DURATION_MINUTES,
-        "windows": [{"from": a, "to": b} for a, b in worldboss.SPAWN_WINDOWS],
+        "times": worldboss.format_times(),
         "milestones": [{"pct": int(round(need * 100)), "chest": _name(ARENA_CHEST_TIERS[tier]["name"])}
                        for need, tier in worldboss.MILESTONES],
         "kill_diamonds_all": worldboss.KILL_DIAMONDS_ALL,

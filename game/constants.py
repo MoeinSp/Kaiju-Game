@@ -1842,31 +1842,29 @@ def arena_loot_roll(cup: int) -> tuple[int, int]:
 
 # ── Arena leagues ───────────────────────────────────────────────────────────
 # Cup 0 → 5000 is split into named tiers (Bronze … Champion). Each WINNING arena
-# raid pays a flat league bonus on top of the loot, rising with the tier — Bronze I
-# is 100🪙/5🧬, the top league (Champion) is 2,000🪙/100🧬 per win. `min_cup` is the
-# floor to BE in that league (list is ascending; league_for_cup walks from the top).
+# raid pays a flat league bonus on top of the loot, rising with the tier. Owner's table
+# (2026-12-03): the top league pays 20,000🪙 / 1,000🧬 per win and the rest follow the same
+# curve (cup ~2,000 ≈ 6-8k gold); DNA is gold ÷ 20. These are FINAL per-win numbers —
+# the old ×ENERGY_REBASE step is not applied to them any more. `min_cup` is the floor to
+# BE in that league (list is ascending; league_for_cup walks from the top).
 LEAGUES = [
-    {"min_cup": 0,    "key": "bronze_1",  "emoji": "🥉", "name": "برنز I",    "coins": 50,   "dna": 3},
-    {"min_cup": 200,  "key": "bronze_2",  "emoji": "🥉", "name": "برنز II",   "coins": 60,   "dna": 3},
-    {"min_cup": 400,  "key": "bronze_3",  "emoji": "🥉", "name": "برنز III",  "coins": 70,   "dna": 4},
-    {"min_cup": 650,  "key": "silver_1",  "emoji": "🥈", "name": "نقره I",    "coins": 90,   "dna": 5},
-    {"min_cup": 900,  "key": "silver_2",  "emoji": "🥈", "name": "نقره II",   "coins": 110,  "dna": 7},
-    {"min_cup": 1150, "key": "silver_3",  "emoji": "🥈", "name": "نقره III",  "coins": 140,  "dna": 8},
-    {"min_cup": 1450, "key": "gold_1",    "emoji": "🥇", "name": "طلا I",     "coins": 175,  "dna": 10},
-    {"min_cup": 1750, "key": "gold_2",    "emoji": "🥇", "name": "طلا II",    "coins": 215,  "dna": 13},
-    {"min_cup": 2050, "key": "gold_3",    "emoji": "🥇", "name": "طلا III",   "coins": 260,  "dna": 15},
-    {"min_cup": 2400, "key": "plat_1",    "emoji": "💠", "name": "پلاتین I",  "coins": 325,  "dna": 19},
-    {"min_cup": 2750, "key": "plat_2",    "emoji": "💠", "name": "پلاتین II", "coins": 400,  "dna": 23},
-    {"min_cup": 3100, "key": "diamond_1", "emoji": "💎", "name": "الماس I",   "coins": 475,  "dna": 28},
-    {"min_cup": 3450, "key": "diamond_2", "emoji": "💎", "name": "الماس II",  "coins": 575,  "dna": 33},
-    {"min_cup": 3850, "key": "master",    "emoji": "🔮", "name": "استاد",     "coins": 700,  "dna": 39},
-    {"min_cup": 4300, "key": "legend",    "emoji": "🏵", "name": "اسطوره",    "coins": 850,  "dna": 45},
-    {"min_cup": 4750, "key": "champion",  "emoji": "👑", "name": "قهرمان",    "coins": 1000, "dna": 50},
+    {"min_cup": 0,    "key": "bronze_1",  "emoji": "🥉", "name": "برنز I",    "coins": 600,    "dna": 30},
+    {"min_cup": 200,  "key": "bronze_2",  "emoji": "🥉", "name": "برنز II",   "coins": 1_000,  "dna": 50},
+    {"min_cup": 400,  "key": "bronze_3",  "emoji": "🥉", "name": "برنز III",  "coins": 1_500,  "dna": 75},
+    {"min_cup": 650,  "key": "silver_1",  "emoji": "🥈", "name": "نقره I",    "coins": 2_200,  "dna": 110},
+    {"min_cup": 900,  "key": "silver_2",  "emoji": "🥈", "name": "نقره II",   "coins": 3_000,  "dna": 150},
+    {"min_cup": 1150, "key": "silver_3",  "emoji": "🥈", "name": "نقره III",  "coins": 3_900,  "dna": 195},
+    {"min_cup": 1450, "key": "gold_1",    "emoji": "🥇", "name": "طلا I",     "coins": 5_000,  "dna": 250},
+    {"min_cup": 1750, "key": "gold_2",    "emoji": "🥇", "name": "طلا II",    "coins": 6_500,  "dna": 325},
+    {"min_cup": 2050, "key": "gold_3",    "emoji": "🥇", "name": "طلا III",   "coins": 7_800,  "dna": 390},
+    {"min_cup": 2400, "key": "plat_1",    "emoji": "💠", "name": "پلاتین I",  "coins": 9_200,  "dna": 460},
+    {"min_cup": 2750, "key": "plat_2",    "emoji": "💠", "name": "پلاتین II", "coins": 10_700, "dna": 535},
+    {"min_cup": 3100, "key": "diamond_1", "emoji": "💎", "name": "الماس I",   "coins": 12_300, "dna": 615},
+    {"min_cup": 3450, "key": "diamond_2", "emoji": "💎", "name": "الماس II",  "coins": 14_000, "dna": 700},
+    {"min_cup": 3850, "key": "master",    "emoji": "🔮", "name": "استاد",     "coins": 16_000, "dna": 800},
+    {"min_cup": 4300, "key": "legend",    "emoji": "🏵", "name": "اسطوره",    "coins": 18_000, "dna": 900},
+    {"min_cup": 4750, "key": "champion",  "emoji": "👑", "name": "قهرمان",    "coins": 20_000, "dna": 1_000},
 ]
-# the flat per-WIN league bonus is paid per attack → ×ENERGY_REBASE
-for _lg in LEAGUES:
-    _lg["coins"] = round(_lg["coins"] * ENERGY_REBASE)
-    _lg["dna"] = round(_lg["dna"] * ENERGY_REBASE)
 
 
 def league_for_cup(cup: int) -> dict:

@@ -1,14 +1,17 @@
-"""«👹 غول سرگردان» — a server-wide boss that shows up twice a day for 30 minutes.
+"""«👹 غول سرگردان» — a server-wide boss that shows up at fixed times each day for 30 minutes.
 
 Everyone fights the SAME boss (shared HP), each player has a few hits per boss, and if
 the server brings it down together every participant is rewarded. It's the «come now»
 moment of the day: short, collective, and usable by a solo player with no alliance.
 
-How it runs (no dedicated scheduler — the 5-minute notification job calls tick()):
+How it runs:
 
-* WorldBossState.next_spawn_at holds the next appearance: a random minute inside the
-  next window (SPAWN_WINDOWS, Asia/Tehran). When it's due, tick() spawns a boss and
-  returns the announcement DMs for recently-active players.
+* The boss comes at FIXED daily times (WorldBossState.spawn_times, Asia/Tehran, set from
+  the admin panel; owner's call 2026-12-03 — it used to be a random minute inside a window
+  plus a DM to everyone). The times are shown in the panel, so no spawn DM is sent any more.
+* WorldBossState.next_spawn_at holds the next one. A 20-second bot job calls spawn_due(),
+  so the boss is up on the minute; the 5-minute notification job calls tick() to settle
+  finished bosses (their reward DMs) and as a fallback spawner.
 * A hit costs 1 energy. Damage = the active creature's power (the same number every card
   shows), ×1.20 with the element advantage over the boss — the game's one element rule.
   No random swing (removed 2026-10-16): equal power always deals equal damage, and a tie
@@ -40,8 +43,10 @@ from game.creature import GameError, creature_power
 DURATION_MINUTES = 30
 HITS_PER_PLAYER = 3
 ENERGY_COST = 1
-# (start hour, end hour) in the game timezone — one boss per window, at a random minute
-SPAWN_WINDOWS = ((15, 18), (19, 22))   # afternoon/evening only — many players are at school in the morning
+# fixed daily spawn times (game timezone) when the admin hasn't set any — afternoon/evening
+# only, many players are at school in the morning
+DEFAULT_SPAWN_TIMES = ((17, 0), (21, 0))
+MAX_SPAWN_TIMES = 6
 
 # reward per hit, as a share of the damage dealt (damage ≈ the creature's power). One hit
 # is worth about three hunts — the boss comes twice a day and people wait for it.
@@ -70,9 +75,6 @@ TOP3_DIAMONDS_ESCAPED = (25, 15, 10)   # …and when it escapes
 KILLER_DIAMONDS = 10              # whoever landed the last hit
 FULL_HITS_SPEEDUP_MINUTES = 15    # a speed-up card for spending all HITS_PER_PLAYER hits
 
-# only players seen this recently are told a boss appeared (no DM storm to dead accounts)
-ANNOUNCE_ACTIVE_DAYS = 3
-
 BOSS_NAMES = (
     "گورزیلای خاکستر", "اژدهای مه‌گرفته", "غول صخره‌شکن", "کراکن اعماق", "ققنوس سیاه",
     "دیو طوفان", "هیولای بلورین", "غول آذرخش", "مار کوه‌خوار", "شبح باتلاق",
@@ -84,26 +86,82 @@ def _state() -> WorldBossState:
     return state
 
 
-def _next_spawn_after(now: datetime.datetime, new_window: bool = False) -> datetime.datetime:
-    """A random moment inside the next spawn window after `now` (local time). With
-    `new_window` the window `now` falls in is skipped — used right after a spawn, so each
-    window gets ONE boss (without it a boss that expired at 12:58 scheduled another one for
-    13:13 and a third for 14:28 in the same 12–15 window)."""
+def parse_times(text: str) -> list[tuple[int, int]]:
+    """«17:00, 21:30» / «17 21» / «۱۷:۳۰» → [(17, 0), (21, 30)], sorted. Raises GameError
+    on anything else, or when two bosses would overlap (each one stays DURATION_MINUTES)."""
+    import re
+
+    text = (text or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٫،", "0123456789.,"))
+    tokens = [t for t in re.split(r"[\s,،و\-]+", text) if t]
+    times = set()
+    for tok in tokens:
+        m = re.fullmatch(r"(\d{1,2})(?:[:.](\d{1,2}))?", tok)
+        if not m:
+            raise GameError(f"«{tok}» ساعت نیست. مثل 17:00 یا 21 بنویس.")
+        h, mi = int(m.group(1)), int(m.group(2) or 0)
+        if h > 23 or mi > 59:
+            raise GameError(f"«{tok}» ساعت درستی نیست.")
+        times.add((h, mi))
+    if not times:
+        raise GameError("حداقل یه ساعت بفرست، مثلاً 17:00 21:00")
+    if len(times) > MAX_SPAWN_TIMES:
+        raise GameError(f"حداکثر {MAX_SPAWN_TIMES} غول در روز.")
+    out = sorted(times)
+    mins = [h * 60 + mi for h, mi in out]
+    gaps = [b - a for a, b in zip(mins, mins[1:])] + [mins[0] + 1440 - mins[-1]]
+    if len(out) > 1 and min(gaps) < DURATION_MINUTES:
+        raise GameError(f"فاصله‌ی دو غول باید حداقل {DURATION_MINUTES} دقیقه باشه (هر غول {DURATION_MINUTES} دقیقه می‌مونه).")
+    return out
+
+
+def _times_text(times) -> str:
+    return ",".join(f"{h:02d}:{m:02d}" for h, m in times)
+
+
+def format_times(times=None) -> str:
+    """«17:00 و 21:00» for the screens."""
+    times = times if times is not None else spawn_times()
+    parts = [f"{h:02d}:{m:02d}" for h, m in times]
+    return parts[0] if len(parts) == 1 else "، ".join(parts[:-1]) + " و " + parts[-1]
+
+
+def spawn_times(state: WorldBossState | None = None) -> list[tuple[int, int]]:
+    state = state or _state()
+    try:
+        return parse_times(state.spawn_times)
+    except GameError:
+        return list(DEFAULT_SPAWN_TIMES)
+
+
+def set_spawn_times(text: str) -> list[tuple[int, int]]:
+    """Admin panel: store new daily times and re-plan the next boss (a boss that is up now
+    keeps its fight)."""
+    times = parse_times(text)
+    with transaction.atomic():
+        state = WorldBossState.objects.select_for_update().get(id=_state().id)
+        state.spawn_times = _times_text(times)
+        state.next_spawn_at = _next_spawn_after(timezone.now(), times=times)
+        state.save(update_fields=["spawn_times", "next_spawn_at"])
+    return times
+
+
+def _next_spawn_after(now: datetime.datetime, new_window: bool = False, times=None) -> datetime.datetime:
+    """The first fixed spawn time strictly after `now`. (`new_window` is kept for old
+    callers: right after a spawn `now` is past that time, so the next one is picked anyway.)"""
+    times = times if times is not None else spawn_times()
     local = timezone.localtime(now)
     for day_offset in range(0, 3):
         day = (local + datetime.timedelta(days=day_offset)).date()
-        for start_h, end_h in SPAWN_WINDOWS:
-            start = timezone.make_aware(datetime.datetime.combine(day, datetime.time(start_h)), local.tzinfo)
-            end = timezone.make_aware(datetime.datetime.combine(day, datetime.time(end_h)), local.tzinfo)
-            if new_window and start <= local:
-                continue  # this window already had its boss
-            if end - datetime.timedelta(minutes=DURATION_MINUTES) <= local:
-                continue  # window (almost) over
-            lo = max(start, local + datetime.timedelta(minutes=1))
-            hi = end - datetime.timedelta(minutes=DURATION_MINUTES)
-            span = max(0, int((hi - lo).total_seconds()))
-            return lo + datetime.timedelta(seconds=random.randint(0, span))
+        for h, m in times:
+            at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(h, m)), local.tzinfo)
+            if at > local:
+                return at
     return local + datetime.timedelta(hours=6)
+
+
+def _on_schedule(moment: datetime.datetime, times) -> bool:
+    local = timezone.localtime(moment)
+    return (local.hour, local.minute) in times and local.second == 0
 
 
 def current_boss() -> WorldBoss | None:
@@ -119,13 +177,30 @@ def last_boss() -> WorldBoss | None:
 
 
 def next_spawn_at() -> datetime.datetime | None:
-    return _state().next_spawn_at
+    """The next boss for the screens. A stored time that is past or off the fixed schedule
+    (left from the old random windows, before the spawn job re-plans it) is replaced by
+    the schedule's own next time, so a screen never shows a wrong hour."""
+    state = _state()
+    times = spawn_times(state)
+    now = timezone.now()
+    due = state.next_spawn_at
+    if due is None or due <= now or not _on_schedule(due, times):
+        return _next_spawn_after(now, times=times)
+    return due
 
 
-def _window_of(moment: datetime.datetime) -> int:
-    """Index of the spawn window a moment belongs to (the one whose middle is nearest)."""
-    hour = timezone.localtime(moment).hour
-    return min(range(len(SPAWN_WINDOWS)), key=lambda i: abs(hour - sum(SPAWN_WINDOWS[i]) / 2))
+def _window_of(moment: datetime.datetime, times=None) -> int:
+    """Index of the daily spawn time a moment belongs to (the nearest one) — the HP ladder
+    keeps one line per time, since the evening crowd is much bigger than the afternoon one."""
+    times = times if times is not None else spawn_times()
+    local = timezone.localtime(moment)
+    mins = local.hour * 60 + local.minute
+
+    def dist(i):
+        d = abs(mins - (times[i][0] * 60 + times[i][1]))
+        return min(d, 1440 - d)
+
+    return min(range(len(times)), key=dist)
 
 
 def potential_damage(boss: WorldBoss) -> int:
@@ -182,9 +257,10 @@ def _next_hp(now: datetime.datetime | None = None) -> int:
     rounded. Seeded from server_potential when the window has no boss yet, or when the
     killed one was far too small for the players who are online now."""
     now = now or timezone.now()
-    window = _window_of(now)
+    times = spawn_times()
+    window = _window_of(now, times)
     last = next((b for b in WorldBoss.objects.exclude(status=WorldBoss.ACTIVE).order_by("-id")[:12]
-                 if _window_of(b.spawned_at) == window), None)
+                 if _window_of(b.spawned_at, times) == window), None)
     potential = server_potential(now)
     estimate = potential * DEFAULT_TURNOUT / TARGET_DAMAGE_SHARE if potential > 0 else 0
     if last is None:
@@ -198,14 +274,15 @@ def _next_hp(now: datetime.datetime | None = None) -> int:
     return round_hp(hp)
 
 
-def _spawn(now: datetime.datetime) -> WorldBoss:
+def _spawn(now: datetime.datetime, due: datetime.datetime | None = None) -> WorldBoss:
+    """`due` = the scheduled time: the fight ends DURATION_MINUTES after it, as the panel said."""
     hp = _next_hp(now)
     return WorldBoss.objects.create(
         name=random.choice(BOSS_NAMES),
         element=constants.random_element(),
         max_hp=hp,
         current_hp=hp,
-        expires_at=now + datetime.timedelta(minutes=DURATION_MINUTES),
+        expires_at=(due or now) + datetime.timedelta(minutes=DURATION_MINUTES),
     )
 
 
@@ -383,31 +460,32 @@ def tick() -> list[tuple]:
     ).values_list("id", flat=True)
     for boss_id in list(finished):
         out.extend(_settle(boss_id))
-
-    with transaction.atomic():
-        state = WorldBossState.objects.select_for_update().get(id=_state().id)
-        if state.next_spawn_at is None:
-            state.next_spawn_at = _next_spawn_after(now)
-            state.save(update_fields=["next_spawn_at"])
-            return out
-        if state.next_spawn_at > now or current_boss() is not None:
-            return out
-        boss = _spawn(now)
-        state.next_spawn_at = _next_spawn_after(now, new_window=True)
-        state.save(update_fields=["next_spawn_at"])
-
-    since = now - datetime.timedelta(days=ANNOUNCE_ACTIVE_DAYS)
-    text = (
-        f"👹 <b>غول سرگردان پیدا شد!</b>\n"
-        f"<b>{boss.name}</b> — عنصر {constants.element_label(boss.element)}\n"
-        f"❤️ جون: <code>{boss.max_hp:,}</code> · ⏳ فقط <b>{DURATION_MINUTES} دقیقه</b> می‌مونه\n"
-        f"هر نفر {HITS_PER_PLAYER} ضربه داره؛ اگه با هم از پا درش بیارید همه جعبه می‌گیرن."
-    )
-    recipients = User.objects.filter(
-        notifications_on=True, is_banned=False, energy_updated_at__gte=since
-    ).values_list("id", flat=True)
-    out.extend((uid, text, "worldboss") for uid in recipients)
+    spawn_due(now)
     return out
+
+
+@transaction.atomic
+def spawn_due(now: datetime.datetime | None = None) -> WorldBoss | None:
+    """Spawn the boss whose fixed time has come (called every 20 s by the bot, and by tick()).
+    No DM: the times are fixed and shown in the panel (owner, 2026-12-03)."""
+    now = now or timezone.now()
+    state = WorldBossState.objects.select_for_update().get(id=_state().id)
+    times = spawn_times(state)
+    due = state.next_spawn_at
+    if due is None or not _on_schedule(due, times):
+        # first run, or a time left over from the old random windows / changed times
+        state.next_spawn_at = _next_spawn_after(now, times=times)
+        state.save(update_fields=["next_spawn_at"])
+        return None
+    if due > now:
+        return None
+    boss = None
+    # a time missed by a whole fight (the bot was down) is skipped, not served late
+    if now < due + datetime.timedelta(minutes=DURATION_MINUTES) and current_boss() is None:
+        boss = _spawn(now, due)
+    state.next_spawn_at = _next_spawn_after(max(now, due), times=times)
+    state.save(update_fields=["next_spawn_at"])
+    return boss
 
 
 def panel_state(user: User) -> dict:
@@ -417,7 +495,7 @@ def panel_state(user: User) -> dict:
     boss = current_boss()
     creature = get_active_creature(user)
     data = {
-        "boss": boss, "next_spawn_at": next_spawn_at(), "energy": sync_energy(user),
+        "boss": boss, "next_spawn_at": next_spawn_at(), "times": format_times(), "energy": sync_energy(user),
         "max_energy": get_max_energy(user), "has_creature": creature is not None,
     }
     if boss is not None:

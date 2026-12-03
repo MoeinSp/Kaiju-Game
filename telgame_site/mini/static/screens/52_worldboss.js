@@ -10,10 +10,9 @@
   var POLL_ACTIVE = 8000, POLL_IDLE = 45000;
 
   function rules(r) {
-    var win = r.windows.map(function (w) { return K.n(w.from) + " تا " + K.n(w.to); }).join(" و ");
     function li(icon, color, html) { return '<div><span class="ic" style="color:' + color + '">' + K.ic(icon) + '</span><span class="t">' + html + "</span></div>"; }
     return '<div class="h2">' + K.ic("info") + 'قانون و جایزه‌ها</div><div class="panel list wb-rules">' +
-      li("clock", "var(--accent)", "روزی دو بار (بین ساعت " + win + ") یه غول برای کل سرور پیدا می‌شه و " + K.n(r.minutes) + " دقیقه می‌مونه.") +
+      li("clock", "var(--accent)", "هر روز ساعت " + K.esc(r.times || "") + " یه غول برای کل سرور پیدا می‌شه و " + K.n(r.minutes) + " دقیقه می‌مونه.") +
       li("sword", "var(--fire)", "هر نفر " + K.n(r.hits) + " ضربه داره. هر ضربه " + K.n(r.energy_cost) + " انرژی می‌خواد و همون لحظه طلا و دی‌ان‌ای می‌ده.") +
       li("up", "var(--good)", "عنصر هیولات به عنصر غول برتری داشته باشه: +" + K.n(r.advantage_pct) + "٪ آسیب.") +
       li("chest", "var(--gold)", "آخرِ هر غول، همه‌ی کسایی که ضربه زدن بر اساس جونی که کل سرور زده جعبه می‌گیرن: " +
@@ -32,6 +31,14 @@
         '<span class="wb-share"><i style="width:' + Math.max(4, Math.round(100 * r.damage / max)) + '%"></i></span></span><span class="dm">' + K.short(r.damage) + "</span></div>";
     }).join("") + "</div>";
   }
+  /* «2 ساعت و 5 دقیقه» / «12 دقیقه» / «40 ثانیه» */
+  function untilText(sec) {
+    sec = Math.max(0, sec | 0);
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    if (h) return K.n(h) + " ساعت" + (m ? " و " + K.n(m) + " دقیقه" : "");
+    if (m) return K.n(m) + " دقیقه";
+    return K.n(Math.max(1, sec)) + " ثانیه";
+  }
   function pips(left, total) {
     var s = "";
     for (var i = 0; i < total; i++) s += '<span class="' + (i < left ? "on" : "") + '">' + K.ic("sword") + "</span>";
@@ -48,10 +55,10 @@
         var html = '<div class="banner wb-banner" style="background-image:url(\'' + K.esc(S.art || "") + '\')"><div><div class="ttl">غول سرگردان</div>' +
           '<div class="sm" style="color:#c5cee2">یه غول برای کل سرور؛ با هم بزنیدش، همه جایزه ببرید</div></div></div>' +
           '<div class="panel pad mt wb-next"><span class="ico-box lg" style="color:var(--warn)">' + K.ic("hourglass") + '</span><div class="grow"><div class="muted sm">غول بعدی</div>' +
-          (n ? '<div class="b wb-when">' + (n.today ? "امروز" : "فردا") + " بین ساعت " + K.n(n.from) + " تا " + K.n(n.to) + '</div><div class="muted xs">زمان دقیقش غافل‌گیریه</div>'
+          (n ? '<div class="b wb-when">' + (n.today ? "امروز" : "فردا") + " ساعت " + K.esc(n.at) + '</div><div class="muted xs">' + untilText(n.in) + " دیگه</div>"
              : '<div class="b wb-when">به‌زودی</div><div class="muted xs">زمانش هنوز مشخص نشده</div>') + "</div></div>";
         html += lastCard(l);
-        html += '<div class="callout mt">' + K.ic("bell") + "<span>وقتی غول بیاد ربات بهت خبر می‌ده. این صفحه هم خودش به‌روز می‌شه.</span></div>";
+        html += '<div class="callout mt">' + K.ic("clock") + "<span>غول هر روز سر همین ساعت‌ها میاد. این صفحه خودش به‌روز می‌شه.</span></div>";
         return html + rules(S.rules);
       }
 
@@ -231,6 +238,6 @@
     }
   });
 
-  K.hub("battle", { id: "boss", title: "غول سرگردان", sub: "غول مشترک سرور، روزی دو بار", icon: "boss", color: "var(--mythic)", go: "wb_boss", order: 7,
+  K.hub("battle", { id: "boss", title: "غول سرگردان", sub: "غول مشترک سرور، هر روز سر ساعت", icon: "boss", color: "var(--mythic)", go: "wb_boss", order: 7,
     badge: function () { return HU.hubStatus().boss ? "live" : 0; } });
 })(window.K);

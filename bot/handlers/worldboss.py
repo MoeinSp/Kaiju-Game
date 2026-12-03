@@ -18,10 +18,12 @@ _DIV = "━━━━━━━━━━━━━━━━━━━━"
 
 def _fmt(seconds: int) -> str:
     h, rem = divmod(max(0, int(seconds)), 3600)
-    m = rem // 60
+    m, s = divmod(rem, 60)
     if h:
-        return f"{h} ساعت و {m} دقیقه"
-    return f"{max(1, m)} دقیقه"
+        return f"{h} ساعت" + (f" و {m} دقیقه" if m else "")
+    if m:
+        return f"{m} دقیقه"
+    return f"{max(1, s)} ثانیه"
 
 
 def _panel_sync(tg_user):
@@ -36,20 +38,19 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         lines = [note, ""] + lines
     rows = []
     if boss is None:
-        lines.append("<blockquote>روزی دو بار یه غول برای کل سرور ظاهر می‌شه و ۳۰ دقیقه می‌مونه. "
+        lines.append(f"<blockquote>هر روز ساعت {data['times']} یه غول برای کل سرور ظاهر می‌شه و "
+                     f"{worldboss.DURATION_MINUTES} دقیقه می‌مونه. "
                      f"هر نفر {worldboss.HITS_PER_PLAYER} ضربه داره؛ هر چی سرور بیشتر از جونش بزنه، جعبه‌ی بهتری به همه می‌رسه.</blockquote>")
         nxt = data["next_spawn_at"]
-        if nxt is not None:
+        if nxt is not None and nxt > timezone.now():
             local = timezone.localtime(nxt)
-            window = next((w for w in worldboss.SPAWN_WINDOWS if w[0] <= local.hour < w[1]), None)
             day = "امروز" if local.date() == timezone.localdate() else "فردا"
-            if window:
-                lines.append(f"⏳ غول بعدی: <b>{day} بین ساعت {window[0]} تا {window[1]}</b> (زمان دقیقش غافل‌گیریه)")
+            left = int((nxt - timezone.now()).total_seconds())
+            lines.append(f"⏳ غول بعدی: <b>{day} ساعت {local:%H:%M}</b> ({_fmt(left)} دیگه)")
         last = data.get("last")
         if last:
             how = "از پا دراومد 🏆" if last["status"] == "dead" else "فرار کرد 💨"
             lines.append(f"📜 آخرین غول: {last['name']} — {how} ({last['fighters']} مبارز)")
-        lines.append("<i>وقتی غول بیاد بهت خبر می‌دیم.</i>")
     else:
         pct = round(100 * boss.current_hp / max(1, boss.max_hp))
         lines += [
@@ -205,7 +206,20 @@ async def worldboss_open_callback(update: Update, context: ContextTypes.DEFAULT_
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
+async def worldboss_spawn_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Puts the boss up on its fixed minute (the 5-minute notification job was too coarse
+    once the times are printed in the panel)."""
+    try:
+        await run_db(worldboss.spawn_due)
+    except Exception:  # noqa: BLE001 — the 5-minute tick spawns it as a fallback
+        import logging
+
+        logging.getLogger(__name__).exception("world boss spawn failed")
+
+
 def register(application) -> None:
+    if application.job_queue:
+        application.job_queue.run_repeating(worldboss_spawn_job, interval=20, first=25, name="worldboss_spawn")
     application.add_handler(CallbackQueryHandler(worldboss_open_callback, pattern=r"^wboss:open:(all|\d+)(?::bp)?$"))
     application.add_handler(CommandHandler("boss", worldboss_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(worldboss_home_callback, pattern=r"^wboss:home$"))

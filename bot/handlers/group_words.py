@@ -1124,9 +1124,27 @@ def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup]:
     return "\n".join(lines), InlineKeyboardMarkup([[_pm_button("انجام ترکیب (پیوی)")]])
 
 
+def _cave_left_text(seconds: int) -> str:
+    """«2 ساعت و 5 دقیقه» / «12 دقیقه» / «40 ثانیه» — under a minute it used to say
+    «0 ساعت و 0 دقیقه» although the pair was still in the cave."""
+    seconds = max(0, int(seconds))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"<code>{hours}</code> ساعت" + (f" و <code>{minutes}</code> دقیقه" if minutes else "")
+    if minutes:
+        return f"<code>{minutes}</code> دقیقه"
+    return f"<code>{max(1, secs)}</code> ثانیه"
+
+
 def _breeding_card(user, jobs, built, egg_count=0, max_jobs=1) -> tuple[str, InlineKeyboardMarkup]:
-    """`jobs` = [(job, seconds_left), …] — every pair in the cave (a gold subscription holds two)."""
+    """`jobs` = [(job, seconds_left), …] — every pair in the cave (a gold subscription holds two).
+    A pair still mating gets «تسریع با الماس» (owner, 2026-12-03: it replaced the
+    «مدیریت غار (پیوی)» link)."""
+    from game.breeding import cave_finish_price
+
     lines = [f"🕳 <b>غار هیولا</b>"]
+    rows = []
     if not built:
         lines.append("\n🔒 اول باید 🔮 تالار ادغام رو توی پیوی بسازی تا غار باز شه.")
     else:
@@ -1142,14 +1160,41 @@ def _breeding_card(user, jobs, built, egg_count=0, max_jobs=1) -> tuple[str, Inl
                 lines.append(f"\n💞 <b>جفت{num}: جفت‌گیری تموم شد!</b>\n▫️ <b>{job.parent_a.name}</b> + <b>{job.parent_b.name}</b>")
                 lines.append("توی پیوی تخم رو بردار و والدها رو آزاد کن.")
             else:
-                hours, rem = divmod(left, 3600)
                 lines.append(f"\n💞 جفت{num} توی غار:\n▫️ <b>{job.parent_a.name}</b> + <b>{job.parent_b.name}</b>")
-                lines.append(f"⏳ زمان باقی‌مانده: <code>{hours}</code> ساعت و <code>{rem // 60}</code> دقیقه")
+                lines.append(f"⏳ زمان باقی‌مانده: {_cave_left_text(left)}")
+                price = cave_finish_price(job)
+                rows.append([btn(f"تسریع با الماس{num} ({price} الماس)", emoji_key="btn_instant", style=PRIMARY,
+                                 callback_data=_act("cave_rush", user.id, str(job.id)))])
         if jobs and len(jobs) < max_jobs:
             lines.append(f"\n➕ جا برای <code>{max_jobs - len(jobs)}</code> جفت دیگه هست (از پیوی بفرست).")
         if egg_count:
             lines.append(f"\n{get_emoji('egg')} <code>{egg_count}</code> تخم در حال رشد داری.")
-    return "\n".join(lines), InlineKeyboardMarkup([[_pm_button("مدیریت غار (پیوی)")]])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+def _cave_sync(tg_user):
+    return _card_sync(tg_user, None, "breeding")
+
+
+def _cave_rush_price_sync(tg_user, job_id: int):
+    from bio_lab.models import BreedingJob
+    from game import breeding as breeding_mod
+
+    user, _ = get_or_create_user(tg_user)
+    job = BreedingJob.objects.filter(id=job_id, owner=user).first()
+    if job is None:
+        raise GameError("این جفت دیگه توی غار نیست.")
+    if breeding_mod.ready(job):
+        raise GameError("جفت‌گیری همین الان تموم شد؛ توی پیوی تخم رو بردار.")
+    return breeding_mod.cave_finish_price(job), breeding_mod.seconds_left(job), user.diamonds
+
+
+def _cave_rush_sync(tg_user, job_id: int):
+    from game import breeding as breeding_mod
+
+    user, _ = get_or_create_user(tg_user)
+    breeding_mod.finish_cave_with_diamonds(user, job_id=job_id)
+    return _cave_sync(tg_user)
 
 
 def _start_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
@@ -2275,7 +2320,8 @@ def _action_note(payload: dict) -> str:
         arrow = "▲" if r["cup_delta"] >= 0 else "▼"
         if r["won"]:
             note = (f"{get_emoji('celebrate')} <b>غارت موفق!</b> "
-                    f"{get_emoji('coin')} <code>+{r['loot']:,}</code> · {get_emoji('dna')} <code>+{r.get('dna', 0):,}</code>")
+                    f"{get_emoji('coin')} <code>+{r['loot'] + r.get('plundered_collector_gold', 0):,}</code> · "
+                    f"{get_emoji('dna')} <code>+{r.get('dna', 0) + r.get('plundered_collector_dna', 0):,}</code>")
             if r.get("league_coins"):
                 note += (f"\n{r.get('league_emoji', '🏅')} پاداش لیگ: "
                          f"{get_emoji('coin')} <code>+{r['league_coins']:,}</code> · {get_emoji('dna')} <code>+{r['league_dna']:,}</code>")
@@ -2363,6 +2409,44 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             if action == "bldup" and await show_gold_error(query, exc):
                 return
             await query.answer(alert_text(exc), show_alert=True)
+        return
+
+    # ── 🕳 cave: «تسریع با الماس» → confirm → the egg is laid right away ──────────
+    if action in ("cave_rush", "cave_rush_ok", "cave_back"):
+        try:
+            if action == "cave_back":
+                data = await run_db(_cave_sync, update.effective_user)
+                await query.answer()
+                text, keyboard = _breeding_card(data["user"], data.get("jobs", []), data.get("built", False),
+                                                data.get("egg_count", 0), data.get("max_jobs", 1))
+            elif action == "cave_rush":
+                price, left, diamonds = await run_db(_cave_rush_price_sync, update.effective_user, int(arg))
+                await query.answer()
+                text = (
+                    "💎 <b>تسریع جفت‌گیری</b>\n"
+                    "━━━━━━━━━━━━━━━━━━━━\n"
+                    f"<blockquote>⏳ زمان باقی‌مانده: {_cave_left_text(left)}\n"
+                    f"با <code>{price}</code> الماس همین الان تخم گذاشته می‌شه.</blockquote>\n"
+                    f"{get_emoji('diamond')} الماس تو: <code>{diamonds:,}</code>"
+                )
+                from bot.buttons import btn as _btn   # `btn` is a local name further down this function
+
+                keyboard = InlineKeyboardMarkup([[
+                    _btn(f"تأیید ({price} الماس)", emoji_key="btn_confirm", style=CONFIRM,
+                         callback_data=_act("cave_rush_ok", int(owner_id), arg)),
+                    _btn("انصراف", emoji_key="btn_cancel", style=NAV, callback_data=_act("cave_back", int(owner_id))),
+                ]])
+            else:
+                data = await run_db(_cave_rush_sync, update.effective_user, int(arg))
+                await query.answer("💎 تسریع شد — تخم گذاشته شد!")
+                text, keyboard = _breeding_card(data["user"], data.get("jobs", []), data.get("built", False),
+                                                data.get("egg_count", 0), data.get("max_jobs", 1))
+                text = (f"{get_emoji('egg')} <b>تخم گذاشته شد!</b> والدها آزاد شدن؛ "
+                        "سر باز کردن تخم توی پیوی‌ه.\n\n") + text
+        except (GameError, ValueError) as exc:
+            await query.answer(alert_text(exc) if isinstance(exc, GameError) else "این جفت پیدا نشد.", show_alert=True)
+            return
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
 
     # ── 🧪 capsule feeding (view + consume), box chooser sub-view ──────────────

@@ -988,13 +988,13 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
     cup_sign = f"+{cup_delta_val}" if cup_delta_val > 0 else str(cup_delta_val)
     cup_line = f"{get_emoji('trophy')} کاپ: <code>{cup_sign}</code> (الان <code>{result['new_cup']:,}</code>)"
     if result["won"]:
+        # one «غنیمت» line = the loot + what came from the rival's mines (owner, 2026-12-03:
+        # no separate «از معدن‌های حریف» line)
+        loot_gold += result.get("plundered_collector_gold", 0)
+        loot_dna += result.get("plundered_collector_dna", 0)
         reward_lines = [
             f"{get_emoji('gift')} غنیمت: {coin_e} <code>+{loot_gold:,}</code> · {dna_e} <code>+{loot_dna:,}</code>",
         ]
-        coll_gold = result.get("plundered_collector_gold", 0)
-        coll_dna = result.get("plundered_collector_dna", 0)
-        if coll_gold or coll_dna:
-            reward_lines.append(f"🏭 از معدن‌های حریف: {_pair(coll_gold, coll_dna)}")
         if league_gold or league_dna:
             lg_emoji = result.get("league_emoji", "🥉")
             lg_name = result.get("league_name", "")
@@ -1006,8 +1006,6 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
             reward_lines.append(
                 f"{get_emoji(f'chest_{awarded.chest_type}', awarded_cfg.get('emoji', '📦'))} <b>جعبه جدید:</b> {awarded_cfg.get('name', 'جعبه آرنا')} (جایگاه <code>{awarded.slot}</code>)"
             )
-        elif result.get("slots_full"):
-            reward_lines.append("<i>⚠️ جایگاه‌های جعبه‌ات پر بود — جعبه جدیدی دریافت نشد.</i>")
 
         body_lines = [f"{get_emoji('celebrate')} <b>پیروزی در نبرد آرنا!</b>", div] + head + reward_lines
     else:
