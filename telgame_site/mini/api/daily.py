@@ -162,8 +162,20 @@ def home(request, user):
         "quest": quest_dict(story.get_active_quest(user)),
         "pass": _pass_line(user, st["hall"]),
         "players": _players_this_hour(),
+        "fight": _fight_info(user),
     })
     return out
+
+
+def _fight_info(user) -> dict:
+    """The small number beside the home «نبرد» button: a hunt's energy cost and this week's deepest
+    dungeon floor (one indexed row; the cups come with `res`)."""
+    from bio_lab.models import EndlessScore
+    from game.season import week_key
+
+    floor = (EndlessScore.objects.filter(user=user, week=week_key())
+             .values_list("best_floor", flat=True).first()) or 0
+    return {"hunt_cost": constants.HUNT_ENERGY_COST, "dungeon_floor": floor}
 
 
 # ── «پاداش امروز» ─────────────────────────────────────────────────────────────

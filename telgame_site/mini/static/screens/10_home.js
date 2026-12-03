@@ -122,15 +122,37 @@
     return on || col ? '<div class="lb-info">' + on + col + "</div>" : "";
   }
 
-  function modes(me) {
+  /* «نبرد»: a neon glass bar with a big medal on its start edge; colour, icon and the small number
+     (a hunt's energy, the cups, this week's deepest floor) follow the chosen mode */
+  var FIGHT_IC = {
+    hunt: '<circle cx="5.6" cy="10" r="2.3"/><circle cx="9.4" cy="5.6" r="2.4"/><circle cx="14.6" cy="5.6" r="2.4"/><circle cx="18.4" cy="10" r="2.3"/><path d="M12 10.8c-3.4 0-6.4 4.6-6.4 7.2 0 2 1.6 2.9 3.3 2.9 1.3 0 2-.6 3.1-.6s1.8.6 3.1.6c1.7 0 3.3-.9 3.3-2.9 0-2.6-3-7.2-6.4-7.2z"/>',
+    arena: '<path d="M7 3.5h10v5a5 5 0 0 1-10 0z"/><path d="M7 5.5H4.2a3.2 3.2 0 0 0 3.6 4.4M17 5.5h2.8a3.2 3.2 0 0 1-3.6 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5v3.5M8 20.5h8l-1-3.5h-6z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
+    dungeon: '<path d="M4.5 21V10.5a7.5 7.5 0 0 1 15 0V21z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M9 21v-9.5M12 21V8M15 21v-9.5M7 15h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+  };
+  var CHIP_IC = {
+    hunt: '<path d="M13.4 2.8 6.4 13h4.6l-1.4 8.2 7.6-10.4h-4.7z" fill="#ffd84a"/>',
+    arena: '<path d="M7 3.5h10v5a5 5 0 0 1-10 0zM12 13.5v4M8 20.5h8" fill="#ffc857" stroke="#ffc857" stroke-width="1.8"/>',
+    dungeon: '<path d="M3 20h5v-4h4v-4h4V8h5" fill="none" stroke="#c9b3ff" stroke-width="2.4" stroke-linejoin="round"/>'
+  };
+  function fightChip(mode, me, d) {
+    var f = (d && d.fight) || {}, v = null;
+    if (mode === "hunt") v = K.n(f.hunt_cost || 1);
+    else if (mode === "arena") { var c = me.res && me.res.cup != null ? me.res.cup : (K.res && K.res.cup); v = c != null ? K.n(c) : null; }
+    else if (f.dungeon_floor) v = "طبقه " + K.n(f.dungeon_floor);
+    return v == null ? "" : '<span class="lb-fchip"><svg viewBox="0 0 24 24" aria-hidden="true">' + CHIP_IC[mode] + "</svg><b><bdi>" + v + "</bdi></b></span>";
+  }
+
+  function modes(me, d) {
     var cur = modeNow(), m = MODES.filter(function (x) { return x[0] === cur; })[0];
     var t = K.hubTile(cur), need = t ? K.hallNeed(t, me) : 0;
     if (need || !t) { cur = "hunt"; m = MODES[0]; }
-    return '<div class="lb-modes">' + MODES.map(function (x) {
+    return '<div class="lb-modes fm-' + cur + '">' + MODES.map(function (x) {
       var tt = K.hubTile(x[0]), lk = tt ? K.hallNeed(tt, me) : 0;
       return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '">' + x[1] + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
     }).join("") + "</div>" +
-      '<button class="lb-fight" data-act="fight" data-mode="' + cur + '"><b>نبرد</b><small>' + m[1] + " · " + m[2] + "</small></button>";
+      '<button class="lb-fight fm-' + cur + '" data-act="fight" data-mode="' + cur + '" aria-label="نبرد · ' + m[1] + '">' +
+        '<span class="lb-med"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FIGHT_IC[cur] + "</svg></span>" +
+        '<span class="lb-ft"><b>نبرد</b><small>' + m[2] + "</small></span>" + fightChip(cur, me, d) + "</button>";
   }
 
   function lobby(me, d) {
@@ -154,7 +176,7 @@
       // the «پیشنهاد ویژه» bubble (08_offers.js) floats at the corner of the stage
       '<div class="lb-tl">' + (K.offers ? K.offers.bubble() : "") + "</div></div>" +
       '<div class="lb-side">' + left.join("") + "</div></div>" +
-      '<div class="lb-bottom">' + goal(d.quest, me) + infoRow(d) + modes(me) + "</div>" +
+      '<div class="lb-bottom">' + goal(d.quest, me) + infoRow(d) + modes(me, d) + "</div>" +
       "</div>";
   }
 
