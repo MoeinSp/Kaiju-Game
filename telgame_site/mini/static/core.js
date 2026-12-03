@@ -420,8 +420,9 @@ window.K = (function () {
      whose pill is not here (cup) simply rolls without flying. */
   /* a very narrow phone: if the pills still overflow the row, drop to the tight look */
   function hudFit() {
-    var hud = hudIn.parentElement; hud.classList.remove("tight");
+    var hud = hudIn.parentElement; hud.classList.remove("tight", "tight2");
     if (hudIn.scrollWidth > hudIn.clientWidth + 1) hud.classList.add("tight");
+    if (hudIn.scrollWidth > hudIn.clientWidth + 1) hud.classList.add("tight2");
   }
   window.addEventListener("resize", function () { if (resShown) hudFit(); });
   K.setRes = function (res) {
@@ -439,7 +440,7 @@ window.K = (function () {
       hudIn.innerHTML = items.map(function (it) {
         var changed = prev && prev[it[1]] !== res[it[1]];
         return '<button class="res t-' + it[0] + " plus" + (changed ? " bump" : "") + '" data-go="' + it[3] + '" title="' + RES_TITLE[it[1]] + '">' +
-          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg><i class="rp">+</i></i><b class="num">' + it[2] + '</b></button>';
+          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg></i><b class="num">' + it[2] + '</b><i class="rp">+</i></button>';
       }).join("") + '<button class="hud-gear" data-go="so_settings" title="تنظیمات">' + GEAR + "</button>";
       hudFit();
     }
