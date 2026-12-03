@@ -274,9 +274,9 @@ def test_ascend_titan_cosmic():
     user = _user()
     _hall(user)
     forge_mats.add(user, metal_dust=200_000, star_cores=20, cosmic_fragments=2)
-    base = _gear(user, rarity="mythic", level=25, slot="weapon", equipped=True, name="پایه")
-    sac1 = _gear(user, rarity="mythic", level=25, slot="weapon", name="قربانی۱")
-    sac2 = _gear(user, rarity="mythic", level=25, slot="weapon", name="قربانی۲")
+    base = _gear(user, rarity="mythic", level=30, slot="weapon", equipped=True, name="پایه")
+    sac1 = _gear(user, rarity="mythic", level=30, slot="weapon", name="قربانی۱")
+    sac2 = _gear(user, rarity="mythic", level=30, slot="weapon", name="قربانی۲")
     # missing gold path
     user.coins = 100
     user.save(update_fields=["coins"])
@@ -292,12 +292,12 @@ def test_ascend_titan_cosmic():
     user.coins = 10_000_000
     user.save(update_fields=["coins"])
     # wrong level
-    bad = _gear(user, rarity="mythic", level=24, slot="weapon")
+    bad = _gear(user, rarity="mythic", level=25, slot="weapon")
     try:
         ascend_to_titan(user, base.id, [sac1.id, bad.id])
-        _ok("rejects +24", False)
+        _ok("rejects +25 (titan needs +30)", False)
     except GameError:
-        _ok("rejects +24", True)
+        _ok("rejects +25 (titan needs +30)", True)
 
     # success
     res = ascend_to_titan(user, base.id, [sac1.id, sac2.id])
@@ -370,15 +370,40 @@ def test_double_click_ascend():
     user = _user()
     _hall(user)
     forge_mats.add(user, metal_dust=200_000, star_cores=20)
-    base = _gear(user, rarity="mythic", level=25, slot="armor")
-    a = _gear(user, rarity="mythic", level=25, slot="armor")
-    b = _gear(user, rarity="mythic", level=25, slot="armor")
+    base = _gear(user, rarity="mythic", level=30, slot="armor")
+    a = _gear(user, rarity="mythic", level=30, slot="armor")
+    b = _gear(user, rarity="mythic", level=30, slot="armor")
     ascend_to_titan(user, base.id, [a.id, b.id])
     try:
         ascend_to_titan(user, base.id, [a.id, b.id])
         _ok("second ascend blocked", False)
     except GameError:
         _ok("second ascend blocked", True)
+    _wipe()
+
+
+def test_level_30():
+    print("\n== +26..+30 (forge 6, hall 6) ==")
+    from game.blacksmith import equipment_cap
+    from game.buildings import max_level_for
+    user = _user()
+    _hall(user)
+    _ok("forge 5 → cap +25", equipment_cap(user) == 25)
+    _ok("forge capped at 5 while hall is 5", max_level_for(user, "blacksmith") == 5)
+    _ok("hall can reach 6", max_level_for(user, "main_hall") == 6)
+    Building.objects.filter(owner=user, building_type="main_hall").update(level=6)
+    _ok("forge can reach 6 with hall 6", max_level_for(user, "blacksmith") == 6)
+    _ok("other buildings stay at 5", max_level_for(user, "fusion_lab") == 5)
+    Building.objects.filter(owner=user, building_type="blacksmith").update(level=6)
+    _ok("forge 6 → cap +30", equipment_cap(user) == 30)
+    m25 = equipment_power(_gear(user, rarity="mythic", level=25))
+    m30 = equipment_power(_gear(user, rarity="mythic", level=30))
+    t1 = equipment_power(_gear(user, rarity="titan", level=1))
+    _ok(f"mythic +30 ({m30}) > +25 ({m25})", m30 > m25)
+    _ok(f"mythic +30 ({m30}) < titan +1 ({t1})", m30 < t1)
+    _ok("+26 needs 6 shards", constants.hard_upgrade_shard_cost(26) == 6)
+    _ok("+30 fails 40%", abs(constants.hard_upgrade_fail_chance(30) - 0.40) < 1e-9)
+    _ok("transfer fee of +25 unchanged", constants.equip_transfer_cost("mythic", 25) == constants.EQUIP_TRANSFER_COST["mythic"])
     _wipe()
 
 
@@ -424,6 +449,7 @@ def main():
     test_ascend_titan_cosmic()
     test_hard_upgrade()
     test_double_click_ascend()
+    test_level_30()
     print_power_table()
     print(f"\n{'ALL PASSED' if FAILS == 0 else f'{FAILS} FAILURES'}")
     sys.exit(1 if FAILS else 0)

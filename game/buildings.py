@@ -44,8 +44,8 @@ def get_or_create_buildings(user: User) -> list[Building]:
     }
     if len(existing) == len(constants.BUILDING_TYPES):
         main = existing.get(constants.MAIN_BUILDING)
-        cap = min(constants.BUILDING_MAX_LEVEL, max(1, main.level if main is not None else 0))
-        if all(b.level <= cap for t, b in existing.items() if t != constants.MAIN_BUILDING):
+        hall = max(1, main.level if main is not None else 0)
+        if all(b.level <= min(constants.building_max_level(t), hall) for t, b in existing.items() if t != constants.MAIN_BUILDING):
             return [existing[t] for t in constants.BUILDING_TYPES]
 
     buildings = []
@@ -94,14 +94,13 @@ def main_hall_level(user: User) -> int:
 def max_level_for(user: User, building_type: str) -> int:
     """سقف سطح هر ساختمون.
 
-    - تالار مِهر: تا BUILDING_MAX_LEVEL
-    - بقیه: حداکثر برابر سطح فعلی تالار مِهر (جلوتر از تالار نمی‌روند؛
-      پس لول آخر مطلق فقط وقتی در دسترس است که خود تالار به سقف رسیده باشد)
+    - تالار مِهر: تا building_max_level(تالار) = ۶
+    - بقیه: حداکثر برابر سطح فعلی تالار مِهر و سقف خودِ ساختمون (۵؛ آهنگری ۶)
     """
     if building_type == constants.MAIN_BUILDING:
-        return constants.BUILDING_MAX_LEVEL
+        return constants.building_max_level(building_type)
     hall = main_hall_level(user)
-    return min(constants.BUILDING_MAX_LEVEL, hall)
+    return min(constants.building_max_level(building_type), hall)
 
 
 def enforce_building_level_caps(user: User) -> int:
@@ -111,7 +110,7 @@ def enforce_building_level_caps(user: User) -> int:
     for building in Building.objects.filter(owner=user).exclude(
         building_type=constants.MAIN_BUILDING
     ):
-        cap = min(constants.BUILDING_MAX_LEVEL, hall)
+        cap = min(constants.building_max_level(building.building_type), hall)
         if building.level > cap:
             building.level = cap
             building.save(update_fields=["level"])
@@ -353,7 +352,7 @@ def upgrade_cost_and_minutes(building: Building) -> tuple[int, int]:
 
     Keyed on the level being *reached* — level 0 -> 1 is construction, which is
     the cheapest and quickest entry in the table rather than free."""
-    target = min(building.level + 1, constants.BUILDING_MAX_LEVEL)
+    target = min(building.level + 1, constants.building_max_level(building.building_type))
     return (
         constants.BUILDING_UPGRADE_GOLD[target],
         constants.building_upgrade_minutes(building.building_type, target),
@@ -364,7 +363,7 @@ def upgrade_seconds(building: Building) -> int:
     """Real-time seconds the next step takes. First CONSTRUCTION (level 0 → 1) is only
     a few seconds so a fresh base takes shape immediately; every level-up (2→5) keeps
     its full minute-based timer, which is where the multi-week build gate lives."""
-    target = min(building.level + 1, constants.BUILDING_MAX_LEVEL)
+    target = min(building.level + 1, constants.building_max_level(building.building_type))
     if target <= 1:
         return constants.BUILDING_CONSTRUCT_SECONDS
     return constants.building_upgrade_minutes(building.building_type, target) * 60
@@ -379,7 +378,7 @@ def full_buildout_estimate() -> tuple[int, int]:
     gold = minutes = 0
     for building_type in constants.BUILDING_TYPES:
         start = 1 if building_type == constants.MAIN_BUILDING else 0
-        for target in range(start + 1, constants.BUILDING_MAX_LEVEL + 1):
+        for target in range(start + 1, constants.building_max_level(building_type) + 1):
             gold += constants.BUILDING_UPGRADE_GOLD[target]
             minutes += constants.BUILDING_UPGRADE_MINUTES[target]
     return gold, minutes
@@ -414,7 +413,7 @@ def start_upgrade(user: User, building: Building) -> BuildingUpgrade:
 
     cap = max_level_for(user, building.building_type)
     target = building.level + 1
-    if building.level >= constants.BUILDING_MAX_LEVEL:
+    if building.level >= constants.building_max_level(building.building_type):
         raise GameError("این ساختمون به سقف سطح رسیده.")
     if target > cap or building.level >= cap:
         hall = constants.BUILDING_LABELS[constants.MAIN_BUILDING]

@@ -61,12 +61,11 @@ def _building_img(building: Building) -> str | None:
 
 def _shared(user: User, rows, busy: int) -> dict:
     """What every building row needs and is the same for all of them — asked ONCE."""
-    other = next((b.building_type for b in rows if b.building_type != constants.MAIN_BUILDING), None)
     return {
         "busy": busy, "slots": B.builder_slots(user), "lab_level": _lab_level(user),
-        # `max_level_for` gives every non-main building the same ceiling (the main hall's level)
+        # a non-main building's ceiling = min(its own top level, the main hall's level)
         "cap_main": B.max_level_for(user, constants.MAIN_BUILDING),
-        "cap_other": B.max_level_for(user, other) if other else constants.BUILDING_MAX_LEVEL,
+        "hall": B.main_hall_level(user),
         "staff": dict(CreatureAssignment.objects.filter(building__owner=user)
                       .values_list("building_id").annotate(n=Count("id"))),
     }
@@ -77,14 +76,15 @@ def _building_dict(user: User, b: Building, upgrade, sh: dict) -> dict:
     from the function the bot's screen uses for it."""
     btype = b.building_type
     main = btype == constants.MAIN_BUILDING
-    cap = sh["cap_main"] if main else sh["cap_other"]
+    top = constants.building_max_level(btype)
+    cap = sh["cap_main"] if main else min(top, sh["hall"])
     # a building that stands has passed its gate; only an unbuilt one can still be locked
     unlocked = True if b.level > 0 else B.is_unlocked(user, btype)
     if upgrade is not None:
         state = "upgrading"
     elif b.level == 0 and not unlocked:
         state = "locked"
-    elif b.level >= constants.BUILDING_MAX_LEVEL:
+    elif b.level >= top:
         state = "max"
     elif b.level >= cap:
         state = "capped"
@@ -94,7 +94,7 @@ def _building_dict(user: User, b: Building, upgrade, sh: dict) -> dict:
         state = "ready"
     out = {
         "id": b.id, "type": btype, "label": clean(constants.BUILDING_LABELS[btype]),
-        "level": b.level, "max_level": constants.BUILDING_MAX_LEVEL, "cap": cap,
+        "level": b.level, "max_level": top, "cap": cap,
         "main": main,
         "unlocked": unlocked, "unlock_hall": B.unlock_level_for(btype),
         "state": state, "img": _building_img(b),
@@ -111,7 +111,7 @@ def _building_dict(user: User, b: Building, upgrade, sh: dict) -> dict:
             "total": B.upgrade_seconds(b),
             "finish_price": B.diamond_finish_price(upgrade), "refund": B.cancel_refund(upgrade),
         }
-    elif b.level < constants.BUILDING_MAX_LEVEL:
+    elif b.level < top:
         cost, _minutes = B.upgrade_cost_and_minutes(b)
         target = b.level + 1
         lab_req = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0)
@@ -185,7 +185,7 @@ def _list(user: User) -> dict:
         plunder = {"coins": user.plundered_alert_gold or 0, "dna": user.plundered_alert_dna or 0}
     hall = next((d["level"] for d in out if d["main"]), 1)
     return {
-        "hall_level": max(1, hall), "max_level": constants.BUILDING_MAX_LEVEL,
+        "hall_level": max(1, hall), "max_level": constants.building_max_level(constants.MAIN_BUILDING),
         "lab_level": sh["lab_level"], "builders": _builders(user, len(upgrades)),
         "buildings": out, "waiting": waiting, "cards": _cards(user), "plunder": plunder,
     }

@@ -195,7 +195,7 @@ def equipment_bonus(item: Equipment) -> dict[str, float]:
         rarity_mult = constants.EQUIP_RARITY_STAT_MULTIPLIER.get(
             item.rarity, constants.RARITY_STAT_MULTIPLIER.get(item.rarity, 1.0)
         )
-        mult = rarity_mult * (1 + (item.level - 1) * constants.EQUIPMENT_UPGRADE_BONUS_PCT)
+        mult = rarity_mult * constants.equip_level_mult(item.level)
     return {stat: value * mult for stat, value in base.items()}
 
 
@@ -292,7 +292,7 @@ def upgrade_preview(item: Equipment) -> dict:
 @transaction.atomic
 def upgrade_item(user: User, item_id: int, dupe_item_id: int, *, rng: random.Random | None = None) -> dict:
     """Upgrade with an exact duplicate. Returns {success, item, ...}. On a hard-tier
-    failure (+21…+25) gold+shards burn but the item AND the duplicate stay intact."""
+    failure (+21…+30) gold+shards burn but the item AND the duplicate stay intact."""
     rng = rng or random
     lock_row(user)
     try:

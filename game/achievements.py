@@ -54,7 +54,7 @@ class _Snapshot:
             .first()
             or 0
         )
-        self.maxed_buildings = Building.objects.filter(owner=user, level=constants.BUILDING_MAX_LEVEL).count()
+        self.maxed_buildings = Building.objects.filter(owner=user, level__gte=constants.BUILDING_MAX_LEVEL).count()
         self.arena_wins = AttackLog.objects.filter(attacker=user, attacker_won=True).count()
         self.lab_level = lab.level_for_xp(user.lab_xp)
         self.cup = user.cup

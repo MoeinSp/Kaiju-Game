@@ -172,15 +172,17 @@ EQUIP_SHARD_TO_CORE_WEEKLY = 2
 EQUIP_NIGHTMARE_CORE_CHANCE = 0.10
 EQUIP_ASCEND_TITAN = {
     "cores": 3, "dust": 20_000, "gold": 1_500_000,
-    "need_rarity": "mythic", "need_level": 25, "sacrifices": 2,
+    "need_rarity": "mythic", "need_level": 30, "sacrifices": 2,   # owner 2026-12-03: titan from mythic +30 (was +25)
 }
 EQUIP_ASCEND_COSMIC = {
     "fragments": 1, "cores": 10, "dust": 100_000, "gold": 2_000_000,
     "need_rarity": "titan", "need_level": 10, "sacrifices": 2,
 }
 EQUIP_HARD_UPGRADE_MIN_TARGET = 21
-EQUIP_HARD_SHARD_COST = {21: 1, 22: 2, 23: 3, 24: 4, 25: 5}
-EQUIP_HARD_FAIL_CHANCE = {21: 0.10, 22: 0.15, 23: 0.20, 24: 0.25, 25: 0.30}
+# +26…+30 (owner 2026-12-03, forge level 6): the same climb continued
+EQUIP_HARD_SHARD_COST = {21: 1, 22: 2, 23: 3, 24: 4, 25: 5, 26: 6, 27: 7, 28: 8, 29: 9, 30: 10}
+EQUIP_HARD_FAIL_CHANCE = {21: 0.10, 22: 0.15, 23: 0.20, 24: 0.25, 25: 0.30,
+                          26: 0.32, 27: 0.34, 28: 0.36, 29: 0.38, 30: 0.40}
 # Ascended upgrades (titan/cosmic +1→+10): materials scale with *current* level
 # (see titan_upgrade_cost / cosmic_upgrade_cost below).
 EQUIP_COSMIC_CORE_LEVELS = frozenset({5, 10})  # target levels that also cost 1 star core
@@ -713,10 +715,23 @@ EQUIPMENT_BONUS_LABELS = {
     "lifesteal": ("جون‌خواری", True),
 }
 
-# absolute ceiling (blacksmith level 5 x 5 levels each); the *effective* cap for a
-# given player is game.blacksmith.equipment_cap(), based on their forge's level
-EQUIPMENT_MAX_LEVEL = 25
-EQUIPMENT_UPGRADE_BONUS_PCT = 0.15  # each +level adds 15% on top of the base bonus
+# absolute ceiling (blacksmith level 6 x 5 levels each — level 6 needs main hall 6, owner
+# 2026-12-03); the *effective* cap for a player is game.blacksmith.equipment_cap()
+EQUIPMENT_MAX_LEVEL = 30
+EQUIPMENT_UPGRADE_BONUS_PCT = 0.15  # each +level up to +25 adds 15% on top of the base bonus
+# +26…+30 add only 5% each, so mythic +30 (2.0 × 4.85 = 9.7, see equip_level_mult) stays under
+# titan +1 (10.12) and the ascended tiers keep their point (owner 2026-12-03)
+EQUIPMENT_SOFT_LEVEL = 25
+EQUIPMENT_UPGRADE_BONUS_PCT_HIGH = 0.05
+# the transfer fee curve stays anchored at +25 (the old max) so existing items don't get cheaper
+EQUIP_TRANSFER_FULL_LEVEL = 25
+
+
+def equip_level_mult(level: int) -> float:
+    """The level part of a normal (non-ascended) item's multiplier: 1 at +1, 4.6 at +25, 4.85 at +30."""
+    lv = max(1, int(level or 1))
+    return (1 + (min(lv, EQUIPMENT_SOFT_LEVEL) - 1) * EQUIPMENT_UPGRADE_BONUS_PCT
+            + max(0, lv - EQUIPMENT_SOFT_LEVEL) * EQUIPMENT_UPGRADE_BONUS_PCT_HIGH)
 EQUIPMENT_UPGRADE_GOLD_COST = 40  # per +level, scaled by current level in upgrade_cost-style formula
 # same-slot equipment fusion (any sword into any sword): flexible but risky, unlike
 # the risk-free exact-duplicate upgrade. Better/rarer sacrifices improve the odds.
@@ -922,9 +937,9 @@ def equip_transfer_cost(rarity: str, level: int | None = None) -> int:
     Rarity still sets the base, so a mythic costs far more than a common at any
     given level."""
     base = EQUIP_TRANSFER_COST.get(rarity, EQUIP_TRANSFER_COST["common"])
-    if level is None or level >= EQUIPMENT_MAX_LEVEL:
+    if level is None or level >= EQUIP_TRANSFER_FULL_LEVEL:
         return base
-    frac = max(0, level) / EQUIPMENT_MAX_LEVEL
+    frac = max(0, level) / EQUIP_TRANSFER_FULL_LEVEL
     if frac <= 0.25:
         mult = 0.20
     elif frac <= 0.50:
@@ -1007,7 +1022,7 @@ BUILDING_UPGRADE_BENEFIT = {
     "gold_collector": "تولید و ظرفیت ذخیره‌ی طلا بیشتر می‌شه.",
     "diamond_collector": "تولید و ظرفیت ذخیره‌ی الماس بیشتر می‌شه.",
     "dna_lab": "تولید و ظرفیت ذخیره‌ی دی‌ان‌ای بیشتر می‌شه.",
-    "blacksmith": "سقفِ سطحِ تجهیزات بالاتر می‌ره (هر سطح +۵).",
+    "blacksmith": "سقفِ سطحِ تجهیزات بالاتر می‌ره (هر سطح +۵، سطح ۶ تا +۳۰).",
     "fusion_lab": "سقفِ ستاره‌ی هیولاهات بالاتر می‌ره.",
     "trade_hall": "گنجایش بانک و سقف برداشت روزانه بالاتر می‌رود.",
     "research_lab": "سقفِ سطحِ پژوهش‌ها بالاتر می‌ره (لِوِلِ ساختمون = بیشترین لِوِلی که هر پژوهش می‌تونه بره).",
@@ -1021,12 +1036,20 @@ BUILDING_RULE_NOTE = {
     "serum_lab": "🧪 نکته: سطحِ هر سرم نمی‌تونه از سطحِ این ساختمون جلو بزنه؛ سرم‌ها رو توی خودِ آزمایشگاه یکی‌یکی ارتقا می‌دی.",
     "research_lab": "🔬 نکته: لِوِلِ هر پژوهش نمی‌تونه از لِوِلِ این ساختمون جلو بزنه (ساختمون سطح ۳ ⟵ پژوهش تا سطح ۳). برای «آزمایشگاه» باید تالار مِهر سطح ۵ باشه.",
 }
-BUILDING_MAX_LEVEL = 5
+BUILDING_MAX_LEVEL = 5   # every building except the ones below
+# owner 2026-12-03: the main hall and the forge get a 6th level (forge 6 = gear up to +30,
+# and it needs hall 6 like every building needs the hall). Everything else stays at 5.
+BUILDING_MAX_LEVEL_BY_TYPE = {"main_hall": 6, "blacksmith": 6}
+
+
+def building_max_level(building_type: str) -> int:
+    return BUILDING_MAX_LEVEL_BY_TYPE.get(building_type, BUILDING_MAX_LEVEL)
+
 
 # Lab-level required to REACH each building level. Lab level comes from actual play
 # (missions, fusions, rewards…), which a throwaway account can't rush, so this stops
 # someone from speed-maxing a building (e.g. the main hall) on day one.
-BUILDING_LEVEL_LAB_REQ = {1: 0, 2: 3, 3: 7, 4: 12, 5: 18}
+BUILDING_LEVEL_LAB_REQ = {1: 0, 2: 3, 3: 7, 4: 12, 5: 18, 6: 22}
 
 # Main-hall level required before a building can be CONSTRUCTED at all. This is
 # separate from max_level_for(), which caps how high a building may go: the hall
@@ -1072,7 +1095,7 @@ BUILDING_UNLOCK_HALL_LEVEL = {
 # gold-vs-clock balance is unchanged — gold stays felt-but-not-binding.)
 # Doubled across the board, with the top two tiers stretched much further apart:
 # level 4 = 3 days, level 5 = 5 days. Base progression is now a multi-week haul.
-BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200}
+BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080}   # 6: hall + forge only, 7 days
 # The main hall's FIRST upgrade (→ level 2) is the gate to fusion, the cave, dispatch and
 # the season pass. 86% of players never got past it behind a ~5-hour timer, so that one
 # step is quick; every other timer is unchanged.
@@ -1091,7 +1114,7 @@ def building_upgrade_minutes(building_type: str, target_level: int) -> int:
 # broken the 1–2 week target. Full build-out is now ~63k, roughly 80% of what a
 # moderately active player earns over those 13 days, leaving the rest for crates,
 # fusion and the forge.
-BUILDING_UPGRADE_GOLD = {1: 250, 2: 1500, 3: 8000, 4: 80000, 5: 250000}
+BUILDING_UPGRADE_GOLD = {1: 250, 2: 1500, 3: 8000, 4: 80000, 5: 250000, 6: 2_000_000}   # 6: hall + forge only
 
 # First CONSTRUCTION (level 0 → 1) of a not-yet-built building takes only a few
 # seconds — a new player shouldn't stare at an empty lot for hours before the base
@@ -1169,7 +1192,7 @@ BUILDING_PRODUCTION = {
 }
 
 # each blacksmith level raises the equipment ceiling by this much, so a level-1
-# forge caps items at +5 and a maxed level-5 forge at +25
+# forge caps items at +5, a level-5 forge at +25 and a level-6 forge (needs hall 6) at +30
 EQUIPMENT_LEVELS_PER_BLACKSMITH_LEVEL = 5
 
 # ── Stationed creatures ───────────────────────────────────────────────────────

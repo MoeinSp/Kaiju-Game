@@ -564,12 +564,17 @@ def get_building_image_path(building_type: str, level: int = 1) -> str | None:
     if not building_type:
         return None
 
-    lvl = max(1, min(5, level))
+    from game.constants import building_max_level
+
+    lvl = max(1, min(building_max_level(building_type), level))
     cache_file = CACHE_DIR / f"bld_card_{building_type}_lvl{lvl}.jpg"
     if cache_file.exists() and cache_file.stat().st_size > 5000:
         return str(cache_file)
 
     base_file = BUILDINGS_DIR / f"bld_{building_type}_lvl{lvl}.jpg"
+    if not base_file.exists() and lvl > 5:
+        # level 6 (hall / forge) has no art of its own yet: the level-5 picture, captioned LEVEL 6
+        base_file = BUILDINGS_DIR / f"bld_{building_type}_lvl5.jpg"
     if not base_file.exists():
         base_file = BUILDINGS_DIR / f"bld_{building_type}.jpg"
     if not base_file.exists():

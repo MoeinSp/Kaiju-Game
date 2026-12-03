@@ -328,6 +328,9 @@ def admin_max_buildings(identifier: str) -> dict:
         count = Building.objects.filter(
             owner=user, building_type__in=constants.BUILDING_TYPES
         ).update(level=constants.BUILDING_MAX_LEVEL)
+        # the hall and the forge go one level further (6)
+        for btype, top in constants.BUILDING_MAX_LEVEL_BY_TYPE.items():
+            Building.objects.filter(owner=user, building_type=btype).update(level=top)
     return {"user": user, "count": count, "max_level": constants.BUILDING_MAX_LEVEL}
 
 

@@ -116,7 +116,7 @@ def _buildings_text(busy_count, slots, hall_level: int) -> str:
     lines = [
         f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"{hall}: سطح <code>{hall_level}</code> / <code>{constants.BUILDING_MAX_LEVEL}</code>",
+        f"{hall}: سطح <code>{hall_level}</code> / <code>{constants.building_max_level(constants.MAIN_BUILDING)}</code>",
         f"👷‍♂️ کارگران: <code>{busy_count}</code> / <code>{slots}</code> مشغول",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
@@ -237,25 +237,25 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
     elif building.level == 0 and not unlocked:
         hall_id = view.get("hall_id")
         need = unlock_level_for(building.building_type)
-        if hall_id and view.get("hall_level", 0) < constants.BUILDING_MAX_LEVEL:
+        if hall_id and view.get("hall_level", 0) < constants.building_max_level(constants.MAIN_BUILDING):
             rows.append([btn(
                 f"ارتقای تالار مِهر (نیاز سطح {need})",
                 emoji_key="btn_bld_main_hall",
                 style=BUILD,
                 callback_data=_grpa("bldup", owner_id, str(hall_id)),
             )])
-    elif building.level >= constants.BUILDING_MAX_LEVEL:
+    elif building.level >= constants.building_max_level(building.building_type):
         pass
     elif building.level >= cap and building.building_type != constants.MAIN_BUILDING:
         hall_id = view.get("hall_id")
-        if hall_id and view.get("hall_level", 0) < constants.BUILDING_MAX_LEVEL:
+        if hall_id and view.get("hall_level", 0) < constants.building_max_level(constants.MAIN_BUILDING):
             rows.append([btn(
                 "ارتقای تالار مِهر",
                 emoji_key="btn_bld_main_hall",
                 style=BUILD,
                 callback_data=_grpa("bldup", owner_id, str(hall_id)),
             )])
-    elif not busy and building.level < min(cap, constants.BUILDING_MAX_LEVEL):
+    elif not busy and building.level < min(cap, constants.building_max_level(building.building_type)):
         label = "شروع ساخت" if building.level == 0 else f"شروع ارتقا به {building.level + 1}"
         rows.append([btn(
             label,
@@ -366,7 +366,7 @@ def _building_detail_text(view: dict) -> str:
             lines.append(f"<i>با کارت سرعت یا <code>{diamond_finish_price(upgrade)} 💎</code> تمومش کن.</i>")
         elif all_builders_busy:
             lines.append(f"⏳ بنّاهات مشغول ساختمون‌های دیگه‌ان (<code>{busy_count}</code> / <code>{builder_slots_n}</code>).")
-        elif building.level >= constants.BUILDING_MAX_LEVEL:
+        elif building.level >= constants.building_max_level(building.building_type):
             lines.append(f"{get_emoji('trophy')} این سازه به سقف سطح رسیده.")
         elif building.level >= cap:
             hall = constants.BUILDING_LABELS[constants.MAIN_BUILDING]
@@ -385,7 +385,7 @@ def _building_detail_text(view: dict) -> str:
         status_tag = "🔒 <i>(قفل)</i>" if not unlocked else "🔒 <i>(ساخته‌نشده)</i>"
     else:
         status_tag = f"سطح <code>{building.level}</code> / <code>{cap}</code>"
-        if btype != constants.MAIN_BUILDING and cap < constants.BUILDING_MAX_LEVEL:
+        if btype != constants.MAIN_BUILDING and cap < constants.building_max_level(btype):
             status_tag += " <i>(سقف با تالار مِهر)</i>"
     lines = [
         f"<b>{label}</b>",
@@ -432,7 +432,7 @@ def _building_detail_text(view: dict) -> str:
     if btype == constants.MAIN_BUILDING and building.level > 0:
         lines.append("⭐ سقفِ ستاره‌ی هیولاها = سطحِ «تالار ادغام» (که خودش از سطحِ این تالار بالاتر نمی‌ره).")
         next_lvl = building.level + 1
-        if next_lvl <= constants.BUILDING_MAX_LEVEL:
+        if next_lvl <= constants.building_max_level(constants.MAIN_BUILDING):
             _UNLOCKS_BY_HALL = {
                 2: [
                     f"{get_emoji('chest_magical')} تالار ادغام و غار هیولا",
@@ -462,6 +462,9 @@ def _building_detail_text(view: dict) -> str:
                     f"{get_emoji('shop_item')} گردونه بنر ویژه و شاپ آیتم‌های خاص",
                     f"{get_emoji('star')} افزایش سقف ترکیب به ۵ ستاره (نهایی)",
                 ],
+                6: [
+                    "⚒ آهنگری سطح ۶ — ارتقای تجهیزات تا +۳۰",
+                ],
             }
             unlock_items = _UNLOCKS_BY_HALL.get(next_lvl, [])
             if unlock_items:
@@ -483,7 +486,7 @@ def _building_detail_text(view: dict) -> str:
         lines.append(f"🔒 هنوز قفله — از سطح <code>{unlock_level_for(btype)}</code> {hall} باز می‌شه.")
     elif all_builders_busy:
         lines.append(f"⏳ کارگرها: هر دو کارگرت مشغول ساختمون‌های دیگه‌ان (<code>{busy_count}</code> / <code>{builder_slots_n}</code>).")
-    elif building.level >= constants.BUILDING_MAX_LEVEL:
+    elif building.level >= constants.building_max_level(building.building_type):
         lines.append(f"{get_emoji('trophy')} این ساختمون به سقف سطح رسیده.")
     elif building.level >= cap:
         lines.append(f"🔒 برای ادامه اول باید {hall} رو ارتقا بدی.")
@@ -532,7 +535,7 @@ def _building_detail_keyboard(view: dict) -> InlineKeyboardMarkup:
         pass  # locked: no build button until the hall catches up
     elif all_builders_busy:
         pass  # both builders are working other buildings — text explains it
-    elif building.level < min(cap, constants.BUILDING_MAX_LEVEL):
+    elif building.level < min(cap, constants.building_max_level(building.building_type)):
         label = "شروع ساخت" if building.level == 0 else "شروع ارتقا"
         rows.append([btn(label, emoji_key="btn_build", style=BUILD, callback_data=f"bld_upgrade:{building.id}")])
     bank = view.get("bank")

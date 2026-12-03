@@ -16,7 +16,7 @@ from game.creature import GameError, InsufficientGoldError
 def equipment_cap(user: User) -> int:
     """How high this player can level *normal* equipment right now. Each blacksmith
     level adds EQUIPMENT_LEVELS_PER_BLACKSMITH_LEVEL, so a level-1 forge caps items
-    at +5 and a maxed level-5 forge at +25. Returns 0 when the forge isn't built.
+    at +5, a level-5 forge at +25 and a level-6 forge at +30. Returns 0 when the forge isn't built.
 
     Titan/cosmic ignore this — their cap is EQUIP_ASCENDED_CURVE's max_level, but
     the forge must still be at EQUIP_BLACKSMITH_ASCEND_LEVEL."""
@@ -178,7 +178,7 @@ def _ascend_candidates(user: User, rarity: str, level: int, slot: str, *, exclud
 
 
 def ascend_bases(user: User, kind: str) -> list[Equipment]:
-    """Eligible base pieces for titan (mythic+25) or cosmic (titan+10) ascension."""
+    """Eligible base pieces for titan (mythic+30) or cosmic (titan+10) ascension."""
     cfg = constants.EQUIP_ASCEND_TITAN if kind == "titan" else constants.EQUIP_ASCEND_COSMIC
     return list(
         Equipment.objects.filter(

@@ -1081,7 +1081,7 @@ def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     t_cfg, c_cfg = constants.EQUIP_ASCEND_TITAN, constants.EQUIP_ASCEND_COSMIC
     lines = [
         "🔱 <b>تکامل تجهیزات</b>", _RCY_DIV,
-        "<blockquote>۳ اساطیری +۲۵ → تایتان · ۳ تایتان +۱۰ + تکه کیهان → کیهانی. "
+        "<blockquote>۳ اساطیری +۳۰ → تایتان · ۳ تایتان +۱۰ + تکه کیهان → کیهانی. "
         "۱۰۰٪ موفق، برگشت‌پذیر نیست.</blockquote>",
         _RCY_DIV,
         f"{get_emoji('metal_dust')} خاکه <code>{mats['metal_dust']:,}</code> · "
@@ -1128,7 +1128,7 @@ async def asc_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     user, bases = await run_db(_asc_pick_sync, update.effective_user, kind)
     if not bases:
         await query.answer(
-            "هیچ پایه‌ی مناسبی نداری (اساطیری +۲۵ یا تایتان +۱۰).", show_alert=True,
+            "هیچ پایه‌ی مناسبی نداری (اساطیری +۳۰ یا تایتان +۱۰).", show_alert=True,
         )
         return
     await query.answer()
@@ -1367,7 +1367,7 @@ def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboar
     rows = []
     if not items:
         lines.append("<i>تجهیز 🔱 تایتان یا 🌌 کیهانی نداری — قدرت فقط روی این دو رده حکاکی می‌شه. "
-                     "یه اساطیری +۲۵ رو از «صعود» تایتان کن.</i>")
+                     "یه اساطیری +۳۰ رو از «صعود» تایتان کن.</i>")
         rows.append([btn("صعود به تایتان", emoji_key="btn_perk", style=BUILD, callback_data="asc:home")])
     for it in items:
         rows.append([btn(

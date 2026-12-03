@@ -1,7 +1,7 @@
 """Forge materials wallet — metal dust, star shards/cores, cosmic fragments.
 
 Earned mostly by melting spare gear (game.equipment.melt_to_mats). Spent on hard
-upgrades (+21…+25), titan/cosmic forging, and ascension. Cosmic fragments are
+upgrades (+21…+30), titan/cosmic forging, and ascension. Cosmic fragments are
 admin/season grants only in phase 1.
 """
 
