@@ -141,6 +141,13 @@ window.K = (function () {
   K.esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   K.n = function (x) { return '<span class="num">' + Number(x || 0).toLocaleString("en-US") + "</span>"; };
   K.short = function (x) { x = Number(x || 0); return '<span class="num">' + (x >= 1e9 ? (x / 1e9).toFixed(1) + "B" : x >= 1e6 ? (x / 1e6).toFixed(1) + "M" : x >= 1e5 ? Math.round(x / 1e3) + "K" : x.toLocaleString("en-US")) + "</span>"; };
+  /* the resource bar's numbers: at most 3 digits + a letter so four pills fit one phone row
+     (84,400 → 84.4K, 100,000,000 → 100M). Rounded DOWN, so it never shows more than you have. */
+  K.tiny = function (x) {
+    x = Math.max(0, Number(x || 0));
+    function cut(v, u) { var t = v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * 10) / 10 : Math.floor(v * 100) / 100; return String(t) + u; }
+    return '<span class="num">' + (x >= 1e9 ? cut(x / 1e9, "B") : x >= 1e6 ? cut(x / 1e6, "M") : x >= 1e4 ? cut(x / 1e3, "K") : Math.floor(x).toLocaleString("en-US")) + "</span>";
+  };
   K.pct = function (x) { return '<span class="num">' + Math.round(Number(x || 0) * 100) + "%</span>"; };
   /* seconds → «۲ ساعت و ۵ دقیقه» / «۴۵ ثانیه» */
   K.dur = function (sec) {
@@ -411,6 +418,12 @@ window.K = (function () {
      green «+» that opens the store / exchange) and a gear for the settings. Cups live on their own screen.
      05_fx.js wraps this (count-up, flying rewards) and relies on .res.t-<key> > .ri / b; a reward
      whose pill is not here (cup) simply rolls without flying. */
+  /* a very narrow phone: if the pills still overflow the row, drop to the tight look */
+  function hudFit() {
+    var hud = hudIn.parentElement; hud.classList.remove("tight");
+    if (hudIn.scrollWidth > hudIn.clientWidth + 1) hud.classList.add("tight");
+  }
+  window.addEventListener("resize", function () { if (resShown) hudFit(); });
   K.setRes = function (res) {
     if (!res) return;
     var prev = K.res; K.res = res;
@@ -420,14 +433,15 @@ window.K = (function () {
       resShown = shown;
       // gold / diamonds open the real-money «خرید» store (sh_buy), not the daily gold shop
       // DNA's «+» opens the exchange (gold → DNA)
-      var items = [["coin", "coins", K.short(res.coins), "sh_buy"], ["dna", "dna", K.short(res.dna), "sh_exchange"],
-                   ["gem", "diamonds", K.short(res.diamonds), "sh_buy"],
+      var items = [["coin", "coins", K.tiny(res.coins), "sh_buy"], ["dna", "dna", K.tiny(res.dna), "sh_exchange"],
+                   ["gem", "diamonds", K.tiny(res.diamonds), "sh_buy"],
                    ["energy", "energy", Number(res.energy) + "<small>/" + res.max_energy + "</small>", "sh_energy"]];
       hudIn.innerHTML = items.map(function (it) {
         var changed = prev && prev[it[1]] !== res[it[1]];
         return '<button class="res t-' + it[0] + " plus" + (changed ? " bump" : "") + '" data-go="' + it[3] + '" title="' + RES_TITLE[it[1]] + '">' +
-          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg></i><b class="num">' + it[2] + '</b><i class="rp">+</i></button>';
+          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg><i class="rp">+</i></i><b class="num">' + it[2] + '</b></button>';
       }).join("") + '<button class="hud-gear" data-go="so_settings" title="تنظیمات">' + GEAR + "</button>";
+      hudFit();
     }
     // energy refills by itself: ask again when the server said the next point is due
     clearTimeout(energyTimer);

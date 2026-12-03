@@ -242,14 +242,18 @@
     var tg = window.Telegram && Telegram.WebApp, vh = window.innerHeight;
     if (tg && tg.viewportStableHeight > 300) vh = Math.min(vh, tg.viewportStableHeight);
     var top = lb.getBoundingClientRect().top + (window.scrollY || 0);
+    /* the lobby runs down to the tab bar (no dark strip under «نبرد»); the body's extra bottom
+       padding past the bar is taken back with a negative margin so the page does not scroll */
     var pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    var nav = document.querySelector("nav.tabs"), bar = nav && nav.offsetHeight ? nav.offsetHeight : pad;
     lb.classList.remove("fit-1", "fit-2", "fit-3", "fit-x");
-    lb.style.height = Math.floor(vh - top - pad) + "px";
+    lb.style.height = Math.floor(vh - top - bar) + "px";
+    lb.style.marginBottom = -Math.max(0, pad - bar) + "px";
     for (var lv = 0; lv <= 3; lv++) {
       if (lv) lb.classList.add("fit-" + lv);
       if (fitPic(lb, lv >= 3 ? 96 : MIN_PIC)) { fitName(lb); return; }
     }
-    lb.classList.add("fit-x"); lb.style.setProperty("--pic", MIN_PIC + "px"); fitName(lb);
+    lb.classList.add("fit-x"); lb.style.marginBottom = ""; lb.style.setProperty("--pic", MIN_PIC + "px"); fitName(lb);
   }
 
   var curRefit = null, listening = false;

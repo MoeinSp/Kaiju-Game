@@ -526,26 +526,31 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 /* ── resource bar (K.setRes in core.js): gold, diamonds, energy as dark pills — a coloured coin,
    the number, a green «+» — and the settings gear at the far end ── */
 .hud .in { gap: 6px; padding: 8px 12px; overflow: visible; align-items: center; }
-.res { position: relative; flex: 0 1 auto; min-width: 0; height: 32px; padding: 0 4px 0 5px; gap: 6px; justify-content: flex-start; direction: ltr; border-radius: 16px;
+.res { position: relative; flex: none; height: 32px; padding: 0 10px 0 4px; gap: 5px; justify-content: flex-start; direction: ltr; border-radius: 16px;
   background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); font: inherit;
   transition: transform .12s var(--ease); }
-.res .ri { flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
+.res .ri { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
 .res .ri svg { display: block; width: 100%; height: 100%; }
 .hud .res b { font-family: "Vazirmatn", system-ui, sans-serif; font-size: 14px; font-weight: 800; line-height: 1; letter-spacing: 0; white-space: nowrap; color: #fff; text-shadow: none; }
 .res b small { font-size: 11px; font-weight: 600; color: #8d98b3; }
-.res .rp { flex: none; width: 21px; height: 21px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-size: 16px; font-weight: 900; line-height: 1;
-  color: #fff; background: linear-gradient(180deg, #34c46a, #1c9450); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 1px 0 #0d5a2a; }
+/* «+» is a small green badge on the coin's corner, so it never spills onto the next pill */
+.res .rp { position: absolute; right: -4px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; line-height: 1;
+  color: #fff; background: linear-gradient(180deg, #34c46a, #1c9450); box-shadow: 0 0 0 1.5px rgba(6,9,17,.95); }
 .res[data-go]:active, .hud-gear:active { transform: scale(.93); }
 .hud-gear { flex: none; margin-inline-start: auto; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; color: #f5a524;
   background: rgba(6,9,17,.78); border: 1px solid rgba(255,255,255,.09); transition: transform .12s var(--ease); }
 .hud-gear svg { width: 19px; height: 19px; }
 @media (max-width: 380px) {
   .hud .in { gap: 4px; padding-inline: 8px; }
-  .res { gap: 4px; padding-inline-start: 4px; } .res .ri { width: 20px; height: 20px; }
-  .hud .res b { font-size: 13px; } .res .rp { width: 19px; height: 19px; font-size: 14px; }
+  .res { gap: 4px; padding: 0 8px 0 4px; } .res .ri { width: 20px; height: 20px; }
+  .hud .res b { font-size: 13px; }
   .hud-gear { width: 32px; height: 32px; }
 }
 @media (max-width: 340px) { .res b small { display: none; } }
+/* set by hudFit() in core.js when the row still overflows */
+.hud.tight .in { gap: 3px; padding-inline: 6px; } .hud.tight .res { gap: 3px; padding: 0 6px 0 3px; height: 30px; }
+.hud.tight .res .ri { width: 18px; height: 18px; } .hud.tight .res b { font-size: 12px; } .hud.tight .res b small { display: none; }
+.hud.tight .hud-gear { width: 28px; height: 28px; }
 
 /* ── the locked-section sheet (K.locked): its picture, the hall level it needs and how far you are ── */
 .lk { text-align: center; padding: 2px 4px 4px; }

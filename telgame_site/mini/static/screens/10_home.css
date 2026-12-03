@@ -4,7 +4,7 @@
    press and a soft float of the kaiju (off with reduced motion). */
 .lobby { position: relative; display: flex; flex-direction: column; gap: 10px;
   height: calc(100dvh - var(--hud-h) - var(--safe-top) - var(--tabs-h) - var(--safe-bottom) - 18px); min-height: 0;   /* 10_home.js fit() sets the real height */
-  margin: -12px calc(-1 * max(14px, env(safe-area-inset-left, 0px))) 0; padding: 8px max(12px, env(safe-area-inset-left, 0px)) 8px; overflow: hidden; }
+  margin: -12px calc(-1 * max(14px, env(safe-area-inset-left, 0px))) 0; padding: 8px max(12px, env(safe-area-inset-left, 0px)) 16px; overflow: hidden; }   /* bottom room for the «نبرد» medal and its rings */
 .lb-bg { position: absolute; inset: 0; z-index: 0; background: #070910 center 30% / cover no-repeat; opacity: .6; }
 .lb-bg::after { content: ""; position: absolute; inset: 0;
   background: linear-gradient(180deg, rgba(8,11,18,.25), rgba(8,11,18,.35) 42%, rgba(8,11,18,.94) 74%, var(--bg)); }
@@ -183,7 +183,7 @@
 .fit-1 .lb-modes { padding: 3px; } .fit-1 .lb-mode { height: 30px; }
 .fit-1 .lb-fight { height: 60px; margin-top: 10px; padding-inline-start: 84px; } .fit-1 .lb-fight b { font-size: 24px; } .fit-1 .lb-med { width: 74px; height: 74px; margin-top: -39px; } .fit-1 .lb-med svg { width: 36px; height: 36px; }
 
-.lobby.fit-2 { gap: 5px; padding-top: 6px; padding-bottom: 2px; }
+.lobby.fit-2 { gap: 5px; padding-top: 6px; padding-bottom: 12px; }
 .fit-2 .lb-xp { margin-top: 4px; }
 .fit-2 .lb-art { width: 40px; } .fit-2 .lb-tile { width: 56px; } .fit-2 .lb-side { gap: 5px; }
 .fit-2 .lb-stage { grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 4px; }
@@ -191,16 +191,23 @@
 .fit-2 .lb-pass { height: 48px; } .fit-2 .lb-mid { gap: 6px; } .fit-2 .lb-mid.has-pass .lb-tl { top: 54px; }
 .fit-2 .lb-plate { height: 33px; } .fit-2 .lb-kn { font-size: 18px; line-height: 30px; } .fit-2 .lb-st { margin-top: 2px; flex-wrap: nowrap; gap: 4px; }
 .fit-2 .lb-st > * { flex: none; height: 22px; padding: 0 6px; font-size: 11px; } .fit-2 .lb-st svg { width: 12px; height: 12px; } .fit-2 .lb-chip .stars { font-size: 10px; }
-.fit-2 .lb-on { display: none; } .fit-2 .lb-bottom { position: relative; }
-.fit-2 .lb-info { position: absolute; top: -12px; inset-inline-end: 54px; min-height: 0; padding: 0; z-index: 3; }   /* «دریافت همه» sits on the goal card's top edge, like a tag */
+.fit-2 .lb-on { display: none; }
+/* tight screens: «دریافت همه» moves beside the mode tabs (its own row would cost the kaiju ~30px;
+   it used to sit on the goal card's edge and covered its title) */
+.fit-2 .lb-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 5px; }
+.fit-2 .lb-bottom > * { grid-column: 1 / -1; }
+.fit-2 .lb-bottom > .lb-info { grid-column: 2; grid-row: 2; min-height: 0; padding: 0; }
+.fit-2 .lb-bottom > .lb-info + .lb-modes { grid-column: 1; grid-row: 2; }
+.fit-2 .lb-info .lb-collect { height: 100%; min-height: 30px; border-radius: 12px; }
 .fit-2 .lb-goal { padding: 6px 10px; } .fit-2 .lb-goal small { font-size: 10.5px; } .fit-2 .lb-goal > .grow > b { margin-top: 1px; } .fit-2 .lb-g-go { width: 34px; height: 34px; }
-.fit-2 .lb-fight { height: 54px; margin: 8px 0 2px; padding-inline-start: 74px; } .fit-2 .lb-fight b { font-size: 21px; } .fit-2 .lb-fight small { font-size: 11px; } .fit-2 .lb-med { width: 64px; height: 64px; margin-top: -33px; } .fit-2 .lb-med svg { width: 30px; height: 30px; } .fit-2 .lb-fchip { height: 26px; font-size: 12.5px; }
+.fit-2 .lb-fight { height: 54px; margin: 8px 0 4px; padding-inline-start: 74px; } .fit-2 .lb-fight b { font-size: 21px; } .fit-2 .lb-fight small { font-size: 11px; } .fit-2 .lb-med { width: 64px; height: 64px; margin-top: -33px; } .fit-2 .lb-med svg { width: 30px; height: 30px; } .fit-2 .lb-fchip { height: 26px; font-size: 12.5px; }
 
 .fit-3 .lb-tile small { display: none; } .fit-3 .lb-art { width: 38px; } .fit-3 .lb-side { padding: 7px 0; } .fit-3 .lb-plate { height: 31px; } .fit-3 .lb-kn { font-size: 17px; line-height: 28px; } .fit-3 .lb-side { gap: 7px; }
 .fit-3 .lb-pass { height: 44px; } .fit-3 .lb-pass-t { font-size: 14px; padding-top: 3px; } .fit-3 .lb-mid.has-pass .lb-tl { top: 50px; }
 .fit-3 .lb-ava { width: 38px; height: 38px; } .fit-3 .lb-nm { font-size: 14px; } .fit-3 .lb-lg img { width: 32px; height: 32px; }
+.fit-3 .lb-collect { font-size: 0; gap: 3px; padding: 0 8px; } .fit-3 .lb-collect svg { width: 17px; height: 17px; }   /* icon + count only */
 .fit-3 .lb-g-row { margin-top: 3px; } .fit-3 .lb-goal > .grow > b { font-size: 13.5px; }
-.fit-3 .lb-fight { height: 46px; margin: 4px 0 2px; padding-inline-start: 62px; } .fit-3 .lb-fight b { font-size: 20px; } .fit-3 .lb-fight small { display: none; } .fit-3 .lb-med { width: 52px; height: 52px; margin-top: -27px; } .fit-3 .lb-med svg { width: 26px; height: 26px; }
+.fit-3 .lb-fight { height: 46px; margin: 6px 0 4px; padding-inline-start: 62px; } .fit-3 .lb-fight b { font-size: 20px; } .fit-3 .lb-fight small { display: none; } .fit-3 .lb-med { width: 52px; height: 52px; margin-top: -27px; } .fit-3 .lb-med svg { width: 26px; height: 26px; }
 /* nothing fits (a tiny window): the lobby grows and the page scrolls instead of clipping the button */
 .lobby.fit-x { height: auto !important; overflow: visible; } .fit-x .lb-stage { flex: none; }
 @media (prefers-reduced-motion: reduce) { .lb-pic { animation: none !important; } }

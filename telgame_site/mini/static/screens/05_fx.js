@@ -15,7 +15,7 @@
 
   function fmt(key, v) {
     if (key === "energy") return Number(v) + "<small>/" + ((K.res && K.res.max_energy) || "") + "</small>";
-    return key === "cup" ? K.n(v) : K.short(v);
+    return key === "cup" ? K.n(v) : K.tiny(v);
   }
   function pill(key) { return hudIn && hudIn.querySelector(".res.t-" + KIND[key][0]); }
 
