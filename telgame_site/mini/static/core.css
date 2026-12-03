@@ -689,6 +689,13 @@ svg.i.art { fill: none; stroke: none; width: 1.3em; height: 1.3em; vertical-alig
 .tile[data-el] { background: radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--elc, #4aa3ff) 34%, transparent), transparent 62%) center / 100% 100% no-repeat,
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23141a29' d='M20 90 26 64C17 58 15 46 22 38L17 25 28 31C32 23 40 19 48 21L52 10 56 21C66 21 75 29 75 40L87 35 81 48C85 56 83 66 74 70L79 90H66L62 75H40L35 90Z'/%3E%3Ccircle cx='42' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3Ccircle cx='58' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center 42% / 64% auto no-repeat, #05070c; }
 .tile[data-el] .pic { background: transparent; }
+/* a creature card is a 4:3 picture with an English caption strip at the bottom (~86%+): show the
+   part above it, so only the kaiju and its scene are visible behind the name */
+.hero[data-el] .art img { object-position: 50% 16%; }
+/* the kaiju's name in the same gold Nastaliq as the home stage (plain colour, not background-clip:
+   clipped text is cut at the element box and Nastaliq's swashes run past it) */
+.hero[data-el] .ttl { font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 25px; line-height: 1.9; padding-bottom: 2px;
+  color: #ffd56b; text-shadow: 0 2px 0 #7a4a00, 0 0 14px rgba(255,190,60,.35), 0 2px 12px #000; }
 .hero[data-el] .art { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--elc, #4aa3ff) 30%, transparent), transparent 60%),
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23141a29' d='M20 90 26 64C17 58 15 46 22 38L17 25 28 31C32 23 40 19 48 21L52 10 56 21C66 21 75 29 75 40L87 35 81 48C85 56 83 66 74 70L79 90H66L62 75H40L35 90Z'/%3E%3Ccircle cx='42' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3Ccircle cx='58' cy='38' r='3' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E") center 45% / auto 70% no-repeat, #05070c; }
 

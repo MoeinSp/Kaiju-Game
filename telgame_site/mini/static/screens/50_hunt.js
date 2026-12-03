@@ -333,7 +333,7 @@
           html += '<div class="callout mt">' + K.ic("crown") + "<span>با اشتراک نقره‌ای ۲۵٪ و اشتراک طلایی ۵۰٪ لوت بیشتر از شکار خودکار می‌گیری.</span>" +
             (K.hasScreen("sh_vip") ? '<button class="btn sm hu-cbtn" data-act="vip">اشتراک</button>' : "") + "</div>";
         }
-        html += '<div class="panel kv mt">' + kv("انرژی باقی‌مانده", '<span class="t-energy">' + K.ic("bolt", "f") + " " + K.n(r.energy_left) + "/" + K.n(r.max_energy) + "</span>") + "</div>";
+        html += '<div class="panel kv mt">' + kv("انرژی باقی‌مانده", '<span class="t-energy">' + K.ic("bolt", "f") + " " + K.frac(r.energy_left, r.max_energy) + "</span>") + "</div>";
         return html + HU.missions(r.missions) +
           '<button class="btn primary lg block mt" data-act="again">' + K.ic("autohunt") + "شکار خودکار مجدد</button>" +
           '<div class="btns mt"><button class="btn" data-act="manual">' + K.ic("target") + 'شکار دستی</button><button class="btn ghost" data-act="exit">بازگشت به نبرد</button></div>';

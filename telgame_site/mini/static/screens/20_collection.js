@@ -251,7 +251,7 @@
           '<span class="pf-ava"' + (ava ? ' style="background-image:url(' + ava + ')"' : "") + '><b class="num">' + me.lab_level + "</b></span>" +
           '<div class="pf-nm"><span class="cut">' + K.esc(me.lab_name) + "</span>" + (me.subscription ? '<i class="pf-vip">VIP</i>' : "") + "</div>" +
           '<div class="pf-sub">سطح آزمایشگاه ' + K.n(me.lab_level) + (me.subscription ? " · " + K.esc(me.subscription) : "") + "</div>" +
-          '<div class="pf-xp"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i><span class="num">' + (lp.span ? K.n(lp.into || 0) + " / " + K.n(lp.span) + " XP" : Math.round(ratio * 100) + "%") + "</span></div>" +
+          '<div class="pf-xp"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i><span class="num">' + (lp.span ? K.frac(lp.into || 0, lp.span) + " XP" : Math.round(ratio * 100) + "%") + "</span></div>" +
           '<button class="pf-league lg-' + tier + '" data-act="pf-go" data-go="' + (tileGo("league") || tileGo("leaderboard")) + '">' + (lgArt ? '<img src="' + lgArt + '" alt="">' : "") +
             '<span class="grow"><small>لیگ</small><b>' + K.esc(me.league.name) + '</b></span><span class="pf-cup">' + K.ic("trophy") + '<b class="num">' + K.n(res.cup || 0) + "</b></span></button></div>" +
           '<div class="pf-purse">' +

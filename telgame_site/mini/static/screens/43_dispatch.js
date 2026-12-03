@@ -90,7 +90,7 @@
 
         var html = '<div class="banner dp-banner"' + (art ? ' style="background-image:url(\'' + art + '\')"' : "") + '><div><div class="ttl">مأموریت‌های اعزامی</div>' +
           '<div class="sm" style="color:#c5cee2">هیولاهای بیکارت رو بفرست مأموریت و چند ساعت بعد جایزه بگیر.</div></div></div>' +
-          '<div class="tiles mt"><div class="panel info"><span class="ic" style="color:var(--accent)">' + K.ic("users") + "</span><div><small>جایگاه اعزام</small><b>" + K.n(d.missions.length) + " / " + K.n(d.slots) + "</b></div></div>" +
+          '<div class="tiles mt"><div class="panel info"><span class="ic" style="color:var(--accent)">' + K.ic("users") + "</span><div><small>جایگاه اعزام</small><b>" + K.frac(d.missions.length, d.slots) + "</b></div></div>" +
           '<div class="panel info"><span class="ic" style="color:var(--gold)">' + K.ic("building") + "</span><div><small>پایگاه اعزام</small><b>" + (d.hq ? "سطح " + K.n(d.hq) : "ساخته نشده") + "</b></div></div></div>" +
           '<div class="panel dp-perks mt">' + d.perks.map(function (line, i) {
             var cut = line.indexOf(":"), head = cut > 0 ? line.slice(0, cut) : "", body = cut > 0 ? line.slice(cut + 1) : line;

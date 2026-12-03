@@ -191,7 +191,7 @@
           : '<div class="panel pad muted sm center">تیم دفاعت خالیه؛ فعلاً هیولای فعالت ازت دفاع می‌کنه.</div>';
         return '<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">تیم دفاع</div>' +
           '<p class="lead" style="margin:4px 0 12px">وقتی کسی بهت حمله کنه، از بین این‌ها بهترین جواب به هیولای مهاجم (با حساب برتری عنصری) خودکار انتخاب می‌شه. هیولاهای قوی با عنصرهای مختلف بذار. یه هیولا می‌تونه هم توی تیم عادی باشه هم اینجا؛ هیولای مشغول (معدن، مأموریت، غار) دفاع نمی‌کنه.</p>' +
-          head + '<div class="h2">' + K.ic("plus") + "انتخاب (" + K.n(v.members.length) + "/" + K.n(v.max) + ")</div>" +
+          head + '<div class="h2">' + K.ic("plus") + "انتخاب (" + K.frac(v.members.length, v.max) + ")</div>" +
           v.creatures.map(function (c) {
             return '<button class="panel ar-pick' + (c.in_defense ? " on" : "") + '" data-dt="' + c.id + '">' +
               K.fighter(c, '<div style="margin-top:4px">' + K.elTag(c.element) + " " + (c.in_defense ? K.tag("در تیم دفاع", "var(--good)", "check") : "") + "</div>") + "</button>";

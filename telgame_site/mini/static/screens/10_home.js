@@ -64,7 +64,7 @@
     return '<button class="lb-pass" data-act="go" data-go="' + (tileGo("pass") || "") + '">' + (art ? '<img src="' + art + '" alt="" decoding="async">' : "") +
       '<b class="lb-pass-t">پاس فصلی</b>' + (p.claim ? '<i class="lb-dot num">' + p.claim + "</i>" : "") +
       '<span class="lb-pass-row"><i class="lb-lv num">' + p.tier + '</i><span class="lb-pass-bar"><i style="width:' + (r * 100).toFixed(1) + '%"></i>' +
-      '<span class="num">' + (p.tier >= p.max ? "کامل" : K.n(p.into) + " / " + K.n(p.span)) + "</span></span>" +
+      '<span class="num">' + (p.tier >= p.max ? "کامل" : K.frac(p.into, p.span)) + "</span></span>" +
       '<i class="lb-lv next num">' + Math.min(p.max, p.tier + 1) + "</i></span></button>";
   }
 

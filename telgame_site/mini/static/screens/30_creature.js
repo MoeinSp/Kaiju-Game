@@ -58,7 +58,7 @@
   function bindWhy(root) { K.on(root, "why", function (el) { K.haptic("err"); K.toast(el.dataset.why, "err"); }); }
   function xpBlock(c) {
     return '<div class="cr-xp"><div class="flex between xs"><span class="t-xp b">' + K.ic("up") + " تجربه</span><span class=\"muted\">" +
-      (c.maxed ? "به سقف سطح رسیده" : K.n(c.xp) + " / " + K.n(c.xp_need) + " XP") + "</span></div>" + K.bar(c.maxed ? 1 : (c.xp_need ? c.xp / c.xp_need : 0), c.maxed ? "gold" : "") + "</div>";
+      (c.maxed ? "به سقف سطح رسیده" : '<bdi class="num" dir="ltr">' + K.frac(c.xp, c.xp_need) + " XP</bdi>") + "</span></div>" + K.bar(c.maxed ? 1 : (c.xp_need ? c.xp / c.xp_need : 0), c.maxed ? "gold" : "") + "</div>";
   }
   /* the creature on top of every screen of this module: art, level against its ceiling, power */
   function creatureHead(c, extra, flash) {
@@ -590,7 +590,7 @@
     var cr = d && d.creature, h = "", caps = 0, slots = Object.keys((K.meta && K.meta.slots) || {}).length || 4;
     if (d) d.capsules.forEach(function (x) { caps += x.count; });
     h += cr ? '<div class="panel pad cr-level"><div class="flex between"><span class="cr-level-n"><small>سطح</small><b class="num">' + Number(cr.level) + '</b><span class="num muted">/ ' + Number(cr.max_level) + "</span></span>" +
-              (cr.maxed ? '<span class="tag" style="color:var(--gold)">' + K.ic("trophy") + "سقف سطح</span>" : '<span class="xs muted">' + K.n(cr.xp) + " / " + K.n(cr.xp_need) + " XP</span>") + "</div>" +
+              (cr.maxed ? '<span class="tag" style="color:var(--gold)">' + K.ic("trophy") + "سقف سطح</span>" : '<span class="xs muted"><bdi class="num" dir="ltr">' + K.frac(cr.xp, cr.xp_need) + " XP</bdi></span>") + "</div>" +
               K.bar(cr.maxed ? 1 : (cr.xp_need ? cr.xp / cr.xp_need : 0), cr.maxed ? "gold" : "", "thick") +
               (cr.poison ? '<div class="xs muted" style="margin-top:8px">' + K.ic("drop") + " زهر: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.poison) + "</b>" + (cr.base_power !== cr.power ? " · قدرت بدون پژوهش: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.base_power) + "</b>" : "") + "</div>"
                          : cr.base_power !== cr.power ? '<div class="xs muted" style="margin-top:8px">قدرت بدون پژوهش: <b class="num" style="color:var(--text)">' + fmt(cr.base_power) + "</b></div>" : "") + "</div>"

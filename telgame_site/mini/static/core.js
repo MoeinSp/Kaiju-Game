@@ -148,6 +148,8 @@ window.K = (function () {
     function cut(v, u) { var t = v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * 10) / 10 : Math.floor(v * 100) / 100; return String(t) + u; }
     return '<span class="num">' + (x >= 1e9 ? cut(x / 1e9, "B") : x >= 1e6 ? cut(x / 1e6, "M") : x >= 1e4 ? cut(x / 1e3, "K") : Math.floor(x).toLocaleString("en-US")) + "</span>";
   };
+  /* «have / need» always reads left to right (two bare numbers around «/» flip in a RTL line) */
+  K.frac = function (a, b) { return '<bdi class="num" dir="ltr">' + Number(a || 0).toLocaleString("en-US") + " / " + Number(b || 0).toLocaleString("en-US") + "</bdi>"; };
   K.pct = function (x) { return '<span class="num">' + Math.round(Number(x || 0) * 100) + "%</span>"; };
   /* seconds → «۲ ساعت و ۵ دقیقه» / «۴۵ ثانیه» */
   K.dur = function (sec) {

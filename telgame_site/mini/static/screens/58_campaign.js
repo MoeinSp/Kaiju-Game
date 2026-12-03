@@ -28,7 +28,7 @@
         }
         var rest = d.creatures.filter(function (c) { return !c.in_team; });
         return '<div class="grab"></div><div class="pad">' +
-          '<div class="ttl dg-tp-ttl">تیم حمله <span class="num faint">' + K.n(n) + "/" + K.n(d.max) + "</span></div>" +
+          '<div class="ttl dg-tp-ttl">تیم حمله <span class="num faint">' + K.frac(n, d.max) + "</span></div>" +
           '<p class="lead dg-tp-lead">تا سه هیولا بچین؛ قدرت تیم با قدرت دشمن مرحله مقایسه می‌شه.</p>' +
           '<div class="dg-tp-slots">' + slots + "</div>" +
           '<div class="sm muted dg-tp-h">' + K.ic("users") + " هیولاهات</div>" +

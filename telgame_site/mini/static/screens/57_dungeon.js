@@ -37,7 +37,7 @@
     }
     var rest = d.creatures.filter(function (c) { return !c.in_team; });
     return '<div class="grab"></div><div class="pad">' +
-      '<div class="ttl dg-tp-ttl">تیم حمله <span class="num faint">' + K.n(n) + "/" + K.n(d.max) + "</span></div>" +
+      '<div class="ttl dg-tp-ttl">تیم حمله <span class="num faint">' + K.frac(n, d.max) + "</span></div>" +
       '<p class="lead dg-tp-lead">' + K.esc(n ? "برای حذف روی هیولای تیم بزن، برای اضافه کردن از لیست پایین انتخاب کن." : (msg || "از لیست پایین تا " + K.n(d.max) + " هیولا انتخاب کن.")) + "</p>" +
       '<div class="dg-tp-slots">' + slots + "</div>" +
       '<div class="sm muted dg-tp-h">' + K.ic("users") + " هیولاهات" + (n >= d.max ? " · تیم پره؛ اول یکی رو بردار" : "") + "</div>" +
@@ -82,7 +82,7 @@
       '<div class="panel info" style="color:var(--gold)"><span class="ic">' + K.ic("lock") + "</span><span><small>کلید (روزی " + K.n(d.daily_keys) + ")</small><b>" + K.n(d.keys) + "</b></span></div>" +
       '<div class="panel info" style="color:var(--mythic)"><span class="ic">' + K.ic("spark") + "</span><span><small>رون سیاه</small><b>" + K.n(d.black_runes) + "</b></span></div></div>" +
       '<div class="tiles mt">' +
-      '<div class="panel info" style="color:var(--good)"><span class="ic">' + K.ic("trophy") + "</span><span><small>ورود موفق</small><b>" + K.n(d.clears) + " / " + K.n(d.runs) + "</b></span></div>" +
+      '<div class="panel info" style="color:var(--good)"><span class="ic">' + K.ic("trophy") + "</span><span><small>ورود موفق</small><b>" + K.frac(d.clears, d.runs) + "</b></span></div>" +
       '<div class="panel info" style="color:var(--accent)"><span class="ic">' + K.ic("ring") + "</span><span><small>آثار فعال</small><b>" + K.n(d.relics) + "</b></span></div></div>" +
       (d.week_el ? '<div class="panel pad mt dg-week"><div class="flex between"><span class="b">' + K.ic("spark") + " عنصر هفته</span>" + K.elTag(d.week_el) + "</div>" +
         '<div class="sm muted" style="margin-top:6px">بیشتر دشمن‌ها این عنصرن. برکت هفته: هیولاهای ' +

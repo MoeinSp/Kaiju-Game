@@ -332,7 +332,7 @@
               return '<button data-act="dy-tab" data-t="' + t[0] + '">' + t[1] + (t[0] === "b" && t[2] ? '<span class="cnt">' + t[2] + "</span>" : "") + "</button>";
             }).join("") + "</div>";
 
-          html += '<div data-pane="d"><div class="dy-ph"><b>مأموریت‌های امروز</b><span class="sm muted">' + K.n(d.today_points) + " / " + K.n(d.today_max) + " امتیاز</span></div>" + missionList(d.daily, ready.length) +
+          html += '<div data-pane="d"><div class="dy-ph"><b>مأموریت‌های امروز</b><span class="sm muted">' + K.frac(d.today_points, d.today_max) + " امتیاز</span></div>" + missionList(d.daily, ready.length) +
             '<p class="note">ریست روزانه (نیمه‌شب تهران): <span class="timer" data-until="' + dayEnd + '" data-done="ریست شد"></span></p></div>';
           html += '<div data-pane="w"><div class="dy-ph"><b>مأموریت‌های هفتگی</b><span class="sm muted">کل هفته وقت داری</span></div>' + missionList(d.weekly, ready.length) +
             '<p class="note">ریست هفتگی (دوشنبه، نیمه‌شب تهران): <span class="timer" data-until="' + weekEnd + '" data-fmt="long" data-done="ریست شد"></span></p></div>';

@@ -19,7 +19,7 @@
   function card(o) {
     var reqs = o.reqs.map(function (r) {
       return '<div class="mo-req' + (r.ok ? " ok" : "") + '">' + K.ic(r.ok ? "check" : REQ_IC[r.t] || "box") + '<span class="grow">' + K.esc(r.label) + "</span>" +
-        (r.ok ? "" : '<span class="num sm muted">' + K.n(r.have) + " / " + K.n(r.n) + "</span>") + "</div>";
+        (r.ok ? "" : '<span class="num sm muted">' + K.frac(r.have, r.n) + "</span>") + "</div>";
     }).join("");
     var slot = o.special ? "s" : String(o.slot);
     return '<div class="panel mo-card' + (o.special ? " special" : "") + (o.ready ? " ready" : "") + '">' +
