@@ -2,7 +2,7 @@
 {% block title %}بازیکنان — پنل Kaiju Legends{% endblock %}
 {% block content %}
 <h2>بازیکنان</h2>
-<p class="lead">جست‌وجو با شناسه‌ی عددی، یوزرنیم، اسم یا اسم آزمایشگاه.</p>
+<p class="lead">جست‌وجو با شناسه‌ی عددی، یوزرنیم، اسم یا اسم آزمایشگاه. روی شناسه یا اسم بزن تا صفحه‌ی کامل بازیکن باز بشه.</p>
 
 <div class="card">
   <form method="get" class="row">
@@ -40,8 +40,8 @@
       </tr>
       {% for p in rows %}
         <tr>
-          <td dir="ltr"><code>{{ p.id }}</code></td>
-          <td>{{ p.lab_name|default:"—" }}</td>
+          <td dir="ltr"><a href="{% url 'panel:player_detail' p.id %}"><code>{{ p.id }}</code></a></td>
+          <td><a href="{% url 'panel:player_detail' p.id %}">{{ p.lab_name|default:"—" }}</a></td>
           <td dir="ltr">{% if p.username %}@{{ p.username }}{% else %}—{% endif %}</td>
           <td>{{ p.cup }}</td>
           <td>{{ p.coins }}</td>

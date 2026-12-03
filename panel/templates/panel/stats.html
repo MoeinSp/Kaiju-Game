@@ -567,7 +567,7 @@ $("#holdings").innerHTML = `<div class="scroll"><table><tr><th></th><th>میان
   if (!sp.length){ $("#spikes").innerHTML = '<div class="empty">توی این بازه هیچ دریافت غیرعادی‌ای نبوده.</div>'; return; }
   $("#spike-card").classList.add("danger-zone");
   $("#spikes").innerHTML = '<table><tr><th>روز</th><th>بازیکن</th><th>شناسه</th><th>منبع</th><th>الماس</th><th>طلا</th><th>دی‌ان‌ای</th></tr>' +
-    sp.map(r => `<tr><td class="num">${esc(r.day)}</td><td>${esc(r.name)}${r.banned ? ' <span class="pill off">مسدود</span>' : ""}</td><td class="num"><a href="../players/?q=${r.user_id}">${r.user_id}</a></td><td>${esc(r.source_label)}</td><td class="num">${r.diamonds ? fmt(r.diamonds) : "—"}</td><td class="num">${r.coins ? compact(r.coins) : "—"}</td><td class="num">${r.dna ? compact(r.dna) : "—"}</td></tr>`).join("") + "</table>";
+    sp.map(r => `<tr><td class="num">${esc(r.day)}</td><td><bdi>${esc(r.name)}</bdi>${r.banned ? ' <span class="pill off">مسدود</span>' : ""}</td><td class="num"><a href="../players/${r.user_id}/">${r.user_id}</a></td><td>${esc(r.source_label)}</td><td class="num">${r.diamonds ? fmt(r.diamonds) : "—"}</td><td class="num">${r.coins ? compact(r.coins) : "—"}</td><td class="num">${r.dna ? compact(r.dna) : "—"}</td></tr>`).join("") + "</table>";
 })();
 
 // ── actions ──
