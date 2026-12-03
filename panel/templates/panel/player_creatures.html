@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% block title %}کایجوهای {{ player.lab_name|default:player.id }} — پنل Kaiju Legends{% endblock %}
 {% block content %}
-<h2>🦖 کایجوهای بازیکن</h2>
+<h2>کایجوهای بازیکن</h2>
 <p class="lead">
   <a href="{% url 'panel:players' %}?q={{ player.id }}">← بازگشت به بازیکنان</a>
   &nbsp;·&nbsp;

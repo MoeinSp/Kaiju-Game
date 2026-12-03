@@ -22,6 +22,7 @@ urlpatterns = [
     ),
     path("logout/", auth_views.LogoutView.as_view(next_page="panel:login"), name="logout"),
     path("", views.dashboard, name="dashboard"),
+    path("stats/", views.stats, name="stats"),
     path("buttons/", views.button_styles, name="button_styles"),
     path("buttons/emoji/", views.button_emoji_view, name="button_emoji"),
     path("emoji/", views.text_emoji_view, name="text_emoji"),
