@@ -134,6 +134,10 @@ def _quick_melt_row(context, summary: dict) -> list | None:
 
     tok = secrets.token_hex(3)   # ties the list to THIS message (a group card can be pressed by anyone)
     context.user_data["bc_melt"] = {"tok": tok, "items": items, "sel": [d["id"] for d in items if d["on"]]}
+    if len(items) == 1 and items[0]["on"]:
+        # a single box gave one piece: melt it in one tap (a mythic still goes through the list, unticked)
+        return [btn(f"ذوب همین تجهیز · {items[0]['dust']:,} خاکه", emoji_key="btn_forge", style=SHOP,
+                    callback_data=f"bc_mdo:{tok}")]
     return [btn(f"ذوب تجهیزات ({len(items)})", emoji_key="btn_forge", style=SHOP, callback_data=f"bc_melt:{tok}")]
 
 
@@ -165,7 +169,7 @@ async def _melt_restore(query, state: dict, drop_melt: bool) -> None:
         return
     rows = [[InlineKeyboardButton.de_json(b, query.get_bot()) for b in row] for row in base]
     if drop_melt:
-        rows = [row for row in rows if not any(str(b.callback_data or "").startswith("bc_melt:") for b in row)]
+        rows = [row for row in rows if not any(str(b.callback_data or "").startswith(("bc_melt:", "bc_mdo:")) for b in row)]
     try:
         await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
     except Exception:
@@ -204,6 +208,9 @@ async def biocrate_melt_callback(update: Update, context: ContextTypes.DEFAULT_T
         if not state["sel"]:
             await query.answer("هیچ تجهیزی تیک نخورده.", show_alert=True)
             return
+        if not state.get("base") and query.message and query.message.reply_markup:
+            # one-tap melt (single box) — the result buttons are still on the message
+            state["base"] = [[b.to_dict() for b in row] for row in query.message.reply_markup.inline_keyboard]
         try:
             res = await run_db(_quick_melt_sync, update.effective_user, list(state["sel"]))
         except GameError as exc:

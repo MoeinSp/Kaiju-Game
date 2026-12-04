@@ -158,6 +158,9 @@
      their text, so plain numbers there (never K.n, which returns HTML). */
   function plain(n) { return Number(n || 0).toLocaleString("en-US"); }
   function meltHtml(items, mythicDaily) {
+    if (items.length === 1 && items[0].on)   /* a single box gave one piece: one button, no list */
+      return '<div class="shb-mlt one"><input type="checkbox" data-mi="0" checked hidden>' +
+        '<button class="btn block shb-melt" data-melt></button></div>';
     return '<div class="shb-mlt"><div class="shb-mlt-h">' + K.ic("furnace") + "<b>ذوب تجهیزات</b>" +
       '<span class="xs muted">تیک‌دارها ذوب می‌شن</span></div>' +
       items.map(function (d, i) {
@@ -179,7 +182,7 @@
     function paint() {
       var p = picked(), dust = p.reduce(function (a, d) { return a + d.dust; }, 0);
       mb.disabled = !p.length;
-      mb.innerHTML = K.ic("furnace") + 'ذوب تجهیزات <span class="num">(' + K.n(p.length) + ")</span>" +
+      mb.innerHTML = K.ic("furnace") + (items.length === 1 && items[0].on ? "ذوب همین تجهیز" : 'ذوب تجهیزات <span class="num">(' + K.n(p.length) + ")</span>") +
         '<span class="shb-price">' + K.ic("mdust") + " " + K.n(dust) + " خاکه</span>";
     }
     wrap.addEventListener("change", function () { K.haptic("tap"); paint(); });
