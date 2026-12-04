@@ -241,6 +241,7 @@
               '<div class="sp-card-f"><button class="btn primary" data-act="play" data-id="' + g.id + '">' + K.ic("play") + "بازی</button>" +
               '<button class="btn" data-act="how" data-id="' + g.id + '">' + K.ic("info") + "چطوریه؟</button></div></article>";
           }).join("") +
+          '<div class="callout sp-newbie">' + K.ic("users") + "<span>یه دوست تازه‌وارد بیار: اولین تف‌بازیش با تو باشه، برد یا باخت <b>" + K.n(d.newbie_diamonds || 50) + "</b> الماس می‌گیری.</span></div>" +
           weekHtml(d.week) +
           '<div class="callout mt">' + K.ic("users") + "<span>توی گروه هم می‌شه: روی پیام حریفت ریپلای کن و بنویس «تف‌بازی». جایزه فقط مال برد جلوی بازیکن واقعیه.</span></div>";
         K.on(root, "live", function () { K.go("spit_match", { id: d.live }); });
@@ -512,9 +513,15 @@
         CONTROLS = { hide: hideControls, far: farControls, luck: luckControls }, PLAY = { hide: playHide, far: playFar, luck: playLuck };
       /* Two kaiju of one element must not look the same: the rival wears its second colours. */
       function body(i, m, cls) { return kaiju(S.who[i].el, m, (cls || "") + (i !== S.me && S.who[0].el === S.who[1].el ? " alt" : "")); }
+      /* On the field each kaiju is a hologram of its real first-form picture. The cartoon stays in
+         the DOM, unseen: the game keeps setting its mood, and the hologram reacts to it (76_spit.css). */
+      function holo(i) {
+        var art = S.who[i].art;
+        return art ? '<span class="holo"><i class="beam"></i><span class="pic"><img alt="" decoding="async" src="' + K.esc(art) + '"><i class="scan"></i><i class="wet"></i></span><i class="ring"></i><i class="pad"></i></span>' : "";
+      }
       function who(i, attrs) {
-        var mine = i === S.me;
-        return '<div class="sp-who ' + (mine ? "mine" : "foe") + '" data-side="' + i + '" ' + (attrs || 'data-act="poke"') + ">" + body(i, "idle", mine ? "me" : "foe") + "</div>";
+        var mine = i === S.me, h = holo(i);
+        return '<div class="sp-who ' + (mine ? "mine" : "foe") + (h ? " holo-on" : "") + '" data-side="' + i + '" ' + (attrs || 'data-act="poke"') + ">" + body(i, "idle", mine ? "me" : "foe") + h + "</div>";
       }
 
       // ── «قایم‌باشک تفی» ──
@@ -967,6 +974,7 @@
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
           }).join("") + "</div>" : "") +
           lies.map(function (l) { return '<p class="sp-lie">' + K.ic("nose") + K.esc(l) + "</p>"; }).join("") +
+          (S.newbie && S.newbie.side === i ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>با یه عضو جدید بازی کردی!</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
           (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین"][S.prize.nth || 1] || "") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
           '<div class="sp-go">' + (S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
           (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +

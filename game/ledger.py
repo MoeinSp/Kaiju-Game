@@ -74,6 +74,7 @@ SOURCE_LABELS = {
     "fortune": "فال هیولا",
     "spit_win": "تف‌بازی",
     "spit_week": "جدول هفتگی تف‌بازی",
+    "spit_newbie": "تف‌بازی با عضو جدید",
     "casino": "کازینو",
     "login": "ورود روزانه",
     "salary": "حقوق محافظ",

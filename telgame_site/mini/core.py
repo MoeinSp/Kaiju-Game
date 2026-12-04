@@ -402,6 +402,19 @@ def species_img(name: str, element: str = "fire", rarity: str = "common", star: 
     ))
 
 
+def first_form_img(species: str, element: str = "fire") -> str | None:
+    """The bare art of a species' first form (its 1-star / stage-1 picture, no card frame):
+    what «تف‌بازی» projects as a hologram. A species without its own art gets its element's."""
+    from game.media import KAIJU_DIR, SPECIES_TITLES, SPECIES_TO_SLUG
+
+    slug = SPECIES_TO_SLUG.get(species) or (species if species in SPECIES_TITLES else None)
+    names = [f"{slug}_star1.jpg", f"{slug}_stage1.jpg", f"{slug}_base.jpg"] if slug else []
+    for name in names + [f"{element}_tier1.jpg", "fire_tier1.jpg"]:
+        if (KAIJU_DIR / name).exists():
+            return asset_img(f"kaijus/{name}")
+    return None
+
+
 # ── serialisers ───────────────────────────────────────────────────────────────
 def gear_dict(g: Equipment) -> dict:
     return {"id": g.id, "name": g.name, "slot": g.slot, "rarity": g.rarity, "level": g.level, "img": equipment_img(g)}

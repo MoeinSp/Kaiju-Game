@@ -15,7 +15,7 @@ from bio_lab.repository import lab_plain
 from config import BOT_USERNAME
 from game import outbox, spit_texts, spitgame
 from game.spit_rules import GAMES
-from telgame_site.mini.core import GameError, creature_img, endpoint, need_int, need_str, resources, species_img
+from telgame_site.mini.core import GameError, creature_img, endpoint, first_form_img, need_int, need_str, resources, species_img
 
 
 def _portrait(who: dict, solo_rival: bool) -> str | None:
@@ -29,6 +29,7 @@ def _snap(m: SpitMatch, user) -> dict:
     out = {"match": spitgame.snapshot(m, user.id), "res": None}
     for i, who in enumerate(out["match"].get("who", ())):
         who["img"] = _portrait(who, m.solo and i == 1)
+        who["art"] = first_form_img((who["pic"] or {}).get("species") or who["name"], who["el"])
         del who["pic"]
     prize = out["match"].get("prize")
     if prize and m.winner_id != user.id:   # the rival's prize is not this player's
@@ -52,7 +53,7 @@ def lobby(request, user):
         "gadget_how": spit_texts.GADGET_HOW,
         "live": live.id if live else None,
         "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
-        "prizes_paid": spitgame.prizes_paid(user), "week": spitgame.week_info(user.id),
+        "prizes_paid": spitgame.prizes_paid(user), "week": spitgame.week_info(user.id), "newbie_diamonds": spitgame.NEWBIE_DIAMONDS,
     }
 
 

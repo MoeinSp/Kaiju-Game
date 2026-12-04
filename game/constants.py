@@ -1535,6 +1535,7 @@ CAVE_FINISH_MULTIPLIER = 4
 WHEEL_DAILY_LIMIT = 1
 ENERGY_CAPS["wheel_spin"] = WHEEL_DAILY_LIMIT
 ENERGY_CAPS["fortune"] = 1   # «فال هیولا» (game/fortune.py): one a day across every group
+ENERGY_CAPS["spit_newbie"] = 5  # «تف‌بازی»: newcomers one player can be paid for bringing in a day (50 الماس each)
 ENERGY_CAPS["spit_win"] = 3  # «تف‌بازی» (game/spitgame.py): the day's first win pays big, the next two a little
 
 # ── Casino (paid gamble, «کازینو») ─────────────────────────────────────────────

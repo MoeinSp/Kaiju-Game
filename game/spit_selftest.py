@@ -24,7 +24,7 @@ from django.utils import timezone  # noqa: E402
 from bio_lab.models import Creature, DailyActionLog, SpitMatch, User  # noqa: E402
 from game import spit_texts as texts, spitgame as sg  # noqa: E402
 from game.creature import GameError  # noqa: E402
-from game import spit_rules  # noqa: E402
+from game import constants, spit_rules  # noqa: E402
 from game.spit_rules import GAMES, Far, Hide, Luck  # noqa: E402
 
 BASE = 9600000000
@@ -555,6 +555,44 @@ def check_week() -> None:
     print("ok the weekly table and its payout")
 
 
+def check_newbie() -> None:
+    def fresh(kaiju="سیمرغ"):
+        u = _user(kaiju)
+        User.objects.filter(id=u.id).update(created_at=timezone.now() - datetime.timedelta(hours=5))
+        return User.objects.get(id=u.id)
+
+    def match(x, y, winner, k):
+        return _play_out(sg.accept(sg.invite_in_group(x, -BASE - 40 - k, y.id).id, y, "far"), winner)
+
+    def gems(u):
+        return User.objects.get(id=u.id).diamonds
+
+    vet, new = _user(), fresh()
+    before = gems(vet)
+    m = match(vet, new, 0, 1)
+    assert m.state["newbie"] == {"side": 0, "guest": new.id, "n": sg.NEWBIE_DIAMONDS}, m.state.get("newbie")
+    assert gems(vet) == before + sg.NEWBIE_DIAMONDS and sg.snapshot(m, vet.id)["newbie"]["side"] == 0
+    assert not m.state.get("newbie") or m.state["newbie"]["side"] != 1
+    m = match(vet, new, 0, 2)                                  # once per newcomer
+    assert "newbie" not in m.state and gems(vet) == before + sg.NEWBIE_DIAMONDS
+    vet2, new2 = _user(), fresh()
+    before2 = gems(vet2)
+    m = match(new2, vet2, 0, 3)                                # the newcomer won: still pays the other side
+    assert m.state["newbie"]["side"] == 1 and gems(vet2) == before2 + sg.NEWBIE_DIAMONDS
+    n1, n2 = fresh(), fresh()
+    assert "newbie" not in match(n1, n2, 0, 4).state          # two newcomers: nothing
+    vet3, bare = _user(), fresh(None)
+    before3 = gems(vet3)
+    assert "newbie" not in match(vet3, bare, 0, 5).state      # no kaiju yet: not a member
+    old = _user()
+    assert "newbie" not in match(vet3, old, 0, 6).state       # an old account
+    cap = constants.ENERGY_CAPS[sg.NEWBIE]
+    for k in range(cap + 1):
+        m = match(vet3, fresh(), 0, 10 + k)
+    assert "newbie" not in m.state and gems(vet3) == before3 + cap * sg.NEWBIE_DIAMONDS, (gems(vet3), before3)
+    print("ok 50 الماس for a newcomer's first match")
+
+
 def check_again_and_prune() -> None:
     a, b = _user(), _user("سیمرغ")
     chat = -BASE - 6
@@ -632,6 +670,7 @@ def main() -> None:
             check_play_clock_prize()
             check_again_and_prune()
             check_week()
+            check_newbie()
             raise _Rollback
     except _Rollback:
         pass

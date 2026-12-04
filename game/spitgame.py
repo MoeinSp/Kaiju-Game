@@ -54,6 +54,14 @@ WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for th
 # rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
 WEEK_PRIZES = ((1, 500_000, 10_000, (60, 2)), (2, 300_000, 6_000, (60, 1)), (3, 150_000, 3_000, (30, 1)))
 
+# Bringing someone in (owner 2026-12-04): a newcomer's first real match pays the OTHER player
+# 50 الماس, once per newcomer. Newcomer = an account that started at most NEWBIE_DAYS ago and has
+# never paid this before. Two newcomers playing each other pay nothing (fresh accounts farming).
+NEWBIE = "spit_newbie"        # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
+NEWBIE_DIAMONDS = 50
+NEWBIE_DAYS = 3
+NEWBIE_ENDS = REAL_WINS + ("draw",)   # played to the end: leaving or sleeping through it pays nothing
+
 PRACTICE = (("سنگ‌دیو", "earth"), ("سیمرغ", "fire"), ("آناهیتا", "water"), ("رخش", "electric"), ("زبرجد", "crystal"))
 _LOBBY_LOCK = 72600148
 
@@ -116,7 +124,7 @@ def _kaiju(user: User) -> dict:
     if creature is None:
         return {"name": "هیولای مهمان", "el": random.choice(list(constants.ELEMENT_WORDS))}
     pic = {"id": creature.id, "level": creature.level, "star_level": creature.star_level, "rarity": creature.rarity,
-           "shadow_level": creature.shadow_level}
+           "shadow_level": creature.shadow_level, "species": creature.name}
     return {"name": creature_name(creature, mark=False), "el": creature.element, "pic": pic}
 
 
@@ -368,6 +376,10 @@ def _finish(m: SpitMatch, end: dict) -> None:
     """Close a match whose row is locked; the caller saves it. Pays the day's first real win."""
     m.status, m.why, m.deadline, m.ended_at = SpitMatch.DONE, end["why"], None, timezone.now()
     m.state["win"] = end["winner"]
+    if not m.solo and m.b_id and end["why"] in NEWBIE_ENDS:
+        bonus = _newbie_bonus(m)
+        if bonus:
+            m.state["newbie"] = bonus
     if end["winner"] is None:
         return
     winner = m.a if end["winner"] == 0 else None if m.solo else m.b
@@ -542,6 +554,35 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     return {"kind": kind, "n": amount, "nth": nth}
 
 
+def is_newbie(user: User) -> bool:
+    """A newcomer whose first real match hasn't paid anyone yet."""
+    start = user.started_at or user.created_at
+    if start is None or start < timezone.now() - datetime.timedelta(days=NEWBIE_DAYS):
+        return False
+    return not SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, state__newbie__guest=user.id).exists()
+
+
+def _newbie_bonus(m: SpitMatch) -> dict | None:
+    """50 الماس for whoever played a newcomer's first real match: {"side", "guest", "n"}."""
+    from game.daily import consume_daily, get_daily_count
+    from game.ledger import record_gain
+
+    new_a, new_b = is_newbie(m.a), is_newbie(m.b)
+    if new_a == new_b:                      # nobody new, or two newcomers
+        return None
+    host, guest = (m.b, m.a) if new_a else (m.a, m.b)
+    if get_active_creature(guest) is None:  # a guest without a kaiju hasn't really joined yet
+        return None
+    lock_row(host)
+    if get_daily_count(host, NEWBIE) >= constants.ENERGY_CAPS[NEWBIE]:
+        return None
+    consume_daily(host, NEWBIE)
+    host.diamonds += NEWBIE_DIAMONDS
+    host.save(update_fields=["diamonds"])
+    record_gain(host, NEWBIE, diamonds=NEWBIE_DIAMONDS)
+    return {"side": 0 if host.id == m.a_id else 1, "guest": guest.id, "n": NEWBIE_DIAMONDS}
+
+
 # ── the weekly table: most real wins Monday → Sunday ──────────────────────────
 def _week_start(when=None) -> datetime.datetime:
     local = timezone.localtime(when) if when is not None else timezone.localtime()
@@ -657,6 +698,7 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         out["next"] = m.state.get("next")
         out["can_again"] = m.solo or bool(m.ended_at and m.ended_at > _in(-AGAIN_SECONDS))
         out["prize"] = m.state.get("prize")   # the winner's; the group message shows it too
+        out["newbie"] = m.state.get("newbie")  # {"side", "n"}: that side brought a newcomer in
     return out
 
 

@@ -200,6 +200,9 @@ def _match_text(snap: dict, users) -> str:
             parts.append("🤥 <b>دروغ‌ها لو رفت</b>\n" + "\n".join(html.escape(s) for s in end["lies"]))
         if snap["prize"]:
             parts.append(_prize_line(snap))
+        if snap.get("newbie"):
+            host = users[snap["newbie"]["side"]]
+            parts.append(f"{get_emoji('diamond')} {lab_mention(host)} با یه عضو جدید بازی کرد: <b>{snap['newbie']['n']}</b> الماس جایزه!")
         return "\n\n".join(p for p in parts if p)
     parts = [f"{title}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
     parts.append("\n".join(_last_round(snap)))
@@ -534,6 +537,7 @@ def _how_text() -> str:
         f"{get_emoji('gift')} هر روز 3 برد جلوی بازیکن واقعی جایزه داره: اولی یه جایزه‌ی خوب، دومی و سومی یه جایزه‌ی کوچیک "
         "(هر حریف روزی فقط یه بار بهت جایزه می‌ده).\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
+        f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیری.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."
     )
     return "\n\n".join(parts)
