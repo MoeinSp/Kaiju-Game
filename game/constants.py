@@ -798,6 +798,9 @@ BIOCRATE_TIERS = {
         "label": "📦 باکس ژنتیکی معمولی", "gold": BIOCRATE_GOLD_COST, "dna": BIOCRATE_DNA_COST,
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
+        "equip_chance": 0.50,
+        "side_prizes": {"coins": 62, "dna": 30, "dust": 5, "ticket": 3},
+        "dust": (2, 6),
     },
     "rare": {
         "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 120,
@@ -806,6 +809,9 @@ BIOCRATE_TIERS = {
         "weights": {"common": 53, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 1},
         # gear skews NAYAB: common is rare here, rare dominates
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
+        "equip_chance": 0.45,
+        "side_prizes": {"coins": 62, "dna": 28.5, "dust": 6, "ticket": 3, "shards": 0.5},
+        "dust": (5, 15),
     },
     "epic": {
         "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 240,
@@ -814,8 +820,20 @@ BIOCRATE_TIERS = {
         "weights": {"common": 39, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.7},
         # gear skews HAMASI: common almost never, epic dominates
         "equip_weights": {"common": 3, "rare": 20, "epic": 50, "legendary": 20, "mythic": 7},
+        "equip_chance": 0.40,
+        "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
+        "dust": (10, 25),
     },
 }
+# Side prizes (owner 2026-12-04): the boxes gave ~90% junk gear. Now creature as before,
+# `equip_chance` gear, the rest one of `side_prizes` (weights). Gold = box price × 0.6..2.2,
+# دی‌ان‌ای = box دی‌ان‌ای × 0.4..1.2, ticket = 1 free box. No diamonds and no energy (players
+# making 7-8M gold a day open hundreds of boxes); dust and shards stay tiny for the same
+# reason. Average return ~40-50% of the price, so buying boxes can never make gold.
+BIOCRATE_SIDE_GOLD = (0.6, 2.2)
+BIOCRATE_SIDE_DNA = (0.4, 1.2)
+# «ذوب ضعیف‌ها» under a box result melts only these rarities of the pieces just opened
+BIOCRATE_QUICK_MELT = ("common", "rare", "epic")
 BIOCRATE_TIER_ORDER = ["basic", "rare", "epic"]
 
 FUSION_GOLD_COST = 120  # legacy floor / fallback; real cost is fusion_cost() below

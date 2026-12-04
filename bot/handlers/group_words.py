@@ -980,7 +980,7 @@ def _bgx_open_sync(tg_user, tier, count):
     return open_biocrate_batch(user, tier, count), user
 
 
-def _bgx_result_card(user, tier: str, count: int, summary: dict) -> tuple[str, InlineKeyboardMarkup]:
+def _bgx_result_card(user, tier: str, count: int, summary: dict, context=None) -> tuple[str, InlineKeyboardMarkup]:
     from bot.handlers.lootbox import _bulk_summary_text
     from bot.loot_text import box_reveal
 
@@ -993,6 +993,12 @@ def _bgx_result_card(user, tier: str, count: int, summary: dict) -> tuple[str, I
         [btn("یکی دیگه", emoji_key="btn_biocrate", style=SHOP, callback_data=_act("bgx_pick", user.id, tier))],
         [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("box_genetic", user.id))],
     ]
+    if context is not None:
+        from bot.handlers.lootbox import _quick_melt_row
+
+        melt_row = _quick_melt_row(context, summary["rolls"])
+        if melt_row:
+            rows.insert(0, melt_row)
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -2325,7 +2331,9 @@ def _action_note(payload: dict) -> str:
         note = f"{get_emoji('coin')} <b>جمع‌آوری شد!</b>\n" + "\n".join(parts)
     elif kind == "box":
         r = payload["result"]
-        note = f"{get_emoji('celebrate')} <b>باکس باز شد!</b> <tg-spoiler>{r.get('label', '')}</tg-spoiler>"
+        from bot.loot_text import roll_short
+
+        note = f"{get_emoji('celebrate')} <b>باکس باز شد!</b> <tg-spoiler>{roll_short(r)}</tg-spoiler>"
     elif kind == "wheel":
         r = payload["result"]
         note = f"{get_emoji('wheel')} <b>{r.get('label', 'جایزه گرفتی!')}</b>"
@@ -2499,7 +2507,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             await query.answer(alert_text(exc), show_alert=True)
             return
         await query.answer("🎉 باز شد!" if count > 1 else "🟢 باز شد!")
-        text, keyboard = _bgx_result_card(user, tier, count, summary)
+        text, keyboard = _bgx_result_card(user, tier, count, summary, context)
         await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
 

@@ -87,6 +87,13 @@
 
 
   // ───────────────────────── boxes ─────────────────────────
+  /* genetic-box side prizes (game.lootbox._side_prize) */
+  var PRZ = { coins: ["coin", "طلا"], dna: ["dna", "دی‌ان‌ای"], dust: ["mdust", "خاکه‌ی فلز"], shards: ["mshard", "خرده‌ی ستاره"], ticket: ["ticket", "بلیط باکس"] };
+  function prizeChips(p) {
+    return ["coins", "dna", "dust", "shards", "ticket"].filter(function (k) { return p && p[k]; }).map(function (k) {
+      return '<span class="tag shb-pz">' + K.ic(PRZ[k][0]) + " " + K.esc(PRZ[k][1]) + ' <b class="num">+' + K.n(p[k]) + "</b></span>";
+    }).join("");
+  }
   function oddsRows(list) {
     return '<div class="panel kv sh-kv">' + list.map(function (o) {
       return '<div><span class="c-' + o.rarity + '">' + K.ic("gem") + " " + K.esc(K.rarLabel(o.rarity)) + "</span><span>" + pct(o.pct) + "</span></div>";
@@ -96,7 +103,9 @@
     var html = '<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">' + K.esc(t.label) + '</div><p class="lead" style="margin:4px 0 12px">شانس هر رده</p>';
     if (box === "gold") {
       html += '<div class="h2">' + K.ic("chest") + "تجهیزات (مجموعاً " + pct(t.equip_total) + ")</div>" + oddsRows(t.equip) +
-              '<div class="h2">' + K.ic("claw") + "هیولا (مجموعاً " + pct(t.creature_total) + ")</div>" + oddsRows(t.creature);
+              '<div class="h2">' + K.ic("claw") + "هیولا (مجموعاً " + pct(t.creature_total) + ")</div>" + oddsRows(t.creature) +
+              (t.side && t.side.length ? '<div class="h2">' + K.ic("gift") + "جایزه‌ی فرعی (مجموعاً " + pct(t.side_total) + ")</div>" +
+                '<div class="panel kv sh-kv">' + t.side.map(function (s) { return "<div><span>" + K.ic(PRZ[s.key][0]) + " " + K.esc(s.label) + ' <span class="muted num">(' + K.esc(s.amount) + ")</span></span><span>" + pct(s.pct) + "</span></div>"; }).join("") + "</div>" : "");
     } else {
       html += oddsRows(t.odds) + '<p class="note">این باکس همیشه یه هیولای جدید می‌ده.</p>';
     }
@@ -105,7 +114,9 @@
 
   function rollTile(roll, i, best) {
     var flag = best ? "بهترین" : "";
-    var inner = roll.kind === "creature" ? K.creatureTile(roll.creature, { tag: "div", flag: flag }) : K.itemTile(roll.item, { tag: "div" });
+    var inner = roll.kind === "creature" ? K.creatureTile(roll.creature, { tag: "div", flag: flag })
+      : roll.kind === "prize" ? '<div class="shb-prize p-' + roll.prize + '">' + K.ic(PRZ[roll.prize][0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(PRZ[roll.prize][1]) + "</small></div>"
+      : K.itemTile(roll.item, { tag: "div" });
     return '<div class="shb-cell' + (best ? " best" : "") + '" style="animation-delay:' + Math.min(i * 55, 700) + 'ms">' + inner + "</div>";
   }
   function payLine(r) {
@@ -120,7 +131,11 @@
   }
   function resultHtml(r) {
     var best = r.rolls[r.best] || r.rolls[0], html = "";
-    if (r.rolls.length === 1) {
+    if (r.rolls.length === 1 && r.rolls[0].kind === "prize") {
+      var pz = r.rolls[0];
+      html += '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(PRZ[pz.prize][0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(PRZ[pz.prize][1]) + "</small></div>" +
+              '<p class="note" style="margin-top:12px">' + (pz.prize === "ticket" ? "یه بلیط گرفتی — باکس بعدی رایگانه." : "به حسابت اضافه شد.") + "</p>";
+    } else if (r.rolls.length === 1) {
       var roll = r.rolls[0], o = roll.kind === "creature" ? roll.creature : roll.item;
       html += '<div class="shb-big ' + roll.rarity + '"><img src="' + o.img + '&s=l" alt=""><div class="cap"><div class="ttl">' + K.esc(o.name) + "</div>" +
               (roll.kind === "creature" ? K.stars(o.star) : '<span class="sm">' + K.esc(K.slotLabel(o.slot)) + ' <span class="num b">+' + o.level + "</span></span>") + "</div></div>" +
@@ -128,13 +143,13 @@
               (roll.kind === "creature" ? K.statGrid(o) : "") +
               '<p class="note" style="margin-top:12px">' + (roll.kind === "creature" ? "به کلکسیونت اضافه شد؛ از «هیولاها» می‌تونی فعالش کنی." : "به کوله‌ت اضافه شد؛ از «تجهیزات» می‌تونی بپوشونیش.") + "</p>";
     } else {
-      var bo = best.kind === "creature" ? best.creature : best.item;
+      var bo = r.best >= 0 ? (best.kind === "creature" ? best.creature : best.item) : null;
       var tally = RAR_BACK.filter(function (k) { return r.by_rarity[k]; }).map(function (k) {
         return '<span class="tag c-' + k + '">' + K.esc(K.rarLabel(k)) + " " + K.n(r.by_rarity[k]) + "</span>";
       }).join("");
-      html += '<div class="shb-best c-' + best.rarity + '">' + K.ic("trophy") + '<span>ارزشمندترین: <b>' + K.esc(bo.name) + "</b> · " + K.esc(K.rarLabel(best.rarity)) + "</span></div>" +
+      html += (bo ? '<div class="shb-best c-' + best.rarity + '">' + K.ic("trophy") + '<span>ارزشمندترین: <b>' + K.esc(bo.name) + "</b> · " + K.esc(K.rarLabel(best.rarity)) + "</span></div>" : "") +
               '<div class="shb-grid">' + r.rolls.map(function (x, i) { return rollTile(x, i, i === r.best); }).join("") + "</div>" +
-              '<div class="shb-meta">' + tally + "</div>";
+              '<div class="shb-meta">' + tally + prizeChips(r.prizes) + "</div>";
     }
     return html + payLine(r);
   }
@@ -149,12 +164,25 @@
     setTimeout(function () {
       if (!document.body.contains(stage) || box.querySelector(".shb-rv") !== stage) return;
       stage.classList.add("done");
+      var melt = r.melt && r.melt.ids && r.melt.ids.length ? r.melt : null;
       stage.innerHTML = '<h3 class="shb-ttl">' + title + "</h3>" + resultHtml(r) +
+        (melt ? '<button class="btn block shb-melt" data-melt>' + K.ic("furnace") + 'ذوب ضعیف‌ها <span class="num">(' + K.n(melt.ids.length) + ")</span>" +
+          '<span class="shb-price">' + K.ic("mdust") + " " + K.n(melt.dust) + " خاکه</span></button>" +
+          '<p class="xs muted shb-mnote">فقط معمولی، نایاب و حماسی‌های همین باکس؛ افسانه‌ای و اساطیری می‌مونن.</p>' : "") +
         '<div class="btns" style="margin-top:14px">' + (again ? '<button class="btn" data-again>' + K.ic("refresh") + "یکی دیگه</button>" : "") +
         '<button class="btn primary" data-close>عالیه</button></div>';
       K.haptic("ok");
       var b = stage.querySelector("[data-again]");
       if (b) b.onclick = function () { K.closeSheet(); again(); };
+      var mb = stage.querySelector("[data-melt]");
+      if (mb) mb.onclick = function () {
+        K.api.post("shop/boxes/melt/", { ids: melt.ids }, mb).then(function (x) {
+          K.invalidate("profile/equipment/", "workshop/");
+          K.haptic("ok"); K.toast(K.n(x.done.count) + " تجهیز ذوب شد · " + K.n(x.done.dust) + " خاکه‌ی فلز", "ok");
+          var note = stage.querySelector(".shb-mnote"); if (note) note.remove();
+          mb.outerHTML = '<div class="callout good shb-melted">' + K.ic("check") + "<span>" + K.n(x.done.count) + " تجهیز ذوب شد و " + K.n(x.done.dust) + " خاکه گرفتی.</span></div>";
+        }).catch(function () {});
+      };
     }, 950);
   }
 
@@ -167,7 +195,7 @@
         var html = seg([["gold", "باکس ژنتیکی", "box"], ["diamond", "باکس هیولا", "gem", d.free_boxes || ""]], tabs.boxes, "tab");
         if (tabs.boxes === "gold") {
           html += banner(d.img_gold, "باکس ژنتیکی", "تجهیزات و هیولای شانسی با طلا و دی‌ان‌ای") +
-            '<p class="lead">هرچی سطح باکس بالاتر باشه، شانس هیولا و نایابیش بیشتره.</p>' +
+            '<p class="lead">هرچی سطح باکس بالاتر باشه، شانس هیولا و نایابیش بیشتره. بقیه‌ش تجهیزات یا جایزه‌ست: طلا، دی‌ان‌ای، خاکه یا بلیط.</p>' +
             (d.tickets ? '<div class="callout good mb">' + K.ic("ticket") + "<div><b>" + K.n(d.tickets) + " بلیط داری.</b> اول بلیط‌ها مصرف می‌شن (هر بلیط یه باکس) و برای بقیه طلا و دی‌ان‌ای کم می‌شه.</div></div>" : "");
           html += d.gold.map(function (t) {
             var c1 = t.cost["1"], c10 = t.cost["10"];
@@ -177,7 +205,7 @@
             }
             return '<div class="panel pad shb-box t-' + t.tier + '"><div class="flex"><span class="ico-box lg">' + K.ic("box") + '</span><div class="grow"><div class="b">' + K.esc(t.label) + "</div>" +
               '<div class="sm">' + K.amounts({ coins: t.gold, dna: t.dna }) + '</div></div><button class="btn sm ghost" data-act="odds" data-box="gold" data-tier="' + t.tier + '">' + K.ic("info") + "شانس‌ها</button></div>" +
-              '<div class="sm muted shb-sum">هیولا ' + pct(t.creature_total) + " · تجهیزات " + pct(t.equip_total) + "</div>" +
+              '<div class="sm muted shb-sum">هیولا ' + pct(t.creature_total) + " · تجهیزات " + pct(t.equip_total) + (t.side && t.side.length ? " · جایزه " + pct(t.side_total) : "") + "</div>" +
               '<div class="shb-acts"><button class="btn primary" data-act="open" data-tier="' + t.tier + '" data-count="1"><span>باز کردن ۱×</span><span class="shb-price">' + price(c1) + "</span></button>" +
               '<button class="btn gold" data-act="open" data-tier="' + t.tier + '" data-count="10"><span>باز کردن ۱۰×</span><span class="shb-price">' + price(c10) + "</span></button></div></div>";
           }).join("");

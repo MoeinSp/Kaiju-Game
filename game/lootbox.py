@@ -46,13 +46,62 @@ def _biocrate_roll_once(user: User, cfg: dict, tier: str) -> dict:
     Decide creature-vs-equipment FIRST (per-tier chance), then roll rarity from the
     table that belongs to that outcome — pricier tiers give a creature more often
     and skew its rarity higher; equipment uses the tier's own gear table."""
-    if random.random() < cfg["creature_chance"]:
+    roll = random.random()
+    if roll < cfg["creature_chance"]:
         rarity = roll_rarity(cfg["weights"])
         creature = _roll_creature(user, rarity)
         return {"kind": "creature", "rarity": rarity, "creature": creature, "tier": tier}
+    if "side_prizes" in cfg and roll >= cfg["creature_chance"] + cfg.get("equip_chance", 1.0):
+        return _side_prize(cfg, tier)
     rarity = roll_rarity(cfg.get("equip_weights"))
     item = roll_equipment(user, rarity)
     return {"kind": "equipment", "rarity": rarity, "item": item, "tier": tier}
+
+
+def _side_prize(cfg: dict, tier: str) -> dict:
+    """One side prize (NOT granted yet — `_grant_side_prizes` pays a whole batch at once)."""
+    prizes = cfg["side_prizes"]
+    key = random.choices(list(prizes), weights=list(prizes.values()), k=1)[0]
+    if key == "coins":
+        lo, hi = constants.BIOCRATE_SIDE_GOLD
+        amount = max(10, int(round(cfg["gold"] * random.uniform(lo, hi), -1)))
+    elif key == "dna":
+        lo, hi = constants.BIOCRATE_SIDE_DNA
+        amount = max(1, int(round(cfg["dna"] * random.uniform(lo, hi))))
+    elif key == "dust":
+        amount = random.randint(*cfg.get("dust", (2, 6)))
+    else:  # ticket / shards
+        amount = 1
+    return {"kind": "prize", "prize": key, "amount": amount, "rarity": "common", "tier": tier}
+
+
+def prize_totals(rolls: list[dict]) -> dict:
+    out = {"coins": 0, "dna": 0, "dust": 0, "shards": 0, "ticket": 0}
+    for r in rolls:
+        if r.get("kind") == "prize":
+            out[r["prize"]] = out.get(r["prize"], 0) + int(r["amount"])
+    return out
+
+
+def _grant_side_prizes(user: User, rolls: list[dict]) -> dict:
+    """Pay every side prize of a batch in one write. `user` must be locked by the caller."""
+    tot = prize_totals(rolls)
+    if not any(tot.values()):
+        return tot
+    from django.db.models import F
+
+    User.objects.filter(pk=user.pk).update(
+        coins=F("coins") + tot["coins"], dna_fragments=F("dna_fragments") + tot["dna"],
+        biocrate_tickets=F("biocrate_tickets") + tot["ticket"],
+    )
+    user.coins = int(user.coins or 0) + tot["coins"]
+    user.dna_fragments += tot["dna"]
+    user.biocrate_tickets += tot["ticket"]
+    if tot["dust"] or tot["shards"]:
+        from game import forge_mats
+
+        forge_mats.add(user, metal_dust=tot["dust"], star_shards=tot["shards"], source="biocrate")
+    return tot
 
 
 def _biocrate_cfg(tier: str) -> dict:
@@ -85,7 +134,9 @@ def open_biocrate(user: User, tier: str = "basic") -> dict:
     cfg = _biocrate_cfg(tier)
     lock_row(user)
     _charge_biocrate(user, cfg, 1)
-    return _biocrate_roll_once(user, cfg, tier)
+    result = _biocrate_roll_once(user, cfg, tier)
+    _grant_side_prizes(user, [result])
+    return result
 
 
 def batch_open_cost(user: User, tier: str, count: int) -> dict:
@@ -126,6 +177,7 @@ def open_biocrate_batch(user: User, tier: str, count: int) -> dict:
     user.dna_fragments -= dna
     user.save(update_fields=["biocrate_tickets", "coins", "dna_fragments"])
     rolls = [_biocrate_roll_once(user, cfg, tier) for _ in range(count)]
+    _grant_side_prizes(user, rolls)
     summary = _summarise_rolls(rolls, tier, paid=count, opened=count)
     summary["from_tickets"] = from_tickets
     summary["paid_boxes"] = paid
@@ -142,6 +194,7 @@ def open_biocrate_bulk(user: User, tier: str = "basic") -> dict:
     cfg = _biocrate_cfg(tier)
     _charge_biocrate(user, cfg, BULK_PAY)
     rolls = [_biocrate_roll_once(user, cfg, tier) for _ in range(BULK_OPEN)]
+    _grant_side_prizes(user, rolls)
     return _summarise_rolls(rolls, tier, paid=BULK_PAY, opened=BULK_OPEN)
 
 
@@ -152,9 +205,11 @@ def _summarise_rolls(rolls: list[dict], tier: str, paid: int, opened: int) -> di
     creatures = [r for r in rolls if r["kind"] == "creature"]
     items = [r for r in rolls if r["kind"] == "equipment"]
     by_rarity: dict[str, int] = {}
-    for r in rolls:
+    for r in creatures + items:
         by_rarity[r["rarity"]] = by_rarity.get(r["rarity"], 0) + 1
-    best = max(rolls, key=lambda r: order.get(r["rarity"], 0))
+    # side prizes never headline the reveal; a batch of only prizes has no «best»
+    drops = creatures + items
+    best = max(drops, key=lambda r: order.get(r["rarity"], 0)) if drops else None
     return {
         "bulk": True,
         "tier": tier,
@@ -165,6 +220,7 @@ def _summarise_rolls(rolls: list[dict], tier: str, paid: int, opened: int) -> di
         "items": items,
         "by_rarity": by_rarity,
         "best": best,
+        "prizes": prize_totals(rolls),
     }
 
 

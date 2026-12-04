@@ -89,9 +89,74 @@ def _user_tickets_sync(tg_user):
     return user.biocrate_tickets
 
 
+_SIDE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
+                "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان"}
+
+
+def _side_prize_lines(cfg: dict) -> list[str]:
+    side = cfg.get("side_prizes")
+    if not side:
+        return []
+    share = 1 - cfg["creature_chance"] - cfg.get("equip_chance", 1.0)
+    total = sum(side.values())
+    lo, hi = constants.BIOCRATE_SIDE_GOLD
+    dlo, dhi = constants.BIOCRATE_SIDE_DNA
+    amounts = {
+        "coins": f"{int(cfg['gold'] * lo):,} تا {int(cfg['gold'] * hi):,}",
+        "dna": f"{int(cfg['dna'] * dlo):,} تا {int(cfg['dna'] * dhi):,}",
+        "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))), "shards": "1", "ticket": "1",
+    }
+    lines = ["", f"{get_emoji('gift')} <b>جایزه‌ی فرعی</b> (مجموعاً <code>{share * 100:g}٪</code>):"]
+    for key, weight in side.items():
+        lines.append(f"  • {_SIDE_LABELS[key]} ({amounts[key]}): <code>{share * weight / total * 100:.2g}٪</code>")
+    return lines
+
+
+def _quick_melt_row(context, rolls) -> list | None:
+    """«ذوب ضعیف‌ها (N)» under a box result — ids live in user_data, not in callback_data."""
+    from game.equipment import quick_melt_ids
+
+    ids = quick_melt_ids(rolls)
+    if not ids:
+        context.user_data.pop("bc_melt", None)
+        return None
+    context.user_data["bc_melt"] = ids
+    return [btn(f"ذوب ضعیف‌ها ({len(ids)})", emoji_key="btn_forge", style=SHOP, callback_data="bc_melt")]
+
+
+def _quick_melt_sync(tg_user, ids):
+    from game.equipment import melt_selected
+
+    user, _ = get_or_create_user(tg_user)
+    return melt_selected(user, ids)
+
+
+async def biocrate_melt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Melt the common / rare / epic gear of the box opening this button sits under."""
+    query = update.callback_query
+    ids = context.user_data.pop("bc_melt", None)
+    if not ids:
+        await query.answer("چیزی برای ذوب نمونده.", show_alert=True)
+        return
+    try:
+        res = await run_db(_quick_melt_sync, update.effective_user, ids)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer(f"🔥 {res['count']} تجهیز ذوب شد ← {res['dust']:,} خاکه‌ی فلز", show_alert=True)
+    markup = query.message.reply_markup if query.message else None
+    if markup:
+        rows = [row for row in markup.inline_keyboard if not any(b.callback_data == "bc_melt" for b in row)]
+        try:
+            await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
+        except Exception:
+            pass
+
+
 def _biocrate_detail_text(tier: str) -> str:
     cfg = constants.BIOCRATE_TIERS[tier]
     cc = cfg["creature_chance"]
+    gear_share = cfg.get("equip_chance", 1 - cc)
     weights = cfg["weights"]
     total = sum(weights.values())
     lines = [
@@ -100,19 +165,20 @@ def _biocrate_detail_text(tier: str) -> str:
         f"<blockquote>💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
         f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}</blockquote>",
         "",
-        f"🎒 <b>تجهیزات</b> (مجموعاً <code>{(1 - cc) * 100:g}٪</code>):",
+        f"🎒 <b>تجهیزات</b> (مجموعاً <code>{gear_share * 100:g}٪</code>):",
     ]
     # equipment rarity breakdown (this tier's own gear table)
     ew = cfg.get("equip_weights", constants.LOOTBOX_RARITY_WEIGHTS)
     et = sum(ew.values())
     for rarity, weight in ew.items():
-        pct = (1 - cc) * weight / et * 100
+        pct = gear_share * weight / et * 100
         lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{pct:.2g}٪</code>")
     lines.append("")
     lines.append(f"🧬 <b>هیولا</b> (مجموعاً <code>{cc * 100:g}٪</code>):")
     for rarity, weight in weights.items():
         pct = cc * weight / total * 100
         lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{pct:.2g}٪</code>")
+    lines += _side_prize_lines(cfg)
     return "\n".join(lines)
 
 
@@ -171,14 +237,25 @@ async def biocrate_open_callback(update: Update, context: ContextTypes.DEFAULT_T
         from bot.loot_text import box_reveal
 
         result = summary["single"]
-        photo = (get_creature_image_path(result["creature"]) if result["kind"] == "creature"
-                 else get_equipment_image_path(result["item"]))
+        if result["kind"] == "creature":
+            photo = get_creature_image_path(result["creature"])
+        elif result["kind"] == "equipment":
+            photo = get_equipment_image_path(result["item"])
+        else:
+            from game.media import get_feature_image_path
+            photo = get_feature_image_path("biocrate")
         await query.answer("🎟 باز شد!" if summary.get("from_tickets") else "📦 باز شد!")
         text = box_reveal(label, result, pay=summary)
     else:
         await query.answer("🎉 باز شد!")
         text = _bulk_summary_text(label, summary, pay=True)
         photo = composite_lootbox_batch_image(summary["rolls"], label)
+        if photo is None:
+            from game.media import get_feature_image_path
+            photo = get_feature_image_path("biocrate")
+    melt_row = _quick_melt_row(context, summary["rolls"])
+    if melt_row:
+        keyboard = InlineKeyboardMarkup([melt_row] + list(keyboard.inline_keyboard))
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
 
 
@@ -479,6 +556,7 @@ def register(application) -> None:
     application.add_handler(CommandHandler("biocrate", biocrate_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(biocrate_pick_callback, pattern=r"^bc_pick:"))
     application.add_handler(CallbackQueryHandler(biocrate_open_callback, pattern=r"^bc_open:"))
+    application.add_handler(CallbackQueryHandler(biocrate_melt_callback, pattern=r"^bc_melt$"))
     application.add_handler(CommandHandler("diamondbox", diamond_box_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(diamond_box_pick_callback, pattern=r"^dbox_pick:"))
     application.add_handler(CallbackQueryHandler(diamond_box_buy_callback, pattern=r"^dbox_buy:"))

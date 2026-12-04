@@ -640,6 +640,34 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
     }
 
 
+def quick_melt_ids(rolls: list[dict]) -> list[int]:
+    """Ids of the weak gear a box opening just gave (BIOCRATE_QUICK_MELT rarities)."""
+    return [r["item"].id for r in rolls
+            if r.get("kind") == "equipment" and r.get("item") is not None
+            and r["rarity"] in constants.BIOCRATE_QUICK_MELT]
+
+
+@transaction.atomic
+def melt_selected(user: User, ids: list[int]) -> dict:
+    """«ذوب ضعیف‌ها» under a genetic-box result: melt only the given pieces that are still
+    owned, unworn and of a BIOCRATE_QUICK_MELT rarity (never legendary+, never titan/cosmic)."""
+    from game import forge_mats
+
+    ids = [int(i) for i in ids][:200]
+    user = User.objects.select_for_update().get(pk=user.pk)
+    rows = list(
+        Equipment.objects.select_for_update()
+        .filter(owner=user, id__in=ids, equipped_on__isnull=True, rarity__in=constants.BIOCRATE_QUICK_MELT)
+        .values_list("id", "rarity", "level")
+    )
+    if not rows:
+        raise GameError("این تجهیزات دیگه نیستن — یا ذوب شدن، یا پوشیدیشون.")
+    dust = sum(constants.melt_dust_for(r, lv) for _id, r, lv in rows)
+    Equipment.objects.filter(id__in=[r[0] for r in rows], equipped_on__isnull=True).delete()
+    forge_mats.add(user, metal_dust=dust, source="melt")
+    return {"count": len(rows), "dust": dust, "mats": forge_mats.snapshot(user)}
+
+
 def same_slot_candidates(user: User, target_id: int) -> list[Equipment]:
     """Other unequipped-preferred items in the same slot as `target`, usable as a
     fusion sacrifice (any rarity/model — just the slot must match)."""

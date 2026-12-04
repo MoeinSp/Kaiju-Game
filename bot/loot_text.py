@@ -124,6 +124,36 @@ def chests_text(results: list[dict], what: str = "جعبه") -> str:
 
 
 # ══════════════════════════ boxes (game.lootbox) ══════════════════════════
+def prize_line(key: str, amount: int) -> str:
+    """One genetic-box side prize («💰 طلا: +1,200»)."""
+    if key == "coins":
+        return f"{get_emoji('coin')} طلا: <code>+{amount:,}</code>"
+    if key == "dna":
+        return f"{get_emoji('dna')} دی‌ان‌ای: <code>+{amount:,}</code>"
+    if key == "dust":
+        return f"{get_emoji('metal_dust')} خاکه‌ی فلز: <code>+{amount:,}</code>"
+    if key == "shards":
+        return f"{get_emoji('star_shard')} خرده‌ی ستاره: <code>+{amount}</code>"
+    if key == "ticket":
+        return f"🎟 بلیط باکس رایگان: <code>+{amount}</code>"
+    return ""
+
+
+def roll_short(r: dict) -> str:
+    """Plain one-liner for a box roll (group action banner)."""
+    if r.get("kind") == "prize":
+        return {"coins": f"{r['amount']:,} طلا", "dna": f"{r['amount']:,} دی‌ان‌ای", "dust": f"{r['amount']:,} خاکه",
+                "shards": f"{r['amount']} خرده‌ی ستاره", "ticket": "بلیط باکس رایگان"}.get(r["prize"], "")
+    obj = r.get("creature") or r.get("item")
+    if obj is None:
+        return ""
+    return f"{_rarity(r['rarity'])} «{_e(obj.name if r.get('creature') else _item_name(obj))}»"
+
+
+def prize_block(prizes: dict) -> list[str]:
+    lines = [prize_line(k, prizes.get(k, 0)) for k in ("coins", "dna", "dust", "shards", "ticket") if prizes.get(k)]
+    return ([f"{get_emoji('gift')} <b>جایزه‌ها</b>"] + lines) if lines else []
+
 def pay_lines(summary: dict) -> list[str]:
     """How a batch of genetic boxes was paid, one fact per line."""
     out = []
@@ -140,7 +170,10 @@ def box_reveal(label: str, r: dict, free: bool = False, pay: dict | None = None)
     """One box: the prize behind a spoiler (tap to reveal), then how it was paid."""
     lines = [f"{label} <b>باز شد!</b>"] + ([f"<i>{get_emoji('gift')} هدیه‌ی رایگان امروزت</i>"] if free else []) + [DIV]
     creature = r.get("creature")
-    if creature is not None:
+    if r.get("kind") == "prize":
+        lines.append(f"<tg-spoiler>{get_emoji('gift')} <b>جایزه</b>\n{prize_line(r['prize'], r['amount'])}</tg-spoiler>")
+        lines.append("<i>به حسابت اضافه شد.</i>")
+    elif creature is not None:
         lines.append(f"<tg-spoiler>{get_emoji('egg')} <b>{_e(creature.name)}</b>\n"
                      f"{constants.element_label(creature.element)} · {_rarity(r['rarity'])}</tg-spoiler>")
         lines.append("<i>توی کلکسیون می‌تونی فعالش کنی.</i>")
@@ -168,7 +201,7 @@ def boxes_text(label: str, summary: dict, pay: bool = False) -> str:
         lines.append(f"⭐ بهترینش: {_rarity(best['rarity'])} «{_e(name)}»")
     cr = grouped([(r["rarity"], r["creature"].name) for r in summary.get("creatures", [])], get_emoji("creature"), "هیولاها")
     it = grouped([(r["rarity"], _item_name(r["item"])) for r in summary.get("items", [])], "🛡", "تجهیزات")
-    for block in (cr, it):
+    for block in (cr, it, prize_block(summary.get("prizes") or {})):
         if block:
             lines += [""] + block
     if pay:

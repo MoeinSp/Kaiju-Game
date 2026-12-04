@@ -64,6 +64,8 @@ def _rolls(user, rolls: list[dict]) -> list[dict]:
     for r in rolls:
         if r["kind"] == "creature":
             out.append({"kind": "creature", "rarity": r["rarity"], "creature": by_id[r["creature"].id]})
+        elif r["kind"] == "prize":   # genetic-box side prize (gold / دی‌ان‌ای / خاکه / خرده / بلیط)
+            out.append({"kind": "prize", "rarity": "common", "prize": r["prize"], "amount": r["amount"]})
         else:
             out.append({"kind": "equipment", "rarity": r["rarity"], "item": item_dict(r["item"])})
     return out
@@ -79,10 +81,32 @@ def _fresh(user):
 
 
 def _best_index(summary: dict) -> int:
+    """Index of the headline drop; -1 when a batch gave only side prizes."""
+    if summary.get("best") is None:
+        return -1
     for i, r in enumerate(summary["rolls"]):
         if r is summary["best"]:
             return i
     return 0
+
+
+SIDE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز", "shards": "خرده‌ی ستاره",
+               "ticket": "بلیط باکس رایگان"}
+
+
+def _side_odds(cfg: dict) -> tuple[str, list[dict]]:
+    side = cfg.get("side_prizes")
+    if not side:
+        return "0", []
+    share = 1 - cfg["creature_chance"] - cfg.get("equip_chance", 1.0)
+    total = sum(side.values())
+    lo, hi = constants.BIOCRATE_SIDE_GOLD
+    dlo, dhi = constants.BIOCRATE_SIDE_DNA
+    amount = {"coins": f"{int(cfg['gold'] * lo):,}-{int(cfg['gold'] * hi):,}",
+              "dna": f"{int(cfg['dna'] * dlo):,}-{int(cfg['dna'] * dhi):,}",
+              "dust": "{}-{}".format(*cfg.get("dust", (2, 6))), "shards": "1", "ticket": "1"}
+    return f"{share * 100:g}", [{"key": k, "label": SIDE_LABELS[k], "amount": amount[k],
+                                 "pct": f"{share * w / total * 100:.2g}"} for k, w in side.items()]
 
 
 # ── boxes ─────────────────────────────────────────────────────────────────────
@@ -114,11 +138,14 @@ def _boxes_payload(user) -> dict:
         total = sum(weights.values())
         ew = cfg.get("equip_weights", constants.LOOTBOX_RARITY_WEIGHTS)
         et = sum(ew.values())
+        gs = cfg.get("equip_chance", 1 - cc)
+        side_total, side = _side_odds(cfg)
         gold.append({
             "tier": tier, "label": clean(cfg["label"]), "gold": cfg["gold"], "dna": cfg["dna"],
             # the same numbers, formatted the same way, as the bot's box detail screen
-            "equip_total": f"{(1 - cc) * 100:g}", "creature_total": f"{cc * 100:g}",
-            "equip": [{"rarity": r, "pct": f"{(1 - cc) * w / et * 100:.2g}"} for r, w in ew.items()],
+            "equip_total": f"{gs * 100:g}", "creature_total": f"{cc * 100:g}",
+            "side_total": side_total, "side": side,
+            "equip": [{"rarity": r, "pct": f"{gs * w / et * 100:.2g}"} for r, w in ew.items()],
             "creature": [{"rarity": r, "pct": f"{cc * w / total * 100:.2g}"} for r, w in weights.items()],
             "cost": {str(n): batch_open_cost(user, tier, n) for n in BOX_COUNTS},
         })
@@ -154,8 +181,15 @@ def box_open(request, user, data):
     count = need_int(data, "count")
     if count not in BOX_COUNTS:
         raise GameError("تعداد نامعتبره.")
+    from game.equipment import quick_melt_ids
+
     summary = open_biocrate_batch(user, tier, count)
+    melt_ids = quick_melt_ids(summary["rolls"])
+    melt_dust = sum(constants.melt_dust_for(r["rarity"], r["item"].level) for r in summary["rolls"]
+                    if r.get("kind") == "equipment" and r["item"].id in melt_ids)
     return {
+        "prizes": summary.get("prizes") or {},
+        "melt": {"ids": melt_ids, "dust": melt_dust},
         "box": "gold", "tier": tier, "label": clean(constants.BIOCRATE_TIERS[tier]["label"]),
         "rolls": _rolls(user, summary["rolls"]), "best": _best_index(summary),
         "by_rarity": summary["by_rarity"], "opened": summary["opened"],
@@ -164,6 +198,22 @@ def box_open(request, user, data):
         "tickets_left": summary["tickets_left"],
         "boxes": _boxes_payload(_fresh(user)),   # the screen after the opening (new prices, tickets)
     }
+
+
+@endpoint("POST")
+def box_melt(request, user, data):
+    """«ذوب ضعیف‌ها» under a genetic-box result (bot: bc_melt) — common/rare/epic of THAT opening."""
+    from game.equipment import melt_selected
+
+    ids = data.get("ids")
+    if not isinstance(ids, list) or not ids or len(ids) > 200:
+        raise GameError("چیزی برای ذوب انتخاب نشده.")
+    try:
+        ids = [int(i) for i in ids]
+    except (TypeError, ValueError):
+        raise GameError("شناسه‌ها نامعتبرن.")
+    res = melt_selected(user, ids)
+    return {"done": {"count": res["count"], "dust": res["dust"]}, "mats": res["mats"]}
 
 
 @endpoint("POST")
@@ -710,6 +760,7 @@ routes = [
     ("badge/", badge),
     ("boxes/", boxes),
     ("boxes/open/", box_open),
+    ("boxes/melt/", box_melt),
     ("boxes/diamond/", box_diamond),
     ("boxes/diamond_bulk/", box_diamond_bulk),
     ("store/", store),

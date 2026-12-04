@@ -169,3 +169,16 @@
 .gp.top .shs-ribbon { inset-inline-end: auto; inset-inline-start: -36px; transform: rotate(38deg); }
 .gp.top .gp-bonus { top: auto; bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .gp.top::before { animation: none; } }
+
+/* genetic-box side prizes + «ذوب ضعیف‌ها» */
+.shb-prize { aspect-ratio: 3 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 14px; text-align: center;
+  background: linear-gradient(170deg, #1d2a48, #111a2e); box-shadow: 0 0 0 1.5px rgba(255,255,255,.1); color: var(--gold); }
+.shb-prize svg { width: 30px; height: 30px; } .shb-prize b { font-size: 16px; color: #fff; } .shb-prize small { font-size: 11px; color: var(--muted); }
+.shb-prize.p-dna { color: var(--dna, #4cd97b); } .shb-prize.p-dust { color: #c9b28a; } .shb-prize.p-shards { color: #ffd36b; } .shb-prize.p-ticket { color: #6fd3ff; }
+.shb-prize.big { aspect-ratio: auto; max-width: 260px; margin: 0 auto; padding: 26px 16px; border-radius: 20px; }
+.shb-prize.big svg { width: 54px; height: 54px; } .shb-prize.big b { font-size: 28px; } .shb-prize.big small { font-size: 14px; }
+.shb-pz svg { width: 14px; height: 14px; vertical-align: -2px; }
+.shb-melt { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.shb-melt .shb-price { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; opacity: .85; }
+.shb-melt .shb-price svg { width: 14px; height: 14px; }
+.shb-mnote { text-align: center; margin: 6px 0 0; } .shb-melted { margin-top: 14px; }

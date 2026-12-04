@@ -759,6 +759,8 @@ def get_equipment_image_path(item_or_slot, rarity: str = "common") -> str | None
 def composite_lootbox_batch_image(rolls: list[dict], title: str = "باکس ژنتیکی") -> str | None:
     """Composites a single high-quality grid image displaying all items/creatures
     obtained from a multi-open lootbox (e.g. 10+1 or batch open)."""
+    # side prizes (gold / دی‌ان‌ای / …) have no card art — the grid shows only real drops
+    rolls = [r for r in (rolls or []) if r.get("kind") in ("creature", "equipment")]
     if not rolls:
         return None
 
