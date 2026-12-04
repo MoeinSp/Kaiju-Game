@@ -400,8 +400,27 @@ def check_queue_link_solo() -> None:
     assert sg.by_code(link.code).id == link.id and sg.by_code("") is None
     live = sg.accept(link.id, b, "hide")     # (b's place in the queue closes by itself)
     q.refresh_from_db()
-    assert q.status == SpitMatch.OFF and (live.deadline - timezone.now()).total_seconds() > sg.ROUND_SECONDS
+    assert q.status == SpitMatch.OFF
+    # …and it waits for the one who sent it: no clock for the rounds, no choices, leaving costs nothing
+    assert sg.waiting(live) and live.state["here"] == [False, True] and sg.snapshot(live, b.id)["wait"]
+    assert (live.deadline - timezone.now()).total_seconds() > sg.ARRIVE_SECONDS - 10
+    try:
+        sg.pick(live.id, b.id, 1, {"to": 0})
+        raise AssertionError("a choice before both are here")
+    except GameError:
+        pass
+    sg.leave(live.id, b.id)
+    live.refresh_from_db()
+    assert live.status == SpitMatch.OFF and live.winner_id is None
+    # a second link: the sender's look from the app starts the clock; nobody coming closes it
+    live = sg.accept(sg.make_link(a, "hide").id, b, "hide")
+    live = sg.look(live.id, a.id)
+    assert not sg.waiting(live) and (live.deadline - timezone.now()).total_seconds() <= sg.ROUND_SECONDS
     sg.leave(live.id, a.id)
+    gone = sg.accept(sg.make_link(b, "far").id, a, "far")
+    SpitMatch.objects.filter(id=gone.id).update(deadline=timezone.now())
+    gone = sg.settle(gone.id)
+    assert gone.status == SpitMatch.OFF and gone.why == "absent" and gone.winner_id is None
     # practice: no clock, the computer answers at once, nothing is paid, a new one replaces it
     with mock.patch.object(sg, "_daily_prize", side_effect=AssertionError("practice must not pay")):
         for game in GAMES:

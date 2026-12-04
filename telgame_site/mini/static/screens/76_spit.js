@@ -231,7 +231,7 @@
         META = d;
         var r = d.record;
         root.className = "sp";
-        root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "<h1>تف‌بازی</h1><p>سه بازی دونفره. قدرت هیولا هیچ اثری نداره!</p></div>" +
+        root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "<h1>تف‌بازی</h1><p>سه بازی دونفره، فکری و خنده‌دار</p></div>" +
           (d.live ? '<button class="btn primary lg block sp-live" data-act="live">' + K.ic("play") + "بازیت هنوز ادامه داره. برگرد!</button>" : "") +
           '<div class="sp-info"><span>' + K.ic("trophy") + "<b>" + K.n(r.wins) + "</b>برد</span><span>" + K.ic("drop", "f") + "<b>" + K.n(r.losses) + "</b>باخت</span>" +
           '<span class="gift ' + (d.prize_taken ? "off" : "on") + '">' + K.ic(d.prize_taken ? "check" : "gift") + (d.prize_taken ? "جایزه‌ی امروز رو گرفتی" : "اولین برد امروز جایزه داره") + "</span></div>" +
@@ -322,7 +322,9 @@
         if (m.next && m.next !== m.id) { K.replace("spit_match", { id: m.next }); return; }
         until = m.left == null ? 0 : Date.now() + m.left * 1000;
         if (m.status === "queue" || m.status === "invite") return waiting();
-        if (m.status === "off") return gone(m.why === "late" ? "وقتش تموم شد و کسی نیومد." : "خودت رفتی سراغ یه بازی دیگه یا بازی لغو شد.");
+        if (m.status === "live" && m.wait) return arriving();
+        if (m.status === "off") return gone(m.why === "late" ? "وقتش تموم شد و کسی نیومد." : m.why === "absent" ? "حریفت به موقع نیومد؛ بازی شروع نشد و چیزی هم از دست ندادی." :
+          "خودت رفتی سراغ یه بازی دیگه یا بازی لغو شد.");
         ctx.setTitle(G.title);
         var log = m.view.log;
         if (!was || !was.view || !q(".sp-match")) {          // first time here: rounds already played are not replayed
@@ -358,6 +360,17 @@
           (link ? "لینک رو براش بفرست. تا 15 دقیقه بازه و وقتی بیاد، ربات هم خبرت می‌کنه." : word("wait")) + "</p>" +
           (link && links[S.id] ? '<button class="btn primary lg block" data-act="send">' + K.ic("send") + "فرستادن لینک</button>" : "") +
           '<button class="btn block mt" data-act="solo">' + K.ic("flask") + "بی‌خیال، تمرین کنیم</button>" +
+          '<button class="btn ghost block mt" data-act="cancel">لغو</button></div>';
+      }
+      /* started from a chat or a link: the clock waits until both players have opened the match */
+      function arriving() {
+        var left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), el = q("#sp-arrive");
+        if (el) { el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2); return; }
+        root.className = "sp";
+        root.innerHTML = '<div class="sp-wait sp-arriving"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) + '<span class="sp-who">' +
+          kaiju((K.me && K.me.active && K.me.active.element) || "water", "think", "me") + '</span><span class="sp-tg">' + TARGET[1] + "</span></div>" +
+          '<h2 class="sp-t">منتظر حریفیم</h2><p>حریفت هنوز وارد بازی نشده. وقتی بیاد، بازی خودش شروع می‌شه.</p>' +
+          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2) + "</b>اگه تا این وقت نیاد، بازی بسته می‌شه و چیزی از دست نمی‌دی.</p>" +
           '<button class="btn ghost block mt" data-act="cancel">لغو</button></div>';
       }
       var hinted = 0;

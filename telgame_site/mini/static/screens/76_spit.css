@@ -10,6 +10,7 @@
 .sp-thumb.far, .sp-stage.far, .sp-how-h.far, .sp-wait-art.far, .sp-end-art.far, .sp-vs.far { background: linear-gradient(180deg, #4b3fb0, #a85fb8 42%, #ff9d78 78%); }
 .sp-thumb.luck, .sp-stage.luck, .sp-how-h.luck, .sp-wait-art.luck, .sp-end-art.luck, .sp-vs.luck { background: linear-gradient(180deg, #2f9be8, #9be6f4 70%); }
 .sp-hero, .sp-stage, .sp-wait-art { background-origin: border-box !important; }
+.sp-arrive-t { color: var(--muted); font-size: 12.5px; } .sp-arrive-t b { display: block; font-size: 26px; color: var(--text); margin-bottom: 2px; }
 .sp-hedge { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; width: 100%; height: 34px; pointer-events: none; }
 
 /* ── lobby ── */

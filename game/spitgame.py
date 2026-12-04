@@ -34,6 +34,7 @@ INVITE_SECONDS = 5 * 60
 LINK_SECONDS = 15 * 60
 QUEUE_SECONDS = 20            # a place in the queue lives this long after the app's last look
 AGAIN_SECONDS = 5 * 60
+ARRIVE_SECONDS = 3 * 60       # a match started from a chat / link waits this long for both to open it
 INLINE_SECONDS = 6 * 3600     # an invite sent from any chat («@bot») can be accepted this long
 GROUP_MAX = 2                 # invites + running matches in one group
 EMOTE_GAP = 3
@@ -111,7 +112,14 @@ def _kaiju(user: User) -> dict:
     return {"name": creature_name(creature, mark=False), "el": creature.element, "pic": pic}
 
 
-def _start(m: SpitMatch, first: int = ROUND_SECONDS) -> SpitMatch:
+def waiting(m: SpitMatch) -> bool:
+    """A match started from a chat or a link that not both players have opened yet: no clock
+    runs and nobody can choose (owner 2026-12-04: a tap on the link alone started the game)."""
+    here = m.state.get("here")
+    return m.status == SpitMatch.LIVE and here is not None and not all(here)
+
+
+def _start(m: SpitMatch, first: int = ROUND_SECONDS, here: list | None = None) -> SpitMatch:
     state = _game(m.game).new()
     if m.solo:
         me = _kaiju(m.a)
@@ -127,6 +135,9 @@ def _start(m: SpitMatch, first: int = ROUND_SECONDS) -> SpitMatch:
     state["kaiju"] = kaiju
     m.state, m.status = state, SpitMatch.LIVE
     m.deadline = None if m.solo else _in(first)
+    if here is not None and not all(here):
+        state["here"] = here
+        m.deadline = _in(ARRIVE_SECONDS)
     m.rev += 1
     m.save()
     return m
@@ -189,7 +200,9 @@ def accept(match_id: int, user: User, game: str) -> SpitMatch:
         m.game = m.game or game
         _game(m.game)
         m.b = user
-        return _start(m, LINK_FIRST_SECONDS if m.chat_id is None else ROUND_SECONDS)
+        if m.chat_id is None:
+            return _start(m, here=[False, True])
+        return _start(m, ROUND_SECONDS)
 
 
 def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> SpitMatch:
@@ -209,8 +222,8 @@ def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> Spi
             raise GameError("حریفت الان وسط یه تف‌بازی دیگه‌ست.")
         _clear_own(user.id)
         _clear_own(inviter_id)
-        # both go from the chat to the Mini App first: the first round waits like a link match's
-        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id), LINK_FIRST_SECONDS)
+        # both go from the chat to the Mini App first: the game starts when both are there
+        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id), here=[False, False])
 
 
 def decline(match_id: int, user_id: int) -> SpitMatch:
@@ -286,6 +299,8 @@ def leave(match_id: int, user_id: int) -> SpitMatch:
         elif m.status == SpitMatch.LIVE:
             if m.solo:
                 _close(m, "gone")
+            elif waiting(m):
+                _close(m, "cancel")
             else:
                 _finish(m, {"winner": 1 - side_of(m, user_id), "why": "quit"})
                 m.rev += 1
@@ -368,7 +383,9 @@ def settle(match_id: int) -> SpitMatch | None:
     m = SpitMatch.objects.select_for_update(of=("self",)).select_related("a", "b").filter(id=match_id).first()
     if m is None or m.deadline is None or m.deadline > timezone.now():
         return m
-    if m.status == SpitMatch.LIVE:
+    if waiting(m):
+        _close(m, "absent")
+    elif m.status == SpitMatch.LIVE:
         _resolve(m)
     elif m.status in (SpitMatch.INVITE, SpitMatch.QUEUE):
         _close(m, "late")
@@ -390,6 +407,20 @@ def look(match_id: int, user_id: int) -> SpitMatch:
         m.refresh_from_db()
     if m.deadline is not None and m.deadline <= timezone.now():
         m = settle(match_id) or m
+    if waiting(m) and not m.state["here"][side_of(m, user_id)]:
+        m = _arrive(match_id, user_id)
+    return m
+
+
+@transaction.atomic
+def _arrive(match_id: int, user_id: int) -> SpitMatch:
+    m = _locked(match_id, user_id)
+    if waiting(m):
+        m.state["here"][side_of(m, user_id)] = True
+        if all(m.state["here"]):          # both are here: the first round's clock starts now
+            m.deadline = _in(ROUND_SECONDS)
+        m.rev += 1
+        m.save(update_fields=["state", "deadline", "rev"])
     return m
 
 
@@ -402,6 +433,8 @@ def pick(match_id: int, user_id: int, rnd: int, data) -> SpitMatch:
         m = _locked(match_id, user_id)
         if m.status != SpitMatch.LIVE:
             raise GameError("این بازی تموم شده." if m.status == SpitMatch.DONE else GONE)
+        if waiting(m):
+            raise GameError("هنوز حریفت نیومده. وقتی بیاد بازی شروع می‌شه.")
         side = side_of(m, user_id)
         if rnd != len(m.state["log"]) + 1:
             raise GameError("این دور تموم شده. صفحه‌ی بازی رو نگاه کن.")
@@ -494,6 +527,7 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         "code": m.code if m.a_id == user_id else None, "me": side_of(m, user_id),
         "left": max(0, round((m.deadline - timezone.now()).total_seconds())) if m.deadline else None,
         "secs": ROUND_SECONDS,   # a full round, for the clock ring
+        "wait": waiting(m),      # started from a chat / link: waiting for both to open it
     }
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE) or not m.state.get("kaiju"):
         return out

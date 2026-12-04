@@ -261,7 +261,8 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
            else spit_texts.pick_line(m.id, "ask", spit_texts.ASK_ALL).format(a=who))
     lines = [f"{title}\n{ask}"]
     lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
-    lines.append("قدرت هیولا هیچ اثری نداره!" + ("" if len(games) == 1 else "\nهر بازی رو بزنی، همون شروع می‌شه."))
+    if len(games) > 1:
+        lines.append("هر بازی رو بزنی، همون شروع می‌شه.")
     keys = [btn(spit_texts.GAMES[g]["title"], emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:go:{m.id}:{g}")
             for g in games]
     rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
@@ -522,7 +523,7 @@ def _open_button(label: str, go: str):
 
 
 def _how_text() -> str:
-    parts = [f"{get_emoji('spit')} <b>تف‌بازی</b>\nسه تا بازی دونفره: دو تا فکری و یکی فقط برای خنده. قدرت هیولا هیچ اثری نداره."]
+    parts = [f"{get_emoji('spit')} <b>تف‌بازی</b>\nسه تا بازی دونفره: دو تا فکری و یکی فقط برای خنده."]
     for g in spit_texts.GAMES.values():
         parts.append(f"<b>{g['title']}</b>\n" + "\n".join(f"• {line}" for line in g["how"]))
     parts.append(
@@ -589,7 +590,7 @@ async def send_started(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> Non
     try:
         await context.bot.send_message(
             chat_id=payload["user_id"], parse_mode="HTML",
-            text=f"{get_emoji('spit')} <b>{html.escape(payload['name'])} اومد!</b>\nتف‌بازی شروع شده. زود بیا تا وقتت تموم نشه.",
+            text=f"{get_emoji('spit')} <b>{html.escape(payload['name'])} اومد!</b>\nتف‌بازی منتظر توئه؛ وقتی وارد بشی شروع می‌شه.",
             reply_markup=InlineKeyboardMarkup([[button]]) if button else None)
     except TelegramError:
         pass
@@ -613,8 +614,15 @@ def _stamp() -> int:
 def _pic(game: str, thumb: bool = False) -> str | None:
     from bot.handlers.miniapp import base_url
 
+    from pathlib import Path
+
     origin = base_url()
-    return f"{origin}/app/s/img/spit_inv_{game or 'all'}{'_t' if thumb else ''}.jpg" if origin else None
+    name = f"spit_inv_{game or 'all'}{'_t' if thumb else ''}.jpg"
+    try:   # Telegram keeps a picture by its URL: a new file needs a new URL
+        ver = int((Path(__file__).resolve().parents[2] / "telgame_site/mini/static/img" / name).stat().st_mtime)
+    except OSError:
+        ver = 0
+    return f"{origin}/app/s/img/{name}?v={ver}" if origin else None
 
 
 def _who(user) -> str:
@@ -636,7 +644,7 @@ def _inline_invite(user, game: str) -> tuple[str, InlineKeyboardMarkup]:
         lines.append(f"🎮 <b>{spit_texts.GAMES[game]['title']}</b>\n{spit_texts.GAMES[game]['tag']}")
     else:
         lines.append("\n".join(f"🎮 <b>{spit_texts.GAMES[g]['title']}</b>" for g in games) + "\nهر بازی رو بزنی، همون شروع می‌شه.")
-    lines.append("📱 بازی توی مینی‌اپ انجام می‌شه. قدرت هیولا هیچ اثری نداره!")
+    lines.append("📱 بازی توی مینی‌اپ انجام می‌شه.")
     keys = [B(f"🎮 {spit_texts.GAMES[g]['title']}" if len(games) > 1 else "🎮 قبول می‌کنم، بزن بریم!",
               callback_data=f"spit:iv:{user.id}:{g}:{stamp}") for g in games]
     rows = [[k] for k in keys]
@@ -649,9 +657,17 @@ def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarku
     from telegram import InlineKeyboardButton as B
 
     title = spit_texts.GAMES[m.game]["title"]
+    if m.status == SpitMatch.OFF:
+        text = f"💦 <b>{title}</b>\n" + ("یکی از شما به موقع نیومد؛ بازی شروع نشد." if m.why == "absent" else "این بازی لغو شد.")
+        return text, InlineKeyboardMarkup([[B("🔁 یه دعوت دیگه", switch_inline_query_current_chat="")]])
+    if spitgame.waiting(m):
+        here = m.state["here"]
+        late = [_who(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
+        text = (f"💦 <b>{title}</b>\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد!\n\n"
+                f"⏳ بازی وقتی شروع می‌شه که هر دو وارد مینی‌اپ بشین. منتظر: {' و '.join(late)}")
+        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
     if m.status == SpitMatch.LIVE:
-        text = (f"💦 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!\n\n"
-                "⏳ هر دو زود بیاین تو بازی تا وقتتون تموم نشه.")
+        text = f"💦 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!"
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
     if m.winner_id:
         winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
