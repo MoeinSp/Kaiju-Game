@@ -758,7 +758,7 @@ BASE_LIFESTEAL = 0.0
 
 # ── Economy: loot boxes, fusion, wagered duels, alliance heist ────────────────
 BIOCRATE_GOLD_COST = 500   # doubled per owner request (was 250)
-BIOCRATE_DNA_COST = 30     # doubled per owner request (was 15)
+BIOCRATE_DNA_COST = 60     # doubled again by the owner 2026-12-04 (was 30, before that 15)
 
 # Genetic-box TICKETS: earned by exchanging spare gear (see game/equipment.py). One
 # ticket opens one basic genetic box for free. A mythic piece is worth 2, a legendary 1.
@@ -803,7 +803,7 @@ BIOCRATE_TIERS = {
         "dust": (1, 3),   # per gold the cheap box must not out-dust the big ones
     },
     "rare": {
-        "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 120,
+        "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 240,
         "creature_chance": 0.10,
         # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 45/30/15/7/3)
         "weights": {"common": 53, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 1},
@@ -814,7 +814,7 @@ BIOCRATE_TIERS = {
         "dust": (5, 15),
     },
     "epic": {
-        "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 240,
+        "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 480,
         "creature_chance": 0.18,
         # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 25/30/26/12/5)
         "weights": {"common": 39, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.7},
@@ -828,14 +828,14 @@ BIOCRATE_TIERS = {
     # more creatures (22% vs 18%), legendary/mythic odds x1.2 for creature and gear, and
     # side prizes from wider ranges (gold avg 1.7x the price vs 1.4x; dust/shards x1.2 per gold)
     "legendary": {
-        "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 1200,
+        "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 2400,
         "creature_chance": 0.22,
         "weights": {"common": 36, "rare": 46.8, "epic": 10.4, "legendary": 4.8, "mythic": 2.0},
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
         "equip_chance": 0.38,
         "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
         "gold_range": (0.8, 2.6),
-        "dna_range": (0.5, 1.3),
+        "dna_range": (0.25, 0.65),
         "dust": (60, 150),
         "shards": (4, 8),
     },
@@ -846,7 +846,8 @@ BIOCRATE_TIERS = {
 # making 7-8M gold a day open hundreds of boxes); dust and shards stay tiny for the same
 # reason. Average return ~40-50% of the price, so buying boxes can never make gold.
 BIOCRATE_SIDE_GOLD = (0.6, 2.2)
-BIOCRATE_SIDE_DNA = (0.4, 1.2)
+# DNA prize = box DNA cost × this; halved when the cost doubled (owner 2026-12-04) so the prize stays the same
+BIOCRATE_SIDE_DNA = (0.2, 0.6)
 # «ذوب تجهیزات» under a box result (owner 2026-12-04): a tick list of the pieces just opened,
 # these rarities ticked by default, mythic listed but unticked; shown from lab level 10
 BIOCRATE_QUICK_MELT = ("common", "rare", "epic", "legendary")
