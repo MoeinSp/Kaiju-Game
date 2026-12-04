@@ -205,7 +205,7 @@ def accept(match_id: int, user: User, game: str) -> SpitMatch:
         return _start(m, ROUND_SECONDS)
 
 
-def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> SpitMatch:
+def accept_inline(inviter_id: int, user: User, game: str, inline_id: str, rich: bool = False) -> SpitMatch:
     """Somebody tapped a game on an invite sent from any chat through inline mode. Nothing was
     saved when it was sent (Telegram doesn't say where it went), so the match is born here and
     the message's id makes sure only the first tap starts one."""
@@ -223,7 +223,11 @@ def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> Spi
         _clear_own(user.id)
         _clear_own(inviter_id)
         # both go from the chat to the Mini App first: the game starts when both are there
-        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id), here=[False, False])
+        m = _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id), here=[False, False])
+        if rich:   # the card was sent by the bot itself (guest mode): it keeps the Premium look
+            m.state["rich"] = True
+            m.save(update_fields=["state"])
+        return m
 
 
 def decline(match_id: int, user_id: int) -> SpitMatch:

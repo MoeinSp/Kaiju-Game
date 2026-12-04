@@ -633,11 +633,32 @@ def _play_link(match_id: int, main_app: bool) -> str:
     return _link(f"m{match_id}", main_app)
 
 
-def _inline_invite(user, game: str) -> tuple[str, InlineKeyboardMarkup]:
-    from telegram import InlineKeyboardButton as B
+def _key(rich: bool, label: str, glyph: str, emoji_key: str, role: str, **kw):
+    """A button for the chat card. `rich` = the bot sends the message itself (guest mode): the
+    owner's Premium icon and colour. Otherwise (inline mode, the sender's own message) Telegram
+    drops the icon, so the glyph goes into the label; the colour still works."""
+    if rich:
+        return btn(label, emoji_key=emoji_key, style=role, **kw)
+    from telegram import InlineKeyboardButton
 
+    from game.button_style import resolve_style
+
+    style = resolve_style(role, emoji_key)
+    return InlineKeyboardButton(f"{glyph} {label}", **({"style": style} if style else {}), **kw)
+
+
+def _rich_text(rich: bool, text: str) -> str:
+    """Plain emoji → the owner's Premium ones, when the bot itself sends the card."""
+    if not rich:
+        return text
+    from game.emoji import premiumize_html
+
+    return premiumize_html(text)
+
+
+def _inline_invite(user, game: str, rich: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     games = [game] if game else list(spit_texts.GAMES)
-    stamp = _stamp()
+    stamp, tail = _stamp(), ":g" if rich else ""
     ask = spit_texts.pick_line(user.id + stamp, "ask", spit_texts.ASK_ALL).format(a=_who(user))
     lines = [f"💦 {ask}"]
     if game:
@@ -645,16 +666,25 @@ def _inline_invite(user, game: str) -> tuple[str, InlineKeyboardMarkup]:
     else:
         lines.append("\n".join(f"🎮 <b>{spit_texts.GAMES[g]['title']}</b>" for g in games) + "\nهر بازی رو بزنی، همون شروع می‌شه.")
     lines.append("📱 بازی توی مینی‌اپ انجام می‌شه.")
-    keys = [B(f"🎮 {spit_texts.GAMES[g]['title']}" if len(games) > 1 else "🎮 قبول می‌کنم، بزن بریم!",
-              callback_data=f"spit:iv:{user.id}:{g}:{stamp}") for g in games]
+    keys = [_key(rich, spit_texts.GAMES[g]["title"] if len(games) > 1 else "قبول می‌کنم، بزن بریم!", "🎮", f"btn_spit_{g}", BATTLE,
+                 callback_data=f"spit:iv:{user.id}:{g}:{stamp}{tail}") for g in games]
     rows = [[k] for k in keys]
-    rows.append([B("❓ راهنما", url=_link("how")), B("✖️ بی‌خیال", callback_data=f"spit:ix:{user.id}")])
-    return "\n\n".join(lines), InlineKeyboardMarkup(rows)
+    rows.append([_key(rich, "راهنما", "❓", "btn_help", NAV, url=_link("how")),
+                 _key(rich, "بی‌خیال", "✖️", "btn_cancel", DANGER, callback_data=f"spit:ix:{user.id}{tail}")])
+    return _rich_text(rich, "\n\n".join(lines)), InlineKeyboardMarkup(rows)
 
 
 def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarkup]:
     """The card of a match that started on an inline invite: who plays, then who won."""
-    from telegram import InlineKeyboardButton as B
+    text, markup = _inline_card_plain(m, main_app, bool(m.state.get("rich")))
+    return _rich_text(bool(m.state.get("rich")), text), markup
+
+
+def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, InlineKeyboardMarkup]:
+    def B(label, **kw):   # «🎮 ورود به بازی» → the glyph, the words and a matching key/colour
+        glyph, words = label.split(" ", 1)
+        key, role = {"🎮": ("btn_spit_app", CONFIRM), "🔁": ("btn_spit_again", BATTLE), "❓": ("btn_help", NAV)}[glyph]
+        return _key(rich, words, glyph, key, role, **kw)
 
     title = spit_texts.GAMES[m.game]["title"]
     if m.status == SpitMatch.OFF:
@@ -694,6 +724,38 @@ def _inline_results_sync(tg_user) -> list | None:
     return out
 
 
+def _guest_result_sync(tg_user, game: str):
+    from telegram import InlineQueryResultPhoto
+
+    user, _ = get_or_create_user(tg_user)
+    if user.is_banned or _pic(game) is None:
+        return None
+    text, markup = _inline_invite(user, game, rich=True)
+    return InlineQueryResultPhoto(id=f"g{game or 'all'}", photo_url=_pic(game), thumbnail_url=_pic(game, thumb=True),
+                                  photo_width=1280, photo_height=720, caption=text, parse_mode="HTML", reply_markup=markup)
+
+
+async def on_guest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Guest mode (Bot API 10.0): somebody wrote the bot's @username in a chat it isn't in — a
+    private chat between two friends, a group. The bot answers ONCE with the «تف‌بازی» invite,
+    sent as ITSELF, so the owner's Premium emoji, icons and colours show (an inline-mode message
+    is the sender's and loses them). Nothing else may see this update: every message handler
+    would take it for an ordinary message in a chat the bot can't write to."""
+    from telegram.ext import ApplicationHandlerStop
+
+    msg = update.guest_message
+    if msg is None:
+        return
+    try:
+        if msg.guest_query_id and msg.from_user is not None and not msg.from_user.is_bot:
+            result = await run_db(_guest_result_sync, msg.from_user, game_of(msg.text or msg.caption or ""))
+            if result is not None:
+                await context.bot.answer_guest_query(msg.guest_query_id, result)
+    except TelegramError as exc:
+        logger.warning("spit guest answer failed: %s", exc)
+    raise ApplicationHandlerStop
+
+
 async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.inline_query
     if query is None or query.from_user is None or query.from_user.is_bot:
@@ -727,8 +789,9 @@ def _closed_text(why: str) -> str:
 
 async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: str, parts: list[str]) -> None:
     query, user = update.callback_query, update.effective_user
-    inline_id, inviter_id = query.inline_message_id, int(parts[2])
+    inline_id, inviter_id, rich = query.inline_message_id, int(parts[2]), parts[-1] == "g"
     if not inline_id:
+        logger.warning("spit %s tap without an inline message id: %s", verb, query.data)
         await query.answer()
         return
     if verb == "ix":
@@ -737,7 +800,7 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
             return
         await query.answer("دعوت بسته شد.")
         try:
-            await _edit_inline(context.bot, inline_id, _closed_text("cancel"))
+            await _edit_inline(context.bot, inline_id, _rich_text(rich, _closed_text("cancel")))
         except TelegramError:
             pass
         return
@@ -746,12 +809,12 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
         await query.answer("این دعوت قدیمی شده. خودت یه تف‌بازی تازه بفرست!", show_alert=True)
         if user.id != inviter_id:
             try:
-                await _edit_inline(context.bot, inline_id, _closed_text("late"))
+                await _edit_inline(context.bot, inline_id, _rich_text(rich, _closed_text("late")))
             except TelegramError:
                 pass
         return
     try:
-        match_id, my_name = await run_db(_inline_accept_sync, user, inviter_id, game, inline_id)
+        match_id, my_name = await run_db(_inline_accept_sync, user, inviter_id, game, inline_id, rich)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
@@ -764,9 +827,9 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
     await send_started(context, {"user_id": inviter_id, "match_id": match_id, "name": my_name})
 
 
-def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str) -> tuple[int, str]:
+def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str, rich: bool = False) -> tuple[int, str]:
     user, _ = get_or_create_user(tg_user)
-    m = spitgame.accept_inline(inviter_id, user, game, inline_id)
+    m = spitgame.accept_inline(inviter_id, user, game, inline_id, rich)
     return m.id, lab_plain(user)
 
 
@@ -789,8 +852,12 @@ async def prune_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(
         on_tap, pattern=r"^spit:(?:go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
-                r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2}|iv:\d{1,15}:(?:hide|far|luck):\d{1,10}|ix:\d{1,15})$"))
+                r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2}|iv:\d{1,15}:(?:hide|far|luck):\d{1,10}(?::g)?|ix:\d{1,15}(?::g)?)$"))
     application.add_handler(InlineQueryHandler(on_inline))
+    # before everything, metrics included: a guest message must reach no other handler
+    from telegram.ext import TypeHandler
+
+    application.add_handler(TypeHandler(Update, on_guest), group=-90)
     if application.job_queue is not None:
         application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")
         application.job_queue.run_repeating(prune_job, interval=86400, first=1800, name="spit_prune")
