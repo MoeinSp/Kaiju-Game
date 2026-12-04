@@ -1069,7 +1069,6 @@ BUILDING_DESCRIPTIONS = {
 }
 # One-line "why upgrade this" — shown as the «📈 مزیت ارتقا» bullet on each building card.
 BUILDING_UPGRADE_BENEFIT = {
-    "main_hall": "سقفِ سطحِ همه‌ی ساختمون‌ها و سقفِ ستاره بالاتر می‌ره.",
     "gold_collector": "تولید و ظرفیت ذخیره‌ی طلا بیشتر می‌شه.",
     "diamond_collector": "تولید و ظرفیت ذخیره‌ی الماس بیشتر می‌شه.",
     "dna_lab": "تولید و ظرفیت ذخیره‌ی دی‌ان‌ای بیشتر می‌شه.",
