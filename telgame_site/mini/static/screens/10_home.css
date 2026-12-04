@@ -98,7 +98,9 @@
 .lb-plate::before, .lb-plate::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #ff9aae, #ff4d6d 60%, #a3122e); box-shadow: 0 0 0 1px #ffe08a, 0 0 6px rgba(255,77,109,.6); }
 .lb-plate::before { left: -5px; } .lb-plate::after { right: -5px; }
-.lb-kn { display: block; height: 100%; padding: 0 12px; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 37px;
+/* tall Nastaliq strokes reach above/below the plaque: the box is 10px taller on each side (same text
+   position) so the gold background-clip:text gradient also paints them — never clip this element */
+.lb-kn { display: block; height: calc(100% + 20px); margin: -10px 0; padding: 10px 12px; white-space: nowrap; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 37px;
   background: linear-gradient(180deg, #fff6c9, #ffd257 45%, #d08a12); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1.5px 0 rgba(60,20,0,.85)); }
 .lb-st { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
