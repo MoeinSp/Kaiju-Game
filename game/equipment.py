@@ -536,23 +536,45 @@ def _binomial(n: int, p: float, rng: random.Random) -> int:
     return sum(1 for _ in range(n) if rng.random() < p)
 
 
+def _mythic_melt_left(user: User) -> int:
+    from bio_lab.models import ForgeMaterials
+    from game import forge_mats
+
+    return forge_mats.mythic_melts_left(ForgeMaterials.objects.filter(user_id=user.pk).first())
+
+
+def _cap_mythics(rows: list, left: int) -> list:
+    """rows of (id, rarity, level): keep every non-mythic and only today's allowance of
+    mythics, LOWEST level first — high pieces (titan bases) are the last to burn."""
+    others = [r for r in rows if r[1] != "mythic"]
+    myth = sorted((r for r in rows if r[1] == "mythic"), key=lambda r: (r[2], r[0]))
+    return others + myth[:max(0, left)]
+
+
+def mythic_melt_status(user: User) -> dict:
+    """{left, daily, spare}: today's mythic melt allowance and spare mythics owned."""
+    spare = (Equipment.objects.filter(owner=user, equipped_on__isnull=True, rarity="mythic").count())
+    return {"left": _mythic_melt_left(user), "daily": constants.EQUIP_MELT_MYTHIC_DAILY, "spare": spare}
+
+
 def melt_summary(user: User) -> dict[str, tuple[int, int, int]]:
-    """{group: (pieces, dust, expected_shards)} over UNEQUIPPED non-ascended gear."""
+    """{group: (pieces, dust, expected_shards)} over UNEQUIPPED non-ascended gear —
+    mythics only up to today's melt allowance (what a melt would really take)."""
     per_rarity: dict[str, list[int]] = {r: [0, 0, 0] for r in constants.RARITY_ORDER}
-    qs = (
+    rows = list(
         Equipment.objects.filter(owner=user, equipped_on__isnull=True)
         .exclude(rarity__in=constants.EQUIP_ASCENDED_RARITIES)
-        .values_list("rarity", "level")
+        .values_list("id", "rarity", "level")
     )
-    for rarity, level in qs:
+    if any(r[1] == "mythic" for r in rows):
+        rows = _cap_mythics(rows, _mythic_melt_left(user))
+    for _id, rarity, level in rows:
         if rarity not in per_rarity:
             continue
         per_rarity[rarity][0] += 1
         per_rarity[rarity][1] += constants.melt_dust_for(rarity, level)
         if rarity == "mythic":
-            per_rarity[rarity][2] += constants.EQUIP_MELT_MYTHIC_SHARDS + (
-                1 if level >= constants.EQUIP_MELT_MYTHIC_SHARD_BONUS_AT else 0
-            )
+            per_rarity[rarity][2] += constants.EQUIP_MELT_MYTHIC_SHARDS
         elif rarity == "legendary":
             # expected value for preview (actual melt rolls)
             per_rarity[rarity][2] += 0  # filled as expected below
@@ -588,6 +610,13 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
     rows = list(qs.values_list("id", "rarity", "level"))
     if not rows:
         raise GameError("تجهیزات پوشیده‌نشده‌ای از این دسته نداری.")
+    if any(r[1] == "mythic" for r in rows):
+        rows = _cap_mythics(rows, _mythic_melt_left(user))
+        if not rows:
+            raise GameError(
+                f"سقف ذوب اساطیری امروز پر شده — هر روز حداکثر "
+                f"{constants.EQUIP_MELT_MYTHIC_DAILY} تا. فردا دوباره امتحان کن."
+            )
     dust = 0
     mythic_shards = 0
     legendary_n = 0
@@ -595,14 +624,13 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
         dust += constants.melt_dust_for(rarity, level)
         if rarity == "mythic":
             mythic_shards += constants.EQUIP_MELT_MYTHIC_SHARDS
-            if level >= constants.EQUIP_MELT_MYTHIC_SHARD_BONUS_AT:
-                mythic_shards += 1
         elif rarity == "legendary":
             legendary_n += 1
     shards = mythic_shards + _binomial(legendary_n, constants.EQUIP_MELT_LEGENDARY_SHARD_CHANCE, rng)
     ids = [r[0] for r in rows]
     Equipment.objects.filter(id__in=ids, equipped_on__isnull=True).delete()
     forge_mats.add(user, metal_dust=dust, star_shards=shards, source="melt")
+    forge_mats.note_mythic_melts(user, sum(1 for r in rows if r[1] == "mythic"))
     mats = forge_mats.snapshot(user)
     return {
         "count": len(ids),

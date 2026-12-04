@@ -30,6 +30,7 @@ def snapshot(user: User) -> dict:
         "cosmic_fragments": row.cosmic_fragments,
         "dust_converts_left": _dust_left(row),
         "shard_converts_left": _shard_left(row),
+        "mythic_melts_left": mythic_melts_left(row),
     }
 
 
@@ -64,6 +65,27 @@ def _dust_left(row: ForgeMaterials) -> int:
     if row.dust_day != _today():
         return constants.EQUIP_DUST_TO_SHARD_DAILY
     return max(0, constants.EQUIP_DUST_TO_SHARD_DAILY - row.dust_converts)
+
+
+def mythic_melts_left(row: ForgeMaterials | None) -> int:
+    """Mythic pieces this player may still melt today."""
+    if row is None or row.mythic_melt_day != _today():
+        return constants.EQUIP_MELT_MYTHIC_DAILY
+    return max(0, constants.EQUIP_MELT_MYTHIC_DAILY - row.mythic_melts)
+
+
+def note_mythic_melts(user: User, n: int) -> None:
+    """Count `n` melted mythics against today's cap (caller holds the user lock)."""
+    if n <= 0:
+        return
+    row = ForgeMaterials.objects.select_for_update().filter(user_id=user.pk).first()
+    if row is None:
+        row = ForgeMaterials.objects.create(user_id=user.pk)
+    day = _today()
+    if row.mythic_melt_day != day:
+        row.mythic_melt_day, row.mythic_melts = day, 0
+    row.mythic_melts += int(n)
+    row.save(update_fields=["mythic_melt_day", "mythic_melts"])
 
 
 def _shard_left(row: ForgeMaterials) -> int:

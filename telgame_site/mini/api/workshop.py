@@ -70,9 +70,10 @@ def home(request, user):
 
 # ── melt + conversions ───────────────────────────────────────────────────────
 def _melt_view(user: User) -> dict:
-    from game.equipment import RECYCLE_GROUPS, melt_summary
+    from game.equipment import RECYCLE_GROUPS, _cap_mythics, melt_summary, mythic_melt_status
 
     summary = melt_summary(user)
+    myth = mythic_melt_status(user)
     groups = []
     for key in MELT_GROUPS:
         count, dust, shards = summary.get(key, (0, 0, 0))
@@ -80,8 +81,11 @@ def _melt_view(user: User) -> dict:
             continue
         rar = RECYCLE_GROUPS.get(key) or ()
         # pieces a player may be keeping for titan / the +26..30 climb — said before they burn
-        high = Equipment.objects.filter(owner=user, equipped_on__isnull=True, rarity__in=list(rar),
-                                        level__gt=constants.EQUIPMENT_SOFT_LEVEL).count()
+        # (mythics: only the ones today's allowance would really take, lowest level first)
+        rows = list(Equipment.objects.filter(owner=user, equipped_on__isnull=True, rarity__in=list(rar))
+                    .values_list("id", "rarity", "level"))
+        rows = _cap_mythics(rows, myth["left"])
+        high = sum(1 for r in rows if r[2] > constants.EQUIPMENT_SOFT_LEVEL)
         groups.append({"key": key, "label": MELT_LABELS[key], "count": count, "dust": dust,
                        "shards": shards, "high": high})
     return {
@@ -89,7 +93,8 @@ def _melt_view(user: User) -> dict:
         "dust_table": [{"rarity": r, "dust": constants.EQUIP_MELT_DUST[r]} for r in constants.RARITY_ORDER],
         "dust_per_shard": constants.EQUIP_DUST_PER_SHARD, "dust_daily": constants.EQUIP_DUST_TO_SHARD_DAILY,
         "shards_per_core": constants.EQUIP_SHARDS_PER_CORE, "core_weekly": constants.EQUIP_SHARD_TO_CORE_WEEKLY,
-        "mythic_shards": constants.EQUIP_MELT_MYTHIC_SHARDS, "mythic_bonus_at": constants.EQUIP_MELT_MYTHIC_SHARD_BONUS_AT,
+        "mythic_shards": constants.EQUIP_MELT_MYTHIC_SHARDS, "level_cap": constants.EQUIP_MELT_LEVEL_CAP,
+        "mythic": myth,
     }
 
 

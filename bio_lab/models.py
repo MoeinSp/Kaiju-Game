@@ -522,6 +522,9 @@ class ForgeMaterials(models.Model):
     # weekly shard→core conversions (ISO week key)
     shard_week = models.CharField(max_length=10, blank=True, default="")
     shard_converts = models.IntegerField(default=0)
+    # mythic pieces melted on a game day (EQUIP_MELT_MYTHIC_DAILY)
+    mythic_melt_day = models.CharField(max_length=10, blank=True, default="")
+    mythic_melts = models.IntegerField(default=0)
 
 
 class PerkDiscovery(models.Model):

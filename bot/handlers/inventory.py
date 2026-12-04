@@ -909,10 +909,12 @@ _MELT_LABELS = _RCY_LABELS
 
 
 def _melt_summary_sync(tg_user):
-    from game.equipment import melt_summary
+    from game.equipment import melt_summary, mythic_melt_status
 
     user, _ = get_or_create_user(tg_user)
-    return melt_summary(user)
+    summary = melt_summary(user)
+    summary["_mythic"] = mythic_melt_status(user)
+    return summary
 
 
 def _melt_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
@@ -922,12 +924,21 @@ def _melt_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboar
         f"{get_emoji('metal_dust')} خاکه‌ی فلز و {get_emoji('star_shard')} خرده‌ی ستاره تبدیل کن. "
         "تایتان و کیهانی ذوب نمی‌شن.</blockquote>",
         _RCY_DIV,
-        "<b>خاکه‌ی هر تجهیزات (+۱):</b>",
+        "<b>خاکه‌ی هر تجهیزات (+1):</b>",
     ]
     for rarity in constants.RARITY_ORDER:
         lines.append(
             f"{constants.RARITY_LABELS[rarity]}: <code>{constants.EQUIP_MELT_DUST[rarity]}</code> خاکه"
         )
+    myth = summary.get("_mythic") or {}
+    lines += [
+        f"<i>هر سطح خاکه رو بیشتر می‌کنه، ولی فقط تا +{constants.EQUIP_MELT_LEVEL_CAP}.</i>",
+        f"اساطیری: هر کدوم <code>{constants.EQUIP_MELT_MYTHIC_SHARDS}</code> خرده · "
+        f"روزی حداکثر <code>{constants.EQUIP_MELT_MYTHIC_DAILY}</code> تا (اول سطح پایین‌ترها) · "
+        f"امروز <code>{myth.get('left', constants.EQUIP_MELT_MYTHIC_DAILY)}</code> تا مونده",
+    ]
+    if myth.get("spare") and not myth.get("left"):
+        lines.append("⏳ <b>سقف ذوب اساطیری امروز پر شده</b> — فردا دوباره.")
     lines.append(_RCY_DIV)
     rows = []
     for key in ("low", "common", "rare", "epic", "legendary", "mythic"):
@@ -981,9 +992,13 @@ async def melt_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 def _melt_do_sync(tg_user, key):
     from game.equipment import melt_summary, melt_to_mats
 
+    from game.equipment import mythic_melt_status
+
     user, _ = get_or_create_user(tg_user)
     res = melt_to_mats(user, key)
-    return res, melt_summary(user)
+    summary = melt_summary(user)
+    summary["_mythic"] = mythic_melt_status(user)
+    return res, summary
 
 
 async def melt_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

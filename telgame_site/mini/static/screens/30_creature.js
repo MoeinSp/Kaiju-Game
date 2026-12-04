@@ -624,7 +624,9 @@
           var m = d.mats, h = matsStrip(m) +
             '<div class="seg mt"><button class="' + (tab === "melt" ? "on" : "") + '" data-act="t" data-t="melt">' + K.ic("furnace") + 'ذوب در کوره</button><button class="' + (tab === "conv" ? "on" : "") + '" data-act="t" data-t="conv">' + K.ic("mshard") + "تبدیل مواد</button></div>";
           if (tab === "melt") {
-            h += '<div class="callout">' + K.ic("info") + "<span>تجهیزاتِ پوشیده‌نشده ذوب می‌شن و خاکه‌ی فلز می‌دن؛ هر سطح بالاتر " + "خاکه‌ی بیشتری داره. هر اساطیری " + K.n(d.mythic_shards) + " خرده‌ی ستاره هم می‌ده (از +" + K.n(d.mythic_bonus_at) + " یکی بیشتر). تایتان و کیهانی ذوب نمی‌شن.</span></div>";
+            var my = d.mythic || {};
+            h += '<div class="callout">' + K.ic("info") + "<span>تجهیزاتِ پوشیده‌نشده ذوب می‌شن و خاکه‌ی فلز می‌دن؛ هر سطح بالاتر تا +" + K.n(d.level_cap) + " خاکه‌ی بیشتری داره. هر اساطیری " + K.n(d.mythic_shards) + " خرده‌ی ستاره هم می‌ده. تایتان و کیهانی ذوب نمی‌شن.</span></div>";
+            if (my.spare) h += '<div class="callout mt' + (my.left ? "" : " warn") + '">' + K.ic(my.left ? "furnace" : "lock") + "<span>ذوب اساطیری امروز: " + K.frac(my.daily - my.left, my.daily) + " — هر روز حداکثر " + K.n(my.daily) + " تا، اول کم‌سطح‌ترها." + (my.left ? "" : " سقف امروز پر شده؛ فردا دوباره.") + "</span></div>";
             if (!d.groups.length) h += K.state("furnace", "چیزی برای ذوب نیست", "تجهیزات پوشیده‌نشده‌ای نداری.");
             else h += '<div class="panel list">' + d.groups.map(function (g) {
               return '<button data-act="melt" data-k="' + g.key + '"><span class="ico-box c-' + (g.key === "low" ? "rare" : g.key) + '">' + K.ic("furnace") + '</span><span class="t">' + K.esc(g.label) + ' <span class="num muted">(' + K.n(g.count) + ")</span><small>" +
@@ -656,7 +658,7 @@
         K.on(root, "melt", function (el) {
           var g = d.groups.filter(function (x) { return x.key === el.dataset.k; })[0]; if (!g) return;
           K.confirm({ title: "ذوب " + g.label + "؟", danger: true, ok: "ذوب کن", icon: "furnace",
-            text: K.n(g.count) + " تجهیزات پوشیده‌نشده‌ی این دسته برای همیشه ذوب می‌شن و " + K.n(g.dust) + " خاکه" + (g.shards ? " و حدود " + K.n(g.shards) + " خرده" : "") + " می‌دن." + (g.high ? " " + K.n(g.high) + " تاشون بالای +25 هستن (مثلاً پایه‌های تایتان) — اونا هم ذوب می‌شن!" : "") }).then(function (yes) {
+            text: fmt(g.count) + " تجهیزات پوشیده‌نشده‌ی این دسته برای همیشه ذوب می‌شن و " + fmt(g.dust) + " خاکه" + (g.shards ? " و حدود " + fmt(g.shards) + " خرده" : "") + " می‌دن." + (g.key === "mythic" && (d.mythic || {}).spare > g.count ? " به خاطر سقف روزانه فقط " + fmt(g.count) + " تای کم‌سطح‌ترشون امروز ذوب می‌شن." : "") + (g.high ? " " + fmt(g.high) + " تاشون بالای +25 هستن (مثلاً پایه‌های تایتان) — اونا هم ذوب می‌شن!" : "") }).then(function (yes) {
             if (!yes) return;
             K.api.post("workshop/melt/do/", { group: g.key }).then(function (r) {
               d = r; wsDone(r); if (!ctx.alive()) return; draw();
@@ -726,7 +728,7 @@
         });
         K.on(root, "go", function (el) {
           K.confirm({ title: "تکامل به " + kn + "؟", danger: true, ok: "تکامل", icon: "trident",
-            text: "«" + d.base.name + "» " + kn + " +1 می‌شه و " + c.sacrifices + " قربانی برای همیشه مصرف می‌شن. " + K.n(c.gold) + " طلا، " + K.n(c.dust) + " خاکه و " + K.n(c.cores) + " هسته" + (c.fragments ? " و " + c.fragments + " تکه‌ی کیهان" : "") + " خرج می‌شه." }).then(function (yes) {
+            text: "«" + d.base.name + "» " + kn + " +1 می‌شه و " + c.sacrifices + " قربانی برای همیشه مصرف می‌شن. " + fmt(c.gold) + " طلا، " + fmt(c.dust) + " خاکه و " + fmt(c.cores) + " هسته" + (c.fragments ? " و " + c.fragments + " تکه‌ی کیهان" : "") + " خرج می‌شه." }).then(function (yes) {
             if (!yes) return;
             K.api.post("workshop/ascend/do/", { kind: c.kind, base: d.base.id, sacrifices: picked() }, el).then(function (r) {
               wsDone(); K.invalidate("workshop/ascend/");
@@ -814,7 +816,7 @@
               b.onclick = function () {
                 var x = list.filter(function (q) { return q.id === +b.dataset.donor; })[0];
                 K.closeSheet();
-                K.confirm({ title: "ادغام انجام بشه؟", danger: true, ok: "ادغام", icon: "link", text: "«" + x.name + " +" + x.level + "» کامل مصرف می‌شه و " + K.n(x.dust) + " خاکه خرج می‌شه." }).then(function (yes) {
+                K.confirm({ title: "ادغام انجام بشه؟", danger: true, ok: "ادغام", icon: "link", text: "«" + x.name + " +" + x.level + "» کامل مصرف می‌شه و " + fmt(x.dust) + " خاکه خرج می‌شه." }).then(function (yes) {
                   if (!yes) return;
                   K.api.post("workshop/perk/merge/", { id: d.item.id, donor: x.id, key: x.key }).then(function (r2) {
                     d = r2; wsDone(r2); if (!ctx.alive()) return; draw();

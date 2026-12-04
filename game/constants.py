@@ -162,8 +162,11 @@ EQUIP_ASCENDED_CURVE = {
 EQUIP_ASCENDED_RARITIES = frozenset(EQUIP_ASCENDED_CURVE)
 EQUIP_MELT_DUST = {"common": 1, "rare": 3, "epic": 8, "legendary": 25, "mythic": 80}
 EQUIP_MELT_LEVEL_BONUS = 0.5
-EQUIP_MELT_MYTHIC_SHARDS = 1          # base shards per melted mythic
-EQUIP_MELT_MYTHIC_SHARD_BONUS_AT = 20  # +1 shard when mythic level ≥ this
+# levels above this add no more melt dust — old cheap +25 hoards must not flood the
+# furnace (owner 2026-12-04); a +25 mythic melts like a +10 one
+EQUIP_MELT_LEVEL_CAP = 10
+EQUIP_MELT_MYTHIC_SHARDS = 1          # shards per melted mythic (no level bonus since 2026-12-04)
+EQUIP_MELT_MYTHIC_DAILY = 10          # mythic pieces a player may melt per game day (lowest level first)
 EQUIP_MELT_LEGENDARY_SHARD_CHANCE = 0.20
 EQUIP_DUST_PER_SHARD = 500
 EQUIP_DUST_TO_SHARD_DAILY = 10
@@ -1991,6 +1994,7 @@ def ascended_fail_chance(target_level: int) -> float:
 
 def melt_dust_for(rarity: str, level: int) -> int:
     base = EQUIP_MELT_DUST.get(rarity, 0)
+    level = min(int(level or 1), EQUIP_MELT_LEVEL_CAP)
     return round(base * (1 + EQUIP_MELT_LEVEL_BONUS * max(0, level - 1)))
 
 

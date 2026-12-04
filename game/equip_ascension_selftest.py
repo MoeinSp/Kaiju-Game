@@ -198,6 +198,40 @@ def test_melt():
     _wipe()
 
 
+def test_melt_caps():
+    print(chr(10) + "== melt caps (old +25 hoards) ==")
+    from game.equipment import melt_summary, mythic_melt_status
+
+    _ok("+25 mythic melts like +10", constants.melt_dust_for("mythic", 25) == constants.melt_dust_for("mythic", 10),
+        f"{constants.melt_dust_for('mythic', 25)} vs {constants.melt_dust_for('mythic', 10)}")
+    _ok("+10 mythic = 440 dust", constants.melt_dust_for("mythic", 10) == 440)
+    _ok("low levels unchanged", constants.melt_dust_for("epic", 5) == round(8 * 3))
+    user = _user()
+    _hall(user)
+    high = [_gear(user, rarity="mythic", level=25).id for _ in range(5)]
+    low = [_gear(user, rarity="mythic", level=3).id for _ in range(8)]
+    s = melt_summary(user)["mythic"]
+    _ok("summary shows today's 10", s[0] == 10, str(s))
+    res = melt_to_mats(user, "mythic")
+    _ok("melted 10", res["count"] == 10, str(res["count"]))
+    _ok("1 shard each (no +20 bonus)", res["shards"] == 10, str(res["shards"]))
+    _ok("lowest level burnt first", not Equipment.objects.filter(id__in=low).exists())
+    _ok("3 of the +25 left", Equipment.objects.filter(id__in=high).count() == 3)
+    st = mythic_melt_status(user)
+    _ok("0 left today", st["left"] == 0 and st["spare"] == 3, str(st))
+    _ok("summary hides mythic", melt_summary(user)["mythic"][0] == 0)
+    try:
+        melt_to_mats(user, "mythic")
+        _ok("second melt refused", False)
+    except GameError as exc:
+        _ok("second melt refused", True, str(exc))
+    for _ in range(4):
+        _gear(user, rarity="rare", level=1)
+    _ok("other rarities still melt", melt_to_mats(user, "rare")["count"] == 4)
+    _ok("snapshot has mythic_melts_left", forge_mats.snapshot(user)["mythic_melts_left"] == 0)
+    _wipe()
+
+
 def test_convert_caps():
     print("\n== dust/shard convert caps ==")
     user = _user()
@@ -492,6 +526,7 @@ def main():
     test_power_not_nerfed()
     test_ascended_curve()
     test_melt()
+    test_melt_caps()
     test_convert_caps()
     test_fusion_keeps_stronger_gear()
     test_ascend_titan_cosmic()
