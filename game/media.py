@@ -518,6 +518,9 @@ def composite_building_card(
 ) -> Image.Image:
     title_info = BUILDING_TITLES.get(building_key, (building_key.upper(), building_key, 5))
     en_title, fa_label, max_lvl = title_info
+    if not is_alliance:   # main hall / forge go to 6 now (constants.building_max_level)
+        from game.constants import building_max_level
+        max_lvl = building_max_level(building_key)
     w, h = base_img.size
 
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -567,7 +570,8 @@ def get_building_image_path(building_type: str, level: int = 1) -> str | None:
     from game.constants import building_max_level
 
     lvl = max(1, min(building_max_level(building_type), level))
-    cache_file = CACHE_DIR / f"bld_card_{building_type}_lvl{lvl}.jpg"
+    # the top level is in the name: hall / forge cards drawn when 5 was the top said «MAX TIER»
+    cache_file = CACHE_DIR / f"bld_card_{building_type}_lvl{lvl}_of{building_max_level(building_type)}.jpg"
     if cache_file.exists() and cache_file.stat().st_size > 5000:
         return str(cache_file)
 
