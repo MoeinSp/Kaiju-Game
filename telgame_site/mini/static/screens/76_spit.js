@@ -241,7 +241,7 @@
               '<div class="sp-card-f"><button class="btn primary" data-act="play" data-id="' + g.id + '">' + K.ic("play") + "بازی</button>" +
               '<button class="btn" data-act="how" data-id="' + g.id + '">' + K.ic("info") + "چطوریه؟</button></div></article>";
           }).join("") +
-          '<div class="callout sp-newbie">' + K.ic("users") + "<span>یه دوست تازه‌وارد بیار: اولین تف‌بازیش با تو باشه، برد یا باخت <b>" + K.n(d.newbie_diamonds || 50) + "</b> الماس می‌گیری.</span></div>" +
+          '<div class="callout sp-newbie">' + K.ic("users") + "<span>یه دوست تازه‌وارد بیار: اولین تف‌بازیش با تو باشه، برد یا باخت هر دوتون <b>" + K.n(d.newbie_diamonds || 50) + "</b> الماس می‌گیرین.</span></div>" +
           weekHtml(d.week) +
           '<div class="callout mt">' + K.ic("users") + "<span>توی گروه هم می‌شه: روی پیام حریفت ریپلای کن و بنویس «تف‌بازی». جایزه فقط مال برد جلوی بازیکن واقعیه.</span></div>";
         K.on(root, "live", function () { K.go("spit_match", { id: d.live }); });
@@ -974,7 +974,7 @@
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
           }).join("") + "</div>" : "") +
           lies.map(function (l) { return '<p class="sp-lie">' + K.ic("nose") + K.esc(l) + "</p>"; }).join("") +
-          (S.newbie && S.newbie.side === i ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>با یه عضو جدید بازی کردی!</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
+          (S.newbie && (S.newbie.side !== i || S.newbie.host !== false) ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>" + (S.newbie.side === i ? "با یه عضو جدید بازی کردی!" : "اولین تف‌بازیت! خوش اومدی") + "</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
           (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین"][S.prize.nth || 1] || "") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
           '<div class="sp-go">' + (S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
           (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +

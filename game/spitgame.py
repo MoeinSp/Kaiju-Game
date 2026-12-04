@@ -54,7 +54,7 @@ WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for th
 # rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
 WEEK_PRIZES = ((1, 500_000, 10_000, (60, 2)), (2, 300_000, 6_000, (60, 1)), (3, 150_000, 3_000, (30, 1)))
 
-# Bringing someone in (owner 2026-12-04): a newcomer's first real match pays the OTHER player
+# Bringing someone in (owner 2026-12-04/05): a newcomer's first real match pays BOTH players
 # 50 الماس, once per newcomer. Newcomer = an account that started at most NEWBIE_DAYS ago and has
 # never paid this before. Two newcomers playing each other pay nothing (fresh accounts farming).
 NEWBIE = "spit_newbie"        # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
@@ -563,7 +563,8 @@ def is_newbie(user: User) -> bool:
 
 
 def _newbie_bonus(m: SpitMatch) -> dict | None:
-    """50 الماس for whoever played a newcomer's first real match: {"side", "guest", "n"}."""
+    """50 الماس each for a newcomer's first real match: {"side" (the old player's), "guest", "n",
+    "host" (False when the old player had used up the day's newcomers: only the newcomer is paid)}."""
     from game.daily import consume_daily, get_daily_count
     from game.ledger import record_gain
 
@@ -574,13 +575,16 @@ def _newbie_bonus(m: SpitMatch) -> dict | None:
     if get_active_creature(guest) is None:  # a guest without a kaiju hasn't really joined yet
         return None
     lock_row(host)
-    if get_daily_count(host, NEWBIE) >= constants.ENERGY_CAPS[NEWBIE]:
-        return None
-    consume_daily(host, NEWBIE)
-    host.diamonds += NEWBIE_DIAMONDS
-    host.save(update_fields=["diamonds"])
-    record_gain(host, NEWBIE, diamonds=NEWBIE_DIAMONDS)
-    return {"side": 0 if host.id == m.a_id else 1, "guest": guest.id, "n": NEWBIE_DIAMONDS}
+    lock_row(guest)
+    paid = [guest]
+    if get_daily_count(host, NEWBIE) < constants.ENERGY_CAPS[NEWBIE]:
+        consume_daily(host, NEWBIE)
+        paid.append(host)
+    for user in paid:
+        user.diamonds += NEWBIE_DIAMONDS
+        user.save(update_fields=["diamonds"])
+        record_gain(user, NEWBIE, diamonds=NEWBIE_DIAMONDS)
+    return {"side": 0 if host.id == m.a_id else 1, "guest": guest.id, "n": NEWBIE_DIAMONDS, "host": host in paid}
 
 
 # ── the weekly table: most real wins Monday → Sunday ──────────────────────────
@@ -698,7 +702,7 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         out["next"] = m.state.get("next")
         out["can_again"] = m.solo or bool(m.ended_at and m.ended_at > _in(-AGAIN_SECONDS))
         out["prize"] = m.state.get("prize")   # the winner's; the group message shows it too
-        out["newbie"] = m.state.get("newbie")  # {"side", "n"}: that side brought a newcomer in
+        out["newbie"] = m.state.get("newbie")  # {"side", "n", "host"}: the other side was a newcomer
     return out
 
 

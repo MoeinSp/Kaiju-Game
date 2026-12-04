@@ -301,3 +301,59 @@ body:has(.sp-match.luck)::before { background: linear-gradient(180deg, #124475, 
 /* a newcomer's first match: 50 الماس for whoever played it */
 .sp-prize.newbie { color: #9fe3ff; background: rgba(79, 216, 255, .12); border-color: rgba(79, 216, 255, .5); }
 .callout.sp-newbie { margin-top: 12px; } .callout.sp-newbie b { color: #9fe3ff; }
+
+/* ════ the match is a board game on a wooden table (owner's pick 2026-12-04): chalkboard scores,
+   paper notes, playing-card powers, a red token to spit, cardboard tiles for «قایم‌باشک». ════ */
+.sp-match { --wood1: #8a5530; --wood2: #6e4022; --paper: #fbf3dc; --ink2: #3b2a1a; --chalk: #23423a; }
+body:has(.sp-match)::before { background:
+  repeating-linear-gradient(92deg, rgba(0,0,0,.07) 0 2px, transparent 2px 9px, rgba(255,255,255,.04) 9px 11px, transparent 11px 23px),
+  linear-gradient(180deg, #9a6136, #6b3d20) !important; opacity: 1 !important; }
+body:has(.sp-match) .topbar { background: rgba(40,22,10,.55) !important; border: 0 !important; }
+
+.sp-hud { background: var(--chalk); border: 6px solid #a8743f; border-radius: 12px; padding: 7px; box-shadow: inset 0 0 0 2px #5c3a1c, 0 6px 14px rgba(0,0,0,.45); }
+.sp-p { background: transparent !important; border: 0 !important; border-bottom: 2px dashed rgba(255,255,255,.35) !important; border-radius: 0 !important; }
+.sp-p b { font-family: var(--display); font-weight: 400; font-size: 17px !important; color: #f5f2e6 !important; }
+.sp-p small { color: rgba(245,242,230,.7) !important; }
+.sp-face { border: 3px solid #f5f2e6 !important; border-radius: 50%; }
+.sp-pts { color: #fff !important; font-size: 28px !important; }
+.sp-time circle { fill: #2d5248 !important; stroke: rgba(255,255,255,.25) !important; } .sp-time .v { stroke: #f5f2e6 !important; stroke-dasharray: 6 4; }
+.sp-time small { background: #f5f2e6 !important; color: var(--ink2) !important; border-color: #a8743f !important; }
+
+.sp-arena, .sp-stage { border: 10px solid #b8814a !important; border-radius: 16px !important; box-shadow: inset 0 0 0 3px #5c3a1c, 0 10px 18px rgba(0,0,0,.5); outline: 2px solid #5c3a1c; }
+.sp-field { border-radius: 8px !important; }
+.sp-cell { border-radius: 8px !important; }
+
+.sp-news { background: var(--paper) !important; color: var(--ink2) !important; border: 0 !important; border-radius: 3px !important; transform: rotate(-1deg); box-shadow: 0 6px 10px rgba(0,0,0,.35); font-weight: 700; margin-top: 16px !important; }
+.sp-news::before { content: ""; position: absolute; top: -10px; left: 50%; width: 70px; height: 20px; margin-left: -35px; background: rgba(255, 236, 160, .75); transform: rotate(3deg); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+
+.sp-steps button { background: var(--paper) !important; color: var(--ink2) !important; border: 0 !important; border-radius: 6px !important; box-shadow: 0 4px 0 #b9a77c, 0 6px 10px rgba(0,0,0,.3); font-weight: 800; }
+.sp-steps .on { background: #ffe08a !important; transform: rotate(1deg) translateY(-2px); }
+.sp-trick { background: var(--paper) !important; border: 0 !important; border-radius: 8px; box-shadow: 0 5px 12px rgba(0,0,0,.35); position: relative; }
+.sp-trick::after { content: ""; position: absolute; inset: 5px; border: 2px dashed rgba(59,42,26,.3); border-radius: 6px; pointer-events: none; }
+.sp-trick b { color: var(--ink2); font-family: var(--display); font-weight: 400; font-size: 18px !important; } .sp-trick small { color: #7a6448 !important; }
+.sp-trick > svg { color: #b4472b !important; }
+.sp-trick > i { background: #d8c9a2 !important; }
+.sp-go .btn.primary, .sp-go .btn[data-act="fire"] { height: 64px !important; border-radius: 40px; font: 400 29px/1 var(--display); color: #fff8e6; background: radial-gradient(circle at 50% 30%, #e0603b, #a8331b) !important; border: 0 !important; box-shadow: inset 0 -6px 0 rgba(0,0,0,.25), 0 6px 0 #6e1f0e, 0 10px 16px rgba(0,0,0,.45) !important; opacity: 1 !important; }
+.sp-go .btn[disabled] { filter: grayscale(.5); opacity: .8 !important; }
+.sp-why { color: #fbe9c4 !important; }
+.sp-left { background: var(--paper); border-radius: 6px; padding: 8px; box-shadow: 0 5px 10px rgba(0,0,0,.3); }
+.sp-left small { color: var(--ink2) !important; font-weight: 800; }
+.sp-nums i { background: #e9dcb8 !important; color: var(--ink2) !important; }
+.sp-power { gap: 3px !important; }
+.sp-power button { background: #fffaf0 !important; border: 1px solid #c9b88f !important; border-radius: 8px; min-height: 76px; box-shadow: 0 4px 8px rgba(0,0,0,.35); }
+.sp-power button:nth-child(odd) { transform: rotate(-3deg); } .sp-power button:nth-child(even) { transform: rotate(3deg) translateY(3px); }
+.sp-power .on { transform: translateY(-12px) rotate(0) !important; box-shadow: 0 0 0 3px #ffd25a, 0 10px 14px rgba(0,0,0,.45); }
+.sp-boxes { background: linear-gradient(180deg, transparent 72%, #5c3a1c 72% 76%, #b8814a 76%); padding: 0 6px 16px; border-radius: 6px; }
+.sp-box { background: transparent !important; border: 0 !important; }
+.sp-box .num { background: var(--ink2) !important; }
+/* cardboard tiles printed with the hiding spots */
+.sp-field { background: #2d4f3f !important; border: 6px solid #b8814a !important; border-radius: 10px !important; padding: 8px !important; box-shadow: inset 0 0 0 2px #5c3a1c; }
+.sp-cells { gap: 7px !important; }
+.sp-cell, .sp-cell:nth-child(n) { border-radius: 6px !important; background: #f1e2bd !important;
+  box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #8ab37a, 0 3px 0 #b49a66, 0 5px 6px rgba(0,0,0,.35) !important; }
+.sp-cell:nth-child(3n) { transform: rotate(1.5deg); } .sp-cell:nth-child(4n+1) { transform: rotate(-1.2deg); } .sp-cell:nth-child(5n+2) { transform: rotate(.8deg); }
+.sp-cell .deco { opacity: 1 !important; filter: saturate(.85); left: 18% !important; top: 14% !important; width: 64% !important; height: 64% !important; }
+.sp-cell::after { content: ""; position: absolute; inset: 0; border-radius: 6px; background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.35), transparent 50%); pointer-events: none; }
+.sp-match[data-tab="foe"] .sp-cell, .sp-match[data-tab="foe"] .sp-cell:nth-child(n) { background: #f1e2bd !important; box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #d98ac0, 0 3px 0 #b49a66, 0 5px 6px rgba(0,0,0,.35) !important; }
+.sp-match[data-tab="foe"] .sp-field { background: #4a2d52 !important; }
+.sp-cell:active { transform: scale(.94) !important; }

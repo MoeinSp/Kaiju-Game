@@ -568,13 +568,14 @@ def check_newbie() -> None:
         return User.objects.get(id=u.id).diamonds
 
     vet, new = _user(), fresh()
-    before = gems(vet)
+    before, before_new = gems(vet), gems(new)
     m = match(vet, new, 0, 1)
-    assert m.state["newbie"] == {"side": 0, "guest": new.id, "n": sg.NEWBIE_DIAMONDS}, m.state.get("newbie")
+    assert m.state["newbie"] == {"side": 0, "guest": new.id, "n": sg.NEWBIE_DIAMONDS, "host": True}, m.state.get("newbie")
     assert gems(vet) == before + sg.NEWBIE_DIAMONDS and sg.snapshot(m, vet.id)["newbie"]["side"] == 0
+    assert gems(new) == before_new + sg.NEWBIE_DIAMONDS            # the newcomer too
     assert not m.state.get("newbie") or m.state["newbie"]["side"] != 1
     m = match(vet, new, 0, 2)                                  # once per newcomer
-    assert "newbie" not in m.state and gems(vet) == before + sg.NEWBIE_DIAMONDS
+    assert "newbie" not in m.state and gems(vet) == before + sg.NEWBIE_DIAMONDS and gems(new) == before_new + sg.NEWBIE_DIAMONDS
     vet2, new2 = _user(), fresh()
     before2 = gems(vet2)
     m = match(new2, vet2, 0, 3)                                # the newcomer won: still pays the other side
@@ -588,8 +589,11 @@ def check_newbie() -> None:
     assert "newbie" not in match(vet3, old, 0, 6).state       # an old account
     cap = constants.ENERGY_CAPS[sg.NEWBIE]
     for k in range(cap + 1):
-        m = match(vet3, fresh(), 0, 10 + k)
-    assert "newbie" not in m.state and gems(vet3) == before3 + cap * sg.NEWBIE_DIAMONDS, (gems(vet3), before3)
+        last = fresh()
+        b4 = gems(last)
+        m = match(vet3, last, 0, 10 + k)
+    assert m.state["newbie"]["host"] is False and gems(vet3) == before3 + cap * sg.NEWBIE_DIAMONDS, (gems(vet3), before3)
+    assert gems(last) == b4 + sg.NEWBIE_DIAMONDS                   # over the old player's cap the newcomer is still paid
     print("ok 50 الماس for a newcomer's first match")
 
 
