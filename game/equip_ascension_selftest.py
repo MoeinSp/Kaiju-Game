@@ -54,7 +54,7 @@ def _wipe():
 
 
 def _user(**kw):
-    defaults = dict(id=UID, first_name="asc", coins=10_000_000, dna_fragments=0, diamonds=0)
+    defaults = dict(id=UID, first_name="asc", coins=50_000_000, dna_fragments=0, diamonds=0)
     defaults.update(kw)
     return User.objects.create(**defaults)
 
@@ -221,7 +221,9 @@ def test_convert_caps():
 
 def test_fusion_keeps_stronger_gear():
     print("\n== fusion gear transfer ==")
-    _ok("titan gold is 1.5M", constants.EQUIP_ASCEND_TITAN["gold"] == 1_500_000)
+    _ok("titan gold is 3M", constants.EQUIP_ASCEND_TITAN["gold"] == 3_000_000)
+    _ok("cosmic gold is 10M", constants.EQUIP_ASCEND_COSMIC["gold"] == 10_000_000)
+    _ok("ascended attempt gold 150K / 500K a level", constants.titan_upgrade_cost(4)["gold"] == 600_000 and constants.cosmic_upgrade_cost(4)["gold"] == 2_000_000)
     user = _user()
     _hall(user, fusion_lab=5)
     a = Creature.objects.create(
@@ -289,7 +291,7 @@ def test_ascend_titan_cosmic():
         _ok("nothing spent on fail", user.coins == 100)
         _ok("sacs remain", Equipment.objects.filter(id__in=[sac1.id, sac2.id]).count() == 2)
 
-    user.coins = 10_000_000
+    user.coins = 50_000_000   # titan 3M + cosmic 10M (2026-12-04)
     user.save(update_fields=["coins"])
     # wrong level
     bad = _gear(user, rarity="mythic", level=25, slot="weapon")

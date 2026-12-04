@@ -42,7 +42,7 @@ def _wipe():
 
 
 def _user(**kw):
-    defaults = dict(id=UID, first_name="perk", coins=10_000_000, dna_fragments=0, diamonds=0)
+    defaults = dict(id=UID, first_name="perk", coins=50_000_000, dna_fragments=0, diamonds=0)
     defaults.update(kw)
     return User.objects.create(**defaults)
 

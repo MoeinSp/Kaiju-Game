@@ -171,11 +171,11 @@ EQUIP_SHARDS_PER_CORE = 25
 EQUIP_SHARD_TO_CORE_WEEKLY = 2
 EQUIP_NIGHTMARE_CORE_CHANCE = 0.10
 EQUIP_ASCEND_TITAN = {
-    "cores": 3, "dust": 20_000, "gold": 1_500_000,
+    "cores": 3, "dust": 20_000, "gold": 3_000_000,   # owner 2026-12-04 (was 1.5M)
     "need_rarity": "mythic", "need_level": 30, "sacrifices": 2,   # owner 2026-12-03: titan from mythic +30 (was +25)
 }
 EQUIP_ASCEND_COSMIC = {
-    "fragments": 1, "cores": 10, "dust": 100_000, "gold": 2_000_000,
+    "fragments": 1, "cores": 10, "dust": 100_000, "gold": 10_000_000,   # owner 2026-12-04 (was 2M)
     "need_rarity": "titan", "need_level": 10, "sacrifices": 2,
 }
 EQUIP_HARD_UPGRADE_MIN_TARGET = 21
@@ -1993,7 +1993,7 @@ def titan_upgrade_cost(level: int) -> dict:
     return {
         "shards": 3 + level,
         "dust": 5_000 * level,
-        "gold": 50_000 * level,
+        "gold": 150_000 * level,   # owner 2026-12-04 (was 50K): ~10M for +1→+10
         "cores": 0,
     }
 
@@ -2004,7 +2004,7 @@ def cosmic_upgrade_cost(level: int) -> dict:
     return {
         "shards": 6 + 2 * level,
         "dust": 25_000 * level,
-        "gold": 200_000 * level,
+        "gold": 500_000 * level,   # owner 2026-12-04 (was 200K): ~34M for +1→+10
         "cores": 1 if target in EQUIP_COSMIC_CORE_LEVELS else 0,
     }
 
