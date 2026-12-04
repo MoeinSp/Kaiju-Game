@@ -125,10 +125,13 @@
     if (me.coach.indexOf(key) >= 0) return true;
     try { return localStorage.getItem("kcoach:" + key) === "1"; } catch (e) { return false; }
   }
-  function markSeen(key) {
-    try { localStorage.setItem("kcoach:" + key, "1"); } catch (e) {}
-    if (K.me && K.me.coach && K.me.coach.indexOf(key) < 0) K.me.coach.push(key);
-    K.api.post("profile/coach/", { key: key }, null, true).catch(function () {});
+  function markSeen(key) {   // one key or a list — a list goes in ONE request
+    var keys = [].concat(key);
+    keys.forEach(function (k) {
+      try { localStorage.setItem("kcoach:" + k, "1"); } catch (e) {}
+      if (K.me && K.me.coach && K.me.coach.indexOf(k) < 0) K.me.coach.push(k);
+    });
+    K.api.post("profile/coach/", { keys: keys }, null, true).catch(function () {});
   }
   function uncoach() {
     if (coachEl) { var el = coachEl; coachEl = null; el.classList.add("out"); setTimeout(function () { el.remove(); }, 200); }
@@ -161,6 +164,63 @@
       setTimeout(watch, 300);
     })();
     window.addEventListener("scroll", uncoach, true);
+    return true;
+  };
+
+  /* ── «آموزش قدم‌به‌قدم» (owner 2026-12-04): K.tour(steps, key, done) walks through a screen one
+     spotlight at a time — «بعدی» / «رد کردن», step dots. steps = [{el, title, text}]; a step whose
+     el is missing or off screen is skipped, a step without el is a centred card. Shown once: the
+     key is saved on the server like the coach marks (K.tour(…, null) replays without saving).
+     Taps outside the card do nothing, so a stray tap can't skip a step. ── */
+  var tourEl = null;
+  K.tourSeen = function (key) { return seen(key); };
+  K.tour = function (steps, key, done) {
+    if (tourEl || coachEl || (key && seen(key))) return false;
+    var H = window.innerHeight;
+    var list = steps.filter(function (s) {
+      if (!s.el) return true;
+      if (!s.el.isConnected) return false;
+      var r = s.el.getBoundingClientRect();
+      return r.width && r.height && r.bottom > 0 && r.top < H;
+    });
+    if (!list.length) return false;
+    var save = (key ? [key] : []).concat((steps.alsoSeen || []).filter(function (k) { return !seen(k); }));
+    if (save.length) markSeen(save);
+    var el = tourEl = document.createElement("div"), i = 0, pad = 6;
+    el.className = "coach tour";
+    document.body.appendChild(el);
+    function close(finished) {
+      if (tourEl !== el) return;
+      tourEl = null; el.classList.add("out"); setTimeout(function () { el.remove(); }, 200);
+      if (done) done(finished);
+    }
+    function draw() {
+      var s = list[i], last = i === list.length - 1, r = s.el && s.el.isConnected ? s.el.getBoundingClientRect() : null;
+      var dots = list.map(function (x, j) { return '<i class="' + (j === i ? "on" : j < i ? "past" : "") + '"></i>'; }).join("");
+      el.innerHTML = (r ? '<i class="coach-spot" style="left:' + (r.left - pad) + "px;top:" + (r.top - pad) + "px;width:" + (r.width + pad * 2) + "px;height:" + (r.height + pad * 2) + 'px"></i>'
+                        : '<i class="coach-spot tour-none"></i>') +
+        '<div class="coach-card tour-card"><div class="tour-top"><span class="coach-lbl">' + K.ic("info") + "آموزش</span>" +
+        '<span class="tour-n">' + (i + 1) + " از " + list.length + "</span></div>" +
+        (s.title ? "<h4>" + K.esc(s.title) + "</h4>" : "") + "<p>" + K.esc(s.text) + "</p>" +
+        '<div class="tour-dots">' + dots + "</div>" +
+        '<div class="tour-btns">' + (last ? "" : '<button class="tour-skip" data-t="skip">رد کردن</button>') +
+        (i > 0 ? '<button class="tour-prev" data-t="prev">قبلی</button>' : "") +
+        '<button class="coach-ok" data-t="next">' + (last ? "شروع کنیم" : "بعدی") + "</button></div></div>";
+      var card = el.querySelector(".coach-card"), ch = card.offsetHeight;
+      if (!r) card.style.top = Math.max(12, (H - ch) / 2) + "px";
+      else if (r.top + r.height / 2 < H * 0.5) card.style.top = Math.min(H - ch - 12, r.bottom + pad + 14) + "px";
+      else card.style.top = Math.max(12, r.top - pad - ch - 14) + "px";
+    }
+    el.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-t]");
+      if (!b) return;
+      K.haptic();
+      if (b.dataset.t === "skip") return close(false);
+      if (b.dataset.t === "prev") { i = Math.max(0, i - 1); return draw(); }
+      if (i >= list.length - 1) return close(true);
+      i++; draw();
+    });
+    draw();
     return true;
   };
 

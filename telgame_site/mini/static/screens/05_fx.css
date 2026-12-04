@@ -68,6 +68,19 @@
 .coach-ok { display: block; width: 100%; height: 40px; border-radius: 12px; font-size: 14px; font-weight: 800; color: #fff;
   background: linear-gradient(180deg, #4aa3ff, #1f6fe0); box-shadow: 0 3px 0 #164f9e; }
 .coach-ok:active { transform: translateY(2px); box-shadow: 0 1px 0 #164f9e; }
+/* K.tour: the coach look, with a counter, dots and three buttons */
+.tour .coach-spot { transition: left .25s, top .25s, width .25s, height .25s; }
+.tour .coach-spot.tour-none { left: 50%; top: 50%; width: 0; height: 0; box-shadow: 0 0 0 200vmax rgba(3,5,10,.78); }
+.tour-top { display: flex; align-items: center; justify-content: space-between; }
+.tour-n { font-size: 11.5px; font-weight: 700; color: #aeb8d4; }
+.tour-card h4 { margin: 9px 0 0; font-size: 15.5px; font-weight: 800; color: #fff; }
+.tour-card p { margin: 6px 0 10px; }
+.tour-dots { display: flex; justify-content: center; gap: 5px; margin-bottom: 10px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); transition: width .2s, background .2s; }
+.tour-dots i.past { background: rgba(255,197,49,.55); } .tour-dots i.on { width: 18px; background: #ffc531; }
+.tour-btns { display: flex; gap: 8px; align-items: center; }
+.tour-btns .coach-ok { flex: 1; width: auto; }
+.tour-skip, .tour-prev { height: 40px; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 700; color: #c9d2ea; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); }
 @keyframes coachIn { from { opacity: 0; } }
 @keyframes coachTap { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-4px, -8px); } }
 @keyframes coachTapUp { 0%, 100% { transform: rotate(180deg) translate(0, 0); } 50% { transform: rotate(180deg) translate(4px, -8px); } }

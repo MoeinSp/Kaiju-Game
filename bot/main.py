@@ -414,6 +414,9 @@ def main() -> None:
     from bot.handlers import newbie as newbie_handlers
 
     newbie_handlers.register(application)   # «تقویم تازه‌وارد» (nb:…)
+    from bot.handlers import tour as tour_handlers
+
+    tour_handlers.register(application)   # «آموزش قدم‌به‌قدم» first-run tour (tour:…)
     from bot.handlers import growth as growth_handlers
 
     growth_handlers.register(application)   # alliance base / group league / friend challenge

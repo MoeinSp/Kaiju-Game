@@ -163,16 +163,23 @@ def client_error(request, user, data):
 
 @endpoint("POST")
 def coach_seen(request, user, data):
-    """Remember that a coach mark («راهنما») was shown, so it never comes back on any device."""
+    """Remember that a coach mark («راهنما») or the tour was shown, so it never comes back on any
+    device. Takes `key` or `keys`. The row is locked: two saves at the same moment used to read the
+    same old list and the later one dropped the other's key (the tour then came back)."""
     import re
 
-    key = str(data.get("key") or "")[:40]
-    if not re.fullmatch(r"[a-z0-9_]{1,40}", key):
+    from django.db import transaction
+
+    raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
+    keys = [str(k or "")[:40] for k in raw[:10]]
+    keys = [k for k in keys if re.fullmatch(r"[a-z0-9_]{1,40}", k)]
+    if not keys:
         return {"ok": False}
-    seen = list(user.coach_seen or [])
-    if key not in seen and len(seen) < 100:
-        seen.append(key)
-        User.objects.filter(pk=user.pk).update(coach_seen=seen)
+    with transaction.atomic():
+        seen = list(User.objects.select_for_update().values_list("coach_seen", flat=True).get(pk=user.pk) or [])
+        new = [k for k in dict.fromkeys(keys) if k not in seen][: max(0, 100 - len(seen))]
+        if new:
+            User.objects.filter(pk=user.pk).update(coach_seen=seen + new)
     return {"ok": True}
 
 

@@ -1068,7 +1068,8 @@ def guide_home_text_and_keyboard(is_first_run: bool = False) -> tuple[str, Inlin
         lines.append(f"{get_emoji(emoji_key)} <b>{title}</b>\n    <i>{blurb}</i>")
         area_buttons.append(btn(title, style=NAV, callback_data=f"guide:a_{key}"))
 
-    keyboard = [concept_buttons[i : i + 2] for i in range(0, len(concept_buttons), 2)]
+    keyboard = [[btn("آموزش قدم‌به‌قدم", emoji_key="btn_help", style=PRIMARY, callback_data="tour:0")]]
+    keyboard += [concept_buttons[i : i + 2] for i in range(0, len(concept_buttons), 2)]
     keyboard += [area_buttons[i : i + 2] for i in range(0, len(area_buttons), 2)]
     keyboard.append([back_btn("menu:me", "بازگشت به بازی")])
     return "\n".join(lines), InlineKeyboardMarkup(keyboard)
@@ -1732,7 +1733,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
     if is_new and update.message:
-        await send_first_run_guide(update.message)
+        from bot.handlers import tour
+
+        if not tour.tour_seen(user):
+            text, photo, keyboard = tour.step_screen(0)
+            await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+        else:
+            await send_first_run_guide(update.message)
 
 
 def _story_auto_claim(user) -> str:
@@ -6618,6 +6625,12 @@ async def onboarding_upgrade_callback(update: Update, context: ContextTypes.DEFA
     query = update.callback_query
     await query.answer("✨ کایجو ارتقا یافت!")
     user, creature, equipped_items, hall_lvl, rsch_ok, quest = await run_db(_onboarding_upgrade_sync, update.effective_user)
+    from bot.handlers import tour
+
+    if not tour.tour_seen(user):
+        # «آموزش قدم‌به‌قدم» (owner 2026-12-04): the tour of the menu, once; it ends on the main card
+        await tour.show_step(update, 0, header="🎉 <b>تبریک! کایجوت به سطح ۲ رسید.</b>")
+        return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)

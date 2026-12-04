@@ -556,6 +556,8 @@
           (K.setSound ? '<div class="h2">' + K.ic("bolt") + 'صدا</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("bolt") +
             '</span><span class="t">افکت‌های صوتی<small>صدای دکمه‌ها، جایزه‌ها، برد و باخت</small></span><button class="so-switch' + (K.soundOn() ? " on" : "") +
             '" role="switch" aria-checked="' + (K.soundOn() ? "true" : "false") + '" data-act="sound"><i></i></button></div></div>' : "") +
+          (K.tour ? '<div class="h2">' + K.ic("info") + 'آموزش</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("info") +
+            '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
         var notif = root.querySelector("#so-notif"), nameEl = root.querySelector("#so-name"), saving = false;
 
@@ -575,6 +577,7 @@
         }
         drawNotif(); drawName();
 
+        K.on(root, "tour", function () { K.tourAgain = true; K.go("home"); });
         K.on(root, "sound", function (el) {
           var on = !el.classList.contains("on");
           el.classList.toggle("on", on); el.setAttribute("aria-checked", on ? "true" : "false");

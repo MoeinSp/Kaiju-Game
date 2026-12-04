@@ -186,6 +186,26 @@
       "</div>";
   }
 
+  /* «آموزش قدم‌به‌قدم» of the lobby (owner 2026-12-04) — once per player, on the server. */
+  function homeTour(root, again) {
+    var q = function (s) { return root.querySelector(s) || document.querySelector(s); };
+    var sides = root.querySelectorAll(".lb-side");
+    var steps = [
+      { title: "خوش اومدی فرمانده!", text: "اینجا هیولات رو قوی می‌کنی، می‌جنگی و آزمایشگاهت رو بزرگ می‌کنی. چند قدم کوتاه نشونت می‌دم هر چیزی کجاست." },
+      { el: q(".hud"), title: "منابع تو", text: "طلا، دی‌ان‌ای، الماس و انرژی اینجان. هر نبرد انرژی می‌خواد و انرژی کم‌کم خودش پر می‌شه. با + کنار هر کدوم بیشترش رو می‌گیری." },
+      { el: q(".lb-card"), title: "کارت تو", text: "سطح آزمایشگاه، لیگ و کاپ‌هات. با بالا رفتن سطح آزمایشگاه بخش‌های تازه‌ی بازی باز می‌شن." },
+      { el: q(".lb-goal"), title: "هدف بعدی", text: "همیشه می‌گه الان چیکار کنی. بزنش تا مستقیم بری سراغش؛ انجامش بدی جایزه می‌گیری. اگه نمی‌دونی چیکار کنی، فقط همین رو دنبال کن." },
+      { el: sides[0], title: "جایزه‌های روزانه", text: "مأموریت‌ها، پاداش امروز، گردونه و رویدادها. عدد روی هر کدوم یعنی یه چیز آماده‌ی گرفتنه؛ هر روز سر بزن." },
+      { el: sides[1], title: "فروشگاه و ماجراجویی", text: "فروشگاه و باکس‌ها، جعبه‌های آرنا، سیاه‌چال و اتحاد. بعضی‌ها با بالا رفتن سطحت باز می‌شن." },
+      { el: q(".lb-modes"), title: "نوع نبرد", text: "شکار برای طلا و دی‌ان‌ای و تجربه، آرنا برای کاپ و جنگ با بازیکن‌ها، سیاه‌چال برای غنیمت‌های بزرگ." },
+      { el: q(".lb-fight"), title: "نبرد!", text: "با این دکمه نبرد حالتی که انتخاب کردی شروع می‌شه. بیشترین طلا و تجربه‌ی اول بازی از شکاره." },
+      { el: document.querySelector("nav.tabs"), title: "بقیه‌ی بازی", text: "هیولاها: ارتقا، تجهیزات و کلکسیون. نبرد: همه‌ی میدان‌ها. پایگاه: ساختمان‌ها و معدن‌ها. بیشتر: فروشگاه، مأموریت‌ها، لیگ و تنظیمات." },
+      { title: "آماده‌ای!", text: "هدف بعدی رو دنبال کن و هر روز جایزه‌هات رو بگیر. هر وقت خواستی از «بیشتر ← تنظیمات ← آموزش» دوباره این آموزش رو ببین." },
+    ];
+    steps.alsoSeen = ["lb_goal", "lb_collect"];   // the tour already showed what these hints say
+    return K.tour(steps, again ? null : "tour_home");
+  }
+
   /* The lobby must fit between the top bar and the tab bar on every phone — «نبرد» may never need a
      scroll. Its height is the real window (Telegram's viewport, not 100dvh, which counts the bars
      of some webviews); the kaiju picture is sized to what is left in the middle column, and when
@@ -281,6 +301,9 @@
         requestAnimationFrame(function () { if (ctx.alive()) fit(root); }); setTimeout(function () { if (ctx.alive()) fit(root); }, 350);
         if (K.coach) setTimeout(function () {
           if (!ctx.alive()) return;
+          // first visit (or «آموزش» in settings): the step-by-step tour; afterwards the single hints
+          var again = K.tourAgain; K.tourAgain = false;
+          if (K.tour && (again || !K.tourSeen("tour_home")) && homeTour(root, again)) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);
