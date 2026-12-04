@@ -117,7 +117,8 @@ def seconds_until_period_end() -> int:
 # Deliberately steep: each tier costs far more points than before (was 150), so the
 # pass is a season-long grind rather than something cleared in a few days. Tier
 # REWARDS are unchanged — only the effort to reach them went up.
-POINTS_PER_TIER = 400
+# ×4 again (owner 2026-12-04: at 400 an active player filled the pass in about a week).
+POINTS_PER_TIER = 1600
 MAX_TIER = 30
 PREMIUM_COST_DIAMONDS = 150
 
