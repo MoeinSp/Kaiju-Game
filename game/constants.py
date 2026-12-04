@@ -1937,6 +1937,20 @@ def forge_cost(item_level: int, rarity: str) -> int:
     return round(FORGE_BASE_GOLD_COST * item_level * FORGE_RARITY_COST_MULT.get(rarity, 1.0))
 
 
+# +26…+30 gold per attempt (owner 2026-12-04: «~500K a mythic piece from +25 to +30»). At the
+# forge's 45% fail (forge_fail_chance caps there from +9) a piece takes ~9.1 attempts:
+# (35+45+55+65+75)K × 1/0.55 ≈ 500K. Other rarities pay the same × their FORGE_RARITY_COST_MULT share.
+EQUIP_HIGH_LEVEL_GOLD = {26: 35_000, 27: 45_000, 28: 55_000, 29: 65_000, 30: 75_000}
+
+
+def equip_forge_gold(item_level: int, rarity: str) -> int:
+    """Gold for one forge attempt from `item_level` to the next level (non-ascended gear)."""
+    high = EQUIP_HIGH_LEVEL_GOLD.get(item_level + 1)
+    if high:
+        return round(high * FORGE_RARITY_COST_MULT.get(rarity, 1.0) / FORGE_RARITY_COST_MULT["mythic"])
+    return forge_cost(item_level, rarity)
+
+
 def forge_fail_chance(target_level: int) -> float:
     if target_level <= FORGE_SAFE_LEVEL:
         return 0.0

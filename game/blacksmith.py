@@ -77,7 +77,7 @@ def forge_preview(item: Equipment, user: User | None = None) -> dict:
     base_fail = constants.forge_fail_chance(target)
     return {
         "target_level": target,
-        "cost": constants.forge_cost(item.level, item.rarity),
+        "cost": constants.equip_forge_gold(item.level, item.rarity),
         "dust": 0,
         "shards": shards,
         "cores": 0,

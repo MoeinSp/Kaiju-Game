@@ -394,6 +394,13 @@ def test_double_click_ascend():
 
 
 def test_level_30():
+    # +26..30 gold: ~500K a mythic piece at the forge's 45% fail (owner 2026-12-04)
+    g = [constants.equip_forge_gold(L, "mythic") for L in range(25, 30)]
+    _ok("mythic +26..30 attempt gold", g == [35_000, 45_000, 55_000, 65_000, 75_000])
+    exp = sum(c / (1 - max(constants.forge_fail_chance(L + 1), constants.hard_upgrade_fail_chance(L + 1))) for L, c in zip(range(25, 30), g))
+    _ok("expected ~500K a piece", 490_000 <= exp <= 510_000)
+    _ok("+25 and below unchanged", constants.equip_forge_gold(24, "mythic") == constants.forge_cost(24, "mythic"))
+    _ok("legendary pays its share", constants.equip_forge_gold(29, "legendary") == round(75_000 * 2.2 / 3.0))
     print("\n== +26..+30 (forge 6, hall 6) ==")
     from game.blacksmith import equipment_cap
     from game.buildings import max_level_for
