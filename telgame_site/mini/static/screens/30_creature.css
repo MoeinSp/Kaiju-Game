@@ -14,6 +14,9 @@
 .cr-head .stars { margin-inline-end: 4px; vertical-align: -2px; }
 .cr-head .pw { font-size: 15px; white-space: nowrap; }
 .cr-th { box-shadow: 0 0 0 1.5px currentColor; }
+.cr-th.c-cosmic { box-shadow: 0 0 0 1.5px var(--cosmic); background: #05070c; }   /* .c-cosmic paints text with a clipped gradient — currentColor is transparent */
+.cr-ihero.titan { --rc: var(--titan); } .cr-ihero.cosmic { --rc: var(--cosmic); }
+.cr-ihero.titan > img, .cr-ihero.cosmic > img { box-shadow: 0 0 0 2px var(--rc); }
 
 /* ── the creature screen: level card + upgrade paths ── */
 .cr-hub { display: grid; gap: 10px; min-width: 0; }
@@ -161,3 +164,50 @@
 .cr-check { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1.5px solid var(--line-2); color: transparent; }
 .cr-check svg { width: 15px; height: 15px; }
 .cr-fuse > button.on .cr-check { background: var(--accent); border-color: var(--accent); color: #06131a; }
+
+/* ── workshop (ws_*): mats, furnace, ascension, powers ── */
+.ws-mats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.ws-mat { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px 7px; border-radius: 14px; background: linear-gradient(180deg, #1a2440, #121a2e); border: 1px solid rgba(255,255,255,.07); min-width: 0; }
+.ws-mat svg { width: 20px; height: 20px; }
+.ws-mat b { font-size: 14px; color: #fff; line-height: 1.2; }
+.ws-mat small { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.ws-mat.m-dust svg { color: #c9b28a; } .ws-mat.m-shards svg { color: #ffd36b; } .ws-mat.m-cores svg { color: #6fd3ff; } .ws-mat.m-fragments svg { color: #b48bff; }
+.ws-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ws-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 9px; align-items: center; text-align: right; padding: 10px; border-radius: 14px;
+  background: linear-gradient(160deg, #1c2a4a, #131b30); border: 1px solid rgba(255,255,255,.08); color: var(--text); min-width: 0; }
+.ws-tile .ws-ti { grid-row: span 2; }
+.ws-tile b { font-size: 13.5px; } .ws-tile small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-ti { width: 38px; height: 42px; display: grid; place-items: center; color: var(--gold); flex: none;
+  background: linear-gradient(160deg, #ffe39a, #c98b22 55%, #7a4c12); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); position: relative; }
+.ws-ti::before { content: ""; position: absolute; inset: 2.5px; clip-path: inherit; background: radial-gradient(circle at 50% 30%, #2a3a62, #0e1426 75%); }
+.ws-ti svg { position: relative; width: 20px; height: 20px; }
+.ws-needs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ws-need { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 10px; font-size: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.ws-need svg { width: 15px; height: 15px; } .ws-need small { color: var(--muted); font-size: 11px; }
+.ws-need.ok { border-color: rgba(76,217,123,.35); } .ws-need.ok b { color: var(--good); }
+.ws-need.no { border-color: rgba(255,90,90,.4); } .ws-need.no b { color: var(--bad); }
+.kv .ws-need { padding: 0; border: 0; background: none; }
+.ws-cv { display: flex; align-items: center; gap: 8px; }
+.ws-cv > svg { width: 14px; height: 14px; color: var(--muted); transform: scaleX(-1); }
+.ws-cv .ico-box.gold { color: var(--gold); }
+.ws-cv b { display: block; font-size: 14px; } .ws-cv small { font-size: 11.5px; }
+.ws-conv + .ws-conv { margin-top: 10px; }
+.ws-asc { margin-top: 10px; border-color: color-mix(in srgb, var(--titan) 40%, transparent); }
+.ws-asc.k-cosmic { border-color: color-mix(in srgb, var(--cosmic) 55%, transparent); }
+.ws-asc-h { display: flex; align-items: center; gap: 10px; }
+.ws-asc-h b { display: block; font-size: 16px; } .ws-asc-h small { color: var(--muted); font-size: 12px; }
+.ws-arrow { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 4px; } .ws-arrow svg { width: 16px; height: 16px; color: var(--titan); }
+.ws-next.k-titan { border-color: color-mix(in srgb, var(--titan) 45%, transparent); } .ws-next.k-cosmic { border-color: color-mix(in srgb, var(--cosmic) 55%, transparent); }
+.ws-slot + .ws-slot { margin-top: 10px; }
+.ws-slot { border-inline-start: 3px solid var(--rc, var(--legendary)); }
+.ws-slot.r-common { --rc: var(--common); } .ws-slot.r-rare { --rc: var(--rare); } .ws-slot.r-epic { --rc: var(--epic); } .ws-slot.r-legendary { --rc: var(--legendary); }
+.ws-slot.hyb { --rc: var(--cosmic); background: linear-gradient(160deg, rgba(123,92,255,.14), transparent 60%), var(--surface); }
+.ws-slot.empty { --rc: rgba(255,255,255,.18); border-style: dashed; }
+.ws-sh { display: flex; align-items: flex-start; gap: 10px; }
+.ws-sh b { display: inline-block; font-size: 15px; margin-inline-end: 6px; } .ws-sh small { display: block; margin-top: 3px; line-height: 1.6; }
+.ws-pips { display: inline-flex; gap: 3px; vertical-align: middle; }
+.ws-pips i { width: 14px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); } .ws-pips i.on { background: var(--rc, var(--gold)); }
+.ws-pline { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.6; padding: 3px 0; }
+.ws-pline svg { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--gold); }
+.ws-guide { font-size: 12.5px; line-height: 1.8; color: var(--muted); }
+@media (max-width: 360px) { .ws-mat b { font-size: 12.5px; } .ws-tile { padding: 8px; column-gap: 7px; } .ws-ti { width: 32px; height: 36px; } .ws-tile small { font-size: 10px; } }

@@ -22,6 +22,7 @@ of `_lab_action_sync` is unreachable from any bot screen.
 from __future__ import annotations
 
 import copy
+import re
 
 from django.db import transaction
 
@@ -102,10 +103,14 @@ def _item_dict(it: Equipment) -> dict:
     if slot_count(it.rarity):
         # Mini App is emoji-free — strip leading icons from bot lines
         for line in format_item_perk_lines(it):
-            text = line.lstrip()
+            # premium icons arrive as <tg-emoji …>⚡</tg-emoji> — drop the whole tag first
+            text = re.sub(r"<tg-emoji[^>]*>.*?</tg-emoji>", "", line)
+            text = re.sub(r"<[^>]+>", "", text).lstrip()
             # drop leading emoji / symbols before the Persian text
             while text and not (text[0].isalnum() or "\u0600" <= text[0] <= "\u06ff" or text[0] in "▫️"):
                 text = text[1:].lstrip()
+            # «جاخالی II — 6٪ …»: an RLM after the numeral keeps «II — 6٪» from flipping in RTL
+            text = re.sub(r"\b([IVX]+) —", "\\1\u200f —", text)
             perk_lines.append(clean(text) if text else clean(line))
     out.update({
         "power": equipment_power(it), "bonus": clean(bonus_text(it)),
@@ -576,6 +581,8 @@ def _forge_state(user: User) -> dict:
     from game.blacksmith import equipment_cap
     from game.buildings import building_level
 
+    from game import forge_mats
+
     level = building_level(user, "blacksmith")
     return {
         "locked": _forge_lock(user),
@@ -584,7 +591,18 @@ def _forge_state(user: User) -> dict:
         "cap": equipment_cap(user),
         "max": constants.EQUIPMENT_MAX_LEVEL,
         "coins": user.coins,
+        "mats": forge_mats.snapshot(user),
+        "ascend_level": constants.EQUIP_BLACKSMITH_ASCEND_LEVEL,
     }
+
+
+def _mats_short(mats: dict, p: dict) -> list:
+    """What of the forge mats one attempt still lacks (the forge itself refuses the same)."""
+    out = []
+    for key, mat in (("shards", "star_shards"), ("dust", "metal_dust"), ("cores", "star_cores")):
+        if p.get(key) and mats.get(mat, 0) < p[key]:
+            out.append(key)
+    return out
 
 
 FORGE_LIST_PER_SLOT = 60
@@ -597,13 +615,14 @@ def _forge_preview(user: User, item: Equipment, cap: int | None = None) -> dict:
     from game.equipment import bonus_text, equipment_power
 
     p = forge_preview(item, user if cap is None else None)
-    if cap is not None:      # the caller already knows the forge's ceiling (saves a query per piece)
+    if cap is not None and not p["ascended"]:   # titan/cosmic keep their own +10 ceiling
         p["cap"], p["at_max"] = cap, item.level >= cap
     nxt = copy.copy(item)
     nxt.level = p["target_level"]
     return {
         "target_level": p["target_level"], "cost": p["cost"], "fail_chance": p["fail_chance"],
         "cap": p["cap"], "at_max": p["at_max"], "afford": user.coins >= p["cost"],
+        "shards": p["shards"], "dust": p["dust"], "cores": p["cores"], "ascended": p["ascended"],
         "power_after": equipment_power(nxt), "bonus_after": clean(bonus_text(nxt)),
     }
 
@@ -618,7 +637,11 @@ def forge_list(request, user):
     cap = out["cap"]
     order = {r: i for i, r in enumerate(constants.RARITY_ORDER)}
     # big accounts own thousands of pieces: rank on the raw rows, then build only the best of each slot
-    rows = list(Equipment.objects.filter(owner=user, level__lt=cap).select_related("equipped_on"))
+    # titan / cosmic climb to their own +10, the rest to the forge's ceiling
+    asc = list(constants.EQUIP_ASCENDED_RARITIES)
+    rows = list(Equipment.objects.filter(owner=user, level__lt=cap).exclude(rarity__in=asc).select_related("equipped_on"))
+    rows += list(Equipment.objects.filter(owner=user, rarity__in=asc, level__lt=constants.equip_level_cap("titan"))
+                 .select_related("equipped_on"))
     rows.sort(key=lambda it: (-order.get(it.rarity, 0), -it.level, it.id))
     shown, per_slot = [], {}
     for it in rows:
@@ -629,7 +652,8 @@ def forge_list(request, user):
     for it in shown:
         p = forge_preview(it)  # only cost + risk are used here; the ceiling was applied by the query
         d = _item_row(it)
-        d["forge"] = {"cost": p["cost"], "fail_chance": p["fail_chance"], "afford": user.coins >= p["cost"]}
+        d["forge"] = {"cost": p["cost"], "fail_chance": p["fail_chance"], "afford": user.coins >= p["cost"],
+                      "shards": p["shards"], "dust": p["dust"], "cores": p["cores"]}
         items.append(d)
     out.update({"items": items, "total": len(rows), "counts": per_slot,
                 "owned": len(rows) or Equipment.objects.filter(owner=user).count()})
@@ -659,8 +683,28 @@ def _dry_merge(user: User, item: Equipment, dupe: Equipment) -> dict:
 def _item_view(user: User, item: Equipment) -> dict:
     from game.equipment import _fuse_fail_chance, same_slot_candidates
 
+    from game.equipment import fuse_gold
+
     state = _forge_state(user)
     out = {"item": _item_dict(item), "smith": state, "forge": _forge_preview(user, item, cap=state["cap"])}
+    out["forge"]["short"] = _mats_short(state["mats"], out["forge"])
+    if item.rarity in constants.EQUIP_ASCENDED_RARITIES and state["level"] < constants.EQUIP_BLACKSMITH_ASCEND_LEVEL:
+        out["forge"]["lock"] = f"ارتقای تایتان و کیهانی آهنگری سطح {constants.EQUIP_BLACKSMITH_ASCEND_LEVEL} لازم داره (الان {state['level']})."
+    ascended = item.rarity in constants.EQUIP_ASCENDED_RARITIES
+    out["ascended"] = ascended
+    out["fuse_gold"] = 0 if ascended else fuse_gold(item)
+    # the next step of this piece: titan from mythic +30, cosmic from titan +10 (workshop screens)
+    out["ascend"] = None
+    for kind, cfg in (("titan", constants.EQUIP_ASCEND_TITAN), ("cosmic", constants.EQUIP_ASCEND_COSMIC)):
+        if item.rarity == cfg["need_rarity"] and item.level == cfg["need_level"]:
+            have = (Equipment.objects.filter(owner=user, rarity=item.rarity, level=item.level, slot=item.slot,
+                                             equipped_on__isnull=True).exclude(id=item.id).count())
+            out["ascend"] = {"kind": kind, "have": have, "need": cfg["sacrifices"]}
+    out["perk_slots"] = int(constants.EQUIP_PERK_SLOTS.get(item.rarity, 0))
+    if ascended:   # no duplicate / fusion path for titan and cosmic (the game refuses both)
+        out.update({"dupes": [], "dupes_total": 0, "merge": None, "fuse": [], "fuse_counts": {},
+                    "fuse_total": 0, "fuse_batch": MAX_FUSE_BATCH})
+        return out
 
     # exact duplicates (same slot + model + rarity) — bot: `_item_detail_sync`; spare and
     # low-level ones first, because the one that is picked gets consumed
@@ -773,7 +817,8 @@ def fuse(request, user, data):
     out = _fresh_item_view(user, it.id)
     out["done"] = {
         "kind": "fuse", "successes": result["successes"], "fails": result["fails"], "consumed": result["consumed"],
-        "capped": result["capped"], "level_before": level_before, "level_after": result["new_level"],
+        "capped": result["capped"], "gold_short": result.get("gold_short", False),
+        "level_before": level_before, "level_after": result["new_level"],
         "power_before": power_before, "power_after": equipment_power(result["target"]),
     }
     return out

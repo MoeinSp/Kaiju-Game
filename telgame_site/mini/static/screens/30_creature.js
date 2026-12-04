@@ -14,6 +14,13 @@
     fang: '<path d="M6 4h12l-2 6-2 9-2-7-2 7-2-9z"/>',
     pencil: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/>',
     anvil: '<path d="M5 8h14v3c-3 0-5 1.500-5 4h-4c0-2.500-2-4-5-4zM8 19h8M10 15v4M14 15v4"/>',
+    mdust: '<path d="M4 19.500c1.500-3 4.500-5 8-5s6.500 2 8 5z"/><circle cx="9" cy="9" r="1.200"/><circle cx="14.500" cy="7" r="1"/><circle cx="12" cy="11" r=".900"/><circle cx="17" cy="11.500" r=".800"/>',
+    mshard: '<path d="M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z"/>',
+    mcore: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500l1.400 3.100 3.100 1.400-3.100 1.400L12 16.500l-1.400-3.100L7.500 12l3.100-1.400z"/>',
+    mfrag: '<path d="M12 12c0-2.200 1.800-4 4-4M12 12c2.200 0 4 1.800 4 4M12 12c0 2.200-1.800 4-4 4M12 12c-2.200 0-4-1.800-4-4"/><path d="M16 8c1.500-1.500 3.500-1.500 4.500 0M16 16c1.500 1.500 1.500 3.500 0 4.500M8 16c-1.500 1.500-3.500 1.500-4.500 0M8 8C6.500 6.500 6.500 4.500 8 3.500"/>',
+    furnace: '<path d="M5 21V8l7-4.500L19 8v13zM9 21v-5a3 3 0 0 1 6 0v5"/><path d="M12 12.500c-1-1-1-2.300 0-3.500 1 1.200 1 2.500 0 3.500z"/>',
+    trident: '<path d="M12 21V6M7 4v4a5 5 0 0 0 10 0V4M12 3l-1.500 3h3z"/><path d="M9 17h6"/>',
+    rune: '<path d="M12 3l7 4v10l-7 4-7-4V7z"/><path d="M12 7v10M9 10l3 2 3-2"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
     jaws: '<path d="M3 9c3-4 15-4 18 0l-3 1-1.500 3-2-3-2.500 3-2.500-3-2 3L6 10zM3 15c3 4 15 4 18 0"/>'
   });
@@ -378,6 +385,7 @@
         K.on(root, "open", function (el) { K.go("cr_item", { id: +el.dataset.id }); });
         K.on(root, "fslot", function (el) { K.haptic(); forgeSlot = el.dataset.slot; shown = LIST_PAGE; draw(); });
         K.on(root, "more", function () { shown += LIST_PAGE; draw(); });
+        bindWs(root);
         if (!d.built) {
           root.innerHTML = K.state("hammer", "اول آهنگری رو بساز", "آهنگری رو از بخش ساختمون‌ها بساز تا بتونی تجهیزاتت رو ارتقا بدی.",
             '<button class="btn primary" data-act="base" style="margin-top:16px">' + K.ic("hall") + "رفتن به پایگاه</button>");
@@ -385,8 +393,8 @@
         }
         function draw() {
           var counts = d.counts || {}, list = d.items.filter(function (it) { return !forgeSlot || it.slot === forgeSlot; });
-          var html = smithHead(d) +
-            '<div class="callout mt">' + K.ic("info") + "<span>با <b>طلا</b> سطح تجهیزات رو بالا ببر. از یه سطحی به بعد ممکنه شکست بخوره: طلا خرج می‌شه ولی سطح بالا نمی‌ره. توی صفحه‌ی هر تجهیزات «نمونه‌ی مشابه» و «ترکیب هم‌نوع» هم هست.</span></div>" +
+          var html = smithHead(d) + matsStrip(d.mats) + wsTiles() +
+            '<div class="callout mt">' + K.ic("info") + "<span>با <b>طلا</b> سطح تجهیزات رو بالا ببر. از یه سطحی به بعد ممکنه شکست بخوره: طلا (و از +21 خرده) خرج می‌شه ولی سطح بالا نمی‌ره. توی صفحه‌ی هر تجهیزات «نمونه‌ی مشابه» و «ترکیب هم‌نوع» هم هست.</span></div>" +
             '<div class="row mt"><button class="chip ' + (forgeSlot ? "" : "on") + '" data-act="fslot" data-slot="">همه <span class="num">(' + fmt(d.total) + ")</span></button>" +
             Object.keys(K.meta.slots).map(function (k) { return '<button class="chip ' + (forgeSlot === k ? "on" : "") + '" data-act="fslot" data-slot="' + k + '">' + K.ic(K.SLOT_ICON[k] || "chest") + K.esc(K.slotLabel(k)) + ' <span class="num">(' + fmt(counts[k] || 0) + ")</span></button>"; }).join("") + "</div>" +
             (d.total > d.items.length ? '<p class="note" style="margin:0 0 10px">از ' + K.n(d.total) + " تجهیزاتِ قابل ارتقا، بهترین‌های هر دسته نمایش داده می‌شن. بقیه رو از لیست تجهیزات باز کن.</p>" : "");
@@ -397,7 +405,7 @@
           } else {
             html += '<div class="panel list">' + list.slice(0, shown).map(function (it) {
               var f = it.forge;
-              return '<button data-act="open" data-id="' + it.id + '">' + itemRow(it, K.esc(K.slotLabel(it.slot)) + " · " + K.esc(K.rarLabel(it.rarity)) + (it.on ? " · روی " + K.esc(it.on) : "") + (f.fail_chance > 0 ? ' · <span class="t-warn">شکست ' + K.pct(f.fail_chance) + "</span>" : ""),
+              return '<button data-act="open" data-id="' + it.id + '">' + itemRow(it, K.esc(K.slotLabel(it.slot)) + " · " + K.esc(K.rarLabel(it.rarity)) + (it.on ? " · روی " + K.esc(it.on) : "") + (f.fail_chance > 0 ? ' · <span class="t-warn">شکست ' + K.pct(f.fail_chance) + "</span>" : "") + (f.shards ? " · " + K.n(f.shards) + " خرده" : "") + (f.dust ? " · " + K.short(f.dust) + " خاکه" : ""),
                 '<span class="v cr-price ' + (f.afford ? "t-coin" : "t-bad") + '">' + K.ic("coin") + K.short(f.cost) + '</span><span class="chev">' + K.ic("chevron") + "</span>") + "</button>";
             }).join("") + "</div>" + (list.length > shown ? moreBtn(list.length - shown) : "");
           }
@@ -419,8 +427,11 @@
           var f = d.forge, s = d.smith;
           if (s.locked) return s.locked;
           if (!s.built) return "اول باید آهنگری رو از بخش ساختمون‌ها بسازی.";
-          if (f.at_max) return s.cap >= s.max ? "این تجهیزات به آخرین سطح (+" + s.max + ") رسیده." : "به سقف فعلی (+" + s.cap + ") رسیده — برای بالاتر باید ساختمون آهنگری رو ارتقا بدی.";
+          if (f.lock) return f.lock;
+          if (f.at_max && f.ascended) return "این تجهیزات به آخرین سطحش (+" + f.cap + ") رسیده." + (d.ascend ? " قدم بعدی: تکامل." : "");
+          if (f.at_max) return s.cap >= s.max ? "این تجهیزات به آخرین سطح (+" + s.max + ") رسیده." + (d.ascend ? " قدم بعدی: تکامل به تایتان." : "") : "به سقف فعلی (+" + s.cap + ") رسیده — برای بالاتر باید ساختمون آهنگری رو ارتقا بدی.";
           if (!f.afford) return "طلا کم داری — این آهنگری " + fmt(f.cost) + " طلا می‌خواد.";
+          if ((f.short || []).length) return "مواد کوره کم داری: " + f.short.map(function (k) { return MAT[k][1] + " " + fmt(f[k]); }).join("، ") + " لازمه. از «ذوب در کوره» و «تبدیل مواد» جمعش کن.";
           return "";
         }
         function stamp() {
@@ -433,8 +444,8 @@
           var it = d.item, f = d.forge, s = d.smith, why = forgeWhy(), open = s.built && !f.at_max, html;
           ctx.setTitle(it.name);
           html = '<div class="panel cr-ihero ' + it.rarity + (last ? (last.success ? " cr-flash" : " cr-shake") : "") + '"><img src="' + it.img + '" alt=""><div class="grow"><div class="b cut">' + K.esc(it.name) + "</div>" +
-            '<div class="cr-ilv"><b class="c-' + it.rarity + '">' + lv(it.level) + '</b><span class="muted num"> / +' + Number(s.cap || s.max) + "</span></div>" +
-            K.bar(s.max ? it.level / s.max : 0, "gold") +
+            '<div class="cr-ilv"><b class="c-' + it.rarity + '">' + lv(it.level) + '</b><span class="muted num"> / +' + Number(f.ascended ? f.cap : (s.cap || s.max)) + "</span></div>" +
+            K.bar(f.ascended ? it.level / f.cap : (s.max ? it.level / s.max : 0), "gold") +
             '<div class="xs muted cut" style="margin-top:6px">' + K.esc(K.slotLabel(it.slot)) + " · " + K.esc(K.rarLabel(it.rarity)) + " · " + (it.on ? "روی " + K.esc(it.on) : "توی کوله") + '</div></div><span class="pow"><b>' + K.n(it.power) + "</b><small>قدرت</small></span></div>";
 
           // ── forge with gold ──
@@ -445,15 +456,32 @@
               '<div><span>اثر الان</span><span class="sm">' + K.esc(it.bonus) + "</span></div>" +
               '<div><span>اثر بعد از ارتقا</span><span class="sm t-good">' + K.esc(f.bonus_after) + "</span></div>" +
               "<div><span>ریسک</span><span>" + risk(f.fail_chance) + "</span></div>" +
-              '<div><span>هزینه</span><span class="' + (f.afford ? "t-coin" : "t-bad") + '">' + K.ic("coin") + " " + K.n(f.cost) + "</span></div></div>";
+              '<div><span>هزینه</span><span class="' + (f.afford ? "t-coin" : "t-bad") + '">' + K.ic("coin") + " " + K.n(f.cost) + "</span></div>" +
+              ["shards", "dust", "cores"].filter(function (k) { return f[k]; }).map(function (k) {
+                var have = s.mats[MAT[k][2]] || 0;
+                return '<div><span>' + MAT[k][1] + '</span><span class="ws-need ' + (have >= f[k] ? "ok" : "no") + '">' + K.ic(MAT[k][0]) + " " + K.n(f[k]) + ' <small class="muted">(داری ' + K.short(have) + ")</small></span></div>";
+              }).join("") + "</div>";
           }
           if (why) html += '<div class="callout warn mt">' + K.ic("lock") + "<span>" + K.esc(why) + "</span></div>";
           if (open) {
             var label = K.ic("hammer") + "ارتقا با طلا" + cost(f.cost);
             html += '<div class="mt">' + (why ? offBtn("lg block", label, why) : '<button class="btn gold lg block" data-act="forge">' + label + "</button>") + "</div>" +
-              '<p class="note" style="margin-top:10px">' + (f.fail_chance > 0 ? "اگه شکست بخوره، طلا خرج می‌شه ولی سطح بالا نمی‌ره. راه بی‌ریسک، ارتقا با نمونه‌ی مشابهه." : "این سطح هیچ‌وقت شکست نمی‌خوره.") + "</p>";
+              '<p class="note" style="margin-top:10px">' + (f.fail_chance > 0 ? (f.shards || f.dust ? "اگه شکست بخوره، طلا و مواد خرج می‌شه ولی سطح بالا نمی‌ره." : "اگه شکست بخوره، طلا خرج می‌شه ولی سطح بالا نمی‌ره. راه بی‌ریسک، ارتقا با نمونه‌ی مشابهه.") : "این سطح هیچ‌وقت شکست نمی‌خوره.") + "</p>";
           }
           html += "</div>";
+
+          // ── next step: titan / cosmic, and the powers of an ascended piece ──
+          if (d.ascend) {
+            var A = d.ascend, kname = A.kind === "titan" ? "تایتان" : "کیهانی";
+            html += '<div class="h2">' + K.ic("trident") + "تکامل به " + kname + "</div>" + '<div class="panel pad ws-next k-' + A.kind + '"><p class="lead" style="margin:0 0 10px">این تجهیزات آماده‌ی تکامله: با ' + K.n(A.need) + " تای دیگه از همین اسلات و همین سطح، " + kname + " می‌شه.</p>" +
+              '<div class="flex between"><span class="sm">قربانی هم‌اسلات آماده: <b class="' + (A.have >= A.need ? "t-good" : "t-bad") + '">' + K.frac(A.have, A.need) + "</b></span>" +
+              (A.have >= A.need ? '<button class="btn sm primary" data-act="ws-asc" data-id="' + it.id + '">' + K.ic("trident") + "تکامل</button>" : offBtn("sm", K.ic("trident") + "تکامل", "اول " + A.need + " تا قربانی هم‌اسلات با همین رده و سطح لازمه (پوشیده‌نشده).")) + "</div></div>";
+          }
+          if (d.perk_slots) {
+            html += '<div class="h2">' + K.ic("rune") + "قدرت‌ها</div>" + '<div class="panel pad">' +
+              (it.perks || []).map(function (l) { return '<div class="ws-pline">' + K.ic("rune") + "<span>" + K.esc(l) + "</span></div>"; }).join("") +
+              '<button class="btn block mt" data-act="ws-perk" data-id="' + it.id + '">' + K.ic("rune") + "حکاکی و تقویت قدرت‌ها</button></div>";
+          }
 
           // ── merge an identical piece ──
           if (d.merge && d.dupes.length) {
@@ -472,6 +500,7 @@
           if (open && !s.locked && d.fuse.length) {
             var n = selected().length, list = d.fuse.filter(function (x) { return !fuseR || x.rarity === fuseR; });
             html += '<div class="h2">' + K.ic("link") + "ترکیب هم‌نوع</div>" + '<div class="panel pad"><p class="lead" style="margin:0 0 10px">تجهیزات قربانی رو تیک بزن — هر کدوم یه شانس جدا برای یه سطح بالاتره. قربانی هرچی نایاب‌تر باشه شانس موفقیت بیشتره. <b>در هر صورت قربانی مصرف می‌شه.</b></p>' +
+              (d.fuse_gold ? '<div class="callout mb">' + K.ic("coin") + "<span>از +26 به بعد هر تلاش طلا هم می‌خواد: الان هر قربانی <b class=\"t-coin\">" + K.n(d.fuse_gold) + "</b> طلا" + (f.shards ? " و " + K.n(f.shards) + " خرده" : "") + ".</span></div>" : "") +
               rarChips(d.fuse_counts, fuseR, "frar", d.fuse_total) +
               '<div class="panel list cr-fuse">' + list.slice(0, fuseShown).map(function (x) {
                 return '<button class="' + (sel[x.id] ? "on" : "") + '" data-act="tick" data-id="' + x.id + '"><span class="cr-check">' + K.ic("check") + "</span>" +
@@ -485,6 +514,7 @@
         function refresh(r) { d = r; touched(); }
         draw();
         bindWhy(root);
+        bindWs(root);
         K.on(root, "frar", function (el) { K.haptic(); fuseR = el.dataset.r; fuseShown = LIST_PAGE; draw(); });
         K.on(root, "more", function () { fuseShown += LIST_PAGE; draw(); });
         K.on(root, "forge", function (el) {
@@ -540,12 +570,260 @@
               draw();
               var up = done.level_after !== done.level_before;
               celebrate({ big: up ? "+" + Number(done.level_after) : null, bigLabel: "سطح تجهیزات", icon: "warn", bad: !done.successes, title: done.successes ? "ترکیب انجام شد" : "این بار نگرفت",
-                text: done.capped ? "به سقف فعلی آهنگری رسید — برای بالاتر، ساختمون آهنگری رو ارتقا بده." : (done.successes ? "" : "هیچ‌کدوم از شانس‌ها نگرفت و سطح بالا نرفت."),
+                text: done.capped ? "به سقف فعلی آهنگری رسید — برای بالاتر، ساختمون آهنگری رو ارتقا بده." : done.gold_short ? "طلا تموم شد — بقیه‌ی انتخاب‌ها دست‌نخورده موندن." : (done.successes ? "" : "هیچ‌کدوم از شانس‌ها نگرفت و سطح بالا نرفت."),
                 chips: ['<span class="t-good">' + K.ic("check") + "</span>" + K.n(done.successes) + " موفق", '<span class="t-bad">' + K.ic("close") + "</span>" + K.n(done.fails) + " شکست", K.ic("box") + K.n(done.consumed) + " قربانی مصرف شد"],
                 rows: up ? [["سطح", lv(done.level_before), lv(done.level_after)], ["قدرت تجهیزات", K.n(done.power_before), K.n(done.power_after)]] : [],
                 button: "باشه" });
             }).catch(noop);
           });
+        });
+      });
+    }
+  });
+
+  // ═════════════════════════ workshop: mats, furnace, ascension, powers ═════════════════════════
+  /* api: workshop/* (telgame_site/mini/api/workshop.py) — the bot's melt_* / asc_* / perk_* */
+  var MAT = { shards: ["mshard", "خرده‌ی ستاره", "star_shards", "خرده"], dust: ["mdust", "خاکه‌ی فلز", "metal_dust", "خاکه"],
+              cores: ["mcore", "هسته‌ی ستاره", "star_cores", "هسته"], fragments: ["mfrag", "تکه‌ی کیهان", "cosmic_fragments", "تکه کیهان"],
+              gold: ["coin", "طلا", "coins", "طلا"] };
+  function matsStrip(m) {
+    m = m || {};
+    return '<div class="ws-mats">' + [["dust", m.metal_dust], ["shards", m.star_shards], ["cores", m.star_cores], ["fragments", m.cosmic_fragments]].map(function (x) {
+      return '<span class="ws-mat m-' + x[0] + '">' + K.ic(MAT[x[0]][0]) + "<b class=\"num\">" + K.short(x[1] || 0) + "</b><small>" + MAT[x[0]][3] + "</small></span>";
+    }).join("") + "</div>";
+  }
+  function wsTiles() {
+    return '<div class="ws-tiles">' + [["ws-melt", "furnace", "ذوب در کوره", "تجهیزات اضافه ← مواد"], ["ws-conv", "mshard", "تبدیل مواد", "خاکه ← خرده ← هسته"],
+      ["ws-asc", "trident", "تکامل", "تایتان و کیهانی"], ["ws-perks", "rune", "قدرت‌ها", "حکاکی و تقویت"]].map(function (t) {
+      return '<button class="ws-tile" data-act="' + t[0] + '"><span class="ws-ti">' + K.ic(t[1]) + "</span><b>" + t[2] + "</b><small>" + t[3] + "</small></button>";
+    }).join("") + "</div>";
+  }
+  function bindWs(root) {
+    K.on(root, "ws-melt", function () { K.go("ws_melt", { tab: "melt" }); });
+    K.on(root, "ws-conv", function () { K.go("ws_melt", { tab: "conv" }); });
+    K.on(root, "ws-asc", function (el) { if (el.dataset.id) K.go("ws_ascpick", { base: +el.dataset.id }); else K.go("ws_ascend"); });
+    K.on(root, "ws-perks", function () { K.go("ws_perks"); });
+    K.on(root, "ws-perk", function (el) { K.go("ws_perk", { id: +el.dataset.id }); });
+  }
+  /* "need N, have M" chips for a cost object {gold, dust, shards, cores, fragments} */
+  function needChips(cost, m, coins) {
+    return '<div class="ws-needs">' + ["gold", "dust", "shards", "cores", "fragments"].filter(function (k) { return cost[k]; }).map(function (k) {
+      var have = k === "gold" ? Number(coins || 0) : Number((m || {})[MAT[k][2]] || 0), ok = have >= cost[k];
+      return '<span class="ws-need ' + (ok ? "ok" : "no") + '">' + K.ic(MAT[k][0]) + '<b class="num">' + K.short(cost[k]) + "</b><small>" + MAT[k][1] + (ok ? "" : " · داری " + K.short(have)) + "</small></span>";
+    }).join("") + "</div>";
+  }
+  function wsDone(r) { touched(); K.invalidate("workshop/"); if (r && r.mats) K.wsMats = r.mats; }
+
+  // ── furnace + conversions ──
+  K.screen("ws_melt", {
+    title: "کوره و مواد", tab: "base",
+    render: function (root, params, ctx) {
+      var tab = params.tab === "conv" ? "conv" : "melt";
+      return K.api.get("workshop/melt/").then(function (d) {
+        function draw() {
+          var m = d.mats, h = matsStrip(m) +
+            '<div class="seg mt"><button class="' + (tab === "melt" ? "on" : "") + '" data-act="t" data-t="melt">' + K.ic("furnace") + 'ذوب در کوره</button><button class="' + (tab === "conv" ? "on" : "") + '" data-act="t" data-t="conv">' + K.ic("mshard") + "تبدیل مواد</button></div>";
+          if (tab === "melt") {
+            h += '<div class="callout">' + K.ic("info") + "<span>تجهیزاتِ پوشیده‌نشده ذوب می‌شن و خاکه‌ی فلز می‌دن؛ هر سطح بالاتر " + "خاکه‌ی بیشتری داره. هر اساطیری " + K.n(d.mythic_shards) + " خرده‌ی ستاره هم می‌ده (از +" + K.n(d.mythic_bonus_at) + " یکی بیشتر). تایتان و کیهانی ذوب نمی‌شن.</span></div>";
+            if (!d.groups.length) h += K.state("furnace", "چیزی برای ذوب نیست", "تجهیزات پوشیده‌نشده‌ای نداری.");
+            else h += '<div class="panel list">' + d.groups.map(function (g) {
+              return '<button data-act="melt" data-k="' + g.key + '"><span class="ico-box c-' + (g.key === "low" ? "rare" : g.key) + '">' + K.ic("furnace") + '</span><span class="t">' + K.esc(g.label) + ' <span class="num muted">(' + K.n(g.count) + ")</span><small>" +
+                K.ic("mdust") + K.n(g.dust) + " خاکه" + (g.shards ? " · ~" + K.n(g.shards) + " خرده" : "") + (g.high ? ' · <span class="t-warn">' + K.n(g.high) + " تا بالای +25</span>" : "") + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
+            }).join("") + "</div>" +
+              '<div class="h2">' + K.ic("mdust") + "خاکه‌ی هر تجهیزات +1</div><div class=\"panel kv\">" + d.dust_table.map(function (r) { return "<div><span class=\"c-" + r.rarity + "\">" + K.esc(K.rarLabel(r.rarity)) + "</span><span class=\"num\">" + K.n(r.dust) + "</span></div>"; }).join("") + "</div>";
+          } else {
+            var dl = m.dust_converts_left, sl = m.shard_converts_left;
+            var dMax = Math.min(dl, Math.floor(m.metal_dust / d.dust_per_shard)), sMax = Math.min(sl, Math.floor(m.star_shards / d.shards_per_core));
+            h += conv("dust", "mdust", "mshard", "خاکه ← خرده", K.n(d.dust_per_shard) + " خاکه = 1 خرده", "امروز " + K.frac(d.dust_daily - dl, d.dust_daily) + " تبدیل", dMax, dl) +
+                 conv("shard", "mshard", "mcore", "خرده ← هسته", K.n(d.shards_per_core) + " خرده = 1 هسته", "این هفته " + K.frac(d.core_weekly - sl, d.core_weekly) + " تبدیل", sMax, sl) +
+                 '<p class="note">سقف تبدیل خاکه هر روز و سقف ساخت هسته هر هفته از نو پر می‌شه.</p>';
+          }
+          root.innerHTML = h;
+        }
+        function conv(kind, a, b, title, rate, used, max, left) {
+          return '<div class="panel pad ws-conv"><div class="ws-cv"><span class="ico-box">' + K.ic(a) + "</span>" + K.ic("chevron") + '<span class="ico-box gold">' + K.ic(b) + '</span><div class="grow"><b>' + title + '</b><small class="muted">' + rate + " · " + used + "</small></div></div>" +
+            '<div class="btns mt"><button class="btn sm" data-act="cv" data-k="' + kind + '" data-n="1"' + (max >= 1 ? "" : " disabled") + '>یک بار</button><button class="btn sm primary" data-act="cv" data-k="' + kind + '" data-n="' + max + '"' + (max > 1 ? "" : " disabled") + '>همه <span class="num">(' + K.n(max) + ")</span></button></div>" +
+            (left ? "" : '<p class="note" style="margin-top:8px">سقف این دوره پر شده.</p>') + "</div>";
+        }
+        draw();
+        K.on(root, "t", function (el) { K.haptic(); tab = el.dataset.t; draw(); });
+        K.on(root, "cv", function (el) {
+          K.api.post("workshop/convert/", { kind: el.dataset.k, times: +el.dataset.n }, el).then(function (r) {
+            d = r; wsDone(r); if (!ctx.alive()) return; draw();
+            K.haptic("ok"); K.toast(r.done.kind === "dust" ? K.n(r.done.times) + " خرده ساخته شد." : K.n(r.done.times) + " هسته ساخته شد.", "ok");
+          }).catch(noop);
+        });
+        K.on(root, "melt", function (el) {
+          var g = d.groups.filter(function (x) { return x.key === el.dataset.k; })[0]; if (!g) return;
+          K.confirm({ title: "ذوب " + g.label + "؟", danger: true, ok: "ذوب کن", icon: "furnace",
+            text: K.n(g.count) + " تجهیزات پوشیده‌نشده‌ی این دسته برای همیشه ذوب می‌شن و " + K.n(g.dust) + " خاکه" + (g.shards ? " و حدود " + K.n(g.shards) + " خرده" : "") + " می‌دن." + (g.high ? " " + K.n(g.high) + " تاشون بالای +25 هستن (مثلاً پایه‌های تایتان) — اونا هم ذوب می‌شن!" : "") }).then(function (yes) {
+            if (!yes) return;
+            K.api.post("workshop/melt/do/", { group: g.key }).then(function (r) {
+              d = r; wsDone(r); if (!ctx.alive()) return; draw();
+              celebrate({ icon: "furnace", title: "ذوب شد!", chips: [K.ic("chest") + K.n(r.done.count) + " تجهیزات", K.ic("mdust") + K.n(r.done.dust) + " خاکه"].concat(r.done.shards ? [K.ic("mshard") + K.n(r.done.shards) + " خرده"] : []) });
+            }).catch(noop);
+          });
+        });
+      });
+    }
+  });
+
+  // ── titan / cosmic ──
+  K.screen("ws_ascend", {
+    title: "تکامل", tab: "base",
+    render: function (root, params, ctx) {
+      return K.api.get("workshop/ascend/").then(function (d) {
+        var kind = params.kind || "titan";
+        function draw() {
+          var k = d.kinds.filter(function (x) { return x.kind === kind; })[0], kn = kind === "titan" ? "تایتان" : "کیهانی", from = K.rarLabel(k.need_rarity);
+          var h = matsStrip(d.mats) +
+            '<div class="seg mt">' + d.kinds.map(function (x) { return '<button class="' + (x.kind === kind ? "on" : "") + '" data-act="k" data-k="' + x.kind + '">' + K.ic("trident") + (x.kind === "titan" ? "تایتان" : "کیهانی") + ' <span class="num">(' + K.n(x.total) + ")</span></button>"; }).join("") + "</div>" +
+            '<div class="panel pad ws-asc k-' + kind + '"><div class="ws-asc-h"><span class="ws-ti">' + K.ic("trident") + '</span><div><b>تکامل به ' + kn + "</b><small>" + K.n(k.sacrifices + 1) + " تا " + K.esc(from) + " +" + k.need_level + " از یه اسلات ← یه " + kn + " +1</small></div></div>" +
+            '<p class="lead" style="margin:10px 0">یکی پایه می‌شه (می‌تونه پوشیده باشه و قدرت‌ها و جاش می‌مونه) و ' + K.n(k.sacrifices) + " تای دیگه مصرف می‌شن. تکامل 100% موفقه و برنمی‌گرده.</p>" +
+            needChips({ gold: k.gold, dust: k.dust, cores: k.cores, fragments: k.fragments }, d.mats, d.coins) + "</div>";
+          if (d.level < d.need_level) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>تکامل آهنگری سطح " + K.n(d.need_level) + " لازم داره (الان " + K.n(d.level) + ").</span></div>";
+          h += '<div class="h2">' + K.ic("chest") + "پایه‌های آماده</div>";
+          if (!k.bases.length) h += K.state("trident", "پایه‌ی آماده نداری", kind === "titan" ? "یه تجهیزات اساطیری رو توی آهنگری به +" + k.need_level + " برسون." : "یه تجهیزات تایتان رو به +" + k.need_level + " برسون.");
+          else h += '<div class="panel list">' + k.bases.map(function (b) {
+            return '<button data-act="base" data-id="' + b.id + '">' + itemRow(b, K.esc(K.slotLabel(b.slot)) + (b.on ? " · روی " + K.esc(b.on) : " · توی کوله"), '<span class="chev">' + K.ic("chevron") + "</span>") + "</button>";
+          }).join("") + "</div>" + (k.total > k.bases.length ? '<p class="note">' + K.n(k.total) + " پایه داری؛ 30 تای اول نمایش داده می‌شن.</p>" : "");
+          root.innerHTML = h;
+        }
+        draw();
+        K.on(root, "k", function (el) { K.haptic(); kind = el.dataset.k; draw(); });
+        K.on(root, "base", function (el) { K.go("ws_ascpick", { base: +el.dataset.id }); });
+      });
+    }
+  });
+  K.screen("ws_ascpick", {
+    title: "انتخاب قربانی", tab: "base",
+    render: function (root, params, ctx) {
+      return K.api.get("workshop/ascend/pick/?base=" + Number(params.base)).then(function (d) {
+        var c = d.cfg, kn = c.kind === "titan" ? "تایتان" : "کیهانی", sel = {};
+        // the cheapest spare pieces first (lowest id, like the bot), up to what is needed
+        d.sacrifices.slice(0, c.sacrifices).forEach(function (x) { sel[x.id] = 1; });
+        function picked() { return Object.keys(sel).map(Number); }
+        function draw() {
+          var b = d.base, n = picked().length, ok = n === c.sacrifices && !d.missing.length;
+          var h = '<div class="panel cr-ihero ' + b.rarity + '"><img src="' + b.img + '" alt=""><div class="grow"><div class="b cut">' + K.esc(b.name) + '</div><div class="xs muted">' + K.esc(K.slotLabel(b.slot)) + " · " + K.esc(K.rarLabel(b.rarity)) + " +" + b.level + '</div><div class="ws-arrow">' + K.ic("trident") + ' <b class="c-' + c.kind + '">' + kn + " +1</b></div></div>" +
+            '<span class="pow"><b>' + ba(K.n(b.power), K.n(d.power_after)) + "</b><small>قدرت</small></span></div>" +
+            needChips({ gold: c.gold, dust: c.dust, cores: c.cores, fragments: c.fragments }, d.mats, d.coins);
+          if (d.missing.length) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>هنوز کم داری: " + d.missing.map(function (x) { return MAT[x.what][1] + " " + K.short(x.need - x.have); }).join("، ") + ".</span></div>";
+          h += '<div class="h2">' + K.ic("box") + "قربانی‌ها " + '<span class="num muted">' + K.frac(n, c.sacrifices) + "</span></div>";
+          if (!d.sacrifices.length) h += K.state("box", "قربانی آماده نداری", K.n(c.sacrifices) + " تا " + K.rarLabel(c.need_rarity) + " +" + c.need_level + " پوشیده‌نشده از همین اسلات لازمه.");
+          else h += '<div class="panel list cr-fuse">' + d.sacrifices.map(function (x) {
+            return '<button class="' + (sel[x.id] ? "on" : "") + '" data-act="tick" data-id="' + x.id + '"><span class="cr-check">' + K.ic("check") + "</span>" + itemRow(x, "توی کوله · #" + x.id) + "</button>";
+          }).join("") + "</div>" + (d.total > d.sacrifices.length ? '<p class="note">از ' + K.n(d.total) + " تا، " + K.n(d.sacrifices.length) + " تای اول نمایش داده می‌شن.</p>" : "");
+          h += '<div class="mt">' + (ok ? '<button class="btn gold lg block" data-act="go">' + K.ic("trident") + "تکامل به " + kn + "</button>"
+                : offBtn("lg block", K.ic("trident") + "تکامل به " + kn, d.missing.length ? "مواد یا طلا کم داری." : "دقیقاً " + c.sacrifices + " قربانی انتخاب کن.")) + "</div>";
+          root.innerHTML = h;
+        }
+        draw(); bindWhy(root);
+        K.on(root, "tick", function (el) {
+          var id = +el.dataset.id;
+          if (!sel[id] && picked().length >= c.sacrifices) { K.haptic("err"); K.toast("فقط " + c.sacrifices + " قربانی لازمه.", "err"); return; }
+          K.haptic(); if (sel[id]) delete sel[id]; else sel[id] = 1; draw();
+        });
+        K.on(root, "go", function (el) {
+          K.confirm({ title: "تکامل به " + kn + "؟", danger: true, ok: "تکامل", icon: "trident",
+            text: "«" + d.base.name + "» " + kn + " +1 می‌شه و " + c.sacrifices + " قربانی برای همیشه مصرف می‌شن. " + K.n(c.gold) + " طلا، " + K.n(c.dust) + " خاکه و " + K.n(c.cores) + " هسته" + (c.fragments ? " و " + c.fragments + " تکه‌ی کیهان" : "") + " خرج می‌شه." }).then(function (yes) {
+            if (!yes) return;
+            K.api.post("workshop/ascend/do/", { kind: c.kind, base: d.base.id, sacrifices: picked() }, el).then(function (r) {
+              wsDone(); K.invalidate("workshop/ascend/");
+              var x = r.done;
+              celebrate({ icon: "trident", title: "تکامل به " + kn + "!", text: "«" + x.item.name + "» حالا " + kn + " +1 ـه" + (x.still_equipped ? " و هنوز روی هیولاته." : ".") + " از «قدرت‌ها» براش قدرت حکاکی کن.",
+                rows: [["قدرت تجهیزات", K.n(x.power_before), K.n(x.power_after)]], button: "عالیه" });
+              if (ctx.alive()) K.go("ws_perk", { id: x.item.id });
+            }).catch(noop);
+          });
+        });
+      });
+    }
+  });
+
+  // ── powers (perks) ──
+  var PERK_RC = { common: "common", rare: "rare", epic: "epic", legendary: "legendary" };
+  K.screen("ws_perks", {
+    title: "قدرت‌ها", tab: "base",
+    render: function (root) {
+      return K.api.get("workshop/perks/").then(function (d) {
+        var h = matsStrip(d.mats);
+        if (d.level < d.need_level) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>قدرت‌ها آهنگری سطح " + K.n(d.need_level) + " لازم دارن (الان " + K.n(d.level) + ").</span></div>";
+        h += '<div class="callout mt">' + K.ic("info") + "<span>فقط تایتان (" + K.n(d.slots.titan) + " جا) و کیهانی (" + K.n(d.slots.cosmic) + " جا) قدرت دارن. حکاکی، تقویت تا سطح III، بازحکاکی و ادغام سطح — همه با مواد کوره.</span></div>";
+        if (!d.items.length) h += K.state("rune", "تجهیزات تایتان یا کیهانی نداری", "قدرت فقط روی این دو رده حکاکی می‌شه. یه اساطیری +30 رو تایتان کن.", '<button class="btn primary" data-act="ws-asc" style="margin-top:16px">' + K.ic("trident") + "رفتن به تکامل</button>");
+        else h += '<div class="panel list">' + d.items.map(function (it) {
+          return '<button data-act="ws-perk" data-id="' + it.id + '">' + itemRow(it, (it.perks.length ? it.perks.map(K.esc).join(" · ") : "بدون قدرت") + ' <span class="muted num">(' + K.frac(it.perks.length, it.slots) + ")</span>", '<span class="chev">' + K.ic("chevron") + "</span>") + "</button>";
+        }).join("") + "</div>";
+        if (d.guide) h += '<div class="h2">' + K.ic("doc") + "راهنمای قدرت‌ها</div>" + '<div class="panel pad ws-guide">' + K.esc(d.guide).replace(/\n/g, "<br>") + "</div>";
+        root.innerHTML = h;
+        bindWs(root);
+      });
+    }
+  });
+  K.screen("ws_perk", {
+    title: "قدرت‌ها", tab: "base",
+    render: function (root, params, ctx) {
+      return K.api.get("workshop/perk/?id=" + Number(params.id)).then(function (d) {
+        function pips(l) { var s = ""; for (var i = 1; i <= 3; i++) s += '<i class="' + (i <= l ? "on" : "") + '"></i>'; return '<span class="ws-pips">' + s + "</span>"; }
+        function draw() {
+          var it = d.item, h;
+          ctx.setTitle(it.name);
+          h = '<div class="panel cr-ihero ' + it.rarity + '"><img src="' + it.img + '" alt=""><div class="grow"><div class="b cut">' + K.esc(it.name) + '</div><div class="xs muted">' + K.esc(K.rarLabel(it.rarity)) + " +" + it.level + " · " + K.esc(K.slotLabel(it.slot)) + "</div></div>" +
+            '<span class="pow"><b>' + K.n(it.power) + "</b><small>قدرت</small></span></div>" + matsStrip(d.mats);
+          if (d.level < d.need_level) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>قدرت‌ها آهنگری سطح " + K.n(d.need_level) + " لازم دارن (الان " + K.n(d.level) + ").</span></div>";
+          h += '<div class="h2">' + K.ic("rune") + "جاهای قدرت</div>";
+          h += d.slots.map(function (s) {
+            if (s.empty) return '<div class="panel pad ws-slot empty"><div class="ws-sh"><span class="ws-ti">' + K.ic("plus") + '</span><div class="grow"><b>جای خالی ' + K.n(s.i + 1) + '</b><small class="muted">یه قدرت تصادفی سطح I حکاکی می‌شه</small></div></div>' +
+              needChips(d.engrave, d.mats, d.coins) + '<button class="btn primary block mt" data-act="eng">' + K.ic("rune") + "حکاکی</button></div>";
+            var lvUp = s.levelup ? needChips(s.levelup, d.mats, d.coins) + '<button class="btn gold block mt" data-act="lvl" data-i="' + s.i + '">' + K.ic("up") + "تقویت به سطح " + (s.lvl === 1 ? "II" : "III") + "</button>" : "";
+            return '<div class="panel pad ws-slot r-' + (PERK_RC[s.rarity] || "legendary") + (s.hybrid ? " hyb" : "") + '"><div class="ws-sh"><span class="ws-ti">' + K.ic("rune") + '</span><div class="grow"><b>' + K.esc(s.label) + "</b>" + (s.hybrid ? "" : pips(s.lvl)) + '<small class="muted">' + K.esc(s.desc) + "</small></div></div>" +
+              lvUp + '<div class="btns mt"><button class="btn sm" data-act="mrg" data-i="' + s.i + '"' + (s.lvl >= 3 || s.hybrid ? " disabled" : "") + ">" + K.ic("link") + 'ادغام سطح</button><button class="btn sm danger" data-act="ref" data-i="' + s.i + '">' + K.ic("refresh") + "بازحکاکی</button></div></div>";
+          }).join("");
+          if (d.hybrid) h += '<div class="panel pad ws-slot hyb mt"><div class="ws-sh"><span class="ws-ti">' + K.ic("atom") + '</span><div class="grow"><b>ترکیب آماده: ' + K.esc(d.hybrid.name) + '</b><small class="muted">دو قدرت سطح III این تجهیزات یه قدرت دورگه می‌سازن.</small></div></div>' +
+            needChips({ cores: d.hybrid.cores }, d.mats, d.coins) + '<button class="btn gold block mt" data-act="hyb">' + K.ic("atom") + "ترکیب قدرت‌ها</button></div>";
+          root.innerHTML = h;
+        }
+        function act(body, el, msg) {
+          return K.api.post("workshop/perk/do/", body, el).then(function (r) {
+            d = r; wsDone(r); if (!ctx.alive()) return; draw();
+            celebrate({ icon: "rune", title: msg(r.done), chips: [K.ic("rune") + K.esc(r.done.label)] });
+          }).catch(noop);
+        }
+        draw();
+        K.on(root, "eng", function (el) { act({ id: d.item.id, act: "engrave" }, el, function () { return "حکاکی شد!"; }); });
+        K.on(root, "lvl", function (el) { act({ id: d.item.id, act: "level", slot: +el.dataset.i }, el, function () { return "قدرت تقویت شد!"; }); });
+        K.on(root, "hyb", function (el) { act({ id: d.item.id, act: "hybrid" }, el, function (x) { return x.first ? "اولین کشف سرور!" : "قدرت دورگه ساخته شد!"; }); });
+        K.on(root, "ref", function (el) {
+          var i = +el.dataset.i, s = d.slots[i], others = d.slots.filter(function (x) { return !x.empty && x.i !== i; });
+          var cost = { cores: d.reforge.cores, shards: d.reforge.shards, dust: d.reforge.dust };
+          var lockHtml = d.can_lock && others.length ? '<div class="pad"><div class="sm muted mb">قفل یه قدرت دیگه (کیهانی، +' + d.lock_extra_core + " هسته):</div>" + '<div class="row"><button class="chip on" data-lock="">بدون قفل</button>' + others.map(function (o) { return '<button class="chip" data-lock="' + o.i + '">' + K.esc(o.label) + "</button>"; }).join("") + "</div></div>" : "";
+          var box = K.sheet('<div class="grab"></div><div class="loot"><div class="burst" style="color:var(--bad);background:none;border-color:currentColor">' + K.ic("refresh") + "</div><h3>بازحکاکی «" + K.esc(s.label) + "»؟</h3><p>قدرت فعلی پاک می‌شه و یه قدرت تصادفی سطح I جاش میاد.</p></div>" +
+            '<div class="pad">' + needChips(cost, d.mats, d.coins) + "</div>" + lockHtml + '<div class="pad btns" style="margin-top:12px"><button class="btn" data-close>نه</button><button class="btn danger" data-go>بازحکاکی</button></div>');
+          var lock = "";
+          [].forEach.call(box.querySelectorAll("[data-lock]"), function (b) { b.onclick = function () { lock = b.dataset.lock; [].forEach.call(box.querySelectorAll("[data-lock]"), function (x) { x.classList.toggle("on", x === b); }); }; });
+          box.querySelector("[data-go]").onclick = function () { K.closeSheet(); act({ id: d.item.id, act: "reforge", slot: i, lock: lock }, el, function () { return "قدرت جدید!"; }); };
+        });
+        K.on(root, "mrg", function (el) {
+          var i = +el.dataset.i, s = d.slots[i];
+          K.api.get("workshop/perk/donors/?id=" + d.item.id).then(function (r) {
+            var list = r.donors.filter(function (x) { return x.key === s.key; });
+            var box = K.sheet('<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">ادغام سطح «' + K.esc(s.label) + '»</div><p class="lead" style="margin:4px 0 12px">یه تجهیز تایتان یا کیهانیِ پوشیده‌نشده با همین قدرت و همین سطح، کامل مصرف می‌شه و این قدرت یه سطح بالا می‌ره.</p>' +
+              (list.length ? '<div class="panel list">' + list.map(function (x) { return '<button data-donor="' + x.id + '">' + itemRow(x, K.esc(x.label) + " ← " + K.esc(x.to), '<span class="v sm">' + K.ic("mdust") + K.short(x.dust) + "</span>") + "</button>"; }).join("") + "</div>"
+                : K.state("link", "اهداکننده پیدا نشد", "تجهیز پوشیده‌نشده‌ای با همین قدرت و همین سطح نداری.")) + "</div>");
+            [].forEach.call(box.querySelectorAll("[data-donor]"), function (b) {
+              b.onclick = function () {
+                var x = list.filter(function (q) { return q.id === +b.dataset.donor; })[0];
+                K.closeSheet();
+                K.confirm({ title: "ادغام انجام بشه؟", danger: true, ok: "ادغام", icon: "link", text: "«" + x.name + " +" + x.level + "» کامل مصرف می‌شه و " + K.n(x.dust) + " خاکه خرج می‌شه." }).then(function (yes) {
+                  if (!yes) return;
+                  K.api.post("workshop/perk/merge/", { id: d.item.id, donor: x.id, key: x.key }).then(function (r2) {
+                    d = r2; wsDone(r2); if (!ctx.alive()) return; draw();
+                    celebrate({ icon: "link", title: "سطح قدرت بالا رفت!", chips: [K.ic("rune") + K.esc(r2.done.label)] });
+                  }).catch(noop);
+                });
+              };
+            });
+          }).catch(noop);
         });
       });
     }

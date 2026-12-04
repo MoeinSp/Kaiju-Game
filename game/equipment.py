@@ -622,6 +622,8 @@ def same_slot_candidates(user: User, target_id: int) -> list[Equipment]:
     # Python: ORDER BY equipped_on puts NULLs LAST on Postgres (worn pieces came first) and
     # ORDER BY rarity sorts the keys alphabetically, not by rank.
     return sorted(
-        Equipment.objects.filter(owner=user, slot=target.slot).exclude(id=target.id),
+        # titan/cosmic can never be a fusion sacrifice (fuse_equipment refuses them)
+        Equipment.objects.filter(owner=user, slot=target.slot).exclude(id=target.id)
+        .exclude(rarity__in=constants.EQUIP_ASCENDED_RARITIES),
         key=lambda e: (e.equipped_on_id is not None, rarity_rank(e.rarity), e.level, e.id),
     )
