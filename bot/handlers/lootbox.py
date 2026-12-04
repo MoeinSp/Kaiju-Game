@@ -36,8 +36,12 @@ def _biocrate_buy_sync(tg_user, tier):
 
 
 def _biocrate_bulk_sync(tg_user, tier):
+    from game.equipment import melt_unlocked
+
     user, _ = get_or_create_user(tg_user)
-    return open_biocrate_bulk(user, tier)
+    summary = open_biocrate_bulk(user, tier)
+    summary["melt_ok"] = melt_unlocked(user)
+    return summary
 
 
 def _user_coins_sync(tg_user):
@@ -340,11 +344,16 @@ async def biocrate_bulk_callback(update: Update, context: ContextTypes.DEFAULT_T
         return
     await query.answer("🎉 باز شد!")
     label = constants.BIOCRATE_TIERS[tier]["label"]
-    keyboard = InlineKeyboardMarkup([
+    rows = [
         [btn(f"باز کردن ×{BULK_PAY} دیگر", emoji_key="btn_biocrate", style=SHOP, callback_data=f"bc_bulk:{tier}")],
         [back_btn("menu:biocrate", "لیست باکس‌ها")],
-    ])
+    ]
+    melt_row = _quick_melt_row(context, summary)   # «ذوب تجهیزات» here too, not only 1×/10×
+    keyboard = InlineKeyboardMarkup(([melt_row] if melt_row else []) + rows)
     photo = composite_lootbox_batch_image(summary["rolls"], label)
+    if photo is None:
+        from game.media import get_feature_image_path
+        photo = get_feature_image_path("biocrate")
     await send_screen(
         update, _bulk_summary_text(label, summary),
         photo=photo, parse_mode="HTML", reply_markup=keyboard,
