@@ -449,8 +449,10 @@
     render: function (root, params, ctx) {
       return K.api.cached("social/guide/").then(function (d) {
         root.innerHTML = banner(d.banner, "راهنمای بازی", '<span class="sm" style="color:#c5cee2">' + K.n(d.topics.length) + " موضوع</span>") +
+          (K.tour ? '<button class="btn primary block mt" data-act="tour">' + K.ic("info") + "آموزش قدم‌به‌قدم</button>" : "") +
           '<div class="search mt">' + K.ic("search") + '<input id="so-q" placeholder="جستجو توی راهنما" value="' + K.esc(guideQ) + '" autocomplete="off"></div><div id="so-glist"></div>';
         var list = root.querySelector("#so-glist"), q = root.querySelector("#so-q"), seq = 0, timer = null;
+        K.on(root, "tour", function () { K.tourAgain = true; K.go("home"); });
         function row(t, hit) {
           return '<button data-topic="' + K.esc(t.id) + '"><span class="ic" style="color:' + topicTint(t) + '">' + K.ic(topicIcon(t)) + '</span><span class="t">' + K.esc(t.title) + "<small>" + K.esc(hit || t.blurb) + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
         }

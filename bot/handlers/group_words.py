@@ -287,6 +287,8 @@ def _help_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
         for key, (emoji_key, title, _blurb, _rows) in keywords.HELP_TOPICS.items()
     ]
     keyboard += [topic_buttons[i : i + 2] for i in range(0, len(topic_buttons), 2)]
+    # «آموزش»: the step-by-step tour in the Mini App (via the private chat — no web_app in groups)
+    keyboard.append([_pm_button("آموزش قدم‌به‌قدم", emoji_key="btn_help", start_param="tour")])
     keyboard.append([_pm_button()])
     return "\n".join(lines), InlineKeyboardMarkup(keyboard)
 

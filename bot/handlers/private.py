@@ -1068,7 +1068,13 @@ def guide_home_text_and_keyboard(is_first_run: bool = False) -> tuple[str, Inlin
         lines.append(f"{get_emoji(emoji_key)} <b>{title}</b>\n    <i>{blurb}</i>")
         area_buttons.append(btn(title, style=NAV, callback_data=f"guide:a_{key}"))
 
-    keyboard = [[btn("آموزش قدم‌به‌قدم", emoji_key="btn_help", style=PRIMARY, callback_data="tour:0")]]
+    from bot.handlers.tour import app_tour_button
+
+    tour_row = [btn("آموزش قدم‌به‌قدم", emoji_key="btn_help", style=PRIMARY, callback_data="tour:0")]
+    app_btn = app_tour_button()
+    if app_btn:
+        tour_row.append(app_btn)
+    keyboard = [tour_row]
     keyboard += [concept_buttons[i : i + 2] for i in range(0, len(concept_buttons), 2)]
     keyboard += [area_buttons[i : i + 2] for i in range(0, len(area_buttons), 2)]
     keyboard.append([back_btn("menu:me", "بازگشت به بازی")])
@@ -1643,6 +1649,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             param = parse_link(arg)
             context.user_data.pop("pending_spit", None)
             if param and await spit_link(update, context, param):
+                return
+        elif arg == "tour":   # «آموزش» on the group help card → the Mini App tour (bot/handlers/tour.py)
+            from bot.handlers.tour import start_link as tour_link
+
+            if await tour_link(update, context):
                 return
         elif arg == "allywar":   # «شرکت در جنگ» under «جنگ اتحاد» in an alliance's home group
             from bot.handlers.alliancewar import send_war1d_panel

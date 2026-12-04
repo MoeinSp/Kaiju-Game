@@ -83,6 +83,45 @@ def _steps() -> list[tuple[str, str, str]]:
     ]
 
 
+def app_tour_button(label: str = "آموزش در مینی‌اپ"):
+    """A button that opens the Mini App straight into its step-by-step tour (?go=tour).
+    Private chats only (Telegram allows web_app buttons there); None without a Mini App host."""
+    from telegram import WebAppInfo
+
+    from bot.handlers.miniapp import base_url
+
+    origin = base_url()
+    if not origin:
+        return None
+    return btn(label, emoji_key="btn_collection", style=PRIMARY, web_app=WebAppInfo(url=f"{origin}/app/?go=tour"))
+
+
+def _has_creature_sync(tg_user) -> bool:
+    from bio_lab.repository import get_active_creature
+
+    user, _ = get_or_create_user(tg_user)
+    return get_active_creature(user) is not None
+
+
+async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """/start tour — from the «آموزش» button on the group help card (a group can't hold a web_app
+    button). A player who hasn't hatched yet goes through the onboarding instead (False)."""
+    if not await run_db(_has_creature_sync, update.effective_user):
+        return False
+    rows = []
+    app_btn = app_tour_button("آموزش قدم‌به‌قدم در مینی‌اپ")
+    if app_btn:
+        rows.append([app_btn])
+    rows.append([btn("آموزش همین‌جا توی ربات", emoji_key="btn_help", style=NAV, callback_data="tour:0")])
+    await update.effective_message.reply_text(
+        f"{get_emoji('book')} <b>آموزش قدم‌به‌قدم</b>\n\n"
+        "<blockquote>توی مینی‌اپ روی هر بخش صفحه‌ی اصلی نور می‌افته و توضیح می‌ده چیکار می‌کنه؛ "
+        "توی ربات هم یه تور کوتاه از همه‌ی دکمه‌ها هست.</blockquote>",
+        parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
+    )
+    return True
+
+
 def tour_seen(user: User) -> bool:
     return TOUR_KEY in (user.coach_seen or [])
 
@@ -120,6 +159,9 @@ def step_screen(i: int, header: str = "") -> tuple[str, str | None, InlineKeyboa
         rows.append([btn("رد کردن آموزش", emoji_key="btn_cancel", style=NAV, callback_data="tour:skip")])
     else:
         rows.append([btn("شروع بازی", emoji_key="btn_hunt", style=PRIMARY, callback_data="tour:done")])
+        app_btn = app_tour_button()
+        if app_btn:
+            rows.append([app_btn])
         rows.append([btn("راهنمای کامل", emoji_key="btn_help", style=NAV, callback_data="tour:guide"),
                      btn("قبلی", emoji_key="btn_back", style=BACK, callback_data=f"tour:{i - 1}")])
     return text, get_feature_image_path(pic), InlineKeyboardMarkup(rows)

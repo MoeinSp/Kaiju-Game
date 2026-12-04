@@ -186,6 +186,9 @@
       "</div>";
   }
 
+  /* opened from the bot's «آموزش در مینی‌اپ» (?go=tour): links run right after the app opened on
+     the home tab, before the lobby's first draw — the flag alone makes that draw replay the tour */
+  K.onLink.push(function (go) { if (go === "tour") K.tourAgain = true; });
   /* «آموزش قدم‌به‌قدم» of the lobby (owner 2026-12-04) — once per player, on the server. */
   function homeTour(root, again) {
     var q = function (s) { return root.querySelector(s) || document.querySelector(s); };
