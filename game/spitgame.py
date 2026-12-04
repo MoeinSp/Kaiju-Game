@@ -209,7 +209,8 @@ def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> Spi
             raise GameError("حریفت الان وسط یه تف‌بازی دیگه‌ست.")
         _clear_own(user.id)
         _clear_own(inviter_id)
-        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id))
+        # both go from the chat to the Mini App first: the first round waits like a link match's
+        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id), LINK_FIRST_SECONDS)
 
 
 def decline(match_id: int, user_id: int) -> SpitMatch:
@@ -549,6 +550,12 @@ def mark_shown(match_id: int, rev: int) -> None:
             deadline=_in(ROUND_SECONDS))
     else:
         SpitMatch.objects.filter(id=match_id, shown__lt=rev).update(shown=rev)
+
+
+def mark_seen(match_id: int, rev: int) -> None:
+    """An inline card is up to date. Unlike a group message nobody plays on it, so the round's
+    clock is left alone."""
+    SpitMatch.objects.filter(id=match_id, shown__lt=rev).update(shown=rev)
 
 
 def hold(match_id: int, seconds: float) -> None:

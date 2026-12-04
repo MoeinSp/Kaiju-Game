@@ -20,7 +20,7 @@ from collections import deque
 
 from django.utils import timezone
 from telegram import (
-    InlineKeyboardMarkup, InlineQueryResultArticle, InlineQueryResultsButton, InputTextMessageContent, Update, WebAppInfo,
+    InlineKeyboardMarkup, InlineQueryResultsButton, Update, WebAppInfo,
 )
 from telegram.error import BadRequest, ChatMigrated, Forbidden, RetryAfter, TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes, InlineQueryHandler
@@ -275,7 +275,9 @@ def _card_sync(match_id: int, main_app: bool) -> dict | None:
     inline_id = m.inline_id if m is not None and m.inline_id and not m.inline_id.startswith("~") else None
     if m is None or (m.chat_id is None and inline_id is None):
         return None
-    if m.status in (SpitMatch.LIVE, SpitMatch.DONE):
+    if m.chat_id is None:   # an inline invite's card: who plays, then who won (the game is in the Mini App)
+        text, markup = _inline_card(m, main_app)
+    elif m.status in (SpitMatch.LIVE, SpitMatch.DONE):
         snap = spitgame.snapshot(m, None)
         text, markup = _match_text(snap, (m.a, m.b)), _match_keyboard(snap, main_app)
     else:
@@ -306,7 +308,9 @@ async def push(bot, match_id: int) -> None:
         options = {"parse_mode": "HTML", "reply_markup": card["markup"]}
         try:
             if card["inline_id"]:
-                await bot.edit_message_text(inline_message_id=card["inline_id"], text=card["text"], **options)
+                await _edit_inline(bot, card["inline_id"], card["text"], card["markup"])
+                await run_db(spitgame.mark_seen, match_id, card["rev"])
+                return
             elif card["message_id"] is None:
                 sent = await bot.send_message(chat_id=chat_id, text=card["text"], **options)
                 await run_db(spitgame.set_message, match_id, sent.message_id, 0)
@@ -592,43 +596,85 @@ async def send_started(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> Non
 
 
 # ── inline mode: «@bot» in any chat → the three games ─────────────────────────
-# Nothing is saved when an invite is sent (Telegram only tells the bot with inline feedback on,
-# and the bot may not even be in that chat). The button carries the inviter, the game and when
-# it was offered; the first tap of somebody else starts the match on that message.
+# The invite is a picture card; the game itself is played in the Mini App (owner 2026-12-04: the
+# match drawn as a chat message didn't look good). A message sent through inline mode belongs to
+# the sender, not the bot, so Telegram shows neither premium emoji nor coloured buttons on it:
+# the card carries its look in the picture and uses plain emoji.
+# Nothing is saved when an invite is sent (the bot may not even be in that chat). The button
+# carries the inviter, the game and when it was offered; the first tap of somebody else starts
+# the match, and the card then only changes when the match starts and ends.
+_INLINE_SHOWN: dict[str, str] = {}     # inline message → the caption it shows (skip equal edits)
+
+
 def _stamp() -> int:
     return int(time.time() // 60)
 
 
+def _pic(game: str, thumb: bool = False) -> str | None:
+    from bot.handlers.miniapp import base_url
+
+    origin = base_url()
+    return f"{origin}/app/s/img/spit_inv_{game or 'all'}{'_t' if thumb else ''}.jpg" if origin else None
+
+
+def _who(user) -> str:
+    return f"<b>{html.escape(lab_plain(user))}</b>"
+
+
+def _play_link(match_id: int, main_app: bool) -> str:
+    return _link(f"m{match_id}", main_app)
+
+
 def _inline_invite(user, game: str) -> tuple[str, InlineKeyboardMarkup]:
+    from telegram import InlineKeyboardButton as B
+
     games = [game] if game else list(spit_texts.GAMES)
-    seed = user.id + _stamp()
-    ask = spit_texts.pick_line(seed, "ask", spit_texts.ASK_ALL).format(a=lab_mention(user))
-    lines = [f"{get_emoji('spit')} <b>تف‌بازی</b>\n{ask}"]
-    lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
-    lines.append("قدرت هیولا هیچ اثری نداره!" + ("" if len(games) == 1 else "\nهر بازی رو بزنی، همون شروع می‌شه."))
     stamp = _stamp()
-    keys = [btn(spit_texts.GAMES[g]["title"] if len(games) > 1 else f"قبول · {spit_texts.GAMES[g]['title']}",
-                emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:iv:{user.id}:{g}:{stamp}") for g in games]
-    rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
-    rows.append([btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:ix:{user.id}"),
-                 btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how"))])
+    ask = spit_texts.pick_line(user.id + stamp, "ask", spit_texts.ASK_ALL).format(a=_who(user))
+    lines = [f"💦 {ask}"]
+    if game:
+        lines.append(f"🎮 <b>{spit_texts.GAMES[game]['title']}</b>\n{spit_texts.GAMES[game]['tag']}")
+    else:
+        lines.append("\n".join(f"🎮 <b>{spit_texts.GAMES[g]['title']}</b>" for g in games) + "\nهر بازی رو بزنی، همون شروع می‌شه.")
+    lines.append("📱 بازی توی مینی‌اپ انجام می‌شه. قدرت هیولا هیچ اثری نداره!")
+    keys = [B(f"🎮 {spit_texts.GAMES[g]['title']}" if len(games) > 1 else "🎮 قبول می‌کنم، بزن بریم!",
+              callback_data=f"spit:iv:{user.id}:{g}:{stamp}") for g in games]
+    rows = [[k] for k in keys]
+    rows.append([B("❓ راهنما", url=_link("how")), B("✖️ بی‌خیال", callback_data=f"spit:ix:{user.id}")])
     return "\n\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarkup]:
+    """The card of a match that started on an inline invite: who plays, then who won."""
+    from telegram import InlineKeyboardButton as B
+
+    title = spit_texts.GAMES[m.game]["title"]
+    if m.status == SpitMatch.LIVE:
+        text = (f"💦 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!\n\n"
+                "⏳ هر دو زود بیاین تو بازی تا وقتتون تموم نشه.")
+        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
+    if m.winner_id:
+        winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
+        text = f"🏆 <b>{title}</b>\n{_who(winner)} برد و {_who(loser)} خیس خالی شد!"
+    else:
+        text = f"🤝 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} مساوی شدن. هر دو خیس!"
+    rows = [[B("🔁 یه دست دیگه", switch_inline_query_current_chat="")], [B("❓ راهنما", url=_link("how"))]]
+    return text, InlineKeyboardMarkup(rows)
+
+
 def _inline_results_sync(tg_user) -> list | None:
+    from telegram import InlineQueryResultPhoto
+
     user, _ = get_or_create_user(tg_user)
-    if user.is_banned:
+    if user.is_banned or _pic("") is None:
         return None
     out = []
-    for g, info in spit_texts.GAMES.items():
+    for g in [*spit_texts.GAMES, ""]:
         text, markup = _inline_invite(user, g)
-        out.append(InlineQueryResultArticle(
-            id=g, title=info["title"], description=info["tag"],
-            input_message_content=InputTextMessageContent(text, parse_mode="HTML"), reply_markup=markup))
-    text, markup = _inline_invite(user, "")
-    out.append(InlineQueryResultArticle(
-        id="all", title="هر سه بازی", description="حریفت خودش انتخاب کنه کدوم بازی",
-        input_message_content=InputTextMessageContent(text, parse_mode="HTML"), reply_markup=markup))
+        info = spit_texts.GAMES.get(g) or {"title": "هر سه بازی", "tag": "حریفت خودش انتخاب کنه کدوم بازی"}
+        out.append(InlineQueryResultPhoto(
+            id=g or "all", photo_url=_pic(g), thumbnail_url=_pic(g, thumb=True), photo_width=1280, photo_height=720,
+            title=info["title"], description=info["tag"], caption=text, parse_mode="HTML", reply_markup=markup))
     return out
 
 
@@ -645,8 +691,22 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         logger.info("spit inline answer failed: %s", exc)
 
 
+async def _edit_inline(bot, inline_id: str, text: str, markup=None) -> None:
+    """Change the card's caption (the picture stays). Raises TelegramError like any edit."""
+    if _INLINE_SHOWN.get(inline_id) == text:
+        return
+    try:
+        await bot.edit_message_caption(inline_message_id=inline_id, caption=text, parse_mode="HTML", reply_markup=markup)
+    except BadRequest as exc:
+        if "not modified" not in str(exc).lower():
+            raise
+    _INLINE_SHOWN[inline_id] = text
+    while len(_INLINE_SHOWN) > 5000:
+        _INLINE_SHOWN.pop(next(iter(_INLINE_SHOWN)))
+
+
 def _closed_text(why: str) -> str:
-    return f"{get_emoji('spit')} <b>تف‌بازی</b>\n{_CLOSED[why]}"
+    return f"💦 <b>تف‌بازی</b>\n{_CLOSED[why]}"
 
 
 async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: str, parts: list[str]) -> None:
@@ -661,7 +721,7 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
             return
         await query.answer("دعوت بسته شد.")
         try:
-            await context.bot.edit_message_text(inline_message_id=inline_id, text=_closed_text("cancel"), parse_mode="HTML")
+            await _edit_inline(context.bot, inline_id, _closed_text("cancel"))
         except TelegramError:
             pass
         return
@@ -670,22 +730,28 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
         await query.answer("این دعوت قدیمی شده. خودت یه تف‌بازی تازه بفرست!", show_alert=True)
         if user.id != inviter_id:
             try:
-                await context.bot.edit_message_text(inline_message_id=inline_id, text=_closed_text("late"), parse_mode="HTML")
+                await _edit_inline(context.bot, inline_id, _closed_text("late"))
             except TelegramError:
                 pass
         return
     try:
-        match_id = await run_db(_inline_accept_sync, user, inviter_id, game, inline_id)
+        match_id, my_name = await run_db(_inline_accept_sync, user, inviter_id, game, inline_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    await query.answer("بازی شروع شد! انتخاب‌هات رو فقط خودت می‌بینی.")
+    # straight to the private chat, which answers with the button that opens the match
+    try:
+        await query.answer(url=f"https://t.me/{BOT_USERNAME}?start=spit_m{match_id}")
+    except TelegramError:
+        await query.answer("بازی شروع شد! «ورود به بازی» رو بزن.")
     await push(context.bot, match_id)
+    await send_started(context, {"user_id": inviter_id, "match_id": match_id, "name": my_name})
 
 
-def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str) -> int:
+def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str) -> tuple[int, str]:
     user, _ = get_or_create_user(tg_user)
-    return spitgame.accept_inline(inviter_id, user, game, inline_id).id
+    m = spitgame.accept_inline(inviter_id, user, game, inline_id)
+    return m.id, lab_plain(user)
 
 
 # ── jobs ──────────────────────────────────────────────────────────────────────
