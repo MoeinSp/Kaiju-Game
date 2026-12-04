@@ -19,9 +19,11 @@ import time
 from collections import deque
 
 from django.utils import timezone
-from telegram import InlineKeyboardMarkup, Update, WebAppInfo
+from telegram import (
+    InlineKeyboardMarkup, InlineQueryResultArticle, InlineQueryResultsButton, InputTextMessageContent, Update, WebAppInfo,
+)
 from telegram.error import BadRequest, ChatMigrated, Forbidden, RetryAfter, TelegramError
-from telegram.ext import CallbackQueryHandler, ContextTypes
+from telegram.ext import CallbackQueryHandler, ContextTypes, InlineQueryHandler
 
 from bio_lab.models import Creature, SpitMatch
 from bio_lab.repository import get_or_create_user, lab_mention, lab_plain
@@ -270,14 +272,16 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
 
 def _card_sync(match_id: int, main_app: bool) -> dict | None:
     m = SpitMatch.objects.select_related("a", "b").filter(id=match_id).first()
-    if m is None or m.chat_id is None:
+    inline_id = m.inline_id if m is not None and m.inline_id and not m.inline_id.startswith("~") else None
+    if m is None or (m.chat_id is None and inline_id is None):
         return None
     if m.status in (SpitMatch.LIVE, SpitMatch.DONE):
         snap = spitgame.snapshot(m, None)
         text, markup = _match_text(snap, (m.a, m.b)), _match_keyboard(snap, main_app)
     else:
         text, markup = _invite_card(m)
-    return {"text": text, "markup": markup, "chat_id": m.chat_id, "message_id": m.message_id, "rev": m.rev, "shown": m.shown}
+    return {"text": text, "markup": markup, "chat_id": m.chat_id, "message_id": m.message_id, "rev": m.rev, "shown": m.shown,
+            "inline_id": None if m.chat_id is not None else inline_id}
 
 
 def _main_app(bot) -> bool:
@@ -295,11 +299,15 @@ async def push(bot, match_id: int) -> None:
     _pushing.add(match_id)
     try:
         card = await run_db(_card_sync, match_id, _main_app(bot))
-        if card is None or card["shown"] >= card["rev"] or not _may_send(card["chat_id"]):
+        # (an inline message has no chat we know: its own id takes the chat's place in the budget)
+        chat_id = card["inline_id"] or card["chat_id"] if card else None
+        if card is None or card["shown"] >= card["rev"] or not _may_send(chat_id):
             return
-        chat_id, options = card["chat_id"], {"parse_mode": "HTML", "reply_markup": card["markup"]}
+        options = {"parse_mode": "HTML", "reply_markup": card["markup"]}
         try:
-            if card["message_id"] is None:
+            if card["inline_id"]:
+                await bot.edit_message_text(inline_message_id=card["inline_id"], text=card["text"], **options)
+            elif card["message_id"] is None:
                 sent = await bot.send_message(chat_id=chat_id, text=card["text"], **options)
                 await run_db(spitgame.set_message, match_id, sent.message_id, 0)
             else:
@@ -466,10 +474,15 @@ def _pick_sync(match_id: int, user_id: int, rnd: int, verb: str, arg: int) -> tu
 
 async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query, user = update.callback_query, update.effective_user
-    if query is None or user is None or not query.data or query.message is None:
+    if query is None or user is None or not query.data:
         return
     parts = query.data.split(":")
     verb, numbers = parts[1], [int(p) for p in parts[2:] if p.isdigit()]
+    if verb in ("iv", "ix"):
+        await _inline_tap(update, context, verb, parts)
+        return
+    if query.message is None and verb == "go":
+        return
     match_id = numbers[0]
     try:
         if verb == "go":
@@ -531,8 +544,9 @@ def _link_sync(tg_user, param: str) -> dict:
 async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """«تف‌بازی» in the private chat, and the group's «راهنما» button."""
     button = _open_button("باز کردن تف‌بازی", "spit")
-    await update.effective_message.reply_text(
-        _how_text(), parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[button]]) if button else None)
+    rows = [[button]] if button else []
+    rows.append([btn("دعوت رفیق توی هر چتی", emoji_key="btn_friends", style=BATTLE, switch_inline_query="")])
+    await update.effective_message.reply_text(_how_text(), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE, param: str, late: bool = False) -> bool:
@@ -577,6 +591,103 @@ async def send_started(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> Non
         pass
 
 
+# ── inline mode: «@bot» in any chat → the three games ─────────────────────────
+# Nothing is saved when an invite is sent (Telegram only tells the bot with inline feedback on,
+# and the bot may not even be in that chat). The button carries the inviter, the game and when
+# it was offered; the first tap of somebody else starts the match on that message.
+def _stamp() -> int:
+    return int(time.time() // 60)
+
+
+def _inline_invite(user, game: str) -> tuple[str, InlineKeyboardMarkup]:
+    games = [game] if game else list(spit_texts.GAMES)
+    seed = user.id + _stamp()
+    ask = spit_texts.pick_line(seed, "ask", spit_texts.ASK_ALL).format(a=lab_mention(user))
+    lines = [f"{get_emoji('spit')} <b>تف‌بازی</b>\n{ask}"]
+    lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
+    lines.append("قدرت هیولا هیچ اثری نداره!" + ("" if len(games) == 1 else "\nهر بازی رو بزنی، همون شروع می‌شه."))
+    stamp = _stamp()
+    keys = [btn(spit_texts.GAMES[g]["title"] if len(games) > 1 else f"قبول · {spit_texts.GAMES[g]['title']}",
+                emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:iv:{user.id}:{g}:{stamp}") for g in games]
+    rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
+    rows.append([btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:ix:{user.id}"),
+                 btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how"))])
+    return "\n\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+def _inline_results_sync(tg_user) -> list | None:
+    user, _ = get_or_create_user(tg_user)
+    if user.is_banned:
+        return None
+    out = []
+    for g, info in spit_texts.GAMES.items():
+        text, markup = _inline_invite(user, g)
+        out.append(InlineQueryResultArticle(
+            id=g, title=info["title"], description=info["tag"],
+            input_message_content=InputTextMessageContent(text, parse_mode="HTML"), reply_markup=markup))
+    text, markup = _inline_invite(user, "")
+    out.append(InlineQueryResultArticle(
+        id="all", title="هر سه بازی", description="حریفت خودش انتخاب کنه کدوم بازی",
+        input_message_content=InputTextMessageContent(text, parse_mode="HTML"), reply_markup=markup))
+    return out
+
+
+async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.inline_query
+    if query is None or query.from_user is None or query.from_user.is_bot:
+        return
+    results = await run_db(_inline_results_sync, query.from_user)
+    try:
+        await query.answer(
+            results or [], cache_time=30, is_personal=True,
+            button=InlineQueryResultsButton(text="راهنمای تف‌بازی", start_parameter="spit_how"))
+    except TelegramError as exc:   # a query older than ~10 s can't be answered any more
+        logger.info("spit inline answer failed: %s", exc)
+
+
+def _closed_text(why: str) -> str:
+    return f"{get_emoji('spit')} <b>تف‌بازی</b>\n{_CLOSED[why]}"
+
+
+async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: str, parts: list[str]) -> None:
+    query, user = update.callback_query, update.effective_user
+    inline_id, inviter_id = query.inline_message_id, int(parts[2])
+    if not inline_id:
+        await query.answer()
+        return
+    if verb == "ix":
+        if user.id != inviter_id:
+            await query.answer("فقط کسی که دعوت کرده می‌تونه لغوش کنه.", show_alert=True)
+            return
+        await query.answer("دعوت بسته شد.")
+        try:
+            await context.bot.edit_message_text(inline_message_id=inline_id, text=_closed_text("cancel"), parse_mode="HTML")
+        except TelegramError:
+            pass
+        return
+    game, stamp = parts[3], int(parts[4])
+    if _stamp() - stamp > spitgame.INLINE_SECONDS // 60:
+        await query.answer("این دعوت قدیمی شده. خودت یه تف‌بازی تازه بفرست!", show_alert=True)
+        if user.id != inviter_id:
+            try:
+                await context.bot.edit_message_text(inline_message_id=inline_id, text=_closed_text("late"), parse_mode="HTML")
+            except TelegramError:
+                pass
+        return
+    try:
+        match_id = await run_db(_inline_accept_sync, user, inviter_id, game, inline_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("بازی شروع شد! انتخاب‌هات رو فقط خودت می‌بینی.")
+    await push(context.bot, match_id)
+
+
+def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str) -> int:
+    user, _ = get_or_create_user(tg_user)
+    return spitgame.accept_inline(inviter_id, user, game, inline_id).id
+
+
 # ── jobs ──────────────────────────────────────────────────────────────────────
 async def spit_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
@@ -596,7 +707,8 @@ async def prune_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(
         on_tap, pattern=r"^spit:(?:go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
-                r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2})$"))
+                r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2}|iv:\d{1,15}:(?:hide|far|luck):\d{1,10}|ix:\d{1,15})$"))
+    application.add_handler(InlineQueryHandler(on_inline))
     if application.job_queue is not None:
         application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")
         application.job_queue.run_repeating(prune_job, interval=86400, first=1800, name="spit_prune")

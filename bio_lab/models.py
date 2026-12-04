@@ -1177,6 +1177,9 @@ class SpitMatch(models.Model):
     chat_id = models.BigIntegerField(null=True, blank=True)
     message_id = models.BigIntegerField(null=True, blank=True)
     code = models.CharField(max_length=12, null=True, blank=True, unique=True)   # an invite link
+    # sent from any chat through inline mode («@bot» → a game): Telegram's id of that message.
+    # «~» in front = the message can't be edited any more (the match goes on in the Mini App)
+    inline_id = models.CharField(max_length=80, null=True, blank=True, unique=True)
     state = models.JSONField(default=dict)
     rev = models.PositiveIntegerField(default=1)
     shown = models.PositiveIntegerField(default=0)

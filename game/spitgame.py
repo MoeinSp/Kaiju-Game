@@ -18,7 +18,8 @@ import secrets
 from contextlib import contextmanager
 
 from django.db import connection, transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Value
+from django.db.models.functions import Concat
 from django.utils import timezone
 
 from bio_lab.models import SpitMatch, User
@@ -33,6 +34,7 @@ INVITE_SECONDS = 5 * 60
 LINK_SECONDS = 15 * 60
 QUEUE_SECONDS = 20            # a place in the queue lives this long after the app's last look
 AGAIN_SECONDS = 5 * 60
+INLINE_SECONDS = 6 * 3600     # an invite sent from any chat («@bot») can be accepted this long
 GROUP_MAX = 2                 # invites + running matches in one group
 EMOTE_GAP = 3
 KEEP_DAYS = 30
@@ -190,6 +192,26 @@ def accept(match_id: int, user: User, game: str) -> SpitMatch:
         return _start(m, LINK_FIRST_SECONDS if m.chat_id is None else ROUND_SECONDS)
 
 
+def accept_inline(inviter_id: int, user: User, game: str, inline_id: str) -> SpitMatch:
+    """Somebody tapped a game on an invite sent from any chat through inline mode. Nothing was
+    saved when it was sent (Telegram doesn't say where it went), so the match is born here and
+    the message's id makes sure only the first tap starts one."""
+    _game(game)
+    if inviter_id == user.id:
+        raise GameError("این دعوت مال خودته؛ منتظر بمون یکی قبولش کنه.")
+    with _lobby():
+        if SpitMatch.objects.filter(inline_id=inline_id).exists():
+            raise GameError("یکی زودتر از تو قبولش کرد!")
+        inviter = User.objects.filter(id=inviter_id).first()
+        if inviter is None or inviter.is_banned:
+            raise GameError(GONE)
+        if live_match(inviter_id) is not None:
+            raise GameError("حریفت الان وسط یه تف‌بازی دیگه‌ست.")
+        _clear_own(user.id)
+        _clear_own(inviter_id)
+        return _start(SpitMatch(a=inviter, b=user, game=game, inline_id=inline_id))
+
+
 def decline(match_id: int, user_id: int) -> SpitMatch:
     with _lobby():
         m = SpitMatch.objects.select_for_update().filter(id=match_id).first()
@@ -294,7 +316,11 @@ def again(match_id: int, user: User) -> SpitMatch:
             _room_in_group(m.chat_id)
         for uid in (m.a_id, m.b_id):
             _clear_own(uid)
-        new = _start(SpitMatch(a=m.a, b=m.b, game=m.game, chat_id=m.chat_id))
+        inline_id = m.inline_id if m.inline_id and not m.inline_id.startswith("~") else None
+        if inline_id:
+            m.inline_id = None
+            m.save(update_fields=["inline_id"])
+        new = _start(SpitMatch(a=m.a, b=m.b, game=m.game, chat_id=m.chat_id, inline_id=inline_id))
         m.state["next"] = new.id
         m.save(update_fields=["state"])
         return new
@@ -508,7 +534,8 @@ def tick() -> list[int]:
 
             logging.getLogger(__name__).exception("spit match %s could not be settled", match_id)
     recent = Q(status__in=(SpitMatch.LIVE, SpitMatch.INVITE)) | Q(ended_at__gt=_in(-10 * 60))
-    return list(SpitMatch.objects.filter(recent, chat_id__isnull=False, shown__lt=F("rev"))
+    drawn = Q(chat_id__isnull=False) | (Q(inline_id__isnull=False) & ~Q(inline_id__startswith="~"))
+    return list(SpitMatch.objects.filter(recent, drawn, shown__lt=F("rev"))
                 # an invite is sent by the handler that made it; only a match may still need its message
                 .exclude(message_id__isnull=True, status__in=(SpitMatch.INVITE, SpitMatch.OFF))
                 .order_by("id").values_list("id", flat=True)[:30])
@@ -533,6 +560,8 @@ def hold(match_id: int, seconds: float) -> None:
 def drop_message(match_id: int) -> None:
     """The group message is gone: the match goes on in the Mini App only."""
     SpitMatch.objects.filter(id=match_id).update(chat_id=None, message_id=None)
+    SpitMatch.objects.filter(id=match_id, inline_id__isnull=False).exclude(inline_id__startswith="~").update(
+        inline_id=Concat(Value("~"), F("inline_id")))
 
 
 def prune() -> int:
