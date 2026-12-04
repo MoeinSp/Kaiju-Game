@@ -16,6 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bio_lab.models import Creature, Equipment, User
+from bio_lab.repository import creature_name
 from game import constants
 from game.buildings import building_level
 from game.creature import GameError
@@ -317,7 +318,7 @@ def transfer_creature(sender: User, receiver: User, creature_id: int, price: int
 
     status = creature_status(sender, creature)
     if status is not None:
-        raise GameError(f"«{creature.name}» الان مشغوله ({status}) — اول آزادش کن.")
+        raise GameError(f"«{creature_name(creature)}» الان مشغوله ({status}) — اول آزادش کن.")
     bounds = constants.creature_transfer_price_bounds(creature.rarity, creature.star_level)
     if bounds is None:
         cap = constants.CREATURE_TRANSFER_MAX_STAR.get(creature.rarity, 5)

@@ -10,7 +10,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Creature, Team
-from bio_lab.repository import get_or_create_user
+from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import LIST, NAV, PRIMARY, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import attack_team, constants
@@ -72,7 +72,7 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
         for c in view["members"]:
             stars = get_emoji("star") * c.star_level
             arena = f" · {get_emoji('atk')} آرنا" if c.id in arena_ids and len(view["members"]) > 2 else ""
-            lines.append(f"  {constants.RARITY_LABELS[c.rarity]} <b>{c.name}</b> {stars} · Lv{c.level}{arena}")
+            lines.append(f"  {constants.RARITY_LABELS[c.rarity]} <b>{creature_name(c)}</b> {stars} · Lv{c.level}{arena}")
         lines.append(f"\n💪 قدرت تیم: <b>{view['power']:,}</b>")
         if view["synergy"]:
             lines.append("✨ <b>هم‌افزایی عنصری فعاله!</b> (+۱۰٪ حمله چون هر ۳ هم‌عنصر هستن)")
@@ -94,7 +94,7 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
         power = c.base_hp + c.base_atk + c.base_def + c.base_spd
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
-            btn(f"{mark}{c.name} ({rarity_short})", style=PRIMARY if in_team else LIST, callback_data=f"team_tog:{c.id}"),
+            btn(f"{mark}{creature_name(c)} ({rarity_short})", style=PRIMARY if in_team else LIST, callback_data=f"team_tog:{c.id}"),
             btn(f"{c.star_level} | سطح {c.level} | 💪 {power:,}", emoji_key="btn_star", style=PRIMARY if in_team else NAV, callback_data=f"team_tog:{c.id}"),
         ])
     rows += nav_rows

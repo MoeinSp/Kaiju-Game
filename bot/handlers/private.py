@@ -901,7 +901,7 @@ async def equip_slot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     await query.answer()
     candidates = row["candidates"]
-    lines = [f"{row['label']} — <b>{creature.name}</b>", ""]
+    lines = [f"{row['label']} — <b>{creature_name(creature)}</b>", ""]
     if row["item"] is not None:
         lines.append(f"الان: <b>{row['item'].name}</b> <code>+{row['item'].level}</code>")
         bonus = bonus_text(row["item"])
@@ -2457,7 +2457,7 @@ def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to
         mark = "✅" if c.id in selected else "▫️"
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
-            btn(f"{mark} {c.name} ({rarity_short})", style=LIST, callback_data=f"devour_tog:{target.id}:{c.id}"),
+            btn(f"{mark} {creature_name(c)} ({rarity_short})", style=LIST, callback_data=f"devour_tog:{target.id}:{c.id}"),
             btn(f"{c.star_level}★ · {xp:,} تجربه", emoji_key="btn_star", style=NAV, callback_data=f"devour_tog:{target.id}:{c.id}"),
         ])
     if total_pages > 1:

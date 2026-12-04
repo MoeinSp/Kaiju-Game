@@ -4,7 +4,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 
 from bot.utils import alert_text
 from bio_lab.models import Building, Creature, User
-from bio_lab.repository import get_or_create_user
+from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
 from bot.utils import mission_reward_text, run_db, safe_edit_message_text, send_screen
 from game import constants
@@ -353,7 +353,7 @@ def _building_detail_text(view: dict) -> str:
             w_lines = []
             for c in workers:
                 gain = influence.get(c.id, 0.0) * 100
-                w_lines.append(f"▫️ {c.name} (<code>+{gain:.0f}٪</code>)")
+                w_lines.append(f"▫️ {creature_name(c)} (<code>+{gain:.0f}٪</code>)")
             lines.append("\n".join(w_lines))
         else:
             lines.append("<i>خالیه — کایجو بذار تا تولید بیشتر بشه.</i>")
@@ -920,7 +920,7 @@ def _workers_text(building: Building, workers, slots: int, free, influence: dict
         lines.append("<b>سر کار:</b>")
         for creature in workers:
             gain = influence.get(creature.id, 0.0) * 100
-            lines.append(f"⛏ <b>{creature.name}</b> (سطح <code>{creature.level}</code>): <code>+{gain:.0f}٪</code>")
+            lines.append(f"⛏ <b>{creature_name(creature)}</b> (سطح <code>{creature.level}</code>): <code>+{gain:.0f}٪</code>")
         lines.append("")
     if len(workers) >= slots:
         lines.append("<i>جایگاه خالی نداری. برای جای بیشتر ساختمون رو ارتقا بده.</i>")
@@ -941,7 +941,7 @@ def _workers_keyboard(building: Building, workers, slots: int, free, influence: 
 
     # already-stationed workers (tap to remove) sit at the top
     rows = [
-        [btn(f"ترک کار: {c.name} (سطح {c.level})", emoji_key="btn_delete", style=DANGER, callback_data=f"bld_unassign:{building.id}:{c.id}")]
+        [btn(f"ترک کار: {creature_name(c)} (سطح {c.level})", emoji_key="btn_delete", style=DANGER, callback_data=f"bld_unassign:{building.id}:{c.id}")]
         for c in workers
     ]
     if len(workers) < slots and free:
@@ -955,7 +955,7 @@ def _workers_keyboard(building: Building, workers, slots: int, free, influence: 
         for c in chunk:
             gain = influence.get(c.id, 0.0) * 100
             rows.append([btn(
-                f"{c.name} (سطح {c.level}) — +{gain:.0f}٪",
+                f"{creature_name(c)} (سطح {c.level}) — +{gain:.0f}٪",
                 emoji_key="btn_workers",
                 style=BUILD, callback_data=f"bld_assign:{building.id}:{c.id}",
             )])
@@ -1026,7 +1026,7 @@ async def building_assign_callback(update: Update, context: ContextTypes.DEFAULT
         await query.answer(alert_text(exc), show_alert=True)
         return
     verb = "سر کار رفت" if attach else "برگشت"
-    await query.answer(f"{creature.name} {verb} · تولیدِ جمع‌شده سر جاشه ✅")
+    await query.answer(f"{creature_name(creature)} {verb} · تولیدِ جمع‌شده سر جاشه ✅")
     await safe_edit_message_text(
         query,
         _workers_text(building, workers, slots, free, influence),

@@ -234,7 +234,7 @@ def resolve_battle(creature_a: Creature, creature_b: Creature, *, seed: int | No
     return {
         "winner": winner.creature, "winner_name": creature_name(winner.creature),
         "rounds": rounds, "mult": mult, "a": sa, "b": sb,
-        "compact": battle_report(sa, sb, winner.creature.name, rounds, mult),
+        "compact": battle_report(sa, sb, creature_name(winner.creature), rounds, mult),
         "detail": _detail_text(fa, fb, winner, rounds, blow),
     }
 

@@ -24,7 +24,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bio_lab.models import Creature, DungeonProfile, DungeonRun, Team, User
-from bio_lab.repository import lock_row
+from bio_lab.repository import creature_name, lock_row
 from game import constants
 from game.creature import GameError, creature_power
 from game.emoji import get_emoji
@@ -423,7 +423,7 @@ def _new_state(user: User, members: list[Creature], endless: bool = False) -> di
     state = {
         "seed": random.randrange(1 << 30), "n": 0, "room": 1, "phase": "doors",
         "endless": endless, "week_el": weekly_element(),
-        "team": [{"id": c.id, "name": c.name, "element": c.element, "rarity": c.rarity, "star": c.star_level,
+        "team": [{"id": c.id, "name": creature_name(c, mark=False), "element": c.element, "rarity": c.rarity, "star": c.star_level,
                   "power": _power_of(user, c), "hp": 100} for c in members],
         "runes": [], "loot": {"coins": 0, "dna": 0, "runes": 0, "cores": 0}, "log": [],
         "enemy": None, "doors": [], "rune_offer": [], "merchant": [], "first_strike": False,

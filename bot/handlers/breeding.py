@@ -18,7 +18,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Creature
-from bio_lab.repository import get_or_create_user
+from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, back_btn, back_only_keyboard, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import breeding, constants
@@ -144,7 +144,7 @@ def _parent_a_render(candidates: list, filt: str = "all", page: int = 0) -> tupl
     shown, page, total_pages = _page_slice(_filter_sort(candidates, filt), page)
     rows += [
         [btn(
-            f"{c.name} {'⭐' * c.star_level} · {constants.RARITY_LABELS[c.rarity]} · Lv{c.level}",
+            f"{creature_name(c)} {'⭐' * c.star_level} · {constants.RARITY_LABELS[c.rarity]} · Lv{c.level}",
             style=LIST, callback_data=f"brd_a:{c.id}",
         )]
         for c in shown
@@ -166,7 +166,7 @@ def _parent_b_render(parent_a, candidates: list, filt: str = "all", page: int = 
     shown, page, total_pages = _page_slice(_filter_sort(candidates, filt), page)
     rows += [
         [btn(
-            f"{c.name} {'⭐' * c.star_level} · {constants.RARITY_LABELS[c.rarity]} · Lv{c.level}",
+            f"{creature_name(c)} {'⭐' * c.star_level} · {constants.RARITY_LABELS[c.rarity]} · Lv{c.level}",
             style=LIST, callback_data=f"brd_b:{parent_a.id}:{c.id}",
         )]
         for c in shown

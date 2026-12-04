@@ -10,7 +10,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
-from bio_lab.repository import get_or_create_user
+from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import BATTLE, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from game import constants, dungeon as D, relics
@@ -484,10 +484,10 @@ def _shadow_render(v: dict, focus: int | None = None) -> tuple[str, InlineKeyboa
             nxt = r["next"]
             lines.append(f"   سطح بعد: {_E('shadow_core')} <code>{nxt['cores']}</code> هسته · 💰 <code>{nxt['coins']:,}</code> طلا")
             if focus == c.id:
-                rows.append([btn(f"تأیید: {c.name} ← {shadow.LEVEL_NAMES[r['level'] + 1]}", emoji_key="btn_confirm",
+                rows.append([btn(f"تأیید: {creature_name(c)} ← {shadow.LEVEL_NAMES[r['level'] + 1]}", emoji_key="btn_confirm",
                                  style=CONFIRM, callback_data=f"dg:shok:{c.id}")])
             else:
-                rows.append([btn(f"{c.name} ← {shadow.LEVEL_NAMES[r['level'] + 1]}", emoji_key="btn_shadow_form",
+                rows.append([btn(f"{creature_name(c)} ← {shadow.LEVEL_NAMES[r['level'] + 1]}", emoji_key="btn_shadow_form",
                                  style=PRIMARY, callback_data=f"dg:sha:{c.id}")])
     rows.append([back_btn("dg:home", "بازگشت به سیاه‌چال")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)

@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bio_lab.models import Creature, User
-from bio_lab.repository import lock_row
+from bio_lab.repository import creature_name, lock_row
 from game import constants
 
 
@@ -34,7 +34,7 @@ class CreatureBusyError(GameError):
         self.creature_name = creature.name
         self.status = status
         self.freeable = freeable
-        super().__init__(f"«{creature.name}» الان مشغوله ({status}) — اول آزادش کن.")
+        super().__init__(f"«{creature_name(creature)}» الان مشغوله ({status}) — اول آزادش کن.")
 
 
 def effective_stats(creature: Creature, equipped_items: list | None = None) -> dict[str, float]:

@@ -18,6 +18,7 @@ the active creature can't be put to work.
 from __future__ import annotations
 
 from bio_lab.models import BreedingJob, Building, Creature, CreatureAssignment, DispatchMission, User
+from bio_lab.repository import creature_name
 from game import constants
 from game.creature import GameError
 
@@ -129,7 +130,7 @@ def assert_free(user: User, creature: Creature, *, for_action: str) -> None:
         raise GameError(
             f"موجود فعالت رو نمی‌تونی {for_action}. اول یکی دیگه رو پیش‌فرض کن."
         )
-    raise GameError(f"«{creature.name}» الان مشغوله ({status}) — نمی‌تونی {for_action}.")
+    raise GameError(f"«{creature_name(creature)}» الان مشغوله ({status}) — نمی‌تونی {for_action}.")
 
 
 def assign(user: User, building: Building, creature: Creature) -> None:

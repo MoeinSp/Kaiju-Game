@@ -6,6 +6,7 @@ except render_battle_card, which reads what attach_player_names prepared."""
 import random
 
 from bio_lab.models import Creature, InteractiveBattle
+from bio_lab.repository import creature_name
 from game import constants
 from game.combat import Fighter, _defense_mods, _try_revive, build_fighter, strike, tick_bleed
 from game.creature import GameError, battle_stats, effective_stats
@@ -167,7 +168,7 @@ def advance_turn(battle: InteractiveBattle) -> list[str]:
         state[other] = {**(state.get(other) or {}), "guard": True}   # one lost turn, never two running
         battle.perk_state = state
         creature = _creature(battle, other)
-        return [f"{get_emoji('element_electric')} {creature.name} هنوز برق‌گرفته‌ست و این نوبت رو از دست داد!"]
+        return [f"{get_emoji('element_electric')} {creature_name(creature)} هنوز برق‌گرفته‌ست و این نوبت رو از دست داد!"]
     battle.turn = other
     return []
 
@@ -202,7 +203,7 @@ def render_battle_card(battle: InteractiveBattle) -> str:
 
     def who(side: str) -> str:
         creature = battle.creature_a if side == "a" else battle.creature_b
-        return f"{creature.name} ({names[side]})" if names.get(side) else creature.name
+        return f"{creature_name(creature)} ({names[side]})" if names.get(side) else creature_name(creature)
 
     lines = [
         f"{get_emoji('battle')} <b>نبرد زنده</b>",

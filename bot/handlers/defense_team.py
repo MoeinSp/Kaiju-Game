@@ -9,7 +9,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from bio_lab.models import Creature
-from bio_lab.repository import get_or_create_user
+from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import LIST, NAV, PRIMARY, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from django.db import transaction
@@ -43,7 +43,7 @@ def _render(view: dict, filt: str = "all", page: int = 0) -> tuple[str, InlineKe
     lines = [f"🛡 <b>تیم دفاع</b>  (دفاع در آرنا و اتک گروه)", _DIV]
     if view["members"]:
         for c, power in view["members"]:
-            lines.append(f"• <b>{c.name}</b> · {constants.element_label(c.element)} · 💪 <code>{power:,}</code>")
+            lines.append(f"• <b>{creature_name(c)}</b> · {constants.element_label(c.element)} · 💪 <code>{power:,}</code>")
     else:
         lines.append("<i>تیم دفاعت خالیه؛ فعلاً هیولای فعالت ازت دفاع می‌کنه.</i>")
     lines += [
@@ -67,7 +67,7 @@ def _render(view: dict, filt: str = "all", page: int = 0) -> tuple[str, InlineKe
         mark = f"{get_emoji('confirm')} " if on else ""
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
-            btn(f"{mark}{c.name} ({rarity_short})", style=PRIMARY if on else LIST, callback_data=f"dteam_tog:{c.id}"),
+            btn(f"{mark}{creature_name(c)} ({rarity_short})", style=PRIMARY if on else LIST, callback_data=f"dteam_tog:{c.id}"),
             btn(f"{constants.element_label(c.element)} | سطح {c.level} | {c.star_level}⭐", style=PRIMARY if on else NAV,
                 callback_data=f"dteam_tog:{c.id}"),
         ])

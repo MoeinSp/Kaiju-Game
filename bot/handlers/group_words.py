@@ -128,7 +128,7 @@ def _creature_card(user, creature, equipped, slots) -> tuple[str, InlineKeyboard
 
 def _equipment_card(user, creature, slots) -> tuple[str, InlineKeyboardMarkup]:
     div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [f"{get_emoji('diamond_box')} <b>تجهیزات {creature.name}</b>", div]
+    lines = [f"{get_emoji('diamond_box')} <b>تجهیزات {creature_name(creature)}</b>", div]
     for row in slots:
         if row["is_empty"]:
             lines.append(f"{row['label']}: <i>خالی</i>")
@@ -169,7 +169,7 @@ def _collection_card(user, creatures, page: int = 0) -> tuple[str, InlineKeyboar
     for creature in chunk:
         tag = "🟢 " if creature.is_active else ""
         lines.append(
-            f"{tag}<b>{creature.name}</b> {'⭐' * creature.star_level}\n"
+            f"{tag}<b>{creature_name(creature)}</b> {'⭐' * creature.star_level}\n"
             f"  ▫️ رده: <b>{constants.RARITY_LABELS[creature.rarity]}</b>\n"
             f"  ▫️ سطح: <code>{creature.level}</code>"
         )
@@ -202,14 +202,14 @@ def _select_card(user, creatures, powers) -> tuple[str, InlineKeyboardMarkup]:
     for c in creatures[:8]:
         active = c.is_active
         lines.append(
-            f"{'🟢 ' if active else ''}<b>{c.name}</b> {'⭐' * c.star_level}\n"
+            f"{'🟢 ' if active else ''}<b>{creature_name(c)}</b> {'⭐' * c.star_level}\n"
             f"  ▫️ رده: <b>{constants.RARITY_LABELS[c.rarity]}</b>\n"
             f"  ▫️ سطح: <code>{c.level}</code>\n"
             f"  ▫️ قدرت: <code>{powers.get(c.id, 0):,}</code>"
         )
         if not active:
             rows.append([btn(
-                f"فعال‌سازی {c.name}",
+                f"فعال‌سازی {creature_name(c)}",
                 emoji_key="btn_confirm", style=CONFIRM,
                 callback_data=_act("setactive", user.id, str(c.id)),
             )])
