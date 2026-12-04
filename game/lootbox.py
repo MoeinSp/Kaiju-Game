@@ -63,14 +63,16 @@ def _side_prize(cfg: dict, tier: str) -> dict:
     prizes = cfg["side_prizes"]
     key = random.choices(list(prizes), weights=list(prizes.values()), k=1)[0]
     if key == "coins":
-        lo, hi = constants.BIOCRATE_SIDE_GOLD
+        lo, hi = cfg.get("gold_range", constants.BIOCRATE_SIDE_GOLD)
         amount = max(10, int(round(cfg["gold"] * random.uniform(lo, hi), -1)))
     elif key == "dna":
-        lo, hi = constants.BIOCRATE_SIDE_DNA
+        lo, hi = cfg.get("dna_range", constants.BIOCRATE_SIDE_DNA)
         amount = max(1, int(round(cfg["dna"] * random.uniform(lo, hi))))
     elif key == "dust":
         amount = random.randint(*cfg.get("dust", (2, 6)))
-    else:  # ticket / shards
+    elif key == "shards":
+        amount = random.randint(*cfg.get("shards", (1, 1)))
+    else:  # ticket
         amount = 1
     return {"kind": "prize", "prize": key, "amount": amount, "rarity": "common", "tier": tier}
 

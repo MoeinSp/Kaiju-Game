@@ -200,7 +200,8 @@
           html += d.gold.map(function (t) {
             var c1 = t.cost["1"], c10 = t.cost["10"];
             function price(c) {
-              return c.paid ? K.amounts({ coins: c.gold, dna: c.dna }, " ") + (c.from_tickets ? ' <span class="t-good b">' + K.ic("ticket") + " " + K.n(c.from_tickets) + "</span>" : "")
+              // short numbers in the pill: the 5x box costs 500K + 12K for ten and wrapped onto two lines
+              return c.paid ? '<span class="t-coin b">' + K.ic("coin") + " " + K.tiny(c.gold) + '</span> <span class="t-dna b">' + K.ic("dna") + " " + K.tiny(c.dna) + "</span>" + (c.from_tickets ? ' <span class="t-good b">' + K.ic("ticket") + " " + K.n(c.from_tickets) + "</span>" : "")
                             : '<span class="t-good b">' + K.ic("ticket") + " " + K.n(c.from_tickets) + " بلیط</span>";
             }
             return '<div class="panel pad shb-box t-' + t.tier + '"><div class="flex"><span class="ico-box lg">' + K.ic("box") + '</span><div class="grow"><div class="b">' + K.esc(t.label) + "</div>" +

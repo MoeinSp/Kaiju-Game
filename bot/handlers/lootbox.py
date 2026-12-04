@@ -99,12 +99,14 @@ def _side_prize_lines(cfg: dict) -> list[str]:
         return []
     share = 1 - cfg["creature_chance"] - cfg.get("equip_chance", 1.0)
     total = sum(side.values())
-    lo, hi = constants.BIOCRATE_SIDE_GOLD
-    dlo, dhi = constants.BIOCRATE_SIDE_DNA
+    lo, hi = cfg.get("gold_range", constants.BIOCRATE_SIDE_GOLD)
+    dlo, dhi = cfg.get("dna_range", constants.BIOCRATE_SIDE_DNA)
+    slo, shi = cfg.get("shards", (1, 1))
     amounts = {
         "coins": f"{int(cfg['gold'] * lo):,} تا {int(cfg['gold'] * hi):,}",
         "dna": f"{int(cfg['dna'] * dlo):,} تا {int(cfg['dna'] * dhi):,}",
-        "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))), "shards": "1", "ticket": "1",
+        "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))),
+        "shards": f"{slo} تا {shi}" if shi > slo else str(slo), "ticket": "1",
     }
     lines = ["", f"{get_emoji('gift')} <b>جایزه‌ی فرعی</b> (مجموعاً <code>{share * 100:g}٪</code>):"]
     for key, weight in side.items():

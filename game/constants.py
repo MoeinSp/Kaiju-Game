@@ -800,7 +800,7 @@ BIOCRATE_TIERS = {
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
         "equip_chance": 0.50,
         "side_prizes": {"coins": 62, "dna": 30, "dust": 5, "ticket": 3},
-        "dust": (2, 6),
+        "dust": (1, 3),   # per gold the cheap box must not out-dust the big ones
     },
     "rare": {
         "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 120,
@@ -824,6 +824,21 @@ BIOCRATE_TIERS = {
         "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
         "dust": (10, 25),
     },
+    # owner 2026-12-04: 5x the epic box, and its prizes 10-20% better ON TOP of the price:
+    # more creatures (22% vs 18%), legendary/mythic odds x1.2 for creature and gear, and
+    # side prizes from wider ranges (gold avg 1.7x the price vs 1.4x; dust/shards x1.2 per gold)
+    "legendary": {
+        "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 1200,
+        "creature_chance": 0.22,
+        "weights": {"common": 36, "rare": 46.8, "epic": 10.4, "legendary": 4.8, "mythic": 2.0},
+        "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
+        "equip_chance": 0.38,
+        "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
+        "gold_range": (0.8, 2.6),
+        "dna_range": (0.5, 1.3),
+        "dust": (60, 150),
+        "shards": (4, 8),
+    },
 }
 # Side prizes (owner 2026-12-04): the boxes gave ~90% junk gear. Now creature as before,
 # `equip_chance` gear, the rest one of `side_prizes` (weights). Gold = box price × 0.6..2.2,
@@ -834,7 +849,7 @@ BIOCRATE_SIDE_GOLD = (0.6, 2.2)
 BIOCRATE_SIDE_DNA = (0.4, 1.2)
 # «ذوب ضعیف‌ها» under a box result melts only these rarities of the pieces just opened
 BIOCRATE_QUICK_MELT = ("common", "rare", "epic")
-BIOCRATE_TIER_ORDER = ["basic", "rare", "epic"]
+BIOCRATE_TIER_ORDER = ["basic", "rare", "epic", "legendary"]
 
 FUSION_GOLD_COST = 120  # legacy floor / fallback; real cost is fusion_cost() below
 # Fusion is a major power spike (a strictly-stronger, higher-star creature), so its

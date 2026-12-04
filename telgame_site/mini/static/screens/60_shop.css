@@ -6,7 +6,7 @@
 .shb-box { margin-bottom: 10px; position: relative; overflow: hidden; }
 .shb-box::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--bc, var(--line-2)); }
 .shb-box .ico-box { color: var(--bc, var(--accent)); }
-.shb-box.t-basic { --bc: var(--common); } .shb-box.t-rare { --bc: var(--rare); } .shb-box.t-epic { --bc: var(--epic); }
+.shb-box.t-basic { --bc: var(--common); } .shb-box.t-rare { --bc: var(--rare); } .shb-box.t-epic { --bc: var(--epic); } .shb-box.t-legendary { --bc: var(--legendary); }
 .shb-box.d-bronze { --bc: #d58a4f; } .shb-box.d-silver { --bc: #c8d3e6; } .shb-box.d-gold { --bc: var(--gold); }
 .shb-box.d-legendary { --bc: var(--legendary); } .shb-box.d-mythic { --bc: var(--mythic); }
 .shb-box.free { border-color: rgba(53,212,138,.45); box-shadow: 0 0 22px rgba(53,212,138,.12) inset; }
@@ -14,7 +14,7 @@
 .shb-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .shb-acts .btn { height: auto; min-height: 54px; padding: 7px 8px; flex-direction: column; gap: 2px; white-space: normal; }
 .shb-price { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: rgba(0,0,0,.24); }
-.shb-price .b, .shb-price span { color: inherit; } .shb-price svg { width: 13px; height: 13px; }
+.shb-price .b, .shb-price span { color: inherit; white-space: nowrap; } .shb-price svg { width: 13px; height: 13px; }
 .btn.primary .shb-price, .btn.gold .shb-price, .btn.good .shb-price { background: rgba(0,0,0,.16); }
 
 .shb-rv { text-align: center; padding: 26px 16px 4px; min-height: 250px; }
@@ -182,3 +182,5 @@
 .shb-melt .shb-price { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; opacity: .85; }
 .shb-melt .shb-price svg { width: 14px; height: 14px; }
 .shb-mnote { text-align: center; margin: 6px 0 0; } .shb-melted { margin-top: 14px; }
+.shb-acts .btn { min-width: 0; }
+@media (max-width: 360px) { .shb-price { gap: 3px; padding: 1px 6px; font-size: 11px; } .shb-price svg { width: 11px; height: 11px; } }

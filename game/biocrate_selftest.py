@@ -46,6 +46,9 @@ def _user(**kw):
     return User.objects.create(**d)
 
 
+RET: dict[str, float] = {}
+
+
 def test_odds_and_value():
     print("\n== odds / average value (simulated, no DB) ==")
     rng_state = random.getstate()
@@ -67,9 +70,18 @@ def test_odds_and_value():
         ticket = side * cfg["side_prizes"].get("ticket", 0) / sum(cfg["side_prizes"].values()) * cfg["gold"]
         back = (per_box_gold + gear_val + ticket) / cfg["gold"]
         _ok(f"{tier}: return {back * 100:.0f}% of the price (< 60%)", 0.3 < back < 0.6)
-        _ok(f"{tier}: dust tiny ({side * dust / n:.2f}/box)", side * dust / n < 1.0)
-        _ok(f"{tier}: shards tiny ({side * shards / n * 100:.2f}%/box)", side * shards / n < 0.006)
+        per10k = 10000 / cfg["gold"]   # rich players buy by gold, not by box count
+        _ok(f"{tier}: dust tiny ({side * dust / n:.2f}/box)", side * dust / n * per10k < 1.0)
+        _ok(f"{tier}: shards tiny ({side * shards / n * 100:.2f}%/box)", side * shards / n * per10k < 0.006)
+        RET[tier] = back
     random.setstate(rng_state)
+    lift = RET["legendary"] / RET["epic"] - 1
+    _ok(f"5x box returns {lift * 100:.0f}% more per gold than epic (10-20%)", 0.08 <= lift <= 0.25)
+    e, l = constants.BIOCRATE_TIERS["epic"], constants.BIOCRATE_TIERS["legendary"]
+    _ok("5x box price", l["gold"] == 5 * e["gold"] and l["dna"] == 5 * e["dna"])
+    hi = lambda c, w: c * (w["legendary"] + w["mythic"]) / sum(w.values())  # noqa: E731
+    cl = hi(l["creature_chance"], l["weights"]) / hi(e["creature_chance"], e["weights"]) - 1
+    _ok(f"legendary+mythic creature odds +{cl * 100:.0f}%", 0.1 <= cl <= 0.6)
 
 
 def test_open_and_grant():
