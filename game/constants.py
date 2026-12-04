@@ -1943,12 +1943,18 @@ def forge_cost(item_level: int, rarity: str) -> int:
 EQUIP_HIGH_LEVEL_GOLD = {26: 35_000, 27: 45_000, 28: 55_000, 29: 65_000, 30: 75_000}
 
 
+def high_level_gold(target_level: int, rarity: str) -> int:
+    """Gold for one +26…+30 attempt on ANY path (forge, duplicate, same-slot fusion) — 0 below.
+    One price for all three, or fusion with spare mythics would skip the gold entirely."""
+    high = EQUIP_HIGH_LEVEL_GOLD.get(target_level)
+    if not high:
+        return 0
+    return round(high * FORGE_RARITY_COST_MULT.get(rarity, 1.0) / FORGE_RARITY_COST_MULT["mythic"])
+
+
 def equip_forge_gold(item_level: int, rarity: str) -> int:
     """Gold for one forge attempt from `item_level` to the next level (non-ascended gear)."""
-    high = EQUIP_HIGH_LEVEL_GOLD.get(item_level + 1)
-    if high:
-        return round(high * FORGE_RARITY_COST_MULT.get(rarity, 1.0) / FORGE_RARITY_COST_MULT["mythic"])
-    return forge_cost(item_level, rarity)
+    return high_level_gold(item_level + 1, rarity) or forge_cost(item_level, rarity)
 
 
 def forge_fail_chance(target_level: int) -> float:

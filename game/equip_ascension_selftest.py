@@ -431,6 +431,27 @@ def test_level_30():
     _ok("mythic +27 lifts 40", constants.gear_cap_bonus([g("mythic", 27)]) == 40)
     _ok("legendary +30 lifts nothing", constants.gear_cap_bonus([g("legendary", 30)]) == 0)
     _ok("titan +1 (200) > mythic +30 (100)", constants.gear_cap_bonus([g("titan", 1)]) > constants.gear_cap_bonus([g("mythic", 30)]))
+    # the same +26..30 gold on the duplicate and same-slot fusion paths (fusion used to be free)
+    import random as _r
+    from game.equipment import fuse_equipment, upgrade_preview, fuse_gold
+    forge_mats.add(user, star_shards=500)
+    tgt = _gear(user, rarity="mythic", level=25, name="هدف")
+    _ok("duplicate path +26 costs 35K", upgrade_preview(tgt)["gold"] == 35_000)
+    _ok("fusion +26 costs 35K", fuse_gold(tgt) == 35_000)
+    sac = _gear(user, rarity="mythic", level=10, name="قربانی")
+    user.refresh_from_db(); before = user.coins
+    fuse_equipment(user, tgt.id, sac.id, rng=_r.Random(1))
+    user.refresh_from_db()
+    _ok("fusion roll took 35K", before - user.coins == 35_000)
+    user.coins = 100; user.save(update_fields=["coins"])
+    tgt.refresh_from_db()
+    sac2 = _gear(user, rarity="mythic", level=10, name="قربانی۲")
+    try:
+        fuse_equipment(user, tgt.id, sac2.id)
+        _ok("fusion refuses without gold", False)
+    except GameError:
+        _ok("fusion refuses without gold", Equipment.objects.filter(id=sac2.id).exists())
+    _ok("+25 fusion still free", fuse_gold(_gear(user, rarity="mythic", level=24)) == 0)
     _wipe()
 
 

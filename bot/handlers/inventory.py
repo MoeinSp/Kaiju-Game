@@ -746,6 +746,11 @@ def _efuse_pick_render(target, scored, selected: set[int]) -> tuple[str, InlineK
         "<blockquote>تجهیزات قربانی را <b>تیک بزن</b> — هر کدام یک شانس جدا برای <code>+۱</code> سطح است.\n"
         "<i>قربانی هرچه نایاب‌تر باشد، شانس موفقیت بیشتر است. در هر صورت قربانی مصرف می‌شود.</i></blockquote>"
     )
+    from game.equipment import fuse_gold
+
+    gold = fuse_gold(target)
+    if gold:
+        text += f"\n💰 هر تلاش برای <code>+{target.level + 1}</code>: <code>{gold:,}</code> طلا"
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -833,6 +838,8 @@ async def efuse_multi_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     )
     if result["capped"]:
         head += "\n<i>به سقف فعلی آهنگری رسید — برای بالاتر، ⚒ آهنگری را ارتقا دهید.</i>"
+    if result.get("gold_short"):
+        head += "\n<i>طلا تموم شد — بقیه‌ی انتخاب‌ها دست‌نخورده موندن.</i>"
     await safe_edit_message_text(
         query,
         f"{head}\n\n{_item_line(target)}",

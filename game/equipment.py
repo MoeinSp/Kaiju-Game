@@ -283,7 +283,7 @@ def upgrade_preview(item: Equipment) -> dict:
     target = item.level + 1
     return {
         "target_level": target,
-        "gold": constants.EQUIPMENT_UPGRADE_GOLD_COST * item.level,
+        "gold": constants.high_level_gold(target, item.rarity) or constants.EQUIPMENT_UPGRADE_GOLD_COST * item.level,
         "shards": constants.hard_upgrade_shard_cost(target),
         "fail_chance": constants.hard_upgrade_fail_chance(target),
     }
@@ -361,6 +361,11 @@ def _fuse_fail_chance(target: Equipment, sacrifice: Equipment) -> float:
     return max(0.03, min(0.6, chance))
 
 
+def fuse_gold(target: Equipment) -> int:
+    """Gold of one same-slot fusion roll on `target` (0 up to +25)."""
+    return constants.high_level_gold(target.level + 1, target.rarity)
+
+
 @transaction.atomic
 def fuse_equipment(user: User, target_id: int, sacrifice_id: int, *, rng: random.Random | None = None) -> dict:
     """Sacrifice a SAME-SLOT item (sword into sword) to try to raise another by one
@@ -396,8 +401,17 @@ def fuse_equipment(user: User, target_id: int, sacrifice_id: int, *, rng: random
     hard_fail = constants.hard_upgrade_fail_chance(target_level)
     fuse_fail = _fuse_fail_chance(target, sacrifice)
     fail_chance = max(fuse_fail, hard_fail)
+    gold = fuse_gold(target)          # +26…+30: the same gold an attempt as the forge
+    if gold and user.coins < gold:
+        raise InsufficientGoldError(
+            f"طلا کافی نداری! هر تلاش برای +{target_level} <b>{gold:,}</b> طلا می‌خواد (الان {user.coins:,} داری).",
+            need=gold, have=user.coins,
+        )
     if shards:
         forge_mats.spend(user, star_shards=shards)
+    if gold:
+        user.coins -= gold
+        user.save(update_fields=["coins"])
 
     if hard_fail and rng.random() < hard_fail:
         # hard-tier failure: shards burned, sacrifice AND target stay
@@ -428,6 +442,7 @@ def fuse_equipment_many(user: User, target_id: int, sacrifice_ids: list[int]) ->
     successes = 0
     fails = 0
     consumed = 0
+    gold_short = False
     target = Equipment.objects.filter(id=target_id, owner=user).first()
     if target is None:
         raise GameError("این تجهیزات پیدا نشد.")
@@ -441,7 +456,13 @@ def fuse_equipment_many(user: User, target_id: int, sacrifice_ids: list[int]) ->
         sacrifice = Equipment.objects.filter(id=sac_id, owner=user, slot=target.slot).first()
         if sacrifice is None:
             continue
-        result = fuse_equipment(user, target_id, sac_id)
+        try:
+            result = fuse_equipment(user, target_id, sac_id)
+        except InsufficientGoldError:
+            if consumed == 0:
+                raise
+            gold_short = True     # the rolls already made stay; the rest of the picks are kept
+            break
         consumed += 1
         if result["success"]:
             successes += 1
@@ -457,6 +478,7 @@ def fuse_equipment_many(user: User, target_id: int, sacrifice_ids: list[int]) ->
         "consumed": consumed,
         "new_level": target.level,
         "capped": target.level >= cap,
+        "gold_short": gold_short,
     }
 
 
