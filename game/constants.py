@@ -847,8 +847,10 @@ BIOCRATE_TIERS = {
 # reason. Average return ~40-50% of the price, so buying boxes can never make gold.
 BIOCRATE_SIDE_GOLD = (0.6, 2.2)
 BIOCRATE_SIDE_DNA = (0.4, 1.2)
-# «ذوب ضعیف‌ها» under a box result melts only these rarities of the pieces just opened
-BIOCRATE_QUICK_MELT = ("common", "rare", "epic")
+# «ذوب تجهیزات» under a box result (owner 2026-12-04): a tick list of the pieces just opened,
+# these rarities ticked by default, mythic listed but unticked; shown from lab level 10
+BIOCRATE_QUICK_MELT = ("common", "rare", "epic", "legendary")
+BIOCRATE_MELT_MIN_LAB = 10
 BIOCRATE_TIER_ORDER = ["basic", "rare", "epic", "legendary"]
 
 FUSION_GOLD_COST = 120  # legacy floor / fallback; real cost is fusion_cost() below

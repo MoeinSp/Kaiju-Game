@@ -54,6 +54,7 @@ def me(request, user):
         "subscription": sub.get("tier_name") if sub.get("is_active") else None,
         "active": creature_dict(active) if active else None,
         "badges": hub_badges(user),
+        "coach": list(user.coach_seen or []),   # coach marks already shown (05_fx.js K.coach)
     }
     # the label tables are written into the shell page; the app asks for `?meta=0`. They stay
     # the default so a copy of the app that was opened before a deploy keeps working.
@@ -160,8 +161,24 @@ def client_error(request, user, data):
     return {"ok": True}
 
 
+@endpoint("POST")
+def coach_seen(request, user, data):
+    """Remember that a coach mark («راهنما») was shown, so it never comes back on any device."""
+    import re
+
+    key = str(data.get("key") or "")[:40]
+    if not re.fullmatch(r"[a-z0-9_]{1,40}", key):
+        return {"ok": False}
+    seen = list(user.coach_seen or [])
+    if key not in seen and len(seen) < 100:
+        seen.append(key)
+        User.objects.filter(pk=user.pk).update(coach_seen=seen)
+    return {"ok": True}
+
+
 routes = [
     ("me/", me),
+    ("coach/", coach_seen),
     ("client_error/", client_error),
     ("creatures/", creatures),
     ("equipment/", equipment),

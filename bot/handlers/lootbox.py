@@ -78,10 +78,13 @@ async def biocrate_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 def _biocrate_open_sync(tg_user, tier, count):
+    from game.equipment import melt_unlocked
     from game.lootbox import open_biocrate_batch
 
     user, _ = get_or_create_user(tg_user)
-    return open_biocrate_batch(user, tier, count)
+    summary = open_biocrate_batch(user, tier, count)
+    summary["melt_ok"] = melt_unlocked(user)
+    return summary
 
 
 def _user_tickets_sync(tg_user):
@@ -114,16 +117,35 @@ def _side_prize_lines(cfg: dict) -> list[str]:
     return lines
 
 
-def _quick_melt_row(context, rolls) -> list | None:
-    """«ذوب ضعیف‌ها (N)» under a box result — ids live in user_data, not in callback_data."""
-    from game.equipment import quick_melt_ids
+def _quick_melt_row(context, summary: dict) -> list | None:
+    """«🔥 ذوب تجهیزات (N)» under a box result (from lab level 10). The pieces and the ticks live in
+    user_data — callback_data is too short for ids. N = pieces ticked by default."""
+    from game.equipment import melt_choices
 
-    ids = quick_melt_ids(rolls)
-    if not ids:
+    items = melt_choices(summary["rolls"]) if summary.get("melt_ok") else []
+    if not items:
         context.user_data.pop("bc_melt", None)
         return None
-    context.user_data["bc_melt"] = ids
-    return [btn(f"ذوب ضعیف‌ها ({len(ids)})", emoji_key="btn_forge", style=SHOP, callback_data="bc_melt")]
+    import secrets
+
+    tok = secrets.token_hex(3)   # ties the list to THIS message (a group card can be pressed by anyone)
+    context.user_data["bc_melt"] = {"tok": tok, "items": items, "sel": [d["id"] for d in items if d["on"]]}
+    return [btn(f"ذوب تجهیزات ({len(items)})", emoji_key="btn_forge", style=SHOP, callback_data=f"bc_melt:{tok}")]
+
+
+def _melt_pick_markup(state: dict) -> InlineKeyboardMarkup:
+    sel = set(state["sel"])
+    rows = []
+    for i, d in enumerate(state["items"][:20]):
+        mark = "✅" if d["id"] in sel else "⬜"
+        lvl = f" +{d['level']}" if d["level"] > 1 else ""
+        rows.append([InlineKeyboardButton(
+            f"{mark} {d['name']}{lvl} · {constants.EQUIP_RARITY_LABELS.get(d['rarity'], d['rarity'])}",
+            callback_data=f"bc_mt:{state['tok']}:{i}")])
+    dust = sum(d["dust"] for d in state["items"] if d["id"] in sel)
+    rows.append([btn(f"ذوب {len(sel)} تا · {dust:,} خاکه", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"bc_mdo:{state['tok']}")])
+    rows.append([back_btn(f"bc_mback:{state['tok']}", "بازگشت")])
+    return InlineKeyboardMarkup(rows)
 
 
 def _quick_melt_sync(tg_user, ids):
@@ -133,26 +155,69 @@ def _quick_melt_sync(tg_user, ids):
     return melt_selected(user, ids)
 
 
+async def _melt_restore(query, state: dict, drop_melt: bool) -> None:
+    base = state.get("base")
+    if not base:
+        return
+    rows = [[InlineKeyboardButton.de_json(b, query.get_bot()) for b in row] for row in base]
+    if drop_melt:
+        rows = [row for row in rows if not any(str(b.callback_data or "").startswith("bc_melt:") for b in row)]
+    try:
+        await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
+    except Exception:
+        pass
+
+
 async def biocrate_melt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Melt the common / rare / epic gear of the box opening this button sits under."""
+    """«ذوب تجهیزات» tick list under a genetic-box result: bc_melt opens it, bc_mt:i ticks,
+    bc_mdo melts the ticked pieces, bc_mback goes back to the result buttons."""
     query = update.callback_query
-    ids = context.user_data.pop("bc_melt", None)
-    if not ids:
-        await query.answer("چیزی برای ذوب نمونده.", show_alert=True)
+    state = context.user_data.get("bc_melt")
+    parts = query.data.split(":")
+    if not state or len(parts) < 2 or parts[1] != state.get("tok"):
+        await query.answer("این لیست مال تو نیست یا قبلاً ذوب شده.", show_alert=True)
+        return
+    data = parts[0]
+    if data == "bc_melt":
+        markup = query.message.reply_markup if query.message else None
+        if markup:
+            state["base"] = [[b.to_dict() for b in row] for row in markup.inline_keyboard]
+        await query.answer()
+    elif data == "bc_mt":
+        i = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else -1
+        if 0 <= i < len(state["items"]):
+            iid = state["items"][i]["id"]
+            if iid in state["sel"]:
+                state["sel"].remove(iid)
+            else:
+                state["sel"].append(iid)
+        await query.answer()
+    elif data == "bc_mback":
+        await query.answer()
+        await _melt_restore(query, state, drop_melt=False)
+        return
+    elif data == "bc_mdo":
+        if not state["sel"]:
+            await query.answer("هیچ تجهیزی تیک نخورده.", show_alert=True)
+            return
+        try:
+            res = await run_db(_quick_melt_sync, update.effective_user, list(state["sel"]))
+        except GameError as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+            return
+        context.user_data.pop("bc_melt", None)
+        msg = f"🔥 {res['count']} تجهیز ذوب شد ← {res['dust']:,} خاکه‌ی فلز"
+        if res.get("shards"):
+            msg += f" و {res['shards']} خرده‌ی ستاره"
+        if res.get("mythic_skipped"):
+            msg += f" ({res['mythic_skipped']} اساطیری به خاطر سقف روزانه موند)"
+        await query.answer(msg, show_alert=True)
+        await _melt_restore(query, state, drop_melt=True)
         return
     try:
-        res = await run_db(_quick_melt_sync, update.effective_user, ids)
-    except GameError as exc:
-        await query.answer(alert_text(exc), show_alert=True)
-        return
-    await query.answer(f"🔥 {res['count']} تجهیز ذوب شد ← {res['dust']:,} خاکه‌ی فلز", show_alert=True)
-    markup = query.message.reply_markup if query.message else None
-    if markup:
-        rows = [row for row in markup.inline_keyboard if not any(b.callback_data == "bc_melt" for b in row)]
-        try:
-            await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
-        except Exception:
-            pass
+        await query.edit_message_reply_markup(_melt_pick_markup(state))
+    except Exception:
+        pass
 
 
 def _biocrate_detail_text(tier: str) -> str:
@@ -255,7 +320,7 @@ async def biocrate_open_callback(update: Update, context: ContextTypes.DEFAULT_T
         if photo is None:
             from game.media import get_feature_image_path
             photo = get_feature_image_path("biocrate")
-    melt_row = _quick_melt_row(context, summary["rolls"])
+    melt_row = _quick_melt_row(context, summary)
     if melt_row:
         keyboard = InlineKeyboardMarkup([melt_row] + list(keyboard.inline_keyboard))
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
@@ -558,7 +623,7 @@ def register(application) -> None:
     application.add_handler(CommandHandler("biocrate", biocrate_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(biocrate_pick_callback, pattern=r"^bc_pick:"))
     application.add_handler(CallbackQueryHandler(biocrate_open_callback, pattern=r"^bc_open:"))
-    application.add_handler(CallbackQueryHandler(biocrate_melt_callback, pattern=r"^bc_melt$"))
+    application.add_handler(CallbackQueryHandler(biocrate_melt_callback, pattern=r"^(bc_melt|bc_mt|bc_mdo|bc_mback):"))
     application.add_handler(CommandHandler("diamondbox", diamond_box_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(diamond_box_pick_callback, pattern=r"^dbox_pick:"))
     application.add_handler(CallbackQueryHandler(diamond_box_buy_callback, pattern=r"^dbox_buy:"))

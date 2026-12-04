@@ -153,6 +153,50 @@
     }
     return html + payLine(r);
   }
+  /* «ذوب تجهیزات» (from lab level 10; the API sends melt only then): a tick list of the gear this
+     opening gave. Common..legendary come ticked, mythic is listed unticked. toast/confirm escape
+     their text, so plain numbers there (never K.n, which returns HTML). */
+  function plain(n) { return Number(n || 0).toLocaleString("en-US"); }
+  function meltHtml(items, mythicDaily) {
+    return '<div class="shb-mlt"><div class="shb-mlt-h">' + K.ic("furnace") + "<b>ذوب تجهیزات</b>" +
+      '<span class="xs muted">تیک‌دارها ذوب می‌شن</span></div>' +
+      items.map(function (d, i) {
+        return '<label class="shb-mrow c-' + d.rarity + '"><input type="checkbox" data-mi="' + i + '"' + (d.on ? " checked" : "") + ">" +
+          '<span class="bx">' + K.ic("check") + "</span>" +
+          '<span class="nm cut">' + K.esc(d.name) + (d.level > 1 ? ' <span class="num" dir="ltr">+' + d.level + "</span>" : "") + "</span>" +
+          '<span class="rl">' + K.esc(K.rarLabel(d.rarity)) + "</span>" +
+          '<span class="ds num">' + K.ic("mdust") + d.dust + "</span></label>";
+      }).join("") +
+      (items.some(function (d) { return d.rarity === "mythic"; })
+        ? '<p class="xs muted shb-mnote">اساطیری‌ها تیک نخوردن؛ اگه خواستی تیک بزن. هر اساطیری یه خرده‌ی ستاره هم می‌ده (روزی حداکثر ' + K.n(mythicDaily || 10) + " تا).</p>" : "") +
+      '<button class="btn block shb-melt" data-melt></button></div>';
+  }
+  function meltWire(stage, items) {
+    var wrap = stage.querySelector(".shb-mlt"), mb = wrap.querySelector("[data-melt]");
+    function picked() {
+      return items.filter(function (d, i) { var c = wrap.querySelector('[data-mi="' + i + '"]'); return c && c.checked; });
+    }
+    function paint() {
+      var p = picked(), dust = p.reduce(function (a, d) { return a + d.dust; }, 0);
+      mb.disabled = !p.length;
+      mb.innerHTML = K.ic("furnace") + 'ذوب تجهیزات <span class="num">(' + K.n(p.length) + ")</span>" +
+        '<span class="shb-price">' + K.ic("mdust") + " " + K.n(dust) + " خاکه</span>";
+    }
+    wrap.addEventListener("change", function () { K.haptic("tap"); paint(); });
+    paint();
+    mb.onclick = function () {
+      var p = picked();
+      if (!p.length) return;
+      K.api.post("shop/boxes/melt/", { ids: p.map(function (d) { return d.id; }) }, mb).then(function (x) {
+        var d = x.done;
+        K.invalidate("profile/equipment/", "workshop/");
+        var msg = plain(d.count) + " تجهیز ذوب شد · " + plain(d.dust) + " خاکه‌ی فلز" + (d.shards ? " · " + plain(d.shards) + " خرده‌ی ستاره" : "");
+        K.haptic("ok"); K.toast(msg, "ok");
+        wrap.outerHTML = '<div class="callout good shb-melted">' + K.ic("check") + "<span>" + K.esc(msg) +
+          (d.mythic_skipped ? " (" + plain(d.mythic_skipped) + " اساطیری به خاطر سقف روزانه موند)" : "") + "</span></div>";
+      }).catch(function () {});
+    };
+  }
   /* The reveal: a shaking crate first, then the big card (one box) or the grid (a batch). */
   function reveal(r, again) {
     var best = r.rolls[r.best] || r.rolls[0];
@@ -164,25 +208,14 @@
     setTimeout(function () {
       if (!document.body.contains(stage) || box.querySelector(".shb-rv") !== stage) return;
       stage.classList.add("done");
-      var melt = r.melt && r.melt.ids && r.melt.ids.length ? r.melt : null;
-      stage.innerHTML = '<h3 class="shb-ttl">' + title + "</h3>" + resultHtml(r) +
-        (melt ? '<button class="btn block shb-melt" data-melt>' + K.ic("furnace") + 'ذوب ضعیف‌ها <span class="num">(' + K.n(melt.ids.length) + ")</span>" +
-          '<span class="shb-price">' + K.ic("mdust") + " " + K.n(melt.dust) + " خاکه</span></button>" +
-          '<p class="xs muted shb-mnote">فقط معمولی، نایاب و حماسی‌های همین باکس؛ افسانه‌ای و اساطیری می‌مونن.</p>' : "") +
+      var melt = r.melt && r.melt.length ? r.melt : null;
+      stage.innerHTML = '<h3 class="shb-ttl">' + title + "</h3>" + resultHtml(r) + (melt ? meltHtml(melt, r.mythic_daily) : "") +
         '<div class="btns" style="margin-top:14px">' + (again ? '<button class="btn" data-again>' + K.ic("refresh") + "یکی دیگه</button>" : "") +
         '<button class="btn primary" data-close>عالیه</button></div>';
       K.haptic("ok");
       var b = stage.querySelector("[data-again]");
       if (b) b.onclick = function () { K.closeSheet(); again(); };
-      var mb = stage.querySelector("[data-melt]");
-      if (mb) mb.onclick = function () {
-        K.api.post("shop/boxes/melt/", { ids: melt.ids }, mb).then(function (x) {
-          K.invalidate("profile/equipment/", "workshop/");
-          K.haptic("ok"); K.toast(K.n(x.done.count) + " تجهیز ذوب شد · " + K.n(x.done.dust) + " خاکه‌ی فلز", "ok");
-          var note = stage.querySelector(".shb-mnote"); if (note) note.remove();
-          mb.outerHTML = '<div class="callout good shb-melted">' + K.ic("check") + "<span>" + K.n(x.done.count) + " تجهیز ذوب شد و " + K.n(x.done.dust) + " خاکه گرفتی.</span></div>";
-        }).catch(function () {});
-      };
+      if (melt) meltWire(stage, melt);
     }, 950);
   }
 

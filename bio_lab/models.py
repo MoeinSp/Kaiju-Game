@@ -187,6 +187,9 @@ class User(models.Model):
     onboarding_completed = models.BooleanField(default=False)
     # diamond-box guarantee (game/lootbox.py): opens in a row WITHOUT the box's target rarity, per tier
     box_pity = models.JSONField(default=dict, blank=True)
+    # Mini App coach marks («راهنما») already shown — server-side, so a Telegram client that
+    # wipes the web view's localStorage on every launch doesn't show them again
+    coach_seen = models.JSONField(default=list, blank=True)
 
     # Fair play in the arena (game/fairplay.py). `best_power` is a saved copy of the power of
     # the account's strongest kaiju (null = not counted yet): it only narrows a search, the

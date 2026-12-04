@@ -1,4 +1,4 @@
-"""Genetic-box side prizes + «ذوب ضعیف‌ها» checks (owner 2026-12-04).
+"""Genetic-box side prizes + «ذوب تجهیزات» checks (owner 2026-12-04).
 
 Run: python -m game.biocrate_selftest
 Deletes the users it creates. Does NOT deploy.
@@ -20,7 +20,7 @@ django.setup()
 from bio_lab.models import Equipment, User  # noqa: E402
 from game import constants, forge_mats  # noqa: E402
 from game.creature import GameError  # noqa: E402
-from game.equipment import melt_selected, quick_melt_ids, recycle_value  # noqa: E402
+from game.equipment import melt_choices, melt_selected, melt_unlocked, recycle_value  # noqa: E402
 from game.lootbox import _side_prize, open_biocrate, open_biocrate_batch  # noqa: E402
 
 UID = 9200000202
@@ -112,28 +112,51 @@ def test_open_and_grant():
 
 
 def test_quick_melt():
-    print("\n== «ذوب ضعیف‌ها» ==")
+    print("\n== «ذوب تجهیزات» tick list ==")
+    from game import lab
+
     _wipe()
-    user = _user()
+    user = _user(lab_xp=0)
     tpl = constants.EQUIPMENT_TEMPLATES["weapon"][0]
     mk = lambda r, lv=1: Equipment.objects.create(owner=user, slot="weapon", template_key=tpl, name=r, rarity=r, level=lv)  # noqa: E731
-    weak = [mk("common"), mk("rare", 3), mk("epic")]
-    leg, myth, old = mk("legendary"), mk("mythic"), mk("common")
-    rolls = [{"kind": "equipment", "rarity": e.rarity, "item": e} for e in weak + [leg, myth]] + [
+    weak = [mk("common"), mk("rare", 3), mk("epic"), mk("legendary")]
+    myth, old = mk("mythic"), mk("common")
+    rolls = [{"kind": "equipment", "rarity": e.rarity, "item": e} for e in [myth] + weak] + [
         {"kind": "prize", "prize": "coins", "amount": 100, "rarity": "common"}]
-    ids = quick_melt_ids(rolls)
-    _ok("picks common/rare/epic only", sorted(ids) == sorted(e.id for e in weak), str(ids))
+    items = melt_choices(rolls)
+    _ok("lists every piece, prizes out", len(items) == 5, str(len(items)))
+    _ok("sorted common first", [d["rarity"] for d in items][0] == "common" and items[-1]["rarity"] == "mythic")
+    on = [d["id"] for d in items if d["on"]]
+    _ok("common..legendary ticked, mythic not", sorted(on) == sorted(e.id for e in weak), str(on))
+    _ok("dust shown", all(d["dust"] == constants.melt_dust_for(d["rarity"], d["level"]) for d in items))
+    _ok("locked below lab 10", not melt_unlocked(user))
+    try:
+        melt_selected(user, on)
+        _ok("refused below lab 10", False)
+    except GameError as exc:
+        _ok("refused below lab 10", True, str(exc))
+    xp = 0
+    while lab.level_for_xp(xp) < constants.BIOCRATE_MELT_MIN_LAB:
+        xp += 500
+    User.objects.filter(pk=user.pk).update(lab_xp=xp)
+    user.refresh_from_db()
+    _ok("unlocked at lab 10", melt_unlocked(user), str(lab.lab_level(user)))
     want = sum(constants.melt_dust_for(e.rarity, e.level) for e in weak)
-    res = melt_selected(user, ids + [leg.id, myth.id])
-    _ok("melted 3", res["count"] == 3, str(res))
+    res = melt_selected(user, on, rng=random.Random(1))
+    _ok("melted the 4 ticked", res["count"] == 4, str(res))
     _ok("dust", res["dust"] == want, f"{res['dust']} vs {want}")
-    _ok("legendary/mythic kept", Equipment.objects.filter(id__in=[leg.id, myth.id]).count() == 2)
+    _ok("unticked mythic kept", Equipment.objects.filter(id=myth.id).exists())
     _ok("older bag gear untouched", Equipment.objects.filter(id=old.id).exists())
     try:
-        melt_selected(user, ids)
+        melt_selected(user, on)
         _ok("second press refused", False)
     except GameError as exc:
         _ok("second press refused", True, str(exc))
+    shards0 = forge_mats.snapshot(user)["star_shards"]
+    res = melt_selected(user, [myth.id])
+    _ok("ticked mythic melts with 1 shard", res["count"] == 1 and res["shards"] == 1, str(res))
+    _ok("shard credited", forge_mats.snapshot(user)["star_shards"] == shards0 + 1)
+    _ok("mythic counted on the daily cap", forge_mats.snapshot(user)["mythic_melts_left"] == constants.EQUIP_MELT_MYTHIC_DAILY - 1)
     _ = recycle_value
     _wipe()
 

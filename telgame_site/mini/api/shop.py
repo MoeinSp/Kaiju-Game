@@ -183,15 +183,15 @@ def box_open(request, user, data):
     count = need_int(data, "count")
     if count not in BOX_COUNTS:
         raise GameError("تعداد نامعتبره.")
-    from game.equipment import quick_melt_ids
+    from game.equipment import melt_choices, melt_unlocked
 
     summary = open_biocrate_batch(user, tier, count)
-    melt_ids = quick_melt_ids(summary["rolls"])
-    melt_dust = sum(constants.melt_dust_for(r["rarity"], r["item"].level) for r in summary["rolls"]
-                    if r.get("kind") == "equipment" and r["item"].id in melt_ids)
+    # «ذوب تجهیزات» tick list — only from lab level 10 (owner 2026-12-04)
+    melt = [dict(d, name=clean(d["name"])) for d in melt_choices(summary["rolls"])] if melt_unlocked(user) else []
     return {
         "prizes": summary.get("prizes") or {},
-        "melt": {"ids": melt_ids, "dust": melt_dust},
+        "melt": melt,
+        "mythic_daily": constants.EQUIP_MELT_MYTHIC_DAILY,
         "box": "gold", "tier": tier, "label": clean(constants.BIOCRATE_TIERS[tier]["label"]),
         "rolls": _rolls(user, summary["rolls"]), "best": _best_index(summary),
         "by_rarity": summary["by_rarity"], "opened": summary["opened"],
@@ -204,7 +204,7 @@ def box_open(request, user, data):
 
 @endpoint("POST")
 def box_melt(request, user, data):
-    """«ذوب ضعیف‌ها» under a genetic-box result (bot: bc_melt) — common/rare/epic of THAT opening."""
+    """«ذوب تجهیزات» under a genetic-box result (bot: bc_melt / bc_mdo) — the ticked pieces."""
     from game.equipment import melt_selected
 
     ids = data.get("ids")
@@ -215,7 +215,8 @@ def box_melt(request, user, data):
     except (TypeError, ValueError):
         raise GameError("شناسه‌ها نامعتبرن.")
     res = melt_selected(user, ids)
-    return {"done": {"count": res["count"], "dust": res["dust"]}, "mats": res["mats"]}
+    return {"done": {"count": res["count"], "dust": res["dust"], "shards": res["shards"],
+                     "mythic_skipped": res["mythic_skipped"]}, "mats": res["mats"]}
 
 
 @endpoint("POST")

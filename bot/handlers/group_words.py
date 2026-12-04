@@ -976,8 +976,12 @@ def _bgx_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
 def _bgx_open_sync(tg_user, tier, count):
     from game.lootbox import open_biocrate_batch
 
+    from game.equipment import melt_unlocked
+
     user, _ = get_or_create_user(tg_user)
-    return open_biocrate_batch(user, tier, count), user
+    summary = open_biocrate_batch(user, tier, count)
+    summary["melt_ok"] = melt_unlocked(user)
+    return summary, user
 
 
 def _bgx_result_card(user, tier: str, count: int, summary: dict, context=None) -> tuple[str, InlineKeyboardMarkup]:
@@ -996,7 +1000,7 @@ def _bgx_result_card(user, tier: str, count: int, summary: dict, context=None) -
     if context is not None:
         from bot.handlers.lootbox import _quick_melt_row
 
-        melt_row = _quick_melt_row(context, summary["rolls"])
+        melt_row = _quick_melt_row(context, summary)
         if melt_row:
             rows.insert(0, melt_row)
     return text, InlineKeyboardMarkup(rows)

@@ -116,8 +116,20 @@
      small card labelled «راهنما» explains it, with a «فهمیدم» button. Once per key on this device.
      Any tap closes it; a tap inside the spotlight also goes through to the element. ── */
   var coachEl = null;
-  function seen(key) { try { return localStorage.getItem("kcoach:" + key) === "1"; } catch (e) { return true; } }
-  function markSeen(key) { try { localStorage.setItem("kcoach:" + key, "1"); } catch (e) {} }
+  /* "seen" lives on the SERVER (profile/me `coach`, saved by profile/coach/): some Telegram clients
+     wipe the web view's localStorage on every launch, which brought the hints back each time.
+     localStorage stays as a fast local copy; without a loaded profile nothing is shown. */
+  function seen(key) {
+    var me = K.me;
+    if (!me || !me.coach) return true;
+    if (me.coach.indexOf(key) >= 0) return true;
+    try { return localStorage.getItem("kcoach:" + key) === "1"; } catch (e) { return false; }
+  }
+  function markSeen(key) {
+    try { localStorage.setItem("kcoach:" + key, "1"); } catch (e) {}
+    if (K.me && K.me.coach && K.me.coach.indexOf(key) < 0) K.me.coach.push(key);
+    K.api.post("profile/coach/", { key: key }, null, true).catch(function () {});
+  }
   function uncoach() {
     if (coachEl) { var el = coachEl; coachEl = null; el.classList.add("out"); setTimeout(function () { el.remove(); }, 200); }
     window.removeEventListener("scroll", uncoach, true);

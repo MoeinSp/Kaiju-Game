@@ -640,32 +640,66 @@ def melt_to_mats(user: User, group: str, *, rng: random.Random | None = None) ->
     }
 
 
-def quick_melt_ids(rolls: list[dict]) -> list[int]:
-    """Ids of the weak gear a box opening just gave (BIOCRATE_QUICK_MELT rarities)."""
-    return [r["item"].id for r in rolls
-            if r.get("kind") == "equipment" and r.get("item") is not None
-            and r["rarity"] in constants.BIOCRATE_QUICK_MELT]
+def melt_unlocked(user: User) -> bool:
+    """«ذوب تجهیزات» under a box result — from lab level BIOCRATE_MELT_MIN_LAB."""
+    from game import lab
+
+    return lab.lab_level(user) >= constants.BIOCRATE_MELT_MIN_LAB
+
+
+def melt_choices(rolls: list[dict]) -> list[dict]:
+    """The gear a box opening just gave, for the «ذوب تجهیزات» tick list: common..legendary
+    ticked, mythic listed unticked. Each with the dust it would melt for."""
+    order = {r: i for i, r in enumerate(constants.RARITY_ORDER)}
+    out = []
+    for r in rolls:
+        it = r.get("item")
+        if r.get("kind") != "equipment" or it is None or r["rarity"] in constants.EQUIP_ASCENDED_RARITIES:
+            continue
+        out.append({"id": it.id, "name": it.name, "rarity": r["rarity"], "level": it.level, "slot": it.slot,
+                    "dust": constants.melt_dust_for(r["rarity"], it.level),
+                    "on": r["rarity"] in constants.BIOCRATE_QUICK_MELT})
+    out.sort(key=lambda d: (order.get(d["rarity"], 0), d["id"]))
+    return out
 
 
 @transaction.atomic
-def melt_selected(user: User, ids: list[int]) -> dict:
-    """«ذوب ضعیف‌ها» under a genetic-box result: melt only the given pieces that are still
-    owned, unworn and of a BIOCRATE_QUICK_MELT rarity (never legendary+, never titan/cosmic)."""
+def melt_selected(user: User, ids: list[int], *, rng: random.Random | None = None) -> dict:
+    """«ذوب تجهیزات» under a genetic-box result: melt the ticked pieces that are still owned,
+    unworn and not titan/cosmic. Same yields as the furnace (legendary 20% shard, mythic 1
+    shard) and mythics count against today's EQUIP_MELT_MYTHIC_DAILY."""
     from game import forge_mats
 
+    rng = rng or random
+    if not melt_unlocked(user):
+        raise GameError(f"ذوب تجهیزات از سطح {constants.BIOCRATE_MELT_MIN_LAB} آزمایشگاه باز می‌شه.")
     ids = [int(i) for i in ids][:200]
     user = User.objects.select_for_update().get(pk=user.pk)
     rows = list(
         Equipment.objects.select_for_update()
-        .filter(owner=user, id__in=ids, equipped_on__isnull=True, rarity__in=constants.BIOCRATE_QUICK_MELT)
+        .filter(owner=user, id__in=ids, equipped_on__isnull=True)
+        .exclude(rarity__in=constants.EQUIP_ASCENDED_RARITIES)
         .values_list("id", "rarity", "level")
     )
     if not rows:
         raise GameError("این تجهیزات دیگه نیستن — یا ذوب شدن، یا پوشیدیشون.")
+    wanted_mythic = sum(1 for r in rows if r[1] == "mythic")
+    if wanted_mythic:
+        rows = _cap_mythics(rows, _mythic_melt_left(user))
+        if not rows:
+            raise GameError(
+                f"سقف ذوب اساطیری امروز پر شده — هر روز حداکثر {constants.EQUIP_MELT_MYTHIC_DAILY} تا."
+            )
+    mythic_n = sum(1 for r in rows if r[1] == "mythic")
+    legendary_n = sum(1 for r in rows if r[1] == "legendary")
     dust = sum(constants.melt_dust_for(r, lv) for _id, r, lv in rows)
+    shards = mythic_n * constants.EQUIP_MELT_MYTHIC_SHARDS + _binomial(
+        legendary_n, constants.EQUIP_MELT_LEGENDARY_SHARD_CHANCE, rng)
     Equipment.objects.filter(id__in=[r[0] for r in rows], equipped_on__isnull=True).delete()
-    forge_mats.add(user, metal_dust=dust, source="melt")
-    return {"count": len(rows), "dust": dust, "mats": forge_mats.snapshot(user)}
+    forge_mats.add(user, metal_dust=dust, star_shards=shards, source="melt")
+    forge_mats.note_mythic_melts(user, mythic_n)
+    return {"count": len(rows), "dust": dust, "shards": shards,
+            "mythic_skipped": wanted_mythic - mythic_n, "mats": forge_mats.snapshot(user)}
 
 
 def same_slot_candidates(user: User, target_id: int) -> list[Equipment]:
