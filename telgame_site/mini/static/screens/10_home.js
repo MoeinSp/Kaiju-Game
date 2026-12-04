@@ -70,8 +70,8 @@
 
   /* The active kaiju standing on a small hex plate, its name in Nastaliq on a dark plaque.
      Every kaiju card is the same 4:3 picture with the kaiju in the middle and an English caption
-     strip from 86% of its height down: .lb-pic shows the middle 64% × 8–86% of it, so the whole
-     body is in, the caption never is, and the feet land on the plate. */
+     strip from 86% of its height down: .lb-pic shows the middle 80% × 1–86% of it, so the whole
+     body is in (wide wings too), the caption never is, and the feet land on the plate. */
   var PED = '<svg viewBox="0 0 180 46" aria-hidden="true"><defs><filter id="lbPedBl"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="lbPedTop" cx="45%" cy="40%"><stop offset="0" stop-color="#2e3758"/><stop offset="1" stop-color="#121729"/></radialGradient></defs><ellipse cx="90" cy="36" rx="84" ry="9" fill="#000" opacity=".8" filter="url(#lbPedBl)"/><polygon points="166.0,16.0 128.0,27.3 128.0,34.3 166.0,23.0" fill="#232a40" stroke="#e2a42a" stroke-width="1"/><polygon points="128.0,27.3 52.0,27.3 52.0,34.3 128.0,34.3" fill="#3b4566" stroke="#e2a42a" stroke-width="1"/><polygon points="52.0,27.3 14.0,16.0 14.0,23.0 52.0,34.3" fill="#2a3150" stroke="#e2a42a" stroke-width="1"/><polygon points="166.0,16.0 128.0,27.3 52.0,27.3 14.0,16.0 52.0,4.7 128.0,4.7" fill="url(#lbPedTop)" stroke="#ffd257" stroke-width="1.8"/><polygon points="142.0,16.0 116.0,22.9 64.0,22.9 38.0,16.0 64.0,9.1 116.0,9.1" fill="none" stroke="rgba(255,210,87,.45)"/></svg>';
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
@@ -241,7 +241,7 @@
     if (el && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
   }
 
-  var MIN_PIC = 118, PIC_AR = 0.915;   // .lb-pic is var(--pic) wide and PIC_AR × that tall
+  var MIN_PIC = 118, PIC_AR = 0.8;   // .lb-pic is var(--pic) wide and PIC_AR × that tall
   function fitPic(lb, minPic) {
     var stage = lb.querySelector(".lb-stage"); if (!stage) return true;
     var avail = stage.clientHeight, ok = true;
