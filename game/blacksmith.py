@@ -193,10 +193,11 @@ def ascend_sacrifice_page(
     base = Equipment.objects.filter(id=base_id, owner=user).first()
     if base is None:
         raise GameError("تجهیز پایه پیدا نشد.")
-    if base.rarity == "mythic" and base.level == 25:
-        rarity, level = "mythic", 25
-    elif base.rarity == "titan" and base.level == 10:
-        rarity, level = "titan", 10
+    # the same rule as _check_ascend_inputs (it said mythic +25 after titan moved to +30)
+    for cfg in (constants.EQUIP_ASCEND_TITAN, constants.EQUIP_ASCEND_COSMIC):
+        if base.rarity == cfg["need_rarity"] and base.level == cfg["need_level"]:
+            rarity, level = cfg["need_rarity"], cfg["need_level"]
+            break
     else:
         raise GameError("این تجهیز برای تکامل مناسب نیست.")
     qs = _ascend_candidates(user, rarity, level, base.slot, exclude_id=base.id)

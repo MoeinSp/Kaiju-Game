@@ -299,6 +299,17 @@ def test_ascend_titan_cosmic():
     except GameError:
         _ok("rejects +25 (titan needs +30)", True)
 
+    # the bot's sacrifice picker follows the same rule (it still said +25 after the move)
+    from game.blacksmith import ascend_bases, ascend_sacrifice_page
+    _ok("picker lists the +30 base", base.id in [b.id for b in ascend_bases(user, "titan")])
+    _b, page, total = ascend_sacrifice_page(user, base.id)
+    _ok("picker offers the two +30 sacrifices only", total == 2 and {p.id for p in page} == {sac1.id, sac2.id})
+    try:
+        ascend_sacrifice_page(user, bad.id)
+        _ok("picker refuses a +25 base", False)
+    except GameError:
+        _ok("picker refuses a +25 base", True)
+
     # success
     res = ascend_to_titan(user, base.id, [sac1.id, sac2.id])
     base.refresh_from_db()
