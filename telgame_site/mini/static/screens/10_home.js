@@ -229,8 +229,8 @@
     var room = col.clientWidth - pad;
     if (room > 40 && ink(m) > room) { size = Math.max(11, Math.floor(size * room / ink(m))); el.style.fontSize = size + "px"; m = font(size); }
     if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
-    var inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, tall = plate.clientHeight + 14;
-    if (inkH > tall) { size = Math.max(11, Math.floor(size * tall / inkH)); el.style.fontSize = size + "px"; m = font(size); }   // a big phone font size
+    var inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, tall = plate.clientHeight - 3;   // the whole stroke inside the gold frame
+    if (inkH > tall) { size = Math.max(11, Math.floor(size * tall / inkH)); el.style.fontSize = size + "px"; m = font(size); }   // tall Nastaliq ک/گ strokes, big phone font
     var base = (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
     var mid = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
     el.style.transform = "translateY(" + (lh / 2 - mid).toFixed(1) + "px)";

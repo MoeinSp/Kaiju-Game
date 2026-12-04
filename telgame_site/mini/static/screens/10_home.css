@@ -92,7 +92,7 @@
 .lb-ped { position: relative; z-index: 1; display: block; width: calc(var(--pic, 236px) * .76); aspect-ratio: 180 / 46; margin-top: calc(var(--pic, 236px) * -.132); pointer-events: none; }
 .lb-ped svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* the name: Nastaliq on a dark plaque with a gold frame and two gems (fitName centres the ink) */
-.lb-plate { position: relative; z-index: 3; display: block; max-width: 100%; height: 40px; margin-top: 2px; padding: 0 4px; border-radius: 13px;
+.lb-plate { position: relative; z-index: 3; display: block; max-width: 100%; height: 46px; margin-top: 2px; padding: 0 4px; border-radius: 13px;
   background: linear-gradient(180deg, rgba(28,20,36,.95), rgba(10,8,14,.95)); border: 1.5px solid #e2a42a;
   box-shadow: 0 0 14px rgba(226,164,42,.3), inset 0 0 12px rgba(226,164,42,.15); }
 .lb-plate::before, .lb-plate::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
@@ -100,7 +100,7 @@
 .lb-plate::before { left: -5px; } .lb-plate::after { right: -5px; }
 /* tall Nastaliq strokes reach above/below the plaque: the box is 10px taller on each side (same text
    position) so the gold background-clip:text gradient also paints them — never clip this element */
-.lb-kn { display: block; height: calc(100% + 20px); margin: -10px 0; padding: 10px 12px; white-space: nowrap; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 37px;
+.lb-kn { display: block; height: calc(100% + 20px); margin: -10px 0; padding: 10px 12px; white-space: nowrap; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 43px;
   background: linear-gradient(180deg, #fff6c9, #ffd257 45%, #d08a12); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1.5px 0 rgba(60,20,0,.85)); }
 .lb-st { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
@@ -184,7 +184,7 @@
 .fit-1 .lb-stage { grid-template-columns: 54px minmax(0, 1fr) 54px; } .fit-1 .lb-side { gap: 6px; }
 .fit-1 .lb-art { width: 44px; } .fit-1 .lb-tile { width: 54px; gap: 2px; } .fit-1 .lb-tile small { font-size: 10px; } .fit-1 .lb-side { padding: 8px 0; }
 .fit-1 .lb-pass { height: 52px; } .fit-1 .lb-pass-t { padding-top: 4px; font-size: 15px; } .fit-1 .lb-mid.has-pass .lb-tl { top: 58px; }
-.fit-1 .lb-plate { height: 36px; } .fit-1 .lb-kn { font-size: 20px; line-height: 33px; } .fit-1 .lb-chip { height: 22px; }
+.fit-1 .lb-plate { height: 42px; } .fit-1 .lb-kn { font-size: 20px; line-height: 39px; } .fit-1 .lb-chip { height: 22px; }
 .fit-1 .lb-goal { padding: 7px 10px; } .fit-1 .lb-goal > .grow > b { font-size: 14px; } .fit-1 .lb-g-row { margin-top: 5px; } .fit-1 .lb-g-go { width: 38px; height: 38px; }
 .fit-1 .lb-modes { padding: 3px; } .fit-1 .lb-mode { height: 30px; }
 .fit-1 .lb-fight { height: 60px; margin-top: 10px; padding-inline-start: 84px; } .fit-1 .lb-fight b { font-size: 24px; } .fit-1 .lb-med { width: 74px; height: 74px; margin-top: -39px; } .fit-1 .lb-med svg { width: 36px; height: 36px; }
@@ -195,7 +195,7 @@
 .fit-2 .lb-stage { grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 4px; }
 .fit-2 .lb-collect { height: 25px; }
 .fit-2 .lb-pass { height: 48px; } .fit-2 .lb-mid { gap: 6px; } .fit-2 .lb-mid.has-pass .lb-tl { top: 54px; }
-.fit-2 .lb-plate { height: 33px; } .fit-2 .lb-kn { font-size: 18px; line-height: 30px; } .fit-2 .lb-st { margin-top: 2px; flex-wrap: nowrap; gap: 4px; }
+.fit-2 .lb-plate { height: 38px; } .fit-2 .lb-kn { font-size: 18px; line-height: 35px; } .fit-2 .lb-st { margin-top: 2px; flex-wrap: nowrap; gap: 4px; }
 .fit-2 .lb-st > * { flex: none; height: 22px; padding: 0 6px; font-size: 11px; } .fit-2 .lb-st svg { width: 12px; height: 12px; } .fit-2 .lb-chip .stars { font-size: 10px; }
 .fit-2 .lb-on { display: none; }
 /* tight screens: «دریافت همه» moves beside the mode tabs (its own row would cost the kaiju ~30px;
@@ -208,7 +208,7 @@
 .fit-2 .lb-goal { padding: 6px 10px; } .fit-2 .lb-goal small { font-size: 10.5px; } .fit-2 .lb-goal > .grow > b { margin-top: 1px; } .fit-2 .lb-g-go { width: 34px; height: 34px; }
 .fit-2 .lb-fight { height: 54px; margin: 8px 0 4px; padding-inline-start: 74px; } .fit-2 .lb-fight b { font-size: 21px; } .fit-2 .lb-fight small { font-size: 11px; } .fit-2 .lb-med { width: 64px; height: 64px; margin-top: -33px; } .fit-2 .lb-med svg { width: 30px; height: 30px; } .fit-2 .lb-fchip { height: 26px; font-size: 12.5px; }
 
-.fit-3 .lb-tile small { display: none; } .fit-3 .lb-art { width: 38px; } .fit-3 .lb-side { padding: 7px 0; } .fit-3 .lb-plate { height: 31px; } .fit-3 .lb-kn { font-size: 17px; line-height: 28px; } .fit-3 .lb-side { gap: 7px; }
+.fit-3 .lb-tile small { display: none; } .fit-3 .lb-art { width: 38px; } .fit-3 .lb-side { padding: 7px 0; } .fit-3 .lb-plate { height: 36px; } .fit-3 .lb-kn { font-size: 17px; line-height: 33px; } .fit-3 .lb-side { gap: 7px; }
 .fit-3 .lb-pass { height: 44px; } .fit-3 .lb-pass-t { font-size: 14px; padding-top: 3px; } .fit-3 .lb-mid.has-pass .lb-tl { top: 50px; }
 .fit-3 .lb-ava { width: 38px; height: 38px; } .fit-3 .lb-nm { font-size: 14px; } .fit-3 .lb-lg img { width: 32px; height: 32px; }
 .fit-3 .lb-collect { font-size: 0; gap: 3px; padding: 0 8px; } .fit-3 .lb-collect svg { width: 17px; height: 17px; }   /* icon + count only */
