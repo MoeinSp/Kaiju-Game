@@ -98,7 +98,7 @@
 .lb-plate::before, .lb-plate::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #ff9aae, #ff4d6d 60%, #a3122e); box-shadow: 0 0 0 1px #ffe08a, 0 0 6px rgba(255,77,109,.6); }
 .lb-plate::before { left: -5px; } .lb-plate::after { right: -5px; }
-.lb-kn { display: block; height: 100%; padding: 0 12px; white-space: nowrap; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 37px;
+.lb-kn { display: block; height: 100%; padding: 0 12px; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 37px;
   background: linear-gradient(180deg, #fff6c9, #ffd257 45%, #d08a12); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1.5px 0 rgba(60,20,0,.85)); }
 .lb-st { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
@@ -126,7 +126,11 @@
 .lb-goal:active { transform: scale(.98); }
 
 .lb-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; padding: 0 4px; }
-.lb-on { font-size: 12px; font-weight: 600; color: #8d98b3; } .lb-on b { color: #dbe2f2; font-weight: 800; }
+.lb-on { font-size: 12px; font-weight: 600; color: #8d98b3; min-width: 0; }
+/* one-line labels inside buttons: block, so K.fit can measure and «…» can apply */
+.lb-mode .cut, .lb-live .cut, .lb-collect .cut { display: block; min-width: 0; }
+.lb-mode, .lb-live, .lb-collect { min-width: 0; } .lb-strip { max-width: 100%; }
+.lb-live { flex: 0 1 auto; } .lb-ft b, .lb-ft small { display: block; max-width: 100%; } .lb-on b { color: #dbe2f2; font-weight: 800; }
 .lb-on i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; margin-inline-end: 6px; vertical-align: 1px; box-shadow: 0 0 6px #3ddc84; }
 .lb-collect { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
   color: #3a2600; background: linear-gradient(180deg, #ffd257, #ffb020); box-shadow: 0 2px 0 #9a6200; transition: transform .12s var(--ease); }

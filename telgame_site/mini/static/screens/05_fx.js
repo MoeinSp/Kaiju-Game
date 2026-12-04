@@ -167,6 +167,60 @@
     return true;
   };
 
+  /* ── text that doesn't fit its box (owner 2026-12-04). A phone or Telegram set to a bigger font
+     size enlarges every text but not the boxes (Android ignores text-size-adjust), so long words
+     spilled out. K.textScale = that enlargement (1 = normal). K.fit(root): every one-line label
+     (.cut or [data-fit]) that is too long first shrinks — down to 70% — and only then gets «…».
+     K.overflowCheck(root, where): text still spilling out of its box is reported once per screen
+     to «خطاهای مینی‌اپ» with the phone size and text scale, so the cases we miss show up. ── */
+  K.textScale = (function () {
+    try {
+      var p = document.createElement("span");
+      p.style.cssText = "position:absolute;visibility:hidden;font-size:100px;line-height:1";
+      p.textContent = "x"; document.body.appendChild(p);
+      var f = parseFloat(getComputedStyle(p).fontSize) / 100; p.remove();
+      return f > 0.5 && f < 4 ? Math.round(f * 100) / 100 : 1;
+    } catch (e) { return 1; }
+  })();
+  if (K.textScale > 1.05) document.documentElement.classList.add("big-text");
+  K.fit = function (root, sel) {
+    if (!root) return;
+    [].forEach.call(root.querySelectorAll(sel || ".cut, [data-fit]"), function (el) {
+      if (el.dataset.fz) { el.style.fontSize = ""; delete el.dataset.fz; }
+      if (!el.offsetParent || !el.clientWidth || el.scrollWidth <= el.clientWidth + 1) return;
+      var size = parseFloat(getComputedStyle(el).fontSize), min = Math.max(9, size * 0.7);
+      el.style.fontSize = Math.max(min, Math.floor(size * el.clientWidth / el.scrollWidth * 10) / 10) + "px";
+      el.dataset.fz = "1";
+    });
+  };
+  var ovSent = {};
+  K.overflowCheck = function (root, where) {
+    if (ovSent[where]) return;
+    setTimeout(function () {
+      try {
+        if (!root || !root.isConnected || !root.offsetParent || ovSent[where]) return;
+        var W = window.innerWidth, bad = null;
+        [].some.call(root.querySelectorAll("b, small, span, button, strong, em"), function (el) {
+          if (!el.offsetParent || !el.clientWidth || el.closest("svg")) return false;
+          // only an element holding text itself (a container's overflow is its children's business)
+          var own = [].some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+          var txt = (el.textContent || "").trim(); if (!own || !txt) return false;
+          var cs = getComputedStyle(el);
+          if (cs.textOverflow === "ellipsis") return false;   // cut on purpose, with «…»
+          var r = el.getBoundingClientRect();
+          var spills = cs.overflowX === "visible" && el.scrollWidth > el.clientWidth + 3;
+          if (spills || r.right > W + 2 || r.left < -2) { bad = { el: el, txt: txt, r: r }; return true; }
+          return false;
+        });
+        if (!bad) return;
+        ovSent[where] = 1;
+        var cls = String(bad.el.className && bad.el.className.baseVal != null ? bad.el.className.baseVal : bad.el.className).split(" ")[0] || bad.el.tagName.toLowerCase();
+        if (K.reportError) K.reportError("layout: text overflow on " + where + " ." + cls + " «" + bad.txt.slice(0, 24) + "» " +
+          W + "x" + window.innerHeight + " text×" + K.textScale);
+      } catch (e) { /* never let the check break the app */ }
+    }, 1500);
+  };
+
   /* ── «آموزش قدم‌به‌قدم» (owner 2026-12-04): K.tour(steps, key, done) walks through a screen one
      spotlight at a time — «بعدی» / «رد کردن», step dots. steps = [{el, title, text}]; a step whose
      el is missing or off screen is skipped, a step without el is a centred card. Shown once: the

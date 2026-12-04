@@ -1103,6 +1103,7 @@ window.K = (function () {
         screen: (K.current ? K.current() : ""), ua: navigator.userAgent }).catch(function () {});   // never the URL: it carries the signed initData
     } catch (e) { /* never let reporting break the app */ }
   }
+  K.reportError = reportError;
   window.addEventListener("error", function (ev) {
     if (!ev || !ev.message) return;   // a failed <img> etc. — not a script error
     // «Script error.» without a file comes from a script of ANOTHER origin (Telegram's own

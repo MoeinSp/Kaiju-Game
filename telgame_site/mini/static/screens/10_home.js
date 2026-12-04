@@ -62,7 +62,7 @@
     if (!p) return "";
     var r = p.span ? Math.max(0, Math.min(1, p.into / p.span)) : 1, art = K.hubArt({ id: "pass", art: "battlepass" }, "m");
     return '<button class="lb-pass" data-act="go" data-go="' + (tileGo("pass") || "") + '">' + (art ? '<img src="' + art + '" alt="" decoding="async">' : "") +
-      '<b class="lb-pass-t">پاس فصلی</b>' + (p.claim ? '<i class="lb-dot num">' + p.claim + "</i>" : "") +
+      '<b class="lb-pass-t cut">پاس فصلی</b>' + (p.claim ? '<i class="lb-dot num">' + p.claim + "</i>" : "") +
       '<span class="lb-pass-row"><i class="lb-lv num">' + p.tier + '</i><span class="lb-pass-bar"><i style="width:' + (r * 100).toFixed(1) + '%"></i>' +
       '<span class="num">' + (p.tier >= p.max ? "کامل" : K.frac(p.into, p.span)) + "</span></span>" +
       '<i class="lb-lv next num">' + Math.min(p.max, p.tier + 1) + "</i></span></button>";
@@ -85,9 +85,9 @@
   /* what's live right now: small chips over the stage */
   function liveStrip(d) {
     var out = [];
-    if (d.boss) out.push('<button class="lb-live" style="--c:var(--bad)" data-act="go" data-go="' + (tileGo("boss") || "") + '">' + K.ic("skull") + "غول سرگردان · " + K.n(d.boss.hits_left) + " ضربه</button>");
-    if (d.tournament_open) out.push('<button class="lb-live" style="--c:var(--gold)" data-act="go" data-go="' + (tileGo("tournament") || "") + '">' + K.ic("trophy") + "ثبت‌نام جام بازه</button>");
-    if (d.festival) out.push('<button class="lb-live" style="--c:var(--accent-2)" data-act="go" data-go="' + (tileGo("festival") || "") + '">' + K.ic("spark") + K.esc(d.festival.title) + "</button>");
+    if (d.boss) out.push('<button class="lb-live" style="--c:var(--bad)" data-act="go" data-go="' + (tileGo("boss") || "") + '">' + K.ic("skull") + '<span class="cut">غول سرگردان · ' + K.n(d.boss.hits_left) + " ضربه</span></button>");
+    if (d.tournament_open) out.push('<button class="lb-live" style="--c:var(--gold)" data-act="go" data-go="' + (tileGo("tournament") || "") + '">' + K.ic("trophy") + '<span class="cut">ثبت‌نام جام بازه</span></button>');
+    if (d.festival) out.push('<button class="lb-live" style="--c:var(--accent-2)" data-act="go" data-go="' + (tileGo("festival") || "") + '">' + K.ic("spark") + '<span class="cut">' + K.esc(d.festival.title) + "</span></button>");
     return out.length ? '<div class="lb-strip">' + out.join("") + "</div>" : "";
   }
 
@@ -103,7 +103,7 @@
     if (!q) return levelGoal(me);
     var ratio = q.target ? Math.min(1, q.cur / q.target) : 0;
     return '<button class="lb-goal' + (q.done ? " done" : "") + '" data-act="quest">' +
-      '<span class="grow"><small>' + (q.done ? "پاداشت آماده‌ست!" : "هدف بعدی" + (q.total ? " · مرحله " + q.step + " از " + q.total : "")) + "</small>" +
+      '<span class="grow"><small class="cut">' + (q.done ? "پاداشت آماده‌ست!" : "هدف بعدی" + (q.total ? " · مرحله " + q.step + " از " + q.total : "")) + "</small>" +
       '<b class="cut">' + K.esc(q.title) + "</b>" +
       '<span class="lb-g-row"><span class="lb-g-bar"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i></span>' +
       '<span class="lb-g-n num">' + K.short(Math.min(q.cur, q.target)) + "/" + K.short(q.target) + "</span>" + rewardChip(q.reward) + "</span></span>" +
@@ -114,7 +114,7 @@
   function levelGoal(me) {
     var lp = me && me.lab_progress; if (!lp || !lp.span) return "";
     var ratio = Math.max(0, Math.min(1, lp.ratio || 0));
-    return '<button class="lb-goal" data-act="profile"><span class="grow"><small>هدف بعدی · سطح آزمایشگاه</small>' +
+    return '<button class="lb-goal" data-act="profile"><span class="grow"><small class="cut">هدف بعدی · سطح آزمایشگاه</small>' +
       "<b class=\"cut\">به سطح " + (Number(me.lab_level) + 1) + " برس</b>" +
       '<span class="lb-g-row"><span class="lb-g-bar"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i></span>' +
       '<span class="lb-g-n num">' + K.short(lp.into || 0) + "/" + K.short(lp.span) + " XP</span></span></span>" +
@@ -123,8 +123,8 @@
 
   /* the players line, with «دریافت همه» beside it whenever something is waiting */
   function infoRow(d) {
-    var on = d.players > 0 ? '<span class="lb-on"><i></i><b class="num">' + K.n(d.players) + "</b> نفر این ساعت بازی کردن</span>" : "<span></span>";
-    var col = d.collectable > 0 ? '<button class="lb-collect" data-act="collect">' + K.ic("gift") + "دریافت همه<b class=\"num\">" + K.n(d.collectable) + "</b></button>" : "";
+    var on = d.players > 0 ? '<span class="lb-on cut"><i></i><b class="num">' + K.n(d.players) + "</b> نفر این ساعت بازی کردن</span>" : "<span></span>";
+    var col = d.collectable > 0 ? '<button class="lb-collect" data-act="collect">' + K.ic("gift") + '<span class="cut">دریافت همه</span><b class="num">' + K.n(d.collectable) + "</b></button>" : "";
     return on || col ? '<div class="lb-info">' + on + col + "</div>" : "";
   }
 
@@ -154,11 +154,11 @@
     if (need || !t) { cur = "hunt"; m = MODES[0]; }
     return '<div class="lb-modes fm-' + cur + '">' + MODES.map(function (x) {
       var tt = K.hubTile(x[0]), lk = tt ? K.hallNeed(tt, me) : 0;
-      return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '">' + x[1] + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
+      return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '"><span class="cut">' + x[1] + "</span>" + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
     }).join("") + "</div>" +
       '<button class="lb-fight fm-' + cur + '" data-act="fight" data-mode="' + cur + '" aria-label="نبرد · ' + m[1] + '">' +
         '<span class="lb-med"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FIGHT_IC[cur] + "</svg></span>" +
-        '<span class="lb-ft"><b>نبرد</b><small>' + m[2] + "</small></span>" + fightChip(cur, me, d) + "</button>";
+        '<span class="lb-ft"><b class="cut">نبرد</b><small class="cut">' + m[2] + "</small></span>" + fightChip(cur, me, d) + "</button>";
   }
 
   function lobby(me, d) {
@@ -227,7 +227,7 @@
     var m = font(size), pad = parseFloat(getComputedStyle(plate).paddingLeft) * 2 + parseFloat(cs.paddingLeft) * 2 + 4;
     var ink = function (mm) { return Math.max(mm.width, (mm.actualBoundingBoxLeft || 0) + (mm.actualBoundingBoxRight || 0)); };
     var room = col.clientWidth - pad;
-    if (room > 40 && ink(m) > room) { size = Math.max(12, Math.floor(size * room / ink(m))); el.style.fontSize = size + "px"; m = font(size); }
+    if (room > 40 && ink(m) > room) { size = Math.max(11, Math.floor(size * room / ink(m))); el.style.fontSize = size + "px"; m = font(size); }
     if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
     var base = (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
     var mid = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
@@ -262,6 +262,7 @@
   }
   function fit(root) {
     var lb = root.querySelector(".lobby"); if (!lb || !lb.offsetParent) return;
+    if (K.fit) K.fit(lb);
     var tg = window.Telegram && Telegram.WebApp, vh = window.innerHeight;
     if (tg && tg.viewportStableHeight > 300) vh = Math.min(vh, tg.viewportStableHeight);
     var top = lb.getBoundingClientRect().top + (window.scrollY || 0);
@@ -299,7 +300,8 @@
         if (!me0 || !ctx.alive() || !ready) return;
         var html = lobby(me0, daily);
         if (html === shown) return;
-        shown = html; root.innerHTML = html; fit(root); fitNameWhenReady(root); painted();   // the screen shows its skeleton until this first draw
+        shown = html; root.innerHTML = html; fit(root); fitNameWhenReady(root); painted();
+        if (K.overflowCheck) K.overflowCheck(root, "home");   // the screen shows its skeleton until this first draw
         // the first draw can happen before the screen is attached: fit again once it is on the page
         requestAnimationFrame(function () { if (ctx.alive()) fit(root); }); setTimeout(function () { if (ctx.alive()) fit(root); }, 350);
         if (K.coach) setTimeout(function () {
