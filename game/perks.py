@@ -142,12 +142,15 @@ PERK_POWER_PCT: dict[str, tuple[float, float, float]] = {
     "venom": (0.012, 0.024, 0.035),
     "phoenix": (0.020, 0.035, 0.050),
     "execute": (0.020, 0.035, 0.050),
-    "barrage": (0.060, 0.060, 0.060),
-    "undying": (0.060, 0.060, 0.060),
-    "berserk_exec": (0.060, 0.060, 0.060),
-    "thorn_venom": (0.060, 0.060, 0.060),
-    "mirror_shade": (0.060, 0.060, 0.060),
-    "thunder": (0.060, 0.060, 0.060),
+    # A hybrid is worth what it costs to make (owner 2026-12-04: at a flat 6% the 7-week «رگبار»
+    # was as good as the 8-month «جلاد خشمگین», so nobody chased the hard ones). The order follows
+    # how rare the two parents are: common+rare … legendary+epic.
+    "barrage": (0.040, 0.040, 0.040),        # double_strike (rare) + sharpness (common)
+    "mirror_shade": (0.050, 0.050, 0.050),   # dodge (rare) + reflect (rare)
+    "thunder": (0.060, 0.060, 0.060),        # stun (epic) + agility (common)
+    "thorn_venom": (0.070, 0.070, 0.070),    # reflect (rare) + venom (epic)
+    "undying": (0.090, 0.090, 0.090),        # phoenix (legendary) + stone_skin (common)
+    "berserk_exec": (0.100, 0.100, 0.100),   # execute (legendary) + rage (epic)
 }
 PERK_POWER_PCT_CAP = 0.20
 
@@ -214,8 +217,8 @@ def perk_desc(key: str, lvl: int) -> str:
     if not data:
         return ""
     desc = data.get("desc", "")
-    if key in HYBRIDS:
-        return desc
+    if key in HYBRIDS:   # the power is what really decides a fight — say it
+        return f"{desc} · قدرت +{PERK_POWER_PCT[key][2] * 100:g}٪"
     v = perk_value(key, lvl)
     if key == "venom":
         return desc.format(x=f"{v:g}")
@@ -524,12 +527,13 @@ def guide_text() -> str:
         "✒️ <b>قدرت‌های تجهیز</b>",
         "🔱 تایتان 2 · 🌌 کیهانی 3 جای قدرت دارن (اساطیری جای قدرت نداره).",
         f"6 قدرت دورگه‌ی مخفی وجود داره · کشف‌شده: <code>{n}</code> از <code>6</code>",
+        "هرچی ساختن یه دورگه سخت‌تر باشه، قوی‌تره: از +4٪ تا +10٪ قدرت هیولا.",
     ]
     for key, meta in HYBRIDS.items():
         if key in found:
             a, b = meta["parents"]
             lines.append(
-                f"🧬 <b>{meta['name']}</b> = {perk_label(a)} III + {perk_label(b)} III"
+                f"🧬 <b>{meta['name']}</b> (+{PERK_POWER_PCT[key][2] * 100:g}٪) = {perk_label(a)} III + {perk_label(b)} III"
                 f"\n   کاشف: {found[key]['lab_name']}"
             )
     return "\n".join(lines)
