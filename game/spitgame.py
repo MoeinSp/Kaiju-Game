@@ -28,7 +28,7 @@ from game import constants, spit_texts
 from game.creature import GameError
 from game.spit_rules import GAMES, both_ready
 
-ROUND_SECONDS = 60
+ROUND_SECONDS = 30            # one move (owner 2026-12-04: 60 felt slow)
 LINK_FIRST_SECONDS = 120      # the inviter of a link match may have to come back first
 INVITE_SECONDS = 5 * 60
 LINK_SECONDS = 15 * 60
@@ -493,6 +493,7 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         "id": m.id, "game": m.game, "status": m.status, "solo": m.solo, "why": m.why, "rev": m.rev,
         "code": m.code if m.a_id == user_id else None, "me": side_of(m, user_id),
         "left": max(0, round((m.deadline - timezone.now()).total_seconds())) if m.deadline else None,
+        "secs": ROUND_SECONDS,   # a full round, for the clock ring
     }
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE) or not m.state.get("kaiju"):
         return out

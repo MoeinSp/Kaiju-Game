@@ -443,7 +443,7 @@ def check_play_clock_prize() -> None:
     sg.mark_shown(m.id, m.rev - 1)           # an older drawing changes nothing
     assert sg.snapshot(SpitMatch.objects.get(id=m.id), None)["left"] <= 5
     sg.mark_shown(m.id, m.rev)
-    assert sg.snapshot(SpitMatch.objects.get(id=m.id), None)["left"] > 50
+    assert sg.snapshot(SpitMatch.objects.get(id=m.id), None)["left"] > sg.ROUND_SECONDS - 10
     sg.emote(m.id, a.id, "laugh")
     assert "نفس" in _refused(sg.emote, m.id, a.id, "dry")
     _refused(sg.emote, m.id, b.id, "<b>")

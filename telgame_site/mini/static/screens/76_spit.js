@@ -447,7 +447,7 @@
         var el = q("#sp-clock"), box = q("#sp-time"); if (!el) return;
         if (S.status !== "live" || !until) { el.innerHTML = S.status === "done" ? K.ic("flag") : S.solo ? K.ic("flask") : ""; box.classList.remove("hot"); q("#sp-ring").style.strokeDashoffset = 0; return; }
         var left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-        whole = Math.max(whole, left, 60);
+        whole = Math.max(whole, left, S.secs || 30);
         el.textContent = left; box.classList.toggle("hot", left <= 10);
         q("#sp-ring").style.strokeDashoffset = String(100 - left / whole * 100);
         if (left <= 10 && left > 0 && warned !== left && !S.ready[me()] && !playing) { warned = left; snd("drip"); if (left === 10) { var k = q(".kj.me"); if (k) mood(k, "scared"); } }
