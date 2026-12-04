@@ -472,36 +472,87 @@ def check_play_clock_prize() -> None:
     assert (m.status, m.why) == (SpitMatch.DONE, "asleep" if m.winner_id is None else "timeout")
     assert "prize" not in m.state and not DailyActionLog.objects.filter(action=sg.ACTION, user__in=(a, b)).exists()
 
-    # the first real win of the day pays, once, and never the loser
-    for kind, _w in sg.PRIZES:
+    # the first real win of the day pays a good prize, never the loser; no diamonds anywhere
+    assert "diamonds" not in dict(sg.FIRST_PRIZES) and "diamonds" not in dict(sg.SMALL_PRIZES)
+    for kind, _w in sg.FIRST_PRIZES:
         x, y = _user(), _user("سیمرغ")
         before = User.objects.get(id=x.id)
         with mock.patch.object(sg.random, "choices", return_value=[kind]):
             first = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
-        assert first.winner_id == x.id and first.state["prize"]["kind"] == kind, first.state.get("prize")
+        prize = first.state.get("prize")
+        assert first.winner_id == x.id and prize["kind"] == kind and prize["nth"] == 1, prize
         after = User.objects.get(id=x.id)
-        got = first.state["prize"]["n"]
-        if kind in ("coins", "diamonds", "energy"):
-            assert getattr(after, kind) == getattr(before, kind) + got
+        if kind == "coins":
+            assert after.coins == before.coins + prize["n"] and 20_000 <= prize["n"] <= 50_000
         elif kind == "dna":
-            assert after.dna_fragments == before.dna_fragments + got
-        assert sg.prize_taken(after) and not sg.prize_taken(y)
+            assert after.dna_fragments == before.dna_fragments + prize["n"] and 600 <= prize["n"] <= 1_500
+        elif kind == "energy":
+            assert prize["n"] == sg.FIRST_ENERGY
+        else:
+            assert prize["min"] == sg.FIRST_SPEEDUP_MINUTES
+        assert sg.prizes_paid(after) == 1 and not sg.prize_taken(after) and sg.prizes_paid(y) == 0
+        # the same rival never pays twice in a day
         coins = after.coins
         again = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
         assert again.winner_id == x.id and "prize" not in again.state and User.objects.get(id=x.id).coins == coins
         assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 1
-    # energy that doesn't fit and diamonds for a new account become gold; no kaiju = nothing yet
+    # the 2nd and 3rd win over new rivals pay a little; the 4th nothing
+    x = _user()
+    for nth in (1, 2, 3, 4):
+        y = _user("سیمرغ")
+        with mock.patch.object(sg.random, "choices", return_value=["coins"]):
+            won = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
+        if nth == 1:
+            assert won.state["prize"]["n"] >= 20_000
+        elif nth < 4:
+            assert won.state["prize"]["nth"] == nth and 5_000 <= won.state["prize"]["n"] <= 12_000, won.state.get("prize")
+        else:
+            assert "prize" not in won.state and sg.prize_taken(User.objects.get(id=x.id))
+    # energy that doesn't fit becomes gold; no kaiju = nothing yet
     x, y = _user(), _user(None)
     User.objects.filter(id=x.id).update(energy=9999)
     with mock.patch.object(sg.random, "choices", return_value=["energy"]):
         assert _play_out(sg.accept(sg.invite_in_group(x, -BASE - 5, y.id).id, y, "far"), 0).state["prize"]["kind"] == "coins"
     z = _user()
-    User.objects.filter(id=z.id).update(created_at=timezone.now())
-    with mock.patch.object(sg.random, "choices", return_value=["diamonds"]):
-        assert _play_out(sg.accept(sg.invite_in_group(z, -BASE - 5, y.id).id, y, "far"), 0).state["prize"]["kind"] == "coins"
     guest = _play_out(sg.accept(sg.invite_in_group(z, -BASE - 5, y.id).id, y, "far"), 1)
     assert guest.winner_id == y.id and "prize" not in guest.state and not sg.prize_taken(y)
-    print("ok the clock, late choices, the day's one prize")
+    print("ok the clock, late choices, the day's three prizes")
+
+
+def check_week() -> None:
+    from bio_lab.models import SpitWeekPrize
+    from game.season import week_key
+
+    SpitMatch.objects.filter(status=SpitMatch.DONE).delete()
+    last = timezone.now() - datetime.timedelta(days=7)
+    start = sg._week_start(last)
+    top, mid, low, farm = _user(), _user(), _user(), _user()
+    rivals = [_user("سیمرغ") for _ in range(8)]
+
+    def win(w, r, day, hour=12, why="ko"):
+        SpitMatch.objects.create(a=w, b=r, game="far", status=SpitMatch.DONE, winner=w, why=why,
+                                 ended_at=start + datetime.timedelta(days=day, hours=hour))
+    for i in range(8):
+        win(top, rivals[i], i % 7)          # 8 wins over 8 rivals
+    for i in range(6):
+        win(mid, rivals[i], 1)              # 6
+    for i in range(5):
+        win(low, rivals[i], 2)              # 5 — exactly the minimum
+    for _ in range(10):
+        win(farm, rivals[0], 3)             # one rival, one day: only 3 count
+    win(farm, rivals[1], 3, why="timeout")  # not a real win
+    table = sg.week_table(last)
+    assert table[:3] == [(top.id, 8), (mid.id, 6), (low.id, 5)] and (farm.id, 3) in table, table
+    SpitWeekPrize.objects.filter(week=week_key(last)).delete()
+    before = {u.id: User.objects.get(id=u.id).coins for u in (top, mid, low, farm)}
+    paid = sg.settle_due_week()
+    assert [(uid, rank) for uid, rank, _w, _p in paid] == [(top.id, 1), (mid.id, 2), (low.id, 3)], paid
+    assert User.objects.get(id=top.id).coins == before[top.id] + sg.WEEK_PRIZES[0][1]
+    assert User.objects.get(id=farm.id).coins == before[farm.id]
+    assert sg.settle_due_week() == []       # once a week
+    info = sg.week_info(top.id)
+    assert info["rank"] is None and info["wins"] == 0 and len(info["prizes"]) == 3   # this week is empty for them
+    print("ok the weekly table and its payout")
 
 
 def check_again_and_prune() -> None:
@@ -580,6 +631,7 @@ def main() -> None:
             check_queue_link_solo()
             check_play_clock_prize()
             check_again_and_prune()
+            check_week()
             raise _Rollback
     except _Rollback:
         pass

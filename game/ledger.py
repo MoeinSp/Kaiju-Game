@@ -73,6 +73,7 @@ SOURCE_LABELS = {
     "wheel": "گردونه",
     "fortune": "فال هیولا",
     "spit_win": "تف‌بازی",
+    "spit_week": "جدول هفتگی تف‌بازی",
     "casino": "کازینو",
     "login": "ورود روزانه",
     "salary": "حقوق محافظ",

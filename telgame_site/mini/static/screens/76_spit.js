@@ -234,12 +234,14 @@
         root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "<h1>تف‌بازی</h1><p>سه بازی دونفره، فکری و خنده‌دار</p></div>" +
           (d.live ? '<button class="btn primary lg block sp-live" data-act="live">' + K.ic("play") + "بازیت هنوز ادامه داره. برگرد!</button>" : "") +
           '<div class="sp-info"><span>' + K.ic("trophy") + "<b>" + K.n(r.wins) + "</b>برد</span><span>" + K.ic("drop", "f") + "<b>" + K.n(r.losses) + "</b>باخت</span>" +
-          '<span class="gift ' + (d.prize_taken ? "off" : "on") + '">' + K.ic(d.prize_taken ? "check" : "gift") + (d.prize_taken ? "جایزه‌ی امروز رو گرفتی" : "اولین برد امروز جایزه داره") + "</span></div>" +
+          '<span class="gift ' + (d.prize_taken ? "off" : "on") + '">' + K.ic(d.prize_taken ? "check" : "gift") +
+            (d.prize_taken ? "جایزه‌های امروز رو گرفتی" : !d.prizes_paid ? "اولین برد امروز جایزه‌ی خوب داره" : "هنوز " + K.n(3 - d.prizes_paid) + " برد امروز جایزه داره") + "</span></div>" +
           d.games.map(function (g) {
             return '<article class="sp-card ' + g.id + '">' + gameArt(g.id) + '<div class="sp-card-b"><h2 class="sp-t">' + K.esc(g.title) + "</h2><p>" + K.esc(g.tag) + "</p></div>" +
               '<div class="sp-card-f"><button class="btn primary" data-act="play" data-id="' + g.id + '">' + K.ic("play") + "بازی</button>" +
               '<button class="btn" data-act="how" data-id="' + g.id + '">' + K.ic("info") + "چطوریه؟</button></div></article>";
           }).join("") +
+          weekHtml(d.week) +
           '<div class="callout mt">' + K.ic("users") + "<span>توی گروه هم می‌شه: روی پیام حریفت ریپلای کن و بنویس «تف‌بازی». جایزه فقط مال برد جلوی بازیکن واقعیه.</span></div>";
         K.on(root, "live", function () { K.go("spit_match", { id: d.live }); });
         K.on(root, "how", function (el) { K.sheet(howHtml(gameOf(el.dataset.id))); });
@@ -248,6 +250,21 @@
       });
     }
   });
+
+  /* the weekly table: the top 5, my place, the three prizes, time left */
+  function weekHtml(w) {
+    if (!w) return "";
+    var rows = w.top.length ? w.top.map(function (r) {
+      return '<div class="sp-wk-row' + (r.me ? " me" : "") + '"><span class="sp-wk-rank r' + r.rank + '">' + K.n(r.rank) + "</span><span class=\"sp-wk-name\">" + K.esc(r.name) +
+        '</span><b class="num">' + K.n(r.wins) + "</b><small>برد</small></div>";
+    }).join("") : '<p class="sp-wk-empty">هنوز کسی این هفته نبرده. اولین نفر باش!</p>';
+    return '<section class="sp-week mt"><div class="sp-wk-h">' + K.ic("trophy") + "<b>جدول هفتگی</b><small>" + K.dur(w.left) + " مونده</small></div>" + rows +
+      '<div class="sp-wk-me">تو: <b class="num">' + K.n(w.wins) + "</b> برد" + (w.rank ? " · رتبه‌ی " + K.n(w.rank) : "") + "</div>" +
+      '<div class="sp-wk-prizes">' + w.prizes.map(function (p) {
+        return '<div><span class="sp-wk-rank r' + p.rank + '">' + K.n(p.rank) + "</span>" + K.amounts({ coins: p.coins, dna: p.dna }) +
+          ' <span class="faint">·</span> <span class="t-accent b">' + K.ic("clock") + " " + K.n(p.cards) + " کارت " + K.n(p.min) + " دقیقه‌ای</span></div>";
+      }).join("") + "</div><p class=\"sp-wk-note\">فقط برد واقعی جلوی بازیکن‌ها حساب می‌شه؛ از یه حریف روزی حداکثر 3 برد. حداقل " + K.n(w.min) + " برد برای جایزه لازمه.</p></section>";
+  }
 
   function choose(g) {
     function opt(act, icon, title, text) {
@@ -950,7 +967,7 @@
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
           }).join("") + "</div>" : "") +
           lies.map(function (l) { return '<p class="sp-lie">' + K.ic("nose") + K.esc(l) + "</p>"; }).join("") +
-          (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی اولین برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
+          (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین"][S.prize.nth || 1] || "") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
           '<div class="sp-go">' + (S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
           (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +
           (again[f] && !again[i] ? '<p class="sp-why hot">حریفت می‌خواد دوباره بازی کنه!</p>' : "") +
@@ -966,7 +983,7 @@
         window.scrollTo(0, 0);
       }
       function prizeHtml(p) {
-        if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + "کارت سرعت 30 دقیقه‌ای</span>";
+        if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + "کارت سرعت " + K.n(p.min || 30) + " دقیقه‌ای</span>";
         var o = {}; o[p.kind] = p.n; return "<span>" + K.amounts(o) + "</span>";
       }
 

@@ -43,8 +43,16 @@ BOT_SKILL = 0.6
 
 ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
 REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")   # a win by timeout / leaving pays nothing
-PRIZES = (("coins", 45), ("dna", 25), ("energy", 15), ("speedup", 10), ("diamonds", 5))
-NEW_ACCOUNT_DAYS = 7
+# Prizes (owner 2026-12-04: bigger, the 2nd and 3rd win pay too, a weekly top 3, never diamonds).
+# The same size for everybody: power plays no part in these games.
+FIRST_PRIZES = (("coins", 50), ("dna", 30), ("energy", 12), ("speedup", 8))   # the day's first win
+SMALL_PRIZES = (("coins", 60), ("dna", 40))                                   # its 2nd and 3rd
+FIRST_SPEEDUP_MINUTES = 60
+FIRST_ENERGY = 10
+WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
+WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
+# rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
+WEEK_PRIZES = ((1, 500_000, 10_000, (60, 2)), (2, 300_000, 6_000, (60, 1)), (3, 150_000, 3_000, (30, 1)))
 
 PRACTICE = (("سنگ‌دیو", "earth"), ("سیمرغ", "fire"), ("آناهیتا", "water"), ("رخش", "electric"), ("زبرجد", "crystal"))
 _LOBBY_LOCK = 72600148
@@ -365,7 +373,7 @@ def _finish(m: SpitMatch, end: dict) -> None:
     winner = m.a if end["winner"] == 0 else None if m.solo else m.b
     m.winner = winner
     if winner is not None and not m.solo and end["why"] in REAL_WINS:
-        prize = _daily_prize(winner)
+        prize = _daily_prize(winner, m.b_id if winner.id == m.a_id else m.a_id)
         if prize:
             m.state["prize"] = prize
 
@@ -470,15 +478,33 @@ def emote(match_id: int, user_id: int, key: str) -> SpitMatch:
     return m
 
 
-# ── the day's first win ───────────────────────────────────────────────────────
-def prize_taken(user: User) -> bool:
+# ── the day's paid wins ───────────────────────────────────────────────────────
+def prizes_paid(user: User) -> int:
+    """How many of today's wins have paid (0..ENERGY_CAPS[ACTION])."""
     from game.daily import get_daily_count
 
-    return get_daily_count(user, ACTION) >= constants.ENERGY_CAPS[ACTION]
+    return get_daily_count(user, ACTION)
 
 
-def _daily_prize(user: User) -> dict | None:
-    """A small random prize, the same size for everybody (power plays no part in these games)."""
+def prize_taken(user: User) -> bool:
+    """Every paid win of the day is used up."""
+    return prizes_paid(user) >= constants.ENERGY_CAPS[ACTION]
+
+
+def _day_start() -> datetime.datetime:
+    return timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _rival_paid_today(user: User, rival_id: int | None) -> bool:
+    """This rival already paid `user` a prize today: two friends trading wins get one each."""
+    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, ended_at__gte=_day_start())
+            .filter(Q(a_id=rival_id) | Q(b_id=rival_id)).values_list("state", flat=True))
+    return any(isinstance(s, dict) and s.get("prize") for s in rows)
+
+
+def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
+    """The day's first real win pays a good random prize; the 2nd and 3rd a small one, each from
+    a rival who hasn't paid this player yet today. Never diamonds (owner 2026-12-04)."""
     from game.daily import consume_daily
     from game.energy import get_max_energy, sync_energy
     from game.ledger import record_gain
@@ -486,33 +512,108 @@ def _daily_prize(user: User) -> dict | None:
     if get_active_creature(user) is None:   # a guest without a kaiju can still win it later today
         return None
     lock_row(user)
-    if prize_taken(user):
+    nth = prizes_paid(user) + 1
+    if nth > constants.ENERGY_CAPS[ACTION] or (nth > 1 and _rival_paid_today(user, rival_id)):
         return None
     consume_daily(user, ACTION)
-    kind = random.choices([k for k, _ in PRIZES], weights=[w for _, w in PRIZES])[0]
-    if kind == "energy" and sync_energy(user) + 5 > get_max_energy(user):
-        kind = "coins"
-    young = timezone.now() - datetime.timedelta(days=NEW_ACCOUNT_DAYS)
-    if kind == "diamonds" and user.created_at and user.created_at > young:
+    table = FIRST_PRIZES if nth == 1 else SMALL_PRIZES
+    kind = random.choices([k for k, _ in table], weights=[w for _, w in table])[0]
+    if kind == "energy" and sync_energy(user) + FIRST_ENERGY > get_max_energy(user):
         kind = "coins"
     if kind == "speedup":
         from game.buildings import grant_speedup_card
 
-        grant_speedup_card(user, 30)
-        return {"kind": kind, "n": 1}
+        grant_speedup_card(user, FIRST_SPEEDUP_MINUTES)
+        return {"kind": kind, "n": 1, "min": FIRST_SPEEDUP_MINUTES, "nth": nth}
     if kind == "energy":
-        user.energy += 5
+        user.energy += FIRST_ENERGY
         if user.energy >= get_max_energy(user):
             user.energy_updated_at = timezone.now()
         user.save(update_fields=["energy", "energy_updated_at"])
-        return {"kind": kind, "n": 5}
-    amount = {"coins": random.randrange(8_000, 25_001, 1_000), "dna": random.randrange(300, 801, 50),
-              "diamonds": random.randint(2, 3)}[kind]
-    field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[kind]
+        return {"kind": kind, "n": FIRST_ENERGY, "nth": nth}
+    if nth == 1:
+        amount = random.randrange(20_000, 50_001, 1_000) if kind == "coins" else random.randrange(600, 1_501, 50)
+    else:
+        amount = random.randrange(5_000, 12_001, 500) if kind == "coins" else random.randrange(150, 401, 25)
+    field = {"coins": "coins", "dna": "dna_fragments"}[kind]
     setattr(user, field, getattr(user, field) + amount)
     user.save(update_fields=[field])
     record_gain(user, ACTION, **{kind: amount})
-    return {"kind": kind, "n": amount}
+    return {"kind": kind, "n": amount, "nth": nth}
+
+
+# ── the weekly table: most real wins Monday → Sunday ──────────────────────────
+def _week_start(when=None) -> datetime.datetime:
+    local = timezone.localtime(when) if when is not None else timezone.localtime()
+    return (local - datetime.timedelta(days=local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def week_table(when=None) -> list[tuple[int, int]]:
+    """[(user_id, wins)] best first for the week that holds `when`. Only real wins over people
+    count, and at most WEEK_RIVAL_DAY_WINS over the same rival in one day. A tie goes to whoever
+    got there first."""
+    start = _week_start(when)
+    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner__isnull=False, why__in=REAL_WINS,
+                                     ended_at__gte=start, ended_at__lt=start + datetime.timedelta(days=7))
+            .order_by("ended_at").values_list("winner_id", "a_id", "b_id", "ended_at"))
+    per_day: dict[tuple, int] = {}
+    wins: dict[int, int] = {}
+    reached: dict[int, datetime.datetime] = {}
+    for winner, a, b, at in rows:
+        key = (winner, b if winner == a else a, timezone.localtime(at).date())
+        per_day[key] = per_day.get(key, 0) + 1
+        if per_day[key] > WEEK_RIVAL_DAY_WINS:
+            continue
+        wins[winner] = wins.get(winner, 0) + 1
+        reached[winner] = at
+    return sorted(wins.items(), key=lambda kv: (-kv[1], reached[kv[0]]))
+
+
+def week_info(user_id: int) -> dict:
+    """The weekly table for a front end: the top 5, this player's place and wins, time left."""
+    table = week_table()
+    names = {u.id: lab_plain(u) for u in User.objects.filter(id__in=[uid for uid, _ in table[:5]])}
+    mine = next(((i + 1, w) for i, (uid, w) in enumerate(table) if uid == user_id), (None, 0))
+    left = (_week_start() + datetime.timedelta(days=7) - timezone.localtime()).total_seconds()
+    return {
+        "top": [{"rank": i + 1, "name": names.get(uid, "?"), "wins": w, "me": uid == user_id} for i, (uid, w) in enumerate(table[:5])],
+        "rank": mine[0], "wins": mine[1], "left": max(0, int(left)), "min": WEEK_MIN_WINS,
+        "prizes": [{"rank": r, "coins": c, "dna": d, "cards": n, "min": mins} for r, c, d, (mins, n) in WEEK_PRIZES],
+    }
+
+
+def settle_due_week() -> list[tuple[int, int, int, dict]]:
+    """Pay last week's top 3 once the week has turned (SpitWeekPrize.week is unique).
+    Returns [(user_id, rank, wins, prize)] for the messages."""
+    from django.db import IntegrityError
+
+    from bio_lab.models import SpitWeekPrize
+    from game.buildings import grant_speedup_card
+    from game.ledger import record_gain
+    from game.season import week_key
+
+    last = timezone.now() - datetime.timedelta(days=7)
+    week = week_key(last)
+    if SpitWeekPrize.objects.filter(week=week).exists():
+        return []
+    table = [(uid, w) for uid, w in week_table(last) if w >= WEEK_MIN_WINS][:len(WEEK_PRIZES)]
+    paid = []
+    try:
+        with transaction.atomic():
+            SpitWeekPrize.objects.create(week=week, winners=[{"user_id": u, "wins": w} for u, w in table])
+            for (rank, coins, dna, (mins, cards)), (uid, wins) in zip(WEEK_PRIZES, table):
+                user = User.objects.select_for_update().filter(id=uid).first()
+                if user is None:
+                    continue
+                user.coins += coins
+                user.dna_fragments += dna
+                user.save(update_fields=["coins", "dna_fragments"])
+                grant_speedup_card(user, mins, count=cards)
+                record_gain(user, "spit_week", coins=coins, dna=dna)
+                paid.append((uid, rank, wins, {"coins": coins, "dna": dna, "cards": cards, "min": mins}))
+    except IntegrityError:   # another process paid it a moment ago
+        return []
+    return paid
 
 
 # ── what the fronts show ──────────────────────────────────────────────────────

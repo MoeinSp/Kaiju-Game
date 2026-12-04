@@ -30,6 +30,20 @@
 .sp-info svg { width: 19px; height: 19px; color: var(--gold); } .sp-info span:nth-child(2) svg { color: var(--wet); } .sp-info b { font: 400 21px/1 var(--display); color: #fff; }
 .sp-info .gift { grid-column: 1 / -1; font-weight: 700; } .sp-info .on { color: #ffe08a; border-color: rgba(255, 200, 87, .5); background: linear-gradient(90deg, rgba(255, 200, 87, .2), rgba(255, 200, 87, .06)); }
 .sp-info .off { color: var(--muted); font-weight: 400; } .sp-info .off svg { color: var(--good); }
+/* the weekly table */
+.sp-week { padding: 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line-2); }
+.sp-wk-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .sp-wk-h svg { width: 20px; height: 20px; color: var(--gold); }
+.sp-wk-h b { font-size: 15px; } .sp-wk-h small { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
+.sp-wk-row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-top: 1px solid var(--line-2); min-width: 0; }
+.sp-wk-row.me { background: rgba(255, 200, 87, .08); border-radius: 10px; }
+.sp-wk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-wk-row b { font-size: 16px; color: #fff; } .sp-wk-row small { color: var(--muted); font-size: 11.5px; }
+.sp-wk-rank { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700; background: var(--line-2); color: #cfd8ee; }
+.sp-wk-rank.r1 { background: #ffc857; color: #3a2600; } .sp-wk-rank.r2 { background: #cfd8ee; color: #1d2433; } .sp-wk-rank.r3 { background: #d08a4e; color: #2d1605; }
+.sp-wk-empty { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.sp-wk-me { margin: 8px 0; font-size: 13px; color: #cfd8ee; }
+.sp-wk-prizes { display: grid; gap: 6px; font-size: 12.5px; } .sp-wk-prizes > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp-wk-note { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
 .sp-card { --c: 85, 207, 107; position: relative; overflow: hidden; margin-bottom: 14px; border-radius: 22px; border: 2px solid rgba(var(--c), .55); background: linear-gradient(180deg, rgba(var(--c), .2), rgba(var(--c), .04) 75%), #131927; }
 .sp-card.far { --c: 255, 143, 107; } .sp-card.luck { --c: 79, 195, 255; }
 .sp-card-b { padding: 10px 15px 0; } .sp-card-b p { margin: 1px 0 0; color: #b9c4dc; font-size: 13px; }

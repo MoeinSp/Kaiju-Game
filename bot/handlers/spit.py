@@ -176,11 +176,14 @@ def _luck_board(snap: dict, users) -> list[str]:
 _BOARDS = {"hide": _hide_board, "far": _far_board, "luck": _luck_board}
 
 
+_NTH = {1: "اولین", 2: "دومین", 3: "سومین"}
+
+
 def _prize_line(snap: dict) -> str:
     prize = snap["prize"]
     icon, label = {"coins": ("coin", "طلا"), "dna": ("dna", "دی‌ان‌ای"), "diamonds": ("diamond", "الماس"),
-                   "energy": ("energy", "انرژی"), "speedup": ("speedup", "کارت سرعت 30 دقیقه‌ای")}[prize["kind"]]
-    return f"{get_emoji('gift')} جایزه‌ی اولین برد امروز: {get_emoji(icon)} <b>{prize['n']:,}</b> {label}"
+                   "energy": ("energy", "انرژی"), "speedup": ("speedup", f"کارت سرعت {prize.get('min', 30)} دقیقه‌ای")}[prize["kind"]]
+    return f"{get_emoji('gift')} جایزه‌ی {_NTH.get(prize.get('nth', 1), 'اولین')} برد امروز: {get_emoji(icon)} <b>{prize['n']:,}</b> {label}"
 
 
 def _match_text(snap: dict, users) -> str:
@@ -528,7 +531,9 @@ def _how_text() -> str:
         parts.append(f"<b>{g['title']}</b>\n" + "\n".join(f"• {line}" for line in g["how"]))
     parts.append(
         f"⏳ {spit_texts.TIMING}\n"
-        f"{get_emoji('gift')} اولین برد هر روز جلوی یه بازیکن واقعی، یه جایزه‌ی رندوم داره.\n"
+        f"{get_emoji('gift')} هر روز 3 برد جلوی بازیکن واقعی جایزه داره: اولی یه جایزه‌ی خوب، دومی و سومی یه جایزه‌ی کوچیک "
+        "(هر حریف روزی فقط یه بار بهت جایزه می‌ده).\n"
+        f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."
     )
     return "\n\n".join(parts)
@@ -551,7 +556,26 @@ async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     button = _open_button("باز کردن تف‌بازی", "spit")
     rows = [[button]] if button else []
     rows.append([btn("دعوت رفیق توی هر چتی", emoji_key="btn_friends", style=BATTLE, switch_inline_query="")])
-    await update.effective_message.reply_text(_how_text(), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    week = await run_db(_week_text_sync, update.effective_user)
+    await update.effective_message.reply_text(_how_text() + week, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+
+
+def _week_text_sync(tg_user) -> str:
+    """The weekly table under the help: the top 5, this player's place, the prizes, time left."""
+    info = spitgame.week_info(tg_user.id)
+    lines = [f"\n\n{get_emoji('trophy')} <b>جدول هفتگی تف‌بازی</b>"]
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    for row in info["top"]:
+        lines.append(f"{medals.get(row['rank'], str(row['rank']) + '.')} {html.escape(row['name'])}: {row['wins']} برد")
+    if not info["top"]:
+        lines.append("هنوز کسی این هفته نبرده. اولین نفر باش!")
+    lines.append(f"تو: {info['wins']} برد" + (f" (رتبه‌ی {info['rank']})" if info["rank"] else ""))
+    lines.append("جایزه‌ها:")
+    for p in info["prizes"]:
+        lines.append(f"{medals[p['rank']]} {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['cards']} کارت سرعت {p['min']} دقیقه‌ای")
+    left = info["left"]
+    lines.append(f"⏳ {left // 86400} روز و {left % 86400 // 3600} ساعت تا آخر هفته · حداقل {info['min']} برد لازمه")
+    return "\n".join(lines)
 
 
 async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE, param: str, late: bool = False) -> bool:
@@ -849,6 +873,31 @@ async def prune_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     await run_db(spitgame.prune)
 
 
+async def week_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Pays last week's top 3 once the week has turned, and tells them."""
+    import asyncio
+
+    try:
+        paid = await run_db(spitgame.settle_due_week)
+    except Exception:  # noqa: BLE001 — a settle hiccup must not stop the job queue
+        logger.exception("spit week settle failed")
+        return
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    for uid, rank, wins, p in paid:
+        text = (f"{get_emoji('spit')} <b>جدول هفتگی تف‌بازی</b>\n\n"
+                f"{medals[rank]} با {wins} برد، نفر {_NTH_RANK[rank]} هفته شدی!\n"
+                f"{get_emoji('gift')} جایزه‌ت: {get_emoji('coin')} <b>{p['coins']:,}</b> طلا · {get_emoji('dna')} <b>{p['dna']:,}</b> دی‌ان‌ای"
+                f" · {get_emoji('speedup')} <b>{p['cards']}</b> کارت سرعت {p['min']} دقیقه‌ای")
+        try:
+            await context.bot.send_message(chat_id=uid, text=text, parse_mode="HTML")
+        except TelegramError:
+            pass
+        await asyncio.sleep(0.05)
+
+
+_NTH_RANK = {1: "اول", 2: "دوم", 3: "سوم"}
+
+
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(
         on_tap, pattern=r"^spit:(?:go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
@@ -861,3 +910,4 @@ def register(application) -> None:
     if application.job_queue is not None:
         application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")
         application.job_queue.run_repeating(prune_job, interval=86400, first=1800, name="spit_prune")
+        application.job_queue.run_repeating(week_job, interval=1800, first=120, name="spit_week")

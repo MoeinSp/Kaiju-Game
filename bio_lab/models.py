@@ -1196,6 +1196,14 @@ class SpitMatch(models.Model):
         ]
 
 
+class SpitWeekPrize(models.Model):
+    """One row per ISO week whose «تف‌بازی» top-3 prize was paid; the unique week makes the payout
+    happen once even if two processes run the job (game/spitgame.settle_due_week)."""
+    week = models.CharField(max_length=10, unique=True)
+    winners = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class BotOutbox(models.Model):
     """A message the web process (Mini App) queued for the bot process to send
     (game/outbox.py) — e.g. «someone outbid you». Deleted as soon as the bot takes it."""
