@@ -562,6 +562,7 @@ async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     button = _open_button("باز کردن تف‌بازی", "spit")
     rows = [[button]] if button else []
     rows.append([btn("دعوت رفیق توی هر چتی", emoji_key="btn_friends", style=BATTLE, switch_inline_query="")])
+    rows.append([btn("آموزش: بازی با آیدی توی هر چتی", emoji_key="btn_tutorial", style=NAV, callback_data="tut:o:spit_inline")])
     week = await run_db(_week_text_sync, update.effective_user)
     await update.effective_message.reply_text(_how_text() + week, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 

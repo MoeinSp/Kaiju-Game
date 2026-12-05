@@ -1074,7 +1074,8 @@ def guide_home_text_and_keyboard(is_first_run: bool = False) -> tuple[str, Inlin
     app_btn = app_tour_button()
     if app_btn:
         tour_row.append(app_btn)
-    keyboard = [tour_row]
+    keyboard = [tour_row,
+                [btn("آموزش‌ها (با فیلم)", emoji_key="btn_tutorial", style=PRIMARY, callback_data="tut:home")]]
     keyboard += [concept_buttons[i : i + 2] for i in range(0, len(concept_buttons), 2)]
     keyboard += [area_buttons[i : i + 2] for i in range(0, len(area_buttons), 2)]
     keyboard.append([back_btn("menu:me", "بازگشت به بازی")])
@@ -1649,6 +1650,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             param = parse_link(arg)
             context.user_data.pop("pending_spit", None)
             if param and await spit_link(update, context, param):
+                return
+        elif arg == "tut" or arg.startswith("tut_"):   # «آموزش‌ها» (a channel post's link: bot/handlers/tutorials.py)
+            from bot.handlers.tutorials import start_link as tutorial_link
+
+            if await tutorial_link(update, context, arg):
                 return
         elif arg == "tour":   # «آموزش» on the group help card → the Mini App tour (bot/handlers/tour.py)
             from bot.handlers.tour import start_link as tour_link

@@ -449,6 +449,7 @@ async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 btn("گروه بازی", emoji_key="btn_chat", style=ADMIN, callback_data="admin_menu:group_link"),
                 btn("لینک خرید درون‌بازی", emoji_key="btn_shop", style=ADMIN, callback_data="admin_menu:buy_link"),
             ],
+            [btn("آموزش‌ها (ویدیو)", emoji_key="btn_tutorial", style=ADMIN, callback_data="tutadm:home")],
             [btn("پنل تحت وب", emoji_key="btn_settings", style=PRIMARY, url=ADMIN_PANEL_URL)],
             [back_btn("menu:me", "بازگشت به منوی اصلی")],
         ]

@@ -1922,6 +1922,19 @@ class BotConfig(models.Model):
         return f"group={self.group_game_url or '—'}"
 
 
+class TutorialVideo(models.Model):
+    """The video of one «آموزش‌ها» entry (game.tutorials.TUTORIALS), uploaded by the owner from
+    the admin panel. Only the Telegram file_id is kept: the text lives in code."""
+
+    key = models.CharField(max_length=32, unique=True)
+    file_id = models.CharField(max_length=255)
+    kind = models.CharField(max_length=12, default="video")  # "video" | "animation" | "document"
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"tutorial {self.key} ({self.kind})"
+
+
 class DailyShopOffer(models.Model):
     """Owner-editable pricing/availability for one rotating daily-shop offer. There's
     one row per game.shop POOL key — the offer's contents/title/emoji stay defined in

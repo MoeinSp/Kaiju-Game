@@ -212,6 +212,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_hatch": ("شکستن تخم", "🐣", "action"),
     "btn_instant": ("تکمیل فوری", "⚡", "action"),
     "btn_help": ("راهنما", "📖", "nav"),
+    "btn_tutorial": ("آموزش‌ها (فیلم)", "🎬", "nav"),
     "btn_stats": ("آمار کلی", "📊", "admin"),
     "btn_gift": ("هدیه به همه", "🎁", "admin"),
     "btn_chat": ("گروه بازی", "🎮", "admin"),

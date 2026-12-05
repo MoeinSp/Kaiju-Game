@@ -118,6 +118,7 @@ class Command(BaseCommand):
             "btn_rarity_titan": ["⚜️", "👑", "🗿"],
             "btn_rarity_cosmic": ["🪐", "🔮", "🌟"],
             "btn_perk": ["🪄", "🖋", "✍️"],
+            "btn_tutorial": ["🎬", "🎥", "📹", "📺", "▶️", "📖"],
             "btn_creature": ["🧬", "🐉", "🦕", "👾"],
             "btn_upgrade": ["🔧", "⚙️", "🛠", "🔨"],
             "btn_collection": ["🗂", "📁", "🗃", "📚"],
