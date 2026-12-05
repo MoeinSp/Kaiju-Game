@@ -547,7 +547,7 @@ def _how_text() -> str:
         f"{spitgame.EXTRA_DIAMONDS} الماس (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار)، "
         f"{spitgame.EXTRA_ENERGY_N} انرژی (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار)، کمی خاکه‌ی فلز، "
         f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای "
-        f"(هر حریف روزی حداکثر {spitgame.EXTRA_RIVAL_DAY} جایزه بهت می‌ده). بعد از {spitgame.DAY_GAMES} بازی در روز، دیگه جایزه‌ای نیست.\n"
+        f"(هر حریف روزی حداکثر {spitgame.EXTRA_RIVAL_DAY} جایزه بهت می‌ده). بعد از {spitgame.DAY_WINS} برد در روز، دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."

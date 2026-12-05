@@ -60,7 +60,7 @@ EXTRA_DIAMONDS, EXTRA_ENERGY_N = 1, 2
 EXTRA_DUST = (200, 500)
 EXTRA_COINS_PER_HALL, EXTRA_DNA_PER_HALL = 1000, 100
 EXTRA_RIVAL_DAY = 3
-DAY_GAMES = 50                # owner 2026-12-05: after this many real matches in a day, wins pay no prize (the newcomer bonus has its own cap)
+DAY_WINS = 50                 # owner 2026-12-05: after this many real wins in a day, wins pay no prize (the newcomer bonus has its own cap)
 WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
 WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
 # rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
@@ -533,10 +533,10 @@ def _rival_prizes_today(user: User, rival_id: int | None) -> int:
     return sum(1 for s in rows if isinstance(s, dict) and s.get("prize"))
 
 
-def games_today(user: User) -> int:
-    """Today's finished real matches (not practice), won, lost or drawn."""
-    return (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, ended_at__gte=_day_start())
-            .filter(Q(a=user) | Q(b=user)).count())
+def wins_today(user: User) -> int:
+    """Today's real wins (not practice, not by timeout or leaving)."""
+    return SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, why__in=REAL_WINS,
+                                    ended_at__gte=_day_start()).count()
 
 
 def _extra_prize(user: User, rival_id: int | None) -> dict | None:
@@ -602,7 +602,7 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     if get_active_creature(user) is None:   # a guest without a kaiju can still win it later today
         return None
     lock_row(user)
-    if games_today(user) >= DAY_GAMES:      # (this match isn't saved yet: the 51st and later pay nothing)
+    if wins_today(user) >= DAY_WINS:        # (this match isn't saved yet: the 51st win and later pay nothing)
         return None
     nth = prizes_paid(user) + 1
     if nth > constants.ENERGY_CAPS[ACTION]:

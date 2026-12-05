@@ -577,19 +577,22 @@ def check_extra() -> None:
         win(w, "coins")                     # the day's three, from three other rivals
     got = [win(w, "coins", r) for _ in range(5)]
     assert [bool(g) for g in got] == [True, True, True, False, False], got
-    # after DAY_GAMES real matches in a day (won, lost or drawn), wins pay nothing
+    # after DAY_WINS real wins in a day, wins pay nothing; losses don't count
     v = _user()
     rival = _user("سیمرغ")
     now = timezone.now()
-    SpitMatch.objects.bulk_create([SpitMatch(game="far", a=v, b=rival, status=SpitMatch.DONE, solo=False, ended_at=now, state={}, shown=1)
-                                   for _ in range(sg.DAY_GAMES - 1)])
-    assert sg.games_today(v) == sg.DAY_GAMES - 1
-    assert win(v, "coins")                  # the 50th still pays
-    assert sg.games_today(v) == sg.DAY_GAMES
+    SpitMatch.objects.bulk_create([SpitMatch(game="far", a=v, b=rival, status=SpitMatch.DONE, solo=False, ended_at=now, state={}, shown=1,
+                                             winner=w_, why="ko")
+                                   for w_ in [v] * (sg.DAY_WINS - 1) + [rival] * 20])
+    SpitMatch.objects.create(game="far", a=v, b=rival, status=SpitMatch.DONE, solo=False, ended_at=now, state={}, shown=1,
+                             winner=v, why="timeout")   # a timeout win doesn't count
+    assert sg.wins_today(v) == sg.DAY_WINS - 1
+    assert win(v, "coins")                  # the 50th win still pays
+    assert sg.wins_today(v) == sg.DAY_WINS
     assert win(v, "coins") is None          # the 51st doesn't
     from django.db.models import F
     SpitMatch.objects.filter(chat_id=-BASE - 16).update(shown=F("rev"))   # drawn: tick()'s 30 are for the next checks
-    print("ok the 4th+ win prize: kinds, daily caps, the main hall, one rival, 50 games a day")
+    print("ok the 4th+ win prize: kinds, daily caps, the main hall, one rival, 50 wins a day")
 
 
 def check_week() -> None:

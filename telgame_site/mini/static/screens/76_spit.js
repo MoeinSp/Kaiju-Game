@@ -237,7 +237,7 @@
           (d.live ? '<button class="btn primary lg block sp-live" data-act="live">' + K.ic("play") + "بازیت هنوز ادامه داره. برگرد!</button>" : "") +
           '<div class="sp-info"><span>' + K.ic("trophy") + "<b>" + K.n(r.wins) + "</b>برد</span><span>" + K.ic("drop", "f") + "<b>" + K.n(r.losses) + "</b>باخت</span>" +
           '<span class="gift ' + "on" + '">' + K.ic("gift") +
-            (d.games_today >= d.day_games ? "امروز " + K.n(d.day_games) + " بازی کردی؛ جایزه‌ها فردا برمی‌گردن" :
+            (d.wins_today >= d.day_wins ? "امروز " + K.n(d.day_wins) + " برد داشتی؛ جایزه‌ها فردا برمی‌گردن" :
              d.prize_taken ? "از الان هر برد یه جایزه‌ی کوچیک شانسی داره" : !d.prizes_paid ? "اولین برد امروز جایزه‌ی خوب داره" : "هنوز " + K.n(3 - d.prizes_paid) + " برد امروز جایزه داره") + "</span></div>" +
           d.games.map(function (g) {
             return '<article class="sp-card ' + g.id + '">' + gameArt(g.id) + '<div class="sp-card-b"><h2 class="sp-t">' + K.esc(g.title) + "</h2><p>" + K.esc(g.tag) + "</p></div>" +
