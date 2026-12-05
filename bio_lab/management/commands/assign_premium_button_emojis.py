@@ -112,6 +112,12 @@ class Command(BaseCommand):
 
         # 3) fill in every button that lacks an override (or all, with --force)
         BUTTON_FALLBACKS = {
+            # (their own glyphs aren't in the owner's sets: 2026-12-05)
+            "btn_spit_app": ["🎮", "🕹", "🚀", "▶️"],
+            "btn_spit_wind": ["💨", "🌀", "🍃"],
+            "btn_rarity_titan": ["⚜️", "👑", "🗿"],
+            "btn_rarity_cosmic": ["🪐", "🔮", "🌟"],
+            "btn_perk": ["🪄", "🖋", "✍️"],
             "btn_creature": ["🧬", "🐉", "🦕", "👾"],
             "btn_upgrade": ["🔧", "⚙️", "🛠", "🔨"],
             "btn_collection": ["🗂", "📁", "🗃", "📚"],
