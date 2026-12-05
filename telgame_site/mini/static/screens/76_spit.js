@@ -609,11 +609,13 @@
         var m = S.view.mine, can = !locked(), fresh = m.pos == null;
         var step = '<div class="sp-steps"><button data-act="tab" data-tab="me" class="' + (tab === "me" ? "on" : "") + (choice.to != null ? " done" : "") + '">' + K.ic(choice.to != null ? "check" : "steps") +
           (fresh ? "کجا قایم می‌شی؟" : "می‌ری یا می‌مونی؟") + '</button><button data-act="tab" data-tab="foe" class="' + (tab === "foe" ? "on" : "") + (choice.shot != null ? " done" : "") + '">' +
-          K.ic(choice.shot != null ? "check" : "target") + "کجا تف می‌کنی؟</button></div>";
-        var trick = '<button class="sp-trick' + (choice.lie ? " on" : "") + '" data-act="lie"' + (m.lie && can ? "" : " disabled") + ">" + K.ic("nose") +
-          "<span><b>" + (m.lie ? "دروغ" : "دروغت خرج شده") + "</b><small>" + (m.lie ? "عددی که حریف می‌بینه یکی غلط می‌شه (یه بار)" : "دماغت هم برگشت سر جاش") + "</small></span><i></i></button>";
-        return step + trick + confirmBtn(choice.to != null && choice.shot != null, "تف کن!",
-          choice.to == null ? (fresh ? "روی زمین خودت یه خونه‌ی خشک انتخاب کن." : "") : choice.shot == null ? "روی زمین حریفت یه خونه رو نشونه بگیر." : "مطمئنی؟ پس تف کن!");
+          K.ic(choice.shot != null ? "check" : "target") + "کجا تف می‌کنی؟</button>" +
+          // the lie is a small switch at the end of the row (it used to take a whole row)
+          '<button class="sp-lie' + (choice.lie ? " on" : "") + (m.lie ? "" : " used") + '" data-act="lie"' + (m.lie && can ? "" : " disabled") +
+          ' aria-label="دروغ" aria-pressed="' + !!choice.lie + '">' + K.ic("nose") + "<small>دروغ</small></button></div>";
+        return step + confirmBtn(choice.to != null && choice.shot != null, "تف کن!",
+          choice.to == null ? (fresh ? "روی زمین خودت یه خونه‌ی خشک انتخاب کن." : "") : choice.shot == null ? "روی زمین حریفت یه خونه رو نشونه بگیر." :
+            choice.lie ? "با دروغ: عددی که حریف می‌بینه یکی غلط می‌شه. پس تف کن!" : "مطمئنی؟ پس تف کن!");
       }
       /* One round: my spit on the rival's field, then theirs on mine. */
       function playHide(row) {
@@ -679,13 +681,18 @@
         return '<div class="sp-stage far" id="sp-stage">' + Art.scene("far") + '<div class="sp-gust" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
           who(foe()) +
           '<div class="sp-mid"><span class="sp-pot" id="sp-pot"></span><span class="sp-tg" id="sp-tg"></span><b id="sp-tn"></b></div>' +
-          who(me()) + "</div>" +
+          who(me()) + '<span class="sp-next" id="sp-next" hidden></span></div>' +
           '<div class="sp-left" id="sp-left"></div>';
       }
       function leftHtml(i) {
         var s = S.view.sides[i], out = "";
         for (var n = 1; n <= S.view.top; n++) out += '<i class="' + (s.left.indexOf(n) >= 0 ? "" : "used") + '">' + n + "</i>";
-        return '<div><small class="cut">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + '</small><span class="sp-nums">' + out + '</span><span class="sp-w' + (s.wind ? "" : " used") + '">' + K.ic("wind") + "</span></div>";
+        // my wind is a small switch at the end of my row (it used to take a whole row under the cards)
+        var wind = i === S.me && S.status === "live"
+          ? '<button class="sp-w btn-w' + (choice.wind ? " on" : "") + (s.wind ? "" : " used") + '" data-act="wind"' + (s.wind && !locked() ? "" : " disabled") +
+            ' aria-label="باد مخالف" aria-pressed="' + !!choice.wind + '">' + K.ic("wind") + "<small>باد</small></button>"
+          : '<span class="sp-w' + (s.wind ? "" : " used") + '">' + K.ic("wind") + "</span>";
+        return '<div><small class="cut">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + '</small><span class="sp-nums">' + out + "</span>" + wind + "</div>";
       }
       function drawFar() {
         var view = S.view, over = S.status === "done";
@@ -705,8 +712,10 @@
         }
         q("#sp-pot").innerHTML = t ? K.n(t + view.pot) + "<small>امتیاز</small>" : "";
         q("#sp-pot").classList.toggle("more", !!view.pot);
-        q("#sp-left").innerHTML = leftHtml(foe()) + leftHtml(me()) +
-          (view.coming.length && !over ? '<p class="sp-why">هدف‌های بعدی (بی‌ترتیب): <span class="num">' + view.coming.join("  ") + "</span></p>" : "");
+        q("#sp-left").innerHTML = leftHtml(foe()) + leftHtml(me());
+        var next = q("#sp-next"), show = view.coming.length && !over;   // on the stage's corner, where it can be read
+        next.hidden = !show;
+        if (show) next.innerHTML = "<small>هدف‌های بعدی</small><b class=\"num\">" + view.coming.join(" ") + "</b>";
       }
       function farControls() {
         var m = S.view.mine, can = !locked(), out = '<div class="sp-power">';
@@ -715,10 +724,10 @@
           out += '<button class="' + (choice.n === n ? "on" : "") + (has ? "" : " used") + '" data-act="power" data-n="' + n + '"' + (has && can ? "" : " disabled") + ' style="--s:' + (0.5 + n * 0.07).toFixed(2) + '" aria-label="زور ' + n + '">' +
             '<i>' + BLOB + '</i><b class="num">' + n + "</b></button>";
         }
-        out += '</div><button class="sp-trick' + (choice.wind ? " on" : "") + '" data-act="wind"' + (m.wind && can ? "" : " disabled") + ">" + K.ic("wind") +
-          "<span><b>" + (m.wind ? "باد مخالف" : "بادت خرج شده") + "</b><small>" + (m.wind ? "این دور تف ضعیف‌تر می‌بره (یه بار در بازی)" : "دیگه باید خودت فوت کنی") + "</small></span><i></i></button>";
+        out += "</div>";
         return out + confirmBtn(!!choice.n, choice.n ? "تف کن! (" + choice.n + ")" : "تف کن!",
-          choice.n ? "«" + K.esc(META.spits[choice.n]) + "»" + (choice.wind ? " با باد مخالف. بپا تو صورت خودت برنگرده!" : "") : "یه زور انتخاب کن.");
+          choice.n ? "«" + K.esc(META.spits[choice.n]) + "»" + (choice.wind ? " با باد مخالف. بپا تو صورت خودت برنگرده!" : "") :
+            "یه زور انتخاب کن." + (m.wind ? " (باد مخالف: دکمه‌ی «باد» کنار ردیفت، یه بار در بازی)" : ""));
       }
       function playFar(row) {
         var host = q("#sp-stage"), ks = [0, 1].map(function (i) { return q('.sp-who[data-side="' + i + '"] .kj'); });

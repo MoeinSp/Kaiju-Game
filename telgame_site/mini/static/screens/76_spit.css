@@ -364,3 +364,59 @@ body.sp-lite .sp-match *, body.sp-lite .sp-match *::before, body.sp-lite .sp-mat
 body.sp-lite .sp-arena, body.sp-lite .sp-stage, body.sp-lite .sp-hud, body.sp-lite .sp-news, body.sp-lite .sp-power button, body.sp-lite .sp-trick { box-shadow: none !important; }
 body.sp-lite .holo .scan::after, body.sp-lite .holo .ring, body.sp-lite .holo .pad, body.sp-lite .holo .pad::after { box-shadow: none !important; }
 body.sp-lite .sp-cell::after { display: none; }
+
+/* ════ owner's notes 2026-12-05 (all three games) ════ */
+/* names: smaller and whole (two lines rather than «الماس…») */
+.sp-p b, .sp-p b.cut { font-size: 14px !important; line-height: 1.25 !important; white-space: normal !important; text-overflow: clip !important;
+  display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.sp-p small { font-size: 10.5px !important; }
+.sp-hud { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr) !important; }
+/* the clock: a plain solid ring and the round under it, no chalk dashes or yellow pill */
+.sp-time { width: 58px !important; height: 58px !important; }
+.sp-time circle { fill: #1b352e !important; stroke: rgba(255, 255, 255, .13) !important; stroke-width: 4 !important; }
+.sp-time .v { stroke: #ffe08a !important; stroke-dasharray: 100 100 !important; stroke-width: 4 !important; }
+.sp-time.hot .v { stroke: #ff6b81 !important; }
+.sp-time b { font-size: 23px !important; margin-top: 0 !important; color: #fff; }
+.sp-time small { bottom: -15px !important; min-width: 0 !important; padding: 0 !important; background: none !important; border: 0 !important;
+  color: rgba(245, 242, 230, .7) !important; font-size: 10.5px !important; line-height: 14px !important; }
+/* the kaiju on the field: a sharp picture card on the projector instead of a blurry glass ball */
+.holo .pic { left: 9%; top: -4%; width: 82%; border-radius: 18px; border: 2.500px solid var(--hc); background: #10182a;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .28), 0 8px 18px var(--hc2); }
+.holo img { transform: none; object-position: 50% 40%; }
+.holo .scan, .holo .ring { display: none; }
+.holo .pic::after { content: ""; position: absolute; inset: 0; border-radius: 15px; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .22), transparent 38%); }
+.holo .beam { top: 62%; opacity: .45; }
+.sp-yard .holo .pic { top: 0; left: 6%; width: 88%; }
+/* «هدف‌های بعدی»: on the stage's top corner, readable */
+.sp-next { position: absolute; z-index: 4; top: 8px; left: 8px; direction: rtl; display: flex; flex-direction: column; align-items: center;
+  padding: 3px 9px 4px; border-radius: 10px; background: rgba(9, 14, 30, .72); color: #fff; line-height: 1.2; }
+.sp-next small { font-size: 9.5px; color: rgba(255, 255, 255, .7); } .sp-next b { direction: ltr; font: 400 14px/1.2 var(--display); letter-spacing: 2px; color: #ffe08a; }
+.sp-next[hidden] { display: none; }
+/* my wind: a small switch at the end of my numbers */
+.sp-left > div { grid-template-columns: minmax(0, 64px) 1fr 40px !important; }
+.btn-w { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 40px; height: 34px; padding: 0; border-radius: 9px;
+  background: #e9dcb8; border: 1.500px solid #b9a77c; color: #2a7fb8; line-height: 1; }
+.btn-w svg { width: 17px; height: 17px; } .btn-w small { font-size: 9.5px !important; color: var(--ink2) !important; font-weight: 800; margin-top: 1px; }
+.btn-w.on { background: #9fd8ff; border-color: #2a7fb8; box-shadow: 0 0 0 2px #2a7fb8; }
+.btn-w.used, .btn-w:disabled { opacity: .35; }
+/* the whole match fits the phone: a shorter fire button, the stage takes what is left */
+.sp-go .btn.primary, .sp-go .btn[data-act="fire"] { height: 54px !important; font-size: 25px !important; }
+.sp-go .btn { height: 54px; } .sp-go { margin-top: 7px; }
+.sp-why { margin-top: 4px !important; min-height: 18px; font-size: 12px; }
+.sp-power button { min-height: 64px !important; }
+.sp-news { margin-top: 12px !important; margin-bottom: 6px !important; min-height: 0; padding-top: 6px; padding-bottom: 6px; }
+.sp-hud { margin-bottom: 14px !important; }
+.sp-stage { height: clamp(150px, calc(100dvh - 478px), 300px) !important; }
+.sp-stage.luck { height: clamp(150px, calc(100dvh - 470px), 300px) !important; }
+.sp-stage.luck { height: clamp(140px, calc(100dvh - 515px), 300px) !important; }
+.sp-box { height: clamp(66px, 13vh, 112px); }
+.sp-field { width: min(94%, clamp(200px, calc(100dvh - 533px), 350px)); }
+/* «قایم‌باشک»: the lie is a small switch at the end of the steps row */
+.sp-steps { display: grid !important; grid-template-columns: 1fr 1fr 46px; gap: 6px; }
+.sp-lie { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border-radius: 8px;
+  background: var(--paper); border: 1.500px solid #c9b88f; color: #b4472b; line-height: 1; box-shadow: 0 4px 0 #b9a77c; }
+.sp-lie svg { width: 18px; height: 18px; } .sp-lie small { font-size: 9.5px; color: var(--ink2); font-weight: 800; margin-top: 2px; }
+.sp-lie.on { background: #ffd0bf; border-color: #b4472b; box-shadow: 0 0 0 2px #b4472b; }
+.sp-lie.used, .sp-lie:disabled { opacity: .4; }
+.sp-field { width: min(94%, clamp(176px, calc(100dvh - 520px), 350px)); }

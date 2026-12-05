@@ -29,7 +29,8 @@ def _snap(m: SpitMatch, user) -> dict:
     out = {"match": spitgame.snapshot(m, user.id), "res": None}
     for i, who in enumerate(out["match"].get("who", ())):
         who["img"] = _portrait(who, m.solo and i == 1)
-        who["art"] = first_form_img((who["pic"] or {}).get("species") or who["name"], who["el"])
+        art = first_form_img((who["pic"] or {}).get("species") or who["name"], who["el"])
+        who["art"] = art and art + "&s=l"   # the large thumbnail: the 320 px one was blurry on a 3x screen
         del who["pic"]
     prize = out["match"].get("prize")
     if prize and m.winner_id != user.id:   # the rival's prize is not this player's

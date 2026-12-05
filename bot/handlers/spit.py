@@ -723,8 +723,9 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
     if spitgame.waiting(m):
         here = m.state["here"]
         late = [_who(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
-        text = (f"💦 <b>{title}</b>\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد!\n\n"
-                f"⏳ بازی وقتی شروع می‌شه که هر دو وارد مینی‌اپ بشین. منتظر: {' و '.join(late)}")
+        text = (f"💦 <b>{title}</b>\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
+                "آب دهن‌ها آماده‌ست، کی اول خیس می‌شه؟\n\n"
+                f"⏳ بازی با ورود هر دو نفر شروع می‌شه\nمنتظر: {' و '.join(late)}")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
     if m.status == SpitMatch.LIVE:
         text = f"💦 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!"
