@@ -895,7 +895,7 @@
       bindWhy(root);
       K.on(root, "cr-active", function (el) {
         K.api.post("creature/activate/", { id: c.id }, el).then(function (r) {
-          delete panels[c.id]; patchCreature(r.creature); K.haptic("ok"); K.toast(c.name + " هیولای فعالت شد.", "ok"); ctx.reload();
+          delete panels[c.id]; patchCreature(r.creature); K.haptic("ok"); K.toast(c.name + " هیولای فعالت شد.", "ok"); if (r.note) K.toast(r.note, "err"); ctx.reload();
         }).catch(noop);
       });
       K.on(root, "cr-feed", function () { K.go("cr_feed", { id: c.id }); });

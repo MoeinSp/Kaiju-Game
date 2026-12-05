@@ -241,9 +241,12 @@ def activate(request, user, data):
     """bot: `_select_sync` (collection «انتخاب» / upgrade panel «انتخاب به عنوان فعال»)."""
     from game.creature import set_active_creature
 
+    from game.defense import adopt_active
+
     target = set_active_creature(user, need_int(data, "id", 1))
+    note = adopt_active(user, target)   # the arena / dungeon fight with the attack team
     creature, gear = _load(user, target.id)
-    return {"creature": _creature_block(user, creature, gear)}
+    return {"creature": _creature_block(user, creature, gear), "note": note}
 
 
 @endpoint("POST")

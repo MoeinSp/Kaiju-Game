@@ -2361,9 +2361,17 @@ async def kaiju_rename_cancel_callback(update: Update, context: ContextTypes.DEF
     )
 
 
+def _team_note_html(creature) -> str:
+    note = getattr(creature, "_team_note", None)
+    return f"<blockquote>⚠️ {note}</blockquote>\n" if note else ""
+
+
 def _select_sync(tg_user, creature_id):
+    from game.defense import adopt_active
+
     user, _ = get_or_create_user(tg_user)
     creature = set_active_creature(user, creature_id)
+    creature._team_note = adopt_active(user, creature)   # the arena / dungeon fight with the attack team
     return user, creature, get_equipped_items(creature)
 
 
@@ -2380,7 +2388,7 @@ async def collection_select_callback(update: Update, context: ContextTypes.DEFAU
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)
     await safe_edit_message_text(query,
-        f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + creature_card_text(user, creature, equipped_items, compact=bool(photo_path)),
+        f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + _team_note_html(creature) + creature_card_text(user, creature, equipped_items, compact=bool(photo_path)),
         photo=photo_path,
         parse_mode="HTML",
         reply_markup=creature_keyboard(None, is_owner),
@@ -2672,7 +2680,7 @@ async def select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
     await update.message.reply_text(
-        f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + creature_card_text(user, creature, equipped_items),
+        f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + _team_note_html(creature) + creature_card_text(user, creature, equipped_items),
         parse_mode="HTML",
         reply_markup=creature_keyboard(None, is_owner),
     )

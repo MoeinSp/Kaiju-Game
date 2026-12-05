@@ -51,6 +51,25 @@ def attack_team(user: User) -> list[Creature]:
     return [c for c in team if c.id in keep]
 
 
+def adopt_active(user: User, creature: Creature) -> str | None:
+    """The player made `creature` active by hand. The arena and the dungeon fight with the «تیم حمله»,
+    not the active creature, so a kaiju picked from the collection used to be swapped back without a
+    word (report 2026-12-05: «خود به خود تغییرش میده»). When the team has room it joins the team; the
+    arena's cap of ATTACK_SLOTS stays. Returns a plain note when it still won't fight there."""
+    from game import attack_team as team_mod
+
+    members = team_mod.member_ids(user)
+    if creature.id not in members and len(members) < team_mod.MAX_SLOTS:
+        members = team_mod.toggle(user, creature.id)
+    if creature.id in {c.id for c in attack_team(user)}:
+        return None
+    if creature.id in members:
+        return (f"توی آرنا فقط {ATTACK_SLOTS} هیولای قوی‌ترِ «تیم حمله» می‌جنگن و این یکی سومیه؛ "
+                "توی آرنا یکی از اون دو تا جاش می‌جنگه.")
+    return ("«تیم حمله»ت پره و این هیولا توش نیست؛ توی آرنا و سیاه‌چال تیم حمله می‌جنگه. "
+            "اگه می‌خوای این یکی بجنگه، توی تیم حمله جاش بده.")
+
+
 def check_attack_pick(user: User, creature_id: int) -> None:
     """A «تعویض» pick must be one of the two (a hand-made callback could name any creature)."""
     if creature_id not in {c.id for c in attack_team(user)}:
