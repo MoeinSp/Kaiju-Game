@@ -752,6 +752,7 @@ window.K = (function () {
     var cur = current(), def = screens[cur.name], seq = ++renderSeq;
     timers.forEach(function (id) { clearInterval(id); clearTimeout(id); }); timers = [];
     K.closeSheet(); hubRedraw = null;
+    document.body.classList.remove("sp-on");   // the «تف‌بازی» table look belongs to its match screen only
     soft = soft === true && cur.shown === true;
     var tab = def.tab || cur.name;
     Array.prototype.forEach.call(tabsEl.children, function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
@@ -1127,10 +1128,16 @@ window.K = (function () {
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden && K.me && Date.now() - meAt > 60000) K.refreshMe(true).then(K.hubRefresh).catch(function () {});
     });
-    K.tab(screens.home ? "home" : "creatures");
     // opened from a link to one place: ?go=… on a bot button's URL, or a t.me link's startapp=…
     var go = new URLSearchParams(location.search).get("go") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
-    if (go) K.onLink.forEach(function (fn) { try { fn(String(go)); } catch (e) { console.error(e); } });
+    var base = screens.home ? "home" : "creatures";
+    if (!go) { K.tab(base); return; }
+    // the home screen sits under the linked one («back» goes there) but is not drawn first: on a
+    // slow phone its pictures and requests used to hold up the screen the link was for
+    navDir = "tab"; stack = [{ name: base, params: {} }];
+    var mark = renderSeq;
+    K.onLink.forEach(function (fn) { try { fn(String(go)); } catch (e) { console.error(e); } });
+    if (renderSeq === mark) paint();   // no module took the link
   };
   return K;
 })();

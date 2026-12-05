@@ -77,14 +77,14 @@
 
 /* ── a match: shared ── */
 /* a match needs the whole screen: without the tab bar and the resource bar everything, down to the
-   fire button, fits on a small phone (a webview without :has() just keeps the bars and scrolls) */
-body:has(.sp-match) { --hud-h: 0px; padding-bottom: calc(var(--safe-bottom) + 12px); }
-body:has(.sp-match) nav.tabs, body:has(.sp-match) .hud { display: none; }
-body:has(.sp-match) .topbar { padding-top: var(--safe-top); height: calc(46px + var(--safe-top)); top: 0; }
-body:has(.sp-match)::after { display: none; }
-body:has(.sp-match.hide)::before { background: linear-gradient(180deg, #0f3a45, #0b3027 55%, #071a15); opacity: 1; animation: none; }
-body:has(.sp-match.far)::before { background: linear-gradient(180deg, #2a1f60, #431f50 50%, #1a1028); opacity: 1; animation: none; }
-body:has(.sp-match.luck)::before { background: linear-gradient(180deg, #124475, #124a66 50%, #0b2133); opacity: 1; animation: none; }
+   fire button, fits on a small phone (76_spit.js sets body.sp-on) */
+body.sp-on { --hud-h: 0px; padding-bottom: calc(var(--safe-bottom) + 12px); }
+body.sp-on nav.tabs, body.sp-on .hud { display: none; }
+body.sp-on .topbar { padding-top: var(--safe-top); height: calc(46px + var(--safe-top)); top: 0; }
+body.sp-on::after { display: none; }
+body.sp-on.sp-hide::before { background: linear-gradient(180deg, #0f3a45, #0b3027 55%, #071a15); opacity: 1; animation: none; }
+body.sp-on.sp-far::before { background: linear-gradient(180deg, #2a1f60, #431f50 50%, #1a1028); opacity: 1; animation: none; }
+body.sp-on.sp-luck::before { background: linear-gradient(180deg, #124475, #124a66 50%, #0b2133); opacity: 1; animation: none; }
 .sp.sp-match-root { padding-bottom: 0; }
 .sp-match { display: flex; flex-direction: column; } .sp-match > * { min-width: 0; }
 
@@ -265,18 +265,19 @@ body:has(.sp-match.luck)::before { background: linear-gradient(180deg, #124475, 
 /* ── the hologram each kaiju stands as on the field (76_spit.js: holo): its real first-form picture
    over a small projector. The cartoon underneath is unseen but keeps its size (the flying water aims
    at it) and its mood, which the hologram copies: `.kj[data-mood] + .holo`. ── */
-.sp-who.holo-on .kj { opacity: 0; }
+.sp-who.holo-on .kj { visibility: hidden; } .sp-who.holo-on .kj, .sp-who.holo-on .kj * { animation: none !important; }
+.sp-face .kj * { animation: none !important; }   /* the little score-board face stays still */
 .sp-who.holo-on::before { display: none; }
 .holo { --hc: #4fd8ff; --hc2: rgba(79, 216, 255, .55); position: absolute; z-index: 1; left: 50%; bottom: 0; width: min(100%, 124px); aspect-ratio: 1; transform: translateX(-50%); pointer-events: none; }
 .sp-who.foe .holo { --hc: #ff6b93; --hc2: rgba(255, 107, 147, .55); }
 .holo .pic { position: absolute; left: 5%; top: -8%; width: 90%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; transform-origin: 50% 100%;
-  -webkit-mask: radial-gradient(circle, #000 63%, transparent 71%); mask: radial-gradient(circle, #000 63%, transparent 71%); animation: hoFloat 3s ease-in-out infinite; }
-.holo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; transform: scale(1.18); filter: saturate(1.12) contrast(1.08) brightness(1.06); }
-.holo .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 4px); background-size: 100% 8px; animation: hoScan 1.6s linear infinite; }
+  }
+.holo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; transform: scale(1.18); }
+.holo .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .1) 0 1px, transparent 1px 4px); background-size: 100% 8px; }
 .holo .scan::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 18px 4px var(--hc2); }
 .holo .wet { position: absolute; inset: 0; opacity: 0; transition: opacity .3s;
   background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, .8) 0 3px, transparent 4px) 0 0/22px 26px, radial-gradient(circle at 70% 60%, rgba(160, 230, 255, .9) 0 4px, transparent 5px) 0 0/28px 30px, rgba(60, 170, 255, .3); }
-.holo .ring { position: absolute; left: 5%; top: -8%; width: 90%; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--hc); box-shadow: 0 0 10px var(--hc2), inset 0 0 8px var(--hc2); opacity: .8; animation: hoFloat 3s ease-in-out infinite; }
+.holo .ring { position: absolute; left: 5%; top: -8%; width: 90%; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--hc); box-shadow: 0 0 10px var(--hc2), inset 0 0 8px var(--hc2); opacity: .8; }
 .holo .beam { position: absolute; left: 22%; right: 22%; top: 40%; bottom: 9%; clip-path: polygon(32% 100%, 68% 100%, 100% 0, 0 0); background: linear-gradient(0deg, var(--hc2), transparent); opacity: .6; }
 .holo .pad { position: absolute; left: 16%; right: 16%; bottom: -3px; height: 21%; border-radius: 50%; background: radial-gradient(ellipse at 50% 30%, #d9e0ea 0 28%, #7d8798 29% 55%, #333b49 56%);
   box-shadow: 0 0 0 3px var(--hc), 0 0 14px var(--hc2), 0 6px 8px rgba(0, 0, 0, .45); }
@@ -288,7 +289,7 @@ body:has(.sp-match.luck)::before { background: linear-gradient(180deg, #124475, 
 .kj[data-mood="spit"] + .holo .pic { animation: hoSpit .5s ease-out both; }
 .kj[data-mood="laugh"] + .holo .pic, .kj[data-mood="laugh"] + .holo .ring { animation: hoJump .34s ease-in-out infinite; }
 .kj[data-mood="scared"] + .holo .pic { animation: hoHold .12s linear infinite; }
-.kj[data-mood="sad"] + .holo .pic { filter: grayscale(.6) brightness(.8); }
+.kj[data-mood="sad"] + .holo .pic { opacity: .65; }
 .kj[data-mood="wet"] + .holo .pic { animation: hoGlitch 1.2s steps(1) 2; } .kj[data-mood="wet"] + .holo .wet, .kj.soaked + .holo .wet { opacity: 1; }
 .kj[data-mood="wet"] + .holo .ring { border-color: #8fe6ff; }
 @keyframes hoHold { 25% { transform: translateX(-2px) scale(1.04); } 75% { transform: translateX(2px) scale(1.04); } }
@@ -305,10 +306,10 @@ body:has(.sp-match.luck)::before { background: linear-gradient(180deg, #124475, 
 /* ════ the match is a board game on a wooden table (owner's pick 2026-12-04): chalkboard scores,
    paper notes, playing-card powers, a red token to spit, cardboard tiles for «قایم‌باشک». ════ */
 .sp-match { --wood1: #8a5530; --wood2: #6e4022; --paper: #fbf3dc; --ink2: #3b2a1a; --chalk: #23423a; }
-body:has(.sp-match)::before { background:
+body.sp-on::before { background:
   repeating-linear-gradient(92deg, rgba(0,0,0,.07) 0 2px, transparent 2px 9px, rgba(255,255,255,.04) 9px 11px, transparent 11px 23px),
   linear-gradient(180deg, #9a6136, #6b3d20) !important; opacity: 1 !important; }
-body:has(.sp-match) .topbar { background: rgba(40,22,10,.55) !important; border: 0 !important; }
+body.sp-on .topbar { background: rgba(40,22,10,.55) !important; border: 0 !important; }
 
 .sp-hud { background: var(--chalk); border: 6px solid #a8743f; border-radius: 12px; padding: 7px; box-shadow: inset 0 0 0 2px #5c3a1c, 0 6px 14px rgba(0,0,0,.45); }
 .sp-p { background: transparent !important; border: 0 !important; border-bottom: 2px dashed rgba(255,255,255,.35) !important; border-radius: 0 !important; }
@@ -350,10 +351,16 @@ body:has(.sp-match) .topbar { background: rgba(40,22,10,.55) !important; border:
 .sp-field { background: #2d4f3f !important; border: 6px solid #b8814a !important; border-radius: 10px !important; padding: 8px !important; box-shadow: inset 0 0 0 2px #5c3a1c; }
 .sp-cells { gap: 7px !important; }
 .sp-cell, .sp-cell:nth-child(n) { border-radius: 6px !important; background: #f1e2bd !important;
-  box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #8ab37a, 0 3px 0 #b49a66, 0 5px 6px rgba(0,0,0,.35) !important; }
+  box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #8ab37a, 0 3px 0 #b49a66 !important; }
 .sp-cell:nth-child(3n) { transform: rotate(1.5deg); } .sp-cell:nth-child(4n+1) { transform: rotate(-1.2deg); } .sp-cell:nth-child(5n+2) { transform: rotate(.8deg); }
-.sp-cell .deco { opacity: 1 !important; filter: saturate(.85); left: 18% !important; top: 14% !important; width: 64% !important; height: 64% !important; }
+.sp-cell .deco { opacity: 1 !important; left: 18% !important; top: 14% !important; width: 64% !important; height: 64% !important; }
 .sp-cell::after { content: ""; position: absolute; inset: 0; border-radius: 6px; background: radial-gradient(circle at 30% 20%, rgba(255,255,255,.35), transparent 50%); pointer-events: none; }
-.sp-match[data-tab="foe"] .sp-cell, .sp-match[data-tab="foe"] .sp-cell:nth-child(n) { background: #f1e2bd !important; box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #d98ac0, 0 3px 0 #b49a66, 0 5px 6px rgba(0,0,0,.35) !important; }
+.sp-match[data-tab="foe"] .sp-cell, .sp-match[data-tab="foe"] .sp-cell:nth-child(n) { background: #f1e2bd !important; box-shadow: inset 0 0 0 3px #f1e2bd, inset 0 0 0 5px #d98ac0, 0 3px 0 #b49a66 !important; }
 .sp-match[data-tab="foe"] .sp-field { background: #4a2d52 !important; }
 .sp-cell:active { transform: scale(.94) !important; }
+
+/* weak phones (76_spit.js: LITE): play every motion once instead of forever, no soft shadows */
+body.sp-lite .sp-match *, body.sp-lite .sp-match *::before, body.sp-lite .sp-match *::after { animation-iteration-count: 1 !important; }
+body.sp-lite .sp-arena, body.sp-lite .sp-stage, body.sp-lite .sp-hud, body.sp-lite .sp-news, body.sp-lite .sp-power button, body.sp-lite .sp-trick { box-shadow: none !important; }
+body.sp-lite .holo .scan::after, body.sp-lite .holo .ring, body.sp-lite .holo .pad, body.sp-lite .holo .pad::after { box-shadow: none !important; }
+body.sp-lite .sp-cell::after { display: none; }

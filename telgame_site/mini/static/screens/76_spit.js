@@ -10,6 +10,8 @@
 (function (K) {
   "use strict";
   var POLL = 2000, POLL_AFTER = 3500, AFTER_MS = 5 * 60 * 1000;
+  /* a weak phone (few cores or little memory) gets the match without the endless idle motion */
+  var LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
   var Art = K.SpitArt, kaiju = Art.kaiju, TARGET = Art.target, gadget = Art.gadget, boxArt = Art.box, DECO = Art.deco, BLOB = Art.blob, reduced = Art.reduced, rnd = Art.rnd;
 
   K.addIcons({
@@ -312,6 +314,13 @@
       function me() { return S.me == null ? 0 : S.me; }
       function foe() { return 1 - me(); }
       function q(sel) { return root.querySelector(sel); }
+      var lastSig = "";
+      function sigOf(m) { try { return JSON.stringify(m, function (k, val) { return this === m && k === "left" ? undefined : val; }); } catch (e) { return String(Math.random()); } }
+      /* the wooden-table look and the hidden bars are for the match itself, not its waiting rooms */
+      function table(on) {
+        document.body.classList.toggle("sp-on", on);
+        document.body.classList.toggle("sp-lite", on && LITE);
+      }
       function fetchNow() {
         // the kept copy must not be used when the screen is opened again (it would play old rounds)
         return K.api.get(path).then(function (d) { K.invalidate(path); return d; });
@@ -328,6 +337,7 @@
       }
       function gone(text) {
         endedAt = 1; ctx.actions("");
+        table(false);
         root.innerHTML = K.state("drop", "این بازی بسته شد", text, '<button class="btn primary mt" data-act="home">برگشت به تف‌بازی</button>');
       }
 
@@ -336,6 +346,13 @@
         if (playing) { queued = m; return; }
         // an answer that left the server before one we already have (a slow poll) is dropped
         if (S && m.id === S.id && (m.rev || 0) < (S.rev || 0)) return;
+        // most polls bring nothing new: then only the clock moves. Re-drawing the field and the
+        // controls every 2 s is what made weak phones stutter.
+        var sig = sigOf(m);
+        if (S && m.id === S.id && sig === lastSig && q(".sp-match")) {
+          S = m; until = m.left == null ? 0 : Date.now() + m.left * 1000; return;
+        }
+        lastSig = sig;
         var was = S; S = m; G = gameOf(m.game);
         if (m.next && m.next !== m.id) { K.replace("spit_match", { id: m.next }); return; }
         until = m.left == null ? 0 : Date.now() + m.left * 1000;
@@ -372,7 +389,7 @@
       function waiting() {
         if (q(".sp-wait")) { hint(); return; }
         var link = S.status === "invite";
-        root.className = "sp";
+        table(false); root.className = "sp";
         root.innerHTML = '<div class="sp-wait"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) + '<span class="sp-who">' + kaiju((K.me && K.me.active && K.me.active.element) || "water", "think", "me") +
           '</span><span class="sp-tg">' + TARGET[1] + "</span></div><h2 class=\"sp-t\">" + (link ? "منتظر رفیقتیم" : "دارم دنبال حریف می‌گردم") + '</h2><p id="sp-hint">' +
           (link ? "لینک رو براش بفرست. تا 15 دقیقه بازه و وقتی بیاد، ربات هم خبرت می‌کنه." : word("wait")) + "</p>" +
@@ -384,7 +401,7 @@
       function arriving() {
         var left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), el = q("#sp-arrive");
         if (el) { el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2); return; }
-        root.className = "sp";
+        table(false); root.className = "sp";
         root.innerHTML = '<div class="sp-wait sp-arriving"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) + '<span class="sp-who">' +
           kaiju((K.me && K.me.active && K.me.active.element) || "water", "think", "me") + '</span><span class="sp-tg">' + TARGET[1] + "</span></div>" +
           '<h2 class="sp-t">منتظر حریفیم</h2><p>حریفت هنوز وارد بازی نشده. وقتی بیاد، بازی خودش شروع می‌شه.</p>' +
@@ -417,7 +434,7 @@
           '<div><b class="cut">' + K.esc(w.name) + '</b><small class="cut">' + (mine ? "تو" : K.esc(w.lab)) + '</small><span class="sp-' + kind + '" data-' + kind + '="' + i + '"></span></div></div>';
       }
       function build() {
-        root.className = "sp sp-match-root";
+        table(true); root.className = "sp sp-match-root";
         root.innerHTML = '<div class="sp-match ' + S.game + '"><div class="sp-hud">' + hudSide(me()) +
           '<div class="sp-time" id="sp-time"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27"/><circle class="v" id="sp-ring" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="100 100"/></svg><b id="sp-clock"></b><small id="sp-round"></small></div>' +
           hudSide(foe()) + "</div>" + SHELL[S.game]() +
@@ -1098,7 +1115,8 @@
           function () { sending = false; choice.box = null; if (ctx.alive()) { if (S.status === "live") drawControls(); poll(); } });
       }
 
-      return meta().then(fetchNow).then(function (d) {
+      // the texts and the match at once (one after the other cost a whole round trip on mobile)
+      return Promise.all([meta(), fetchNow()]).then(function (r) { return r[1]; }).then(function (d) {
         take(d.match);
         K.every(POLL, function () { if (!S || S.solo) return; if (endedAt && (Date.now() - endedAt) % POLL_AFTER > POLL) return; poll(); });
         K.every(500, function () { if (ctx.alive() && S && S.view && !playing) tick(); });

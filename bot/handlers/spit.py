@@ -848,11 +848,20 @@ async def _inline_tap(update: Update, context: ContextTypes.DEFAULT_TYPE, verb: 
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    # straight to the private chat, which answers with the button that opens the match
-    try:
-        await query.answer(url=f"https://t.me/{BOT_USERNAME}?start=spit_m{match_id}")
-    except TelegramError:
-        await query.answer("بازی شروع شد! «ورود به بازی» رو بزن.")
+    # straight into the match when the bot has a main Mini App (BotFather), else to the private
+    # chat, which answers with the button that opens it (two more steps for the guest)
+    urls = [_link(f"m{match_id}", True)] if _main_app(context.bot) else []
+    for url in urls + [_link(f"m{match_id}")]:   # (Telegram may refuse a startapp link here)
+        try:
+            await query.answer(url=url)
+            break
+        except TelegramError:
+            continue
+    else:
+        try:
+            await query.answer("بازی شروع شد! «ورود به بازی» رو بزن.")
+        except TelegramError:
+            pass
     await push(context.bot, match_id)
     await send_started(context, {"user_id": inviter_id, "match_id": match_id, "name": my_name})
 
