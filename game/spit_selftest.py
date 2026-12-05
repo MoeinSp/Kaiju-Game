@@ -496,7 +496,7 @@ def check_play_clock_prize() -> None:
         again = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
         assert again.winner_id == x.id and "prize" not in again.state and User.objects.get(id=x.id).coins == coins
         assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 1
-    # the 2nd and 3rd win over new rivals pay a little; the 4th nothing
+    # the 2nd and 3rd win over new rivals pay a little; the 4th a small extra one (check_extra)
     x = _user()
     for nth in (1, 2, 3, 4):
         y = _user("سیمرغ")
@@ -507,7 +507,7 @@ def check_play_clock_prize() -> None:
         elif nth < 4:
             assert won.state["prize"]["nth"] == nth and 5_000 <= won.state["prize"]["n"] <= 12_000, won.state.get("prize")
         else:
-            assert "prize" not in won.state and sg.prize_taken(User.objects.get(id=x.id))
+            assert won.state["prize"]["nth"] == 4 and sg.prize_taken(User.objects.get(id=x.id)), won.state.get("prize")
     # energy that doesn't fit becomes gold; no kaiju = nothing yet
     x, y = _user(), _user(None)
     User.objects.filter(id=x.id).update(energy=9999)
@@ -517,6 +517,79 @@ def check_play_clock_prize() -> None:
     guest = _play_out(sg.accept(sg.invite_in_group(z, -BASE - 5, y.id).id, y, "far"), 1)
     assert guest.winner_id == y.id and "prize" not in guest.state and not sg.prize_taken(y)
     print("ok the clock, late choices, the day's three prizes")
+
+
+def check_extra() -> None:
+    """The 4th win of the day onwards: 1 diamond (5 a day), 2 energy (10 a day), a little dust, or
+    the main hall's level × 1000 gold / × 100 دی‌ان‌ای; one rival pays at most 3 prizes a day."""
+    from bio_lab.models import Building
+    from game import forge_mats
+    from game.buildings import get_or_create_buildings
+
+    def win(x, kind, y=None):
+        y = y or _user("سیمرغ")
+        with mock.patch.object(sg.random, "choices", return_value=[kind]):
+            return _play_out(sg.accept(sg.invite_in_group(x, -BASE - 16, y.id).id, y, "far"), 0).state.get("prize")
+
+    x = _user()
+    get_or_create_buildings(x)
+    Building.objects.filter(owner=x, building_type=constants.MAIN_BUILDING).update(level=7)
+    for _ in range(3):
+        win(x, "coins")
+    assert sg.prize_taken(User.objects.get(id=x.id))
+    before = User.objects.get(id=x.id)
+    p = win(x, "coins")
+    assert p == {"kind": "coins", "n": 7_000, "nth": 4, "hall": 7}, p
+    assert User.objects.get(id=x.id).coins == before.coins + 7_000
+    p = win(x, "dna")
+    assert p["n"] == 700 and p["nth"] == 5 and User.objects.get(id=x.id).dna_fragments == before.dna_fragments + 700
+    dust = forge_mats.get(x).metal_dust
+    p = win(x, "dust")
+    assert p["kind"] == "dust" and sg.EXTRA_DUST[0] <= p["n"] <= sg.EXTRA_DUST[1], p
+    assert forge_mats.get(x).metal_dust == dust + p["n"]
+    # diamonds: 1 each, 5 a day, then the kind leaves the pool
+    gems = User.objects.get(id=x.id).diamonds
+    kinds = []
+    for _ in range(7):
+        y = _user("سیمرغ")
+        with mock.patch.object(sg.random, "choices", side_effect=lambda pop, weights: ["diamonds"] if "diamonds" in pop else ["coins"]):
+            kinds.append(_play_out(sg.accept(sg.invite_in_group(x, -BASE - 16, y.id).id, y, "far"), 0).state["prize"]["kind"])
+    assert kinds[:5] == ["diamonds"] * 5 and "diamonds" not in kinds[5:], kinds
+    assert User.objects.get(id=x.id).diamonds == gems + 5
+    # energy: 2 each, 10 a day, and never past the bar
+    kinds = []
+    for _ in range(12):
+        User.objects.filter(id=x.id).update(energy=0)   # (a full bar takes energy out of the pool)
+        y = _user("سیمرغ")
+        with mock.patch.object(sg.random, "choices", side_effect=lambda pop, weights: ["energy"] if "energy" in pop else ["coins"]):
+            kinds.append(_play_out(sg.accept(sg.invite_in_group(x, -BASE - 16, y.id).id, y, "far"), 0).state["prize"]["kind"])
+    assert kinds.count("energy") == 10 and kinds[:10] == ["energy"] * 10, kinds
+    z = _user()
+    for _ in range(3):
+        win(z, "coins")
+    User.objects.filter(id=z.id).update(energy=9999)
+    with mock.patch.object(sg.random, "choices", side_effect=lambda pop, weights: ["energy"] if "energy" in pop else ["coins"]):
+        y = _user("سیمرغ")
+        assert _play_out(sg.accept(sg.invite_in_group(z, -BASE - 16, y.id).id, y, "far"), 0).state["prize"]["kind"] != "energy"
+    # one rival: at most 3 prizes a day, the first three included
+    w, r = _user(), _user("سیمرغ")
+    for _ in range(3):
+        win(w, "coins")                     # the day's three, from three other rivals
+    got = [win(w, "coins", r) for _ in range(5)]
+    assert [bool(g) for g in got] == [True, True, True, False, False], got
+    # after DAY_GAMES real matches in a day (won, lost or drawn), wins pay nothing
+    v = _user()
+    rival = _user("سیمرغ")
+    now = timezone.now()
+    SpitMatch.objects.bulk_create([SpitMatch(game="far", a=v, b=rival, status=SpitMatch.DONE, solo=False, ended_at=now, state={}, shown=1)
+                                   for _ in range(sg.DAY_GAMES - 1)])
+    assert sg.games_today(v) == sg.DAY_GAMES - 1
+    assert win(v, "coins")                  # the 50th still pays
+    assert sg.games_today(v) == sg.DAY_GAMES
+    assert win(v, "coins") is None          # the 51st doesn't
+    from django.db.models import F
+    SpitMatch.objects.filter(chat_id=-BASE - 16).update(shown=F("rev"))   # drawn: tick()'s 30 are for the next checks
+    print("ok the 4th+ win prize: kinds, daily caps, the main hall, one rival, 50 games a day")
 
 
 def check_week() -> None:
@@ -672,6 +745,7 @@ def main() -> None:
             check_same_names()
             check_queue_link_solo()
             check_play_clock_prize()
+            check_extra()
             check_again_and_prune()
             check_week()
             check_newbie()

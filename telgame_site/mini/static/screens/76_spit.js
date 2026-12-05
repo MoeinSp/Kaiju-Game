@@ -236,8 +236,9 @@
         root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "<h1>تف‌بازی</h1><p>سه بازی دونفره، فکری و خنده‌دار</p></div>" +
           (d.live ? '<button class="btn primary lg block sp-live" data-act="live">' + K.ic("play") + "بازیت هنوز ادامه داره. برگرد!</button>" : "") +
           '<div class="sp-info"><span>' + K.ic("trophy") + "<b>" + K.n(r.wins) + "</b>برد</span><span>" + K.ic("drop", "f") + "<b>" + K.n(r.losses) + "</b>باخت</span>" +
-          '<span class="gift ' + (d.prize_taken ? "off" : "on") + '">' + K.ic(d.prize_taken ? "check" : "gift") +
-            (d.prize_taken ? "جایزه‌های امروز رو گرفتی" : !d.prizes_paid ? "اولین برد امروز جایزه‌ی خوب داره" : "هنوز " + K.n(3 - d.prizes_paid) + " برد امروز جایزه داره") + "</span></div>" +
+          '<span class="gift ' + "on" + '">' + K.ic("gift") +
+            (d.games_today >= d.day_games ? "امروز " + K.n(d.day_games) + " بازی کردی؛ جایزه‌ها فردا برمی‌گردن" :
+             d.prize_taken ? "از الان هر برد یه جایزه‌ی کوچیک شانسی داره" : !d.prizes_paid ? "اولین برد امروز جایزه‌ی خوب داره" : "هنوز " + K.n(3 - d.prizes_paid) + " برد امروز جایزه داره") + "</span></div>" +
           d.games.map(function (g) {
             return '<article class="sp-card ' + g.id + '">' + gameArt(g.id) + '<div class="sp-card-b"><h2 class="sp-t">' + K.esc(g.title) + "</h2><p>" + K.esc(g.tag) + "</p></div>" +
               '<div class="sp-card-f"><button class="btn primary" data-act="play" data-id="' + g.id + '">' + K.ic("play") + "بازی</button>" +
@@ -1001,7 +1002,7 @@
           }).join("") + "</div>" : "") +
           lies.map(function (l) { return '<p class="sp-lie">' + K.ic("nose") + K.esc(l) + "</p>"; }).join("") +
           (S.newbie && (S.newbie.side !== i || S.newbie.host !== false) ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>" + (S.newbie.side === i ? "با یه عضو جدید بازی کردی!" : "اولین تف‌بازیت! خوش اومدی") + "</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
-          (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین"][S.prize.nth || 1] || "") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
+          (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین", "چهارمین", "پنجمین", "ششمین", "هفتمین", "هشتمین", "نهمین", "دهمین"][S.prize.nth || 1] || K.n(S.prize.nth) + "مین") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
           '<div class="sp-go">' + (S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
           (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +
           (again[f] && !again[i] ? '<p class="sp-why hot">حریفت می‌خواد دوباره بازی کنه!</p>' : "") +
@@ -1018,6 +1019,7 @@
       }
       function prizeHtml(p) {
         if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + "کارت سرعت " + K.n(p.min || 30) + " دقیقه‌ای</span>";
+        if (p.kind === "dust") return '<span class="b">' + K.ic("mdust") + " " + K.n(p.n) + " خاکه‌ی فلز</span>";
         var o = {}; o[p.kind] = p.n; return "<span>" + K.amounts(o) + "</span>";
       }
 

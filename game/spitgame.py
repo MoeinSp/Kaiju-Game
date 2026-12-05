@@ -42,6 +42,7 @@ KEEP_DAYS = 30
 BOT_SKILL = 0.6
 
 ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
+EXTRA = "spit_extra"          # DailyActionLog key: today's paid 4th+ wins (no cap, just counted)
 REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")   # a win by timeout / leaving pays nothing
 # Prizes (owner 2026-12-04: bigger, the 2nd and 3rd win pay too, a weekly top 3, never diamonds).
 # The same size for everybody: power plays no part in these games.
@@ -49,6 +50,17 @@ FIRST_PRIZES = (("coins", 50), ("dna", 30), ("energy", 12), ("speedup", 8))   # 
 SMALL_PRIZES = (("coins", 60), ("dna", 40))                                   # its 2nd and 3rd
 FIRST_SPEEDUP_MINUTES = 60
 FIRST_ENERGY = 10
+# The 4th win of the day onwards (owner 2026-12-05): a small random prize, no daily limit except
+# per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, or the main hall's level
+# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most EXTRA_RIVAL_DAY prizes a day, all kinds
+# counted (two friends trading wins all day).
+EXTRA_PRIZES = (("diamonds", 10), ("energy", 20), ("dust", 20), ("coins", 25), ("dna", 25))
+EXTRA_DIAMOND, EXTRA_ENERGY = "spit_extra_diamond", "spit_extra_energy"   # DailyActionLog keys (caps in ENERGY_CAPS)
+EXTRA_DIAMONDS, EXTRA_ENERGY_N = 1, 2
+EXTRA_DUST = (200, 500)
+EXTRA_COINS_PER_HALL, EXTRA_DNA_PER_HALL = 1000, 100
+EXTRA_RIVAL_DAY = 3
+DAY_GAMES = 50                # owner 2026-12-05: after this many real matches in a day, wins pay no prize (the newcomer bonus has its own cap)
 WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
 WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
 # rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
@@ -514,6 +526,72 @@ def _rival_paid_today(user: User, rival_id: int | None) -> bool:
     return any(isinstance(s, dict) and s.get("prize") for s in rows)
 
 
+def _rival_prizes_today(user: User, rival_id: int | None) -> int:
+    """How many of today's wins over this rival already paid `user` a prize."""
+    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, ended_at__gte=_day_start())
+            .filter(Q(a_id=rival_id) | Q(b_id=rival_id)).values_list("state", flat=True))
+    return sum(1 for s in rows if isinstance(s, dict) and s.get("prize"))
+
+
+def games_today(user: User) -> int:
+    """Today's finished real matches (not practice), won, lost or drawn."""
+    return (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, ended_at__gte=_day_start())
+            .filter(Q(a=user) | Q(b=user)).count())
+
+
+def _extra_prize(user: User, rival_id: int | None) -> dict | None:
+    """A 4th+ win of the day: one small random prize (EXTRA_PRIZES). `user` is locked."""
+    from game.buildings import main_hall_level
+    from game.daily import consume_daily, get_daily_count
+    from game.energy import get_max_energy, sync_energy
+    from game.ledger import record_gain
+
+    if _rival_prizes_today(user, rival_id) >= EXTRA_RIVAL_DAY:
+        return None
+    nth = constants.ENERGY_CAPS[ACTION] + 1 + extra_paid(user)
+    pool = dict(EXTRA_PRIZES)
+    if get_daily_count(user, EXTRA_DIAMOND) >= constants.ENERGY_CAPS[EXTRA_DIAMOND]:
+        pool.pop("diamonds")
+    if (get_daily_count(user, EXTRA_ENERGY) >= constants.ENERGY_CAPS[EXTRA_ENERGY]
+            or sync_energy(user) + EXTRA_ENERGY_N > get_max_energy(user)):
+        pool.pop("energy")
+    kind = random.choices(list(pool), weights=list(pool.values()))[0]
+    consume_daily(user, EXTRA)
+    if kind == "diamonds":
+        consume_daily(user, EXTRA_DIAMOND)
+        user.diamonds += EXTRA_DIAMONDS
+        user.save(update_fields=["diamonds"])
+        record_gain(user, ACTION, diamonds=EXTRA_DIAMONDS)
+        return {"kind": kind, "n": EXTRA_DIAMONDS, "nth": nth}
+    if kind == "energy":
+        consume_daily(user, EXTRA_ENERGY)
+        user.energy += EXTRA_ENERGY_N
+        if user.energy >= get_max_energy(user):
+            user.energy_updated_at = timezone.now()
+        user.save(update_fields=["energy", "energy_updated_at"])
+        return {"kind": kind, "n": EXTRA_ENERGY_N, "nth": nth}
+    if kind == "dust":
+        from game import forge_mats
+
+        amount = random.randrange(EXTRA_DUST[0], EXTRA_DUST[1] + 1, 50)
+        forge_mats.add(user, metal_dust=amount, source=ACTION)
+        return {"kind": kind, "n": amount, "nth": nth}
+    hall = main_hall_level(user)
+    amount = hall * (EXTRA_COINS_PER_HALL if kind == "coins" else EXTRA_DNA_PER_HALL)
+    field = {"coins": "coins", "dna": "dna_fragments"}[kind]
+    setattr(user, field, getattr(user, field) + amount)
+    user.save(update_fields=[field])
+    record_gain(user, ACTION, **{kind: amount})
+    return {"kind": kind, "n": amount, "nth": nth, "hall": hall}
+
+
+def extra_paid(user: User) -> int:
+    """How many 4th+ wins paid today."""
+    from game.daily import get_daily_count
+
+    return get_daily_count(user, EXTRA)
+
+
 def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     """The day's first real win pays a good random prize; the 2nd and 3rd a small one, each from
     a rival who hasn't paid this player yet today. Never diamonds (owner 2026-12-04)."""
@@ -524,8 +602,12 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     if get_active_creature(user) is None:   # a guest without a kaiju can still win it later today
         return None
     lock_row(user)
+    if games_today(user) >= DAY_GAMES:      # (this match isn't saved yet: the 51st and later pay nothing)
+        return None
     nth = prizes_paid(user) + 1
-    if nth > constants.ENERGY_CAPS[ACTION] or (nth > 1 and _rival_paid_today(user, rival_id)):
+    if nth > constants.ENERGY_CAPS[ACTION]:
+        return _extra_prize(user, rival_id)
+    if nth > 1 and _rival_paid_today(user, rival_id):
         return None
     consume_daily(user, ACTION)
     table = FIRST_PRIZES if nth == 1 else SMALL_PRIZES

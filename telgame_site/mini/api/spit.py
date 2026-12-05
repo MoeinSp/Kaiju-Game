@@ -54,7 +54,8 @@ def lobby(request, user):
         "gadget_how": spit_texts.GADGET_HOW,
         "live": live.id if live else None,
         "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
-        "prizes_paid": spitgame.prizes_paid(user), "week": spitgame.week_info(user.id), "newbie_diamonds": spitgame.NEWBIE_DIAMONDS,
+        "prizes_paid": spitgame.prizes_paid(user),
+        "games_today": spitgame.games_today(user), "day_games": spitgame.DAY_GAMES, "week": spitgame.week_info(user.id), "newbie_diamonds": spitgame.NEWBIE_DIAMONDS,
     }
 
 

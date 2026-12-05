@@ -30,7 +30,7 @@ from bio_lab.repository import get_or_create_user, lab_mention, lab_plain
 from bot.buttons import BATTLE, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, btn
 from bot.utils import alert_text, run_db
 from config import BOT_USERNAME
-from game import spit_texts, spitgame
+from game import constants, spit_texts, spitgame
 from game.creature import GameError
 from game.emoji import get_emoji
 from game.spit_rules import Hide
@@ -176,14 +176,19 @@ def _luck_board(snap: dict, users) -> list[str]:
 _BOARDS = {"hide": _hide_board, "far": _far_board, "luck": _luck_board}
 
 
-_NTH = {1: "اولین", 2: "دومین", 3: "سومین"}
+_NTH = {1: "اولین", 2: "دومین", 3: "سومین", 4: "چهارمین", 5: "پنجمین", 6: "ششمین", 7: "هفتمین", 8: "هشتمین",
+        9: "نهمین", 10: "دهمین"}
 
 
 def _prize_line(snap: dict) -> str:
     prize = snap["prize"]
     icon, label = {"coins": ("coin", "طلا"), "dna": ("dna", "دی‌ان‌ای"), "diamonds": ("diamond", "الماس"),
-                   "energy": ("energy", "انرژی"), "speedup": ("speedup", f"کارت سرعت {prize.get('min', 30)} دقیقه‌ای")}[prize["kind"]]
-    return f"{get_emoji('gift')} جایزه‌ی {_NTH.get(prize.get('nth', 1), 'اولین')} برد امروز: {get_emoji(icon)} <b>{prize['n']:,}</b> {label}"
+                   "energy": ("energy", "انرژی"), "dust": ("metal_dust", "خاکه‌ی فلز"),
+                   "speedup": ("speedup", f"کارت سرعت {prize.get('min', 30)} دقیقه‌ای")}[prize["kind"]]
+    nth = prize.get("nth", 1)
+    hall = f" (تالار مهر سطح {prize['hall']})" if prize.get("hall") else ""
+    return (f"{get_emoji('gift')} جایزه‌ی {_NTH.get(nth, f'{nth}مین')} برد امروز: "
+            f"{get_emoji(icon)} <b>{prize['n']:,}</b> {label}{hall}")
 
 
 def _match_text(snap: dict, users) -> str:
@@ -536,8 +541,13 @@ def _how_text() -> str:
         parts.append(f"<b>{g['title']}</b>\n" + "\n".join(f"• {line}" for line in g["how"]))
     parts.append(
         f"⏳ {spit_texts.TIMING}\n"
-        f"{get_emoji('gift')} هر روز 3 برد جلوی بازیکن واقعی جایزه داره: اولی یه جایزه‌ی خوب، دومی و سومی یه جایزه‌ی کوچیک "
-        "(هر حریف روزی فقط یه بار بهت جایزه می‌ده).\n"
+        f"{get_emoji('gift')} هر روز 3 برد اول جلوی بازیکن واقعی جایزه داره: اولی یه جایزه‌ی خوب، دومی و سومی یه جایزه‌ی کوچیک "
+        "(هر کدوم از یه حریف دیگه).\n"
+        f"{get_emoji('gift')} از برد چهارم به بعد هم هر برد یه جایزه‌ی شانسی داره: "
+        f"{spitgame.EXTRA_DIAMONDS} الماس (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار)، "
+        f"{spitgame.EXTRA_ENERGY_N} انرژی (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار)، کمی خاکه‌ی فلز، "
+        f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای "
+        f"(هر حریف روزی حداکثر {spitgame.EXTRA_RIVAL_DAY} جایزه بهت می‌ده). بعد از {spitgame.DAY_GAMES} بازی در روز، دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."
