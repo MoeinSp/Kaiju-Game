@@ -1,0 +1,122 @@
+"""The income table's single-day filter.
+
+Run: python -m panel.gainers_selftest
+Deletes the player and the staff login it creates.
+"""
+
+from __future__ import annotations
+
+import datetime
+import os
+import sys
+
+import django
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "telgame_site.settings")
+django.setup()
+
+from django.contrib.auth.models import User as AuthUser  # noqa: E402
+from django.core.cache import cache  # noqa: E402
+from django.test import Client  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from bio_lab.models import DailyResourceGain, User  # noqa: E402
+from panel import gainers as g  # noqa: E402
+
+UID = 9100000091
+STAFF = "gainers-date-selftest"
+
+
+def _wipe():
+    User.objects.filter(id=UID).delete()
+    AuthUser.objects.filter(username=STAFF).delete()
+
+
+def _ok(name, cond, detail=""):
+    if not cond:
+        raise AssertionError(f"{name} failed {detail}")
+    print(f"ok  {name}")
+
+
+def check_parse():
+    today = timezone.localdate()
+    yday = today - datetime.timedelta(days=1)
+    _ok("empty", g.parse_day(None) is None and g.parse_day("") is None and g.parse_day("   ") is None)
+    _ok("garbage", g.parse_day("دیروز") is None and g.parse_day("2026/12/05") is None)
+    _ok("future", g.parse_day((today + datetime.timedelta(days=1)).isoformat()) is None)
+    _ok("too old", g.parse_day("2020-01-01") is None)
+    _ok("yesterday", g.parse_day(yday.isoformat()) == yday)
+    _ok("today", g.parse_day(today.isoformat()) == today)
+    _ok("window one day", g.window_keys(7, yday) == [yday.isoformat()])
+    _ok("window rolling", g.window_keys(2, None) == [today.isoformat(), yday.isoformat()])
+    label = g.day_label(yday)
+    _ok("label", label.startswith(("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")) and "/" in label, label)
+
+
+def check_rows():
+    today = timezone.localdate()
+    yday = today - datetime.timedelta(days=1)
+    user = User.objects.create(id=UID, username="gainers_date", first_name="t", coins=18988)
+    DailyResourceGain.objects.create(user=user, day=today.isoformat(), source="arena", coins=100)
+    DailyResourceGain.objects.create(user=user, day=yday.isoformat(), source="exchange", coins=900)
+    DailyResourceGain.objects.create(user=user, day=yday.isoformat(), source="hunt", coins=50)
+    cache.clear()
+
+    one = g.player_gains(UID, 7, day=yday)
+    _ok("player one day", one["totals"]["coins"] == 950 and len(one["days"]) == 1, one["totals"])
+    srcs = {s["src"]: s["coins"] for s in one["sources"]}
+    _ok("player sources", srcs == {"exchange": 900, "hunt": 50}, srcs)
+
+    both = g.player_gains(UID, 2)
+    _ok("player two days", both["totals"]["coins"] == 1050 and len(both["days"]) == 2, both["totals"])
+
+    board = g.top("coins", 7, day=yday)
+    row = next((r for r in board["rows"] if r["id"] == UID), None)
+    _ok("board has the player", row is not None)
+    _ok("board is yesterday only", row["total"] == 950 and board["days"] == [yday.isoformat()], row)
+    _ok("board skips today", all(p["src"] != "arena" for p in row["parts"]))
+
+
+def check_page():
+    today = timezone.localdate()
+    yday = today - datetime.timedelta(days=1)
+    staff = AuthUser.objects.create_user(STAFF, password="x", is_staff=True)
+    client = Client()
+    client.force_login(staff)
+
+    home = client.get("/panel/gainers/")
+    _ok("page today", home.status_code == 200, home.status_code)
+    html = home.content.decode()
+    _ok("date control", 'name="d"' in html and "یک روز" in html and "نمایش" in html)
+    _ok("today chip on", 'href="?f=coins&amp;n=1" class="on"' in html or 'href="?f=coins&n=1" class="on"' in html, "امروز chip")
+
+    picked = client.get("/panel/gainers/", {"f": "coins", "d": yday.isoformat()})
+    _ok("page yesterday", picked.status_code == 200, picked.status_code)
+    body = picked.content.decode()
+    _ok("date filled", f'value="{yday.isoformat()}"' in body)
+    _ok("yesterday chip off", 'href="?f=coins&amp;n=1" class=""' in body or 'href="?f=coins&n=1" class=""' in body)
+    _ok("only that day", "فقط" in body and yday.isoformat() in body)
+    _ok("dna keeps the day", f"f=dna&amp;n=1&amp;d={yday.isoformat()}" in body or f"f=dna&n=1&d={yday.isoformat()}" in body)
+    _ok("row keeps the day", f"d={yday.isoformat()}" in body)
+
+    bad = client.get("/panel/gainers/", {"d": "not-a-day"})
+    _ok("bad date falls back", bad.status_code == 200 and 'value=""' in bad.content.decode())
+
+    future = client.get("/panel/gainers/", {"d": (today + datetime.timedelta(days=1)).isoformat()})
+    _ok("future falls back", future.status_code == 200 and 'class="on"' in future.content.decode())
+
+
+def main():
+    _wipe()
+    try:
+        check_parse()
+        check_rows()
+        check_page()
+    finally:
+        _wipe()
+    print("gainers date filter ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

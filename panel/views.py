@@ -114,9 +114,13 @@ def gainers(request):
     from panel import gainers as g
 
     field, n = g.clean(request.GET.get("f"), request.GET.get("n"))
+    day = g.parse_day(request.GET.get("d"))
     return render(request, "panel/gainers.html", {
-        "page": "gainers", "field": field, "n": n, "data": g.top(field, n),
+        "page": "gainers", "field": field, "n": n, "data": g.top(field, n, day=day),
         "fields": g.FIELDS, "periods": g.PERIODS, "field_label": g.FIELDS[field],
+        "picked": day.isoformat() if day else "",
+        "picked_label": g.day_label(day) if day else "",
+        "today": timezone.localdate().isoformat(),
     })
 
 
@@ -173,9 +177,13 @@ def player_detail(request, user_id: int):
                 messages.success(request, "همه‌ی پیشرفت این بازیکن پاک شد و از اول شروع می‌کنه.")
         except GameError as exc:
             messages.error(request, str(exc))
-        return redirect(f"{reverse('panel:player_detail', args=[user_id])}?n={request.GET.get('n', '3')}")
+        _, keep_n = g.clean(None, request.GET.get("n") or 3)
+        keep_day = g.parse_day(request.GET.get("d"))
+        q = f"n={keep_n}" + (f"&d={keep_day.isoformat()}" if keep_day else "")
+        return redirect(f"{reverse('panel:player_detail', args=[user_id])}?{q}")
 
     _, n = g.clean(None, request.GET.get("n") or 3)
+    day = g.parse_day(request.GET.get("d"))
     keys = g.day_keys(7)
     creatures = Creature.objects.filter(owner=user)
     by_rarity = dict(creatures.values_list("rarity").annotate(c=Count("id")))
@@ -189,6 +197,8 @@ def player_detail(request, user_id: int):
     referrer = User.objects.filter(id=user.referred_by).only("id", "username", "first_name", "lab_name").first()         if user.referred_by else None
     context = {
         "page": "players", "p": user, "name": g.plain_name(user), "n": n, "periods": g.PERIODS,
+        "picked": day.isoformat() if day else "",
+        "picked_label": g.day_label(day) if day else "",
         "initial": (g.plain_name(user).lstrip("@") or "?")[:1].upper(),
         "lab_level": lab.level_for_xp(user.lab_xp),
         "alliance": user.alliance.name if user.alliance_id else None,
@@ -198,7 +208,7 @@ def player_detail(request, user_id: int):
         "top_creatures": creatures.order_by("-star_level", "-level")[:6],
         "buildings": [(constants.BUILDING_LABELS.get(b.building_type, b.building_type), b.level)
                       for b in Building.objects.filter(owner=user).order_by("-level")],
-        "gains": g.player_gains(user.id, n),
+        "gains": g.player_gains(user.id, n, day=day),
         "activity": [(d, activity.get(d, 0)) for d in keys],
         "actions": sorted(((ACTION_LABELS.get(k, k), v) for k, v in acts.items()), key=lambda kv: -kv[1]),
         "attacks": attacks,

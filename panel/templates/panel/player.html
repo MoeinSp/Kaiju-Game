@@ -72,8 +72,9 @@
 <div class="card">
   <div class="gh">
     <h3>منابعی که گرفته، دقیقاً از کجا</h3>
-    <div class="seg">{% for x in periods %}<a href="?n={{ x }}" class="{% if x == n %}on{% endif %}">{% if x == 1 %}امروز{% else %}{{ x }} روز{% endif %}</a>{% endfor %}</div>
+    <div class="seg">{% for x in periods %}<a href="?n={{ x }}" class="{% if not picked and x == n %}on{% endif %}">{% if x == 1 %}امروز{% else %}{{ x }} روز{% endif %}</a>{% endfor %}</div>
   </div>
+  {% if picked %}<p class="hint">فقط روز {{ picked_label }} ({{ picked }}). دکمه‌های بازه بالا این روز را برمی‌دارند.</p>{% endif %}
   {% if gains.sources %}
   <div class="scroll"><table class="src">
     <tr><th>فعالیت / منبع</th><th style="text-align:left">طلا</th><th style="text-align:left">دی‌ان‌ای</th><th style="text-align:left">الماس</th></tr>

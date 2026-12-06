@@ -26,6 +26,12 @@
   .legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--ink-2); margin-bottom:10px}
   .legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-inline-end:5px; vertical-align:-1px}
   .flag{font-size:11px; padding:0 7px; border-radius:999px; background:rgba(240,82,82,.15); color:#ff9a9a; border:1px solid rgba(240,82,82,.5); margin-inline-start:4px}
+  .daypick{display:inline-flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:3px}
+  .daypick.on{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent)}
+  .daypick span{font-size:13px; font-weight:600; color:var(--ink-2); padding-inline-start:8px}
+  .daypick input[type=date]{background:transparent; border:0; color:var(--ink); padding:4px 6px; font-size:13px; font-weight:600; direction:ltr}
+  .daypick input[type=date]:focus{outline:none}
+  .daypick button{padding:5px 12px; border-radius:9px; background:var(--accent); border:0; color:#fff; font-size:13px; font-weight:700}
   @media (max-width:640px){ .hide-sm{display:none} .mix{min-width:90px} }
 </style>
 {% endblock %}
@@ -38,15 +44,22 @@
 </div>
 
 <div class="filters">
-  <div class="seg">{% for k, label in fields.items %}<a href="?f={{ k }}&n={{ n }}" class="{% if k == field %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
-  <div class="seg">{% for p in periods %}<a href="?f={{ field }}&n={{ p }}" class="{% if p == n %}on{% endif %}">{% if p == 1 %}امروز{% else %}{{ p }} روز{% endif %}</a>{% endfor %}</div>
+  <div class="seg">{% for k, label in fields.items %}<a href="?f={{ k }}&n={{ n }}{% if picked %}&d={{ picked }}{% endif %}" class="{% if k == field %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
+  <div class="seg">{% for p in periods %}<a href="?f={{ field }}&n={{ p }}" class="{% if not picked and p == n %}on{% endif %}">{% if p == 1 %}امروز{% else %}{{ p }} روز{% endif %}</a>{% endfor %}</div>
+  <form class="daypick{% if picked %} on{% endif %}" method="get">
+    <input type="hidden" name="f" value="{{ field }}">
+    <input type="hidden" name="n" value="{{ n }}">
+    <span>یک روز</span>
+    <input type="date" name="d" value="{{ picked }}" min="2024-01-01" max="{{ today }}" aria-label="یک روز تقویمی" onchange="this.form.submit()">
+    <button type="submit">نمایش</button>
+  </form>
   <span class="hint" style="margin:0">محاسبه: {{ data.generated }} · هر 2 دقیقه تازه می‌شه</span>
 </div>
 
 <div class="summary">
   <div class="stat"><div class="n">{{ data.total|num }}</div><div class="l">کل {{ field_label }} تولیدشده در این بازه</div></div>
   <div class="stat"><div class="n">{{ data.players|num }}</div><div class="l">بازیکنی که {{ field_label }} گرفته</div></div>
-  <div class="stat"><div class="n">{{ data.days|length }}</div><div class="l">روز ({% if n == 1 %}از ساعت 00:00 امروز{% else %}امروز و {{ n|add:"-1" }} روز قبل{% endif %})</div></div>
+  <div class="stat"><div class="n">{{ data.days|length }}</div><div class="l">{% if picked %}فقط {{ picked_label }}{% elif n == 1 %}روز (از ساعت 00:00 امروز){% else %}روز (امروز و {{ n|add:"-1" }} روز قبل){% endif %}</div></div>
 </div>
 
 <div class="card">
@@ -55,10 +68,10 @@
     <table class="top">
       <tr><th>#</th><th>بازیکن</th><th style="text-align:left">{{ field_label }} گرفته</th><th>از کجا</th><th class="hide-sm" style="text-align:left">موجودی الان</th></tr>
       {% for r in data.rows %}
-        <tr class="click" onclick="location.href='{% url 'panel:player_detail' r.id %}?n={{ n }}'">
+        <tr class="click" onclick="location.href='{% url 'panel:player_detail' r.id %}?n={{ n }}{% if picked %}&d={{ picked }}{% endif %}'">
           <td class="rk {% if r.rank <= 3 %}g{% endif %}">{{ r.rank }}</td>
           <td class="who">
-            <b><a href="{% url 'panel:player_detail' r.id %}?n={{ n }}"><bdi>{{ r.name }}</bdi></a>{% if r.banned %} <span class="pill off">مسدود</span>{% endif %}{% if r.spike %}<span class="flag">مشکوک</span>{% endif %}</b>
+            <b><a href="{% url 'panel:player_detail' r.id %}?n={{ n }}{% if picked %}&d={{ picked }}{% endif %}"><bdi>{{ r.name }}</bdi></a>{% if r.banned %} <span class="pill off">مسدود</span>{% endif %}{% if r.spike %}<span class="flag">مشکوک</span>{% endif %}</b>
             <small>{{ r.id }}</small>{% if r.lab %} <small style="direction:rtl">· {{ r.lab }}</small>{% endif %}
           </td>
           <td class="amt">{{ r.total|num }}<small>{{ r.share|floatformat:1 }}% کل</small></td>
