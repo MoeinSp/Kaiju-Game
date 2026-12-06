@@ -37,8 +37,8 @@ ARENA_CHEST_TIERS = {
         "emoji": "🥈",
         "unlock_hours": 3,
         "weight": 70.0,  # 70% drop rate
-        "base_gold": 1200,
-        "base_dna": 40,
+        "base_gold": 3600,   # owner 2026-12-06: x3 (was 1200 / 40)
+        "base_dna": 120,
         "diamonds": (0, 0),
         "creature_chance": 0.35,
         "guaranteed_creature_rarity": "common",
@@ -51,8 +51,8 @@ ARENA_CHEST_TIERS = {
         "emoji": "🥇",
         "unlock_hours": 8,
         "weight": 20.0,  # 20% drop rate
-        "base_gold": 3800,
-        "base_dna": 120,
+        "base_gold": 11400,  # owner 2026-12-06: x3 (was 3800 / 120)
+        "base_dna": 360,
         "diamonds": (0, 0),
         "creature_chance": 0.65,
         "guaranteed_creature_rarity": "rare",
@@ -65,9 +65,9 @@ ARENA_CHEST_TIERS = {
         "emoji": "🔮",
         "unlock_hours": 12,
         "weight": 7.5,  # 7.5% drop rate
-        "base_gold": 10000,
-        "base_dna": 350,
-        "diamonds": (2, 5),
+        "base_gold": 60000,  # owner 2026-12-06: x6 (was 10000 / 350, 2-5 diamonds)
+        "base_dna": 2100,
+        "diamonds": (6, 15),
         "creature_chance": 0.85,
         "guaranteed_creature_rarity": "epic",
         "rarity_weights": {"rare": 40, "epic": 50, "legendary": 9.5, "mythic": 0.5},
@@ -79,9 +79,9 @@ ARENA_CHEST_TIERS = {
         "emoji": "👑",
         "unlock_hours": 24,
         "weight": 2.5,  # 2.5% drop rate
-        "base_gold": 28000,
-        "base_dna": 900,
-        "diamonds": (8, 20),
+        "base_gold": 168000,  # owner 2026-12-06: x6 (was 28000 / 900, 8-20 diamonds)
+        "base_dna": 5400,
+        "diamonds": (15, 35),
         "creature_chance": 1.0,
         "guaranteed_creature_rarity": "legendary",
         "rarity_weights": {"epic": 40, "legendary": 52, "mythic": 8},

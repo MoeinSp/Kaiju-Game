@@ -1760,7 +1760,7 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
 
     if tier == "mega":
         min_info = ("▫️ کاپ <code>0</code>+: حداقل حماسی\n▫️ کاپ <code>1,500</code>+: حداقل افسانه‌ای\n"
-                    "▫️ شانس اساطیری: از <code>۳۰٪</code> در پایین‌ترین لیگ تا <code>۷۰٪</code> در بالاترین لیگ")
+                    "▫️ شانس اساطیری: از <code>30%</code> در پایین‌ترین لیگ تا <code>70%</code> در بالاترین لیگ")
     elif tier == "magical":
         min_info = ("▫️ کاپ <code>0</code>+: حداقل کمیاب\n▫️ کاپ <code>1,500</code>+: حداقل حماسی\n▫️ کاپ <code>3,500</code>+: حداقل افسانه‌ای\n"
                     "▫️ توی هر کاپی شانس افسانه‌ای و اساطیری هم هست")
@@ -1775,12 +1775,13 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
         f"{tier_emoji} <b>راهنمای جوایز {tier_name}</b> ({page_label})",
         _ARENA_DIV,
         f"⏱ زمان بازگشایی پایه: <code>{cfg['unlock_hours']}</code> ساعت",
-        f"🎁 محتوا: <code>{int(cfg['creature_chance'] * 100)}%</code> یک هیولا، "
-        + ("همیشه هیولا" if cfg['creature_chance'] >= 1 else "در غیر این صورت ۱ تجهیزات"),
+        "🎁 محتوا: " + ("<b>همیشه یه هیولا</b>" if cfg["creature_chance"] >= 1
+                        else f"<code>{round(cfg['creature_chance'] * 100)}%</code> یه هیولا، وگرنه یه تجهیزات"),
         f"🎯 <b>حداقل نایابی هیولا/تجهیزات</b> <i>(بالاترش هم ممکنه)</i>:\n{min_info}",
     ]
-    if cfg["key"] in ("magical", "mega"):
-        lines.append(f"{get_emoji('diamond')} الماس: <b>دارد (بونس ویژه)</b>")
+    d_lo, d_hi = cfg.get("diamonds", (0, 0))
+    if d_hi:
+        lines.append(f"{get_emoji('diamond')} الماس: <code>{d_lo}</code> تا <code>{d_hi}</code>")
 
     lines += [
         "",
