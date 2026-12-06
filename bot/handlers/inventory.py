@@ -541,7 +541,8 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
         "⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "<blockquote>با <b>طلا</b> سطح تجهیزات را ارتقا دهید، یا با «🔗 ترکیب هم‌نوع» یک تجهیزات را "
-        "قربانی دیگری کنید (ریسک شکست دارد). از +۲۱ خردهٔ ستاره هم لازم است.</blockquote>\n\n"
+        "قربانی دیگری کنید (ریسک شکست دارد). از +21 خردهٔ ستاره هم لازم است. "
+        "بعد از اساطیری +30: «تکامل» به 🔱 تایتان و 🌌 کیهانی.</blockquote>\n\n"
         f"💰 طلا: <code>{user.coins:,}</code>\n"
         f"{get_emoji('metal_dust')} خاکه: <code>{mats['metal_dust']:,}</code> · "
         f"{get_emoji('star_shard')} خرده: <code>{mats['star_shards']:,}</code>\n"
@@ -568,6 +569,7 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
         btn("قدرت‌ها", emoji_key="btn_perk", style=PRIMARY, callback_data="perk:home"),
         btn("تبدیل مواد", emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
     ])
+    rows.append([btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")])
     rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
     return text, InlineKeyboardMarkup(rows)
 
@@ -1103,8 +1105,9 @@ def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     t_cfg, c_cfg = constants.EQUIP_ASCEND_TITAN, constants.EQUIP_ASCEND_COSMIC
     lines = [
         "🔱 <b>تکامل تجهیزات</b>", _RCY_DIV,
-        "<blockquote>۳ اساطیری +۳۰ → تایتان · ۳ تایتان +۱۰ + تکه کیهان → کیهانی. "
-        "۱۰۰٪ موفق، برگشت‌پذیر نیست.</blockquote>",
+        "<blockquote>🔱 3 اساطیری +30 از یه نوع (مثلاً 3 سلاح) = 1 تایتان +1\n"
+        "🌌 3 تایتان +10 از یه نوع + 1 تکه‌ی کیهان = 1 کیهانی +1\n"
+        "یکی پایه می‌مونه (با قدرت‌هاش)، دوتای دیگه از بین می‌رن. همیشه موفقه و برگشت نداره.</blockquote>",
         _RCY_DIV,
         f"{get_emoji('metal_dust')} خاکه <code>{mats['metal_dust']:,}</code> · "
         f"{get_emoji('star_core')} هسته <code>{mats['star_cores']:,}</code> · "
@@ -1124,6 +1127,7 @@ def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
             f"تکامل به کیهانی ({len(data['cosmic_bases'])} پایه)",
             emoji_key="btn_rarity_cosmic", style=CONFIRM, callback_data="asc:pick:cosmic",
         )],
+        [btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")],
         [back_btn("menu:blacksmith", "بازگشت به آهنگری")],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -1378,7 +1382,8 @@ def _perk_home_sync(tg_user):
 def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         "✒️ <b>قدرت‌های تجهیز</b>", _RCY_DIV,
-        "<blockquote>حکاکی، بازحکاکی، ادغام سطح و ترکیب دورگه — فقط با مواد کوره. "
+        "<blockquote>روی تایتان و کیهانی «قدرت» حکاکی کن: حکاکی (قدرت شانسی)، بازحکاکی (عوضش کن)، "
+        "تقویت (I تا III) و دورگه (دو قدرت III = یه قدرت مخفی). همه با مواد کوره. "
         f"آهنگری سطح {constants.EQUIP_BLACKSMITH_PERK_LEVEL} لازمه.</blockquote>",
         _RCY_DIV,
         f"{get_emoji('metal_dust')} <code>{mats['metal_dust']:,}</code> · "
@@ -1389,13 +1394,14 @@ def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboar
     rows = []
     if not items:
         lines.append("<i>تجهیز 🔱 تایتان یا 🌌 کیهانی نداری — قدرت فقط روی این دو رده حکاکی می‌شه. "
-                     "یه اساطیری +۳۰ رو از «صعود» تایتان کن.</i>")
-        rows.append([btn("صعود به تایتان", emoji_key="btn_perk", style=BUILD, callback_data="asc:home")])
+                     "3 اساطیری +30 هم‌نوع رو از «تکامل» تایتان کن.</i>")
+        rows.append([btn("تکامل به تایتان", emoji_key="btn_rarity_titan", style=BUILD, callback_data="asc:home")])
     for it in items:
         rows.append([btn(
             f"{it.name} +{it.level} · {constants.equip_rarity_label(it.rarity)}",
             style=LIST, callback_data=f"perk:item:{it.id}",
         )])
+    rows.append([btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")])
     rows.append([back_btn("menu:blacksmith", "بازگشت به آهنگری")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 

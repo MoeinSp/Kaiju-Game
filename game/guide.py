@@ -184,11 +184,63 @@ CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
     "blacksmith": (
         "building",
         "⚒ آهنگری",
-        "ارتقای سطح سلاح، زره، طلسم و غلاف با طلا.",
+        "قوی‌تر کردن سلاح، زره، طلسم و غلاف؛ از معمولی تا اساطیری با طلا.",
         (
-            ("🔨 ارتقا با طلا", "تجهیزاتت رو با خرج کردن طلا تا سقف مجاز تقویت کن تا قدرت هیولات بالا بره."),
-            ("🏛 ارتباط با سطح آهنگری", "سقف سطح ارتقای آیتم‌ها با سطح ساختمان آهنگری در پایگاهت بالا می‌ره."),
-            ("♻️ بازیافت", "تجهیزات اضافه رو توی «بازیافت تجهیزات» تبدیل کن."),
+            ("🔨 ارتقا با طلا", "هر تجهیزات رو با طلا یه سطح بالا ببر. از +9 به بعد ممکنه شکست بخوره (طلا می‌ره، سطح نمی‌ره)."),
+            ("🏛 سقف سطح", "سقف سطح تجهیزات با سطح آهنگری بالا می‌ره: آهنگری 5 تا +25، آهنگری 6 تا +30."),
+            ("✨ از +21 به بعد", f"علاوه بر طلا، {constants.EQUIP_HARD_SHARD_COST[21]} تا {constants.EQUIP_HARD_SHARD_COST[30]} خرده‌ی ستاره هم لازمه."),
+            ("🔗 ترکیب هم‌نوع", "یه تجهیزات هم‌جای اضافه رو قربانی یکی دیگه کن تا سطحش بالا بره."),
+            ("🔥 کوره و مواد", "تجهیزات اضافه رو توی «ذوب در کوره» آب کن و خاکه و خرده بگیر. همه‌چی درباره‌ی تایتان و کیهانی: «🔱 تایتان و کیهانی»."),
+        ),
+    ),
+    "gear": (
+        "building",
+        "🔱 تایتان و کیهانی",
+        "دو رده‌ی بالاتر از اساطیری، فقط برای تجهیزات؛ قدم‌به‌قدم.",
+        (
+            ("🪜 نردبون", "معمولی ⟵ کمیاب ⟵ حماسی ⟵ افسانه‌ای ⟵ اساطیری (+30) ⟵ 🔱 تایتان (+1 تا +10) ⟵ 🌌 کیهانی (+1 تا +10)."),
+            ("❓ چرا بسازمشون؟",
+             f"هر تایتانی که هیولات بپوشه سقف قدرتش رو +{constants.EQUIP_GEAR_CAP_BONUS['titan']} بالا می‌بره، هر کیهانی "
+             f"+{constants.EQUIP_GEAR_CAP_BONUS['cosmic']}. تایتان {constants.EQUIP_PERK_SLOTS['titan']} جای «قدرت» داره، "
+             f"کیهانی {constants.EQUIP_PERK_SLOTS['cosmic']} جا. اساطیری جای قدرت نداره."),
+            ("🔥 مواد کوره",
+             f"خاکه‌ی فلز: از ذوب تجهیزات، سیاه‌چال، صندوق آرنا و جنگ، ورود روزانه.\n"
+             f"خرده‌ی ستاره: از سیاه‌چال، غول سرگردان، ذوب اساطیری، یا {constants.EQUIP_DUST_PER_SHARD} خاکه = 1 خرده "
+             f"(روزی {constants.EQUIP_DUST_TO_SHARD_DAILY} بار).\n"
+             f"هسته‌ی ستاره: {constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (هفته‌ای {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار)، "
+             "یا شانسی از سیاه‌چال کابوس.\n"
+             "تکه‌ی کیهان: فقط از فروشگاه و هدیه‌های ویژه."),
+            ("🔱 ساختن تایتان",
+             f"آهنگری سطح {constants.EQUIP_BLACKSMITH_ASCEND_LEVEL} ⟵ «تکامل» ⟵ «تکامل به تایتان».\n"
+             f"لازم: 3 اساطیری +{constants.EQUIP_ASCEND_TITAN['need_level']} از یه نوع (مثلاً 3 تا سلاح). "
+             "یکی پایه می‌شه (می‌تونه پوشیده باشه)، دوتای دیگه از بین می‌رن.\n"
+             f"هزینه: {constants.EQUIP_ASCEND_TITAN['cores']} هسته، {constants.EQUIP_ASCEND_TITAN['dust']:,} خاکه، "
+             f"{constants.EQUIP_ASCEND_TITAN['gold']:,} طلا. همیشه موفقه و تایتان از +1 شروع می‌شه."),
+            ("⬆️ بالا بردن تایتان و کیهانی",
+             "توی آهنگری مثل بقیه ارتقاش بده (+1 تا +10)، با خرده، خاکه و طلا که هر سطح بیشتر می‌شه.\n"
+             f"تایتان از +1 به +2: {constants.titan_upgrade_cost(1)['shards']} خرده، {constants.titan_upgrade_cost(1)['dust']:,} خاکه، "
+             f"{constants.titan_upgrade_cost(1)['gold']:,} طلا.\n"
+             f"کیهانی از +1 به +2: {constants.cosmic_upgrade_cost(1)['shards']} خرده، {constants.cosmic_upgrade_cost(1)['dust']:,} خاکه، "
+             f"{constants.cosmic_upgrade_cost(1)['gold']:,} طلا (رسیدن به +5 و +10 یه هسته هم می‌خواد).\n"
+             f"احتمال شکست {int(constants.EQUIP_ASCENDED_FAIL_START * 100)}٪ تا {int(constants.EQUIP_ASCENDED_FAIL_END * 100)}٪."),
+            ("🌌 ساختن کیهانی",
+             f"3 تایتان +{constants.EQUIP_ASCEND_COSMIC['need_level']} از یه نوع ⟵ «تکامل به کیهانی».\n"
+             f"هزینه: {constants.EQUIP_ASCEND_COSMIC['fragments']} تکه‌ی کیهان، {constants.EQUIP_ASCEND_COSMIC['cores']} هسته، "
+             f"{constants.EQUIP_ASCEND_COSMIC['dust']:,} خاکه، {constants.EQUIP_ASCEND_COSMIC['gold']:,} طلا. "
+             "قدرت‌های پایه می‌مونن و یه جای قدرت تازه اضافه می‌شه."),
+            ("✒️ قدرت‌ها",
+             f"آهنگری ⟵ «قدرت‌ها» ⟵ تجهیزات تایتان یا کیهانی.\n"
+             f"• حکاکی: یه قدرت شانسی توی جای خالی ({constants.EQUIP_PERK_ENGRAVE['cores']} هسته، "
+             f"{constants.EQUIP_PERK_ENGRAVE['shards']} خرده، {constants.EQUIP_PERK_ENGRAVE['dust']:,} خاکه).\n"
+             f"• بازحکاکی: قدرت رو با یکی دیگه عوض کن ({constants.EQUIP_PERK_REFORGE['cores']} هسته، "
+             f"{constants.EQUIP_PERK_REFORGE['shards']} خرده، {constants.EQUIP_PERK_REFORGE['dust']:,} خاکه).\n"
+             "• تقویت قدرت: سطح I ⟵ II ⟵ III (با هسته، خرده و خاکه).\n"
+             f"• دورگه: دو قدرتِ مخصوص که هر دو III باشن یه قدرت دورگه‌ی مخفی و خیلی قوی می‌سازن "
+             f"({constants.EQUIP_PERK_HYBRID_CORES} هسته)."),
+            ("💡 نکته‌ها",
+             "• تایتان و کیهانی ذوب نمی‌شن و به بازیکن دیگه هم منتقل نمی‌شن (روی هیولاهای خودت جابه‌جا می‌شن).\n"
+             "• قدرت هیولا تو نبردها تعیین‌کننده‌ست؛ تجهیزات بهتر = قدرت بیشتر و سقف بالاتر.\n"
+             "• مسیر پیشنهادی: اول 4 تجهیزات اساطیری رو +30 کن، بعد اولین تایتان رو از سلاحت بساز."),
         ),
     ),
     "expeditions": (

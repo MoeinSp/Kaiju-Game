@@ -596,9 +596,12 @@
     return '<div class="ws-tiles">' + [["ws-melt", "furnace", "ذوب در کوره", "تجهیزات اضافه ← مواد"], ["ws-conv", "mshard", "تبدیل مواد", "خاکه ← خرده ← هسته"],
       ["ws-asc", "trident", "تکامل", "تایتان و کیهانی"], ["ws-perks", "rune", "قدرت‌ها", "حکاکی و تقویت"]].map(function (t) {
       return '<button class="ws-tile" data-act="' + t[0] + '"><span class="ws-ti">' + K.ic(t[1]) + "</span><b>" + t[2] + "</b><small>" + t[3] + "</small></button>";
-    }).join("") + "</div>";
+    }).join("") + "</div>" + guideBtn();
   }
+  // owner 2026-12-06: titan/cosmic confused everybody → the full step-by-step guide one tap away
+  function guideBtn() { return '<button class="btn block mt" data-act="ws-guide">' + K.ic("info") + "راهنمای کامل تایتان و کیهانی</button>"; }
   function bindWs(root) {
+    K.on(root, "ws-guide", function () { K.go("so_topic", { id: "concepts:gear" }); });
     K.on(root, "ws-melt", function () { K.go("ws_melt", { tab: "melt" }); });
     K.on(root, "ws-conv", function () { K.go("ws_melt", { tab: "conv" }); });
     K.on(root, "ws-asc", function (el) { if (el.dataset.id) K.go("ws_ascpick", { base: +el.dataset.id }); else K.go("ws_ascend"); });
@@ -689,9 +692,10 @@
           else h += '<div class="panel list">' + k.bases.map(function (b) {
             return '<button data-act="base" data-id="' + b.id + '">' + itemRow(b, K.esc(K.slotLabel(b.slot)) + (b.on ? " · روی " + K.esc(b.on) : " · توی کوله"), '<span class="chev">' + K.ic("chevron") + "</span>") + "</button>";
           }).join("") + "</div>" + (k.total > k.bases.length ? '<p class="note">' + K.n(k.total) + " پایه داری؛ 30 تای اول نمایش داده می‌شن.</p>" : "");
-          root.innerHTML = h;
+          root.innerHTML = h + guideBtn();
         }
         draw();
+        K.on(root, "ws-guide", function () { K.go("so_topic", { id: "concepts:gear" }); });
         K.on(root, "k", function (el) { K.haptic(); kind = el.dataset.k; draw(); });
         K.on(root, "base", function (el) { K.go("ws_ascpick", { base: +el.dataset.id }); });
       });
