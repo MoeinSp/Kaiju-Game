@@ -12,6 +12,7 @@
   var POLL = 2000, POLL_AFTER = 3500, AFTER_MS = 5 * 60 * 1000;
   /* a weak phone (few cores or little memory) gets the match without the endless idle motion */
   var LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  var HOLO = false;   // the picture-card kaiju on the field (owner turned it off 2026-12-06: the cartoon figurine instead)
   var Art = K.SpitArt, kaiju = Art.kaiju, TARGET = Art.target, gadget = Art.gadget, boxArt = Art.box, DECO = Art.deco, BLOB = Art.blob, reduced = Art.reduced, rnd = Art.rnd;
 
   K.addIcons({
@@ -534,6 +535,9 @@
       /* On the field each kaiju is a hologram of its real first-form picture. The cartoon stays in
          the DOM, unseen: the game keeps setting its mood, and the hologram reacts to it (76_spit.css). */
       function holo(i) {
+        // owner 2026-12-06: «شکل کاراکتر بازی‌ها رو مثل قبل کن، همون کاراکتر باحال بجای عکس کایجو»:
+        // the cartoon figurine is back on the field; HOLO turns the picture card on again
+        if (!HOLO) return "";
         var art = S.who[i].art;
         return art ? '<span class="holo"><i class="beam"></i><span class="pic"><img alt="" decoding="async" src="' + K.esc(art) + '"><i class="scan"></i><i class="wet"></i></span><i class="ring"></i><i class="pad"></i></span>' : "";
       }
@@ -1018,7 +1022,7 @@
         window.scrollTo(0, 0);
       }
       function prizeHtml(p) {
-        if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + "کارت سرعت " + K.n(p.min || 30) + " دقیقه‌ای</span>";
+        if (p.kind === "speedup") return '<span class="t-accent b">' + K.ic("clock") + (p.n > 1 ? K.n(p.n) + " " : "") + "کارت سرعت " + K.n(p.min || 30) + " دقیقه‌ای</span>";
         if (p.kind === "dust") return '<span class="b">' + K.ic("mdust") + " " + K.n(p.n) + " خاکه‌ی فلز</span>";
         var o = {}; o[p.kind] = p.n; return "<span>" + K.amounts(o) + "</span>";
       }

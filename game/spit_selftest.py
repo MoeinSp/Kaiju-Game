@@ -483,13 +483,13 @@ def check_play_clock_prize() -> None:
         assert first.winner_id == x.id and prize["kind"] == kind and prize["nth"] == 1, prize
         after = User.objects.get(id=x.id)
         if kind == "coins":
-            assert after.coins == before.coins + prize["n"] and 20_000 <= prize["n"] <= 50_000
+            assert after.coins == before.coins + prize["n"] and sg.FIRST_COINS[0] <= prize["n"] <= sg.FIRST_COINS[1] == 250_000
         elif kind == "dna":
-            assert after.dna_fragments == before.dna_fragments + prize["n"] and 600 <= prize["n"] <= 1_500
+            assert after.dna_fragments == before.dna_fragments + prize["n"] and sg.FIRST_DNA[0] <= prize["n"] <= sg.FIRST_DNA[1] == 7_500
         elif kind == "energy":
-            assert prize["n"] == sg.FIRST_ENERGY
+            assert prize["n"] == min(sg.FIRST_ENERGY * 5, 30 - before.energy) and after.energy == before.energy + prize["n"] <= 30
         else:
-            assert prize["min"] == sg.FIRST_SPEEDUP_MINUTES
+            assert prize["min"] == sg.FIRST_SPEEDUP_MINUTES and prize["n"] == 5
         assert sg.prizes_paid(after) == 1 and not sg.prize_taken(after) and sg.prizes_paid(y) == 0
         # the same rival never pays twice in a day
         coins = after.coins
@@ -505,7 +505,7 @@ def check_play_clock_prize() -> None:
         if nth == 1:
             assert won.state["prize"]["n"] >= 20_000
         elif nth < 4:
-            assert won.state["prize"]["nth"] == nth and 5_000 <= won.state["prize"]["n"] <= 12_000, won.state.get("prize")
+            assert won.state["prize"]["nth"] == nth and 25_000 <= won.state["prize"]["n"] <= 60_000, won.state.get("prize")
         else:
             assert won.state["prize"]["nth"] == 4 and sg.prize_taken(User.objects.get(id=x.id)), won.state.get("prize")
     # energy that doesn't fit becomes gold; no kaiju = nothing yet

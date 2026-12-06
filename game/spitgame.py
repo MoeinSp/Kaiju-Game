@@ -49,7 +49,12 @@ REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")  
 FIRST_PRIZES = (("coins", 50), ("dna", 30), ("energy", 12), ("speedup", 8))   # the day's first win
 SMALL_PRIZES = (("coins", 60), ("dna", 40))                                   # its 2nd and 3rd
 FIRST_SPEEDUP_MINUTES = 60
+# owner 2026-12-06: the day's three prizes ×5 (gold/دی‌ان‌ای ranges, 5 speed-up cards). Energy never
+# goes past the bar, so its ×5 (50) is "up to a full bar": at least FIRST_ENERGY must fit, else gold.
+PRIZE_X = 5
 FIRST_ENERGY = 10
+FIRST_COINS, FIRST_DNA = (20_000 * PRIZE_X, 50_000 * PRIZE_X), (600 * PRIZE_X, 1_500 * PRIZE_X)
+SMALL_COINS, SMALL_DNA = (5_000 * PRIZE_X, 12_000 * PRIZE_X), (150 * PRIZE_X, 400 * PRIZE_X)
 # The 4th win of the day onwards (owner 2026-12-05): a small random prize, no daily limit except
 # per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, or the main hall's level
 # × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most EXTRA_RIVAL_DAY prizes a day, all kinds
@@ -617,18 +622,18 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     if kind == "speedup":
         from game.buildings import grant_speedup_card
 
-        grant_speedup_card(user, FIRST_SPEEDUP_MINUTES)
-        return {"kind": kind, "n": 1, "min": FIRST_SPEEDUP_MINUTES, "nth": nth}
+        grant_speedup_card(user, FIRST_SPEEDUP_MINUTES, PRIZE_X)
+        return {"kind": kind, "n": PRIZE_X, "min": FIRST_SPEEDUP_MINUTES, "nth": nth}
     if kind == "energy":
-        user.energy += FIRST_ENERGY
+        gain = min(FIRST_ENERGY * PRIZE_X, get_max_energy(user) - user.energy)   # synced just above
+        user.energy += gain
         if user.energy >= get_max_energy(user):
             user.energy_updated_at = timezone.now()
         user.save(update_fields=["energy", "energy_updated_at"])
-        return {"kind": kind, "n": FIRST_ENERGY, "nth": nth}
-    if nth == 1:
-        amount = random.randrange(20_000, 50_001, 1_000) if kind == "coins" else random.randrange(600, 1_501, 50)
-    else:
-        amount = random.randrange(5_000, 12_001, 500) if kind == "coins" else random.randrange(150, 401, 25)
+        return {"kind": kind, "n": gain, "nth": nth}
+    lo, hi = (FIRST_COINS if kind == "coins" else FIRST_DNA) if nth == 1 else (SMALL_COINS if kind == "coins" else SMALL_DNA)
+    step = 5_000 if hi >= 100_000 else 2_500 if hi >= 20_000 else 250 if hi >= 5_000 else 125
+    amount = random.randrange(lo, hi + 1, step)
     field = {"coins": "coins", "dna": "dna_fragments"}[kind]
     setattr(user, field, getattr(user, field) + amount)
     user.save(update_fields=[field])
