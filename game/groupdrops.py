@@ -27,7 +27,7 @@ from game import constants, lab
 # how often drops appear: checked every job tick; a group won't get a new one
 # within MIN_GAP of its last, and each open drop self-expires after EXPIRE.
 SPAWN_CHANCE = 0.4          # per eligible group, per tick
-MIN_GAP_MINUTES = 10        # ≤ ~6/hour per group
+MIN_GAP_MINUTES = 6         # owner 2026-12-06: was 10 (drops were rare: 193 a week)
 EXPIRE_MINUTES = 12         # unclaimed drops lapse after this
 MIN_GROUP_MEMBERS = 2       # only real, active groups
 # a GLOBAL per-player cooldown on WINNING a drop, so someone who joined the bot to
@@ -36,18 +36,18 @@ CLAIM_COOLDOWN_MINUTES = 30
 
 DROP_KINDS = {
     "chest":   {"emoji": "🎁", "title": "صندوقچه‌ی گنج", "flavor": "یه صندوقچه‌ی گنج وسط گروه افتاد!",
-                "btn": "بازش کن!", "btn_key": "btn_chest_open", "res": {"coins": (240, 520), "dna": (0, 12)}, "weight": 5},
+                "btn": "بازش کن!", "btn_key": "btn_chest_open", "res": {"coins": (960, 2080), "dna": (0, 48)}, "weight": 5},
     "ambush":  {"emoji": "⚔️", "title": "هیولای وحشی", "flavor": "یه هیولای وحشی ظاهر شد! سریع باش!",
-                "btn": "حمله کن!", "btn_key": "btn_attack", "res": {"coins": (180, 400), "dna": (4, 16)}, "weight": 5},
+                "btn": "حمله کن!", "btn_key": "btn_attack", "res": {"coins": (720, 1600), "dna": (16, 64)}, "weight": 5},
     "vein":    {"emoji": "💎", "title": "رگه‌ی الماس", "flavor": "یه رگه‌ی الماس درخشید!",
                 "btn": "برش دار!", "btn_key": "btn_diamond", "res": {"diamonds": (10, 30)}, "weight": 3},
     "egg":     {"emoji": "🥚", "title": "تخم رمزآلود", "flavor": "یه تخم رمزآلود از آسمون افتاد!",
-                "btn": "بردار!", "btn_key": "btn_hatch", "res": {"dna": (20, 52), "coins": (120, 280)}, "weight": 4},
+                "btn": "بردار!", "btn_key": "btn_hatch", "res": {"dna": (80, 208), "coins": (480, 1120)}, "weight": 4},
     "capsule": {"emoji": "⚡", "title": "کپسول انرژی", "flavor": "یه کپسول انرژی پیدا شد!",
-                "btn": "بگیرش!", "btn_key": "btn_energy", "res": {"energy": "full", "coins": (100, 240)}, "weight": 3},
+                "btn": "بگیرش!", "btn_key": "btn_energy", "res": {"energy": "full", "coins": (400, 960)}, "weight": 3},
     "jackpot": {"emoji": "🌟", "title": "جک‌پات نادر", "flavor": "🌟 یه جک‌پات نادر ظاهر شد!!",
                 # gem jackpots are gone from groups — the diamonds are replaced by quadrupled gold
-                "btn": "شانستو امتحان کن!", "btn_key": "btn_wheel", "res": {"coins": (1200, 10000)}, "weight": 1},
+                "btn": "شانستو امتحان کن!", "btn_key": "btn_wheel", "res": {"coins": (3000, 100000)}, "weight": 1},
 }
 
 
@@ -65,49 +65,41 @@ def _pick_kind() -> str:
     return random.choices(keys, weights=[DROP_KINDS[k]["weight"] for k in keys], k=1)[0]
 
 
-def _active_power(user: User) -> int:
-    from bio_lab.repository import get_active_creature
-    from game.creature import battle_stats
-    from game.equipment import get_equipped_items
-
-    c = get_active_creature(user)
-    if c is None:
-        return 0
-    s = battle_stats(c, get_equipped_items(c))   # card-power stats: gear + equipment powers count
-    return round(s["hp"] + s["atk"] + s["def"] + s["spd"])
-
-
 # The diamond vein pays a flat random amount, INDEPENDENT of the claimer's power —
 # diamonds are the premium currency, so a strong player shouldn't out-mine a weak one
 # on the vein (it already has a per-hour + daily cap). Everything else DOES scale with
 # power, and strongly, so a powerful kaiju is a real edge on gold/دی‌ان‌ای drops.
 VEIN_DIAMONDS_MIN = 10
 VEIN_DIAMONDS_MAX = 30
-# power's weight in the (non-vein) reward multiplier — doubled so a strong player earns
-# markedly more gold/دی‌ان‌ای from drops than a weak one.
-DROP_POWER_FACTOR = 0.0030
+# Owner 2026-12-06: rewards follow the REAL power (the number on every card, arena
+# active_power), which tops out around 18,000 — the old stat sum stopped near 5,800.
+DROP_POWER_CAP = 18_000
+DROP_POWER_SCALE = 20          # a capped player gets x(1 + 20) on top of the lab bonus
+GROUP_JACKPOT_MIN = (3_000, 60_000)    # floor of the roll: weakest .. power cap
+GROUP_JACKPOT_MAX = (6_000, 100_000)   # top of the roll: weakest .. power cap
+GROUP_JACKPOT_DNA_DIV = 25             # the jackpot also pays gold / 25 دی‌ان‌ای
+
+
+def _power_ratio(user: User) -> float:
+    from game.arena import active_power
+
+    return min(1.0, max(0, active_power(user)) / DROP_POWER_CAP)
 
 
 def reward_for(user: User, kind: str) -> dict:
     """Random reward for `kind`. The vein is a flat, power-independent diamond roll;
-    rare jackpot scales with power up to a hard cap of 10,000;
+    the rare jackpot scales with real power: 3K-6K at 0 up to 60K-100K at 18,000;
     every other drop scales with the claimer's lab level and (heavily) creature power."""
     if kind == "vein":
         return {"diamonds": random.randint(VEIN_DIAMONDS_MIN, VEIN_DIAMONDS_MAX)}
     if kind == "jackpot":
-        power = _active_power(user)
-        power_ratio = min(1.0, max(0, power) / 3500.0)
-        lab_lvl = lab.reward_level(user)
-        min_coins = round(1200 + (7500 - 1200) * power_ratio) + lab_lvl * 100
-        max_coins = round(2000 + (constants.JACKPOT_DROP_MAX_COINS - 2000) * power_ratio) + lab_lvl * 100
-        min_coins = min(min_coins, constants.JACKPOT_DROP_MAX_COINS)
-        max_coins = min(max_coins, constants.JACKPOT_DROP_MAX_COINS)
-        if min_coins > max_coins:
-            min_coins = max_coins
-        coins = min(constants.JACKPOT_DROP_MAX_COINS, random.randint(min_coins, max_coins))
-        return {"coins": coins}
+        r = _power_ratio(user)
+        lo = round(GROUP_JACKPOT_MIN[0] + (GROUP_JACKPOT_MIN[1] - GROUP_JACKPOT_MIN[0]) * r)
+        hi = round(GROUP_JACKPOT_MAX[0] + (GROUP_JACKPOT_MAX[1] - GROUP_JACKPOT_MAX[0]) * r)
+        coins = random.randint(lo, hi)
+        return {"coins": coins, "dna": coins // GROUP_JACKPOT_DNA_DIV}
     cfg = DROP_KINDS[kind]
-    scale = 1 + lab.reward_level(user) * 0.06 + _active_power(user) * DROP_POWER_FACTOR
+    scale = 1 + lab.reward_level(user) * 0.06 + _power_ratio(user) * DROP_POWER_SCALE
     out: dict = {}
     for res, spec in cfg["res"].items():
         if res == "energy":
