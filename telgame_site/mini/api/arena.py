@@ -738,6 +738,7 @@ def _chest_dict(chest, has_sub: bool, other_unlocking: bool, queued_exists: bool
 
     cfg = AC.ARENA_CHEST_TIERS.get(chest.chest_type, AC.ARENA_CHEST_TIERS["silver"])
     mult = AC.league_multiplier(chest.cup_at_drop)
+    box = AC.contents(chest.chest_type, chest.cup_at_drop)
     locked = chest.status == "locked"
     return {
         "id": chest.id, "slot": chest.slot, "tier": chest.chest_type, "name": cfg["name"], "status": chest.status,
@@ -748,8 +749,9 @@ def _chest_dict(chest, has_sub: bool, other_unlocking: bool, queued_exists: bool
         "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
         "has_diamonds": cfg["key"] in ("magical", "mega"),
         "creature_chance": cfg["creature_chance"],
-        "min_rarity": AC.get_guaranteed_rarity(chest.chest_type, chest.cup_at_drop),
-        "mythic_chance": round(AC.mega_mythic_chance(chest.cup_at_drop), 3) if cfg["key"] == "mega" else None,
+        "min_rarity": box["floor"], "max_rarity": box["best"],
+        "diamonds": list(box["diamonds"]), "dust": box["dust"], "shard_chance": box["shard_chance"],
+        "mythic_chance": round(box["mythic_chance"], 3) if box["mythic_chance"] is not None else None,
         "can_start": locked and not other_unlocking,
         "can_queue": locked and other_unlocking and has_sub and not queued_exists,
         "img": asset_img(get_arena_chest_image_path(chest.chest_type, chest.status)),
@@ -770,6 +772,8 @@ def _chest_guide() -> list[dict]:
                          "min_rarity": AC.get_guaranteed_rarity(key, lg["min_cup"])})
         out.append({"tier": key, "name": cfg["name"], "unlock_hours": cfg["unlock_hours"],
                     "creature_chance": cfg["creature_chance"], "has_diamonds": key in ("magical", "mega"),
+                    "diamonds": list(cfg.get("diamonds", (0, 0))),
+                    "dust": int(constants.EQUIP_MAT_ARENA_CHEST_DUST.get(key, 50)),
                     "mythic_min": AC.MEGA_MYTHIC_CHANCE_MIN if key == "mega" else None,
                     "mythic_max": AC.MEGA_MYTHIC_CHANCE_MAX if key == "mega" else None,
                     "img": asset_img(get_arena_chest_image_path(key, "locked")), "rows": rows})

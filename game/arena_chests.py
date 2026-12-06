@@ -39,6 +39,7 @@ ARENA_CHEST_TIERS = {
         "weight": 70.0,  # 70% drop rate
         "base_gold": 1200,
         "base_dna": 40,
+        "diamonds": (0, 0),
         "creature_chance": 0.35,
         "guaranteed_creature_rarity": "common",
         "rarity_weights": {"common": 88, "rare": 11, "epic": 1},
@@ -52,6 +53,7 @@ ARENA_CHEST_TIERS = {
         "weight": 20.0,  # 20% drop rate
         "base_gold": 3800,
         "base_dna": 120,
+        "diamonds": (0, 0),
         "creature_chance": 0.65,
         "guaranteed_creature_rarity": "rare",
         "rarity_weights": {"common": 50, "rare": 40, "epic": 9.5, "legendary": 0.5},
@@ -65,6 +67,7 @@ ARENA_CHEST_TIERS = {
         "weight": 7.5,  # 7.5% drop rate
         "base_gold": 10000,
         "base_dna": 350,
+        "diamonds": (2, 5),
         "creature_chance": 0.85,
         "guaranteed_creature_rarity": "epic",
         "rarity_weights": {"rare": 40, "epic": 50, "legendary": 9.5, "mythic": 0.5},
@@ -78,6 +81,7 @@ ARENA_CHEST_TIERS = {
         "weight": 2.5,  # 2.5% drop rate
         "base_gold": 28000,
         "base_dna": 900,
+        "diamonds": (8, 20),
         "creature_chance": 1.0,
         "guaranteed_creature_rarity": "legendary",
         "rarity_weights": {"epic": 40, "legendary": 52, "mythic": 8},
@@ -142,6 +146,24 @@ def rarity_range(chest_type: str, cup: int) -> str:
     if best == floor:
         return f"حداقل {label[floor]}"
     return f"حداقل {label[floor]} · تا {label[best]}"
+
+
+def contents(chest_type: str, cup: int) -> dict:
+    """What a chest won at `cup` holds — ONE source for the bot card and the Mini App, so
+    the text says exactly what grant_chest_contents pays (no more «تضمینی قطعی ۱۰۰٪»)."""
+    cfg = ARENA_CHEST_TIERS.get(chest_type, ARENA_CHEST_TIERS["silver"])
+    mult = league_multiplier(cup)
+    floor = get_guaranteed_rarity(cfg["key"], cup)
+    weights = get_chest_effective_weights(cfg["key"], cup, cfg["rarity_weights"])
+    best = max([r for r, w in weights.items() if w > 0] + [floor], key=constants.RARITY_ORDER.index)
+    return {
+        "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
+        "diamonds": tuple(cfg.get("diamonds", (0, 0))),
+        "dust": int(constants.EQUIP_MAT_ARENA_CHEST_DUST.get(cfg["key"], 50)),
+        "shard_chance": constants.EQUIP_MAT_ARENA_CHEST_SHARD_CHANCE,
+        "creature_chance": cfg["creature_chance"], "floor": floor, "best": best,
+        "mythic_chance": mega_mythic_chance(cup) if cfg["key"] == "mega" else None,
+    }
 
 
 MEGA_MYTHIC_CHANCE_MIN = 0.30  # lowest league (برنز I)
@@ -477,11 +499,8 @@ def grant_chest_contents(user: User, chest_type: str, cup: int, source: str = "a
         item = roll_equipment(user, rarity)
 
     # Small diamond bonus on higher tier chests
-    diamonds = 0
-    if chest.chest_type == "magical":
-        diamonds = random.randint(2, 5)
-    elif chest.chest_type == "mega":
-        diamonds = random.randint(8, 20)
+    lo, hi = cfg.get("diamonds", (0, 0))
+    diamonds = random.randint(lo, hi) if hi > 0 else 0
 
     user.coins += coins
     user.dna_fragments += dna

@@ -15,6 +15,7 @@ import datetime
 from django.db import transaction
 from django.utils import timezone as tz
 from game.arena_chests import (
+    ARENA_CHEST_MAX_SLOTS,
     ARENA_CHEST_TIERS,
     get_user_chests,
     start_unlock,
@@ -23,7 +24,6 @@ from game.arena_chests import (
     speedup_with_diamonds,
     speedup_diamond_cost,
     seconds_until_ready,
-    rarity_range,
 )
 from game.subscription import is_subscription_active
 from game.media import get_arena_chest_image_path
@@ -1386,6 +1386,34 @@ async def arena_last_season_callback(update: Update, context: ContextTypes.DEFAU
 
 # ── Arena Chests UI ────────────────────────────────────────────────────────────
 
+def _chest_content_lines(box: dict) -> list[str]:
+    """The «what's inside» lines of a chest card (game.arena_chests.contents)."""
+    label = constants.RARITY_LABELS
+    lines = [
+        f"{get_emoji('coin')} <code>{box['coins']:,}</code> طلا",
+        f"{get_emoji('dna')} <code>{box['dna']:,}</code> دی‌ان‌ای",
+    ]
+    lo, hi = box["diamonds"]
+    if hi:
+        lines.append(f"{get_emoji('diamond')} <code>{lo}</code> تا <code>{hi}</code> الماس")
+    lines.append(f"⚙️ <code>{box['dust']}</code> خاکه فلز "
+                 f"(<code>{round(box['shard_chance'] * 100)}%</code> شانس یه خرده ستاره)")
+    if box["creature_chance"] >= 1:
+        what = f"{get_emoji('hunt')} <b>همیشه یه هیولا</b>"
+    else:
+        what = (f"{get_emoji('hunt')} <code>{round(box['creature_chance'] * 100)}%</code> شانس یه هیولا، "
+                f"وگرنه یه تجهیزات")
+    lines.append(what)
+    if box["floor"] == box["best"]:
+        quality = f"⭐ کیفیت: <b>{label[box['floor']]}</b>"
+    else:
+        quality = f"⭐ کیفیت: <b>{label[box['floor']]}</b> تا <b>{label[box['best']]}</b>"
+    if box["mythic_chance"] is not None:
+        quality += f" (شانس {label['mythic']}: <code>{round(box['mythic_chance'] * 100)}%</code>)"
+    lines.append(quality)
+    return lines
+
+
 def _chests_panel_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
     chests = get_user_chests(user)
@@ -1397,13 +1425,18 @@ def _render_chests_text(user, chests: list, has_sub: bool) -> str:
     lines = [
         f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
         _ARENA_DIV,
-        "با هر پیروزی در آرنا، شانس دریافت یکی از ۴ نوع جعبه را دارید:",
-        f"{get_emoji('chest_silver')} <b>جعبه نقره‌ای</b> (<code>۳</code> ساعت)",
-        f"{get_emoji('chest_golden')} <b>جعبه طلایی</b> (<code>۸</code> ساعت)",
-        f"{get_emoji('chest_magical')} <b>جعبه جادویی</b> (<code>۱۲</code> ساعت)",
-        f"{get_emoji('chest_mega')} <b>جعبه مگا / امگا</b> (<code>۲۴</code> ساعت)",
+        "هر برد آرنا یه جعبه می‌ده (اگه جایگاه خالی داشته باشی). هرچی کمیاب‌تر، پُرتر:",
+    ]
+    total = sum(t["weight"] for t in ARENA_CHEST_TIERS.values())
+    for key, t in ARENA_CHEST_TIERS.items():
+        share = f"{t['weight'] * 100 / total:g}"
+        name = t["name"].replace("جعبه‌ی ", "").replace("جعبه ", "")
+        lines.append(f"{get_emoji(f'chest_{key}', t['emoji'])} <b>{name}</b> · "
+                     f"<code>{t['unlock_hours']}</code> ساعت · <code>{share}%</code> بردها")
+    lines += [
+        "<i>روی هر جعبه بزنی می‌بینی دقیقاً چی توشه.</i>",
         _ARENA_DIV,
-        "<b>وضعیت جایگاه‌های شما (حداکثر ۴ جعبه):</b>\n",
+        f"<b>جایگاه‌های تو (حداکثر {ARENA_CHEST_MAX_SLOTS} جعبه):</b>\n",
     ]
 
     digit_emojis = {
@@ -1513,35 +1546,21 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
 
     await query.answer()
     cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
-    from game.arena_chests import league_multiplier, get_guaranteed_rarity
-    mult = league_multiplier(chest.cup_at_drop)
-    gold_val = round(cfg["base_gold"] * mult)
-    dna_val = round(cfg["base_dna"] * mult)
+    from game.arena_chests import contents as chest_contents
+    box = chest_contents(chest.chest_type, chest.cup_at_drop)
     cost = speedup_diamond_cost(chest)
-
     lg = constants.league_for_cup(chest.cup_at_drop)
-    guaranteed = get_guaranteed_rarity(chest.chest_type, chest.cup_at_drop)
-    rarity_label = constants.RARITY_LABELS.get(guaranteed, guaranteed)
-
     lines = [
-        f"{get_emoji(f'chest_{chest.chest_type}', cfg['emoji'])} <b>{cfg['name']} (جایگاه <code>{chest.slot}</code>)</b>",
+        f"{get_emoji(f'chest_{chest.chest_type}', cfg['emoji'])} <b>{cfg['name']}</b> · جایگاه <code>{chest.slot}</code>",
         _ARENA_DIV,
-        f"{get_emoji('trophy')} لیگ در زمان دریافت: <b>{lg['name']}</b> (کاپ <code>{chest.cup_at_drop:,}</code>)",
-        f"⏱ زمان بازگشایی پایه: <code>{cfg['unlock_hours']}</code> ساعت",
+        f"{get_emoji('trophy')} لیگ موقع برد: <b>{lg['name']}</b> (<code>{chest.cup_at_drop:,}</code> کاپ)",
+        f"⏱ زمان باز شدن: <code>{cfg['unlock_hours']}</code> ساعت",
         "",
-        "<b>جوایز تخمینی این جعبه:</b>",
-        f"{get_emoji('coin')} طلا: <code>~{gold_val:,}</code> (بر اساس لیگ)",
-        f"{get_emoji('dna')} دی‌ان‌ای: <code>~{dna_val:,}</code>",
-    ]
-    if cfg["key"] in ("magical", "mega"):
-        lines.append(f"{get_emoji('diamond')} الماس: <b>دارد (بونس ویژه)</b>")
-    if chest.chest_type == "mega" and chest.cup_at_drop >= 3500:
-        c_line = f"{get_emoji('hunt')} هیولا: <b>تضمینی قطعی ۱۰۰٪ {rarity_label}</b>"
-    else:
-        c_line = (f"{get_emoji('hunt')} شانس هیولا: <code>{int(cfg['creature_chance'] * 100)}%</code> · نایابی: "
-                  f"<b>{rarity_range(chest.chest_type, chest.cup_at_drop)}</b>")
-    lines += [
-        c_line,
+        "<b>🎁 توی این جعبه:</b>",
+        *_chest_content_lines(box),
+        "",
+        "<i>هرچی لیگت بالاتر باشه، طلا و دی‌ان‌ای و کیفیت جعبه بیشتره. "
+        "لیگِ لحظه‌ی برد حساب می‌شه، نه لیگِ الان.</i>",
         _ARENA_DIV,
     ]
 

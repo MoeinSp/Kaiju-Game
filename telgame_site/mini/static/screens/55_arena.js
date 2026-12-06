@@ -405,9 +405,11 @@
     return '<div class="panel kv mt"><div><span>لیگِ زمان دریافت</span><span>' + K.esc(c.league) + ' <span class="muted">(کاپ ' + K.n(c.cup) + ")</span></span></div>" +
       "<div><span>زمان بازگشایی</span><span>" + K.n(c.unlock_hours) + " ساعت</span></div>" +
       "<div><span>طلا و دی‌ان‌ای</span><span>" + K.amounts({ coins: c.coins, dna: c.dna }) + "</span></div>" +
-      (c.has_diamonds ? '<div><span>الماس</span><span class="t-diamond">' + K.ic("diamond") + " بونس ویژه</span></div>" : "") +
-      "<div><span>هیولا یا تجهیزات</span><span>" + (c.creature_chance >= 1 ? "همیشه هیولا" : K.pct(c.creature_chance) + " هیولا، وگرنه تجهیزات") + "</span></div>" +
-      "<div><span>حداقل نایابی</span><span>" + K.rarTag(c.min_rarity) + "</span></div>" +
+      (c.diamonds && c.diamonds[1] ? '<div><span>الماس</span><span class="t-diamond">' + K.ic("diamond") + " " + K.n(c.diamonds[0]) + " تا " + K.n(c.diamonds[1]) + "</span></div>" : "") +
+      (c.dust ? "<div><span>خاکه فلز</span><span>" + K.n(c.dust) + "</span></div>" : "") +
+      (c.shard_chance ? "<div><span>خرده ستاره</span><span>" + K.pct(c.shard_chance) + " شانس</span></div>" : "") +
+      "<div><span>هیولا یا تجهیزات</span><span>" + (c.creature_chance >= 1 ? "همیشه یه هیولا" : K.pct(c.creature_chance) + " هیولا، وگرنه تجهیزات") + "</span></div>" +
+      "<div><span>کیفیت</span><span>" + K.rarTag(c.min_rarity) + (c.max_rarity && c.max_rarity !== c.min_rarity ? " تا " + K.rarTag(c.max_rarity) : "") + "</span></div>" +
       (c.mythic_chance != null ? "<div><span>شانس " + K.esc(K.rarLabel("mythic")) + "</span><span>" + K.pct(c.mythic_chance) + "</span></div>" : "") + "</div>";
   }
   function guideSheet(guide, mine) {
@@ -417,7 +419,8 @@
       var box = K.sheet('<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">راهنمای جوایز جعبه‌ها</div>' +
         '<div class="seg mt">' + guide.map(function (x) { return '<button data-tier="' + x.tier + '" class="' + (x.tier === cur ? "on" : "") + '">' + K.esc(x.name.replace("جعبه‌ی ", "").replace("جعبه ", "")) + "</button>"; }).join("") + "</div>" +
         '<div class="flex">' + (g.img ? '<img class="ar-gimg" src="' + g.img + '" alt="">' : "") + '<div class="grow sm"><div class="b" style="font-size:15px">' + K.esc(g.name) + '</div><div class="muted">بازگشایی: ' + K.n(g.unlock_hours) + " ساعت</div><div class=\"muted\">" + (g.creature_chance >= 1 ? "همیشه یه هیولا" : K.pct(g.creature_chance) + " هیولا، وگرنه یه تجهیزات") + "</div>" +
-        (g.has_diamonds ? '<div class="t-diamond">' + K.ic("diamond") + " الماس بونس داره</div>" : "") +
+        (g.diamonds && g.diamonds[1] ? '<div class="t-diamond">' + K.ic("diamond") + " " + K.n(g.diamonds[0]) + " تا " + K.n(g.diamonds[1]) + " الماس</div>" : "") +
+        (g.dust ? '<div class="muted">' + K.n(g.dust) + " خاکه فلز</div>" : "") +
         (g.mythic_min != null ? '<div class="muted">شانس ' + K.esc(K.rarLabel("mythic")) + ": از " + K.pct(g.mythic_min) + " تا " + K.pct(g.mythic_max) + " (بسته به لیگ)</div>" : "") + "</div></div>" +
         '<div class="panel ar-guide mt">' + g.rows.map(function (r) {
           return '<div class="' + (r.key === mine ? "me" : "") + '">' + medal(r.key) + '<span class="grow"><b>' + K.esc(r.league) + '</b><small class="muted"> کاپ ' + K.n(r.min_cup) + '+ · حداقل <span class="c-' + r.min_rarity + '">' + K.esc(K.rarLabel(r.min_rarity)) + '</span></small></span><span class="sm">' + K.amounts({ coins: r.coins, dna: r.dna }, " ") + "</span></div>";
