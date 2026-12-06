@@ -8,6 +8,8 @@ player, day and source. The table is indexed on (user, day), so:
 * a single player's breakdown is an indexed lookup of at most 7 days of their own rows.
 
 The ledger is per game DAY, not per hour, so "1 day" means today since midnight.
+A picked calendar day (`d=YYYY-MM-DD`) is that one game day only — yesterday
+stays yesterday, it is not "the last 24 hours" and it is not rolled into today.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ FIELDS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الما�
 PERIODS = (1, 2, 3, 7)
 LIMIT = 100
 CACHE_SECONDS = 120
+# Ledger days before the game existed are rejected so a typo can't query nonsense.
+EARLIEST = datetime.date(2024, 1, 1)
 PALETTE = ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263")
 
 
@@ -39,6 +43,42 @@ def day_keys(n: int) -> list[str]:
     return [(today - datetime.timedelta(days=i)).isoformat() for i in range(n)]
 
 
+def parse_day(raw) -> datetime.date | None:
+    """One game-calendar day from `?d=YYYY-MM-DD`, or None when it isn't usable.
+
+    Future days and anything before EARLIEST are dropped so the page falls back
+    to the period chips instead of showing an empty future."""
+    if raw is None:
+        return None
+    text = str(raw).strip()[:10]
+    if not text:
+        return None
+    try:
+        day = datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
+    today = timezone.localdate()
+    if day < EARLIEST or day > today:
+        return None
+    return day
+
+
+def window_keys(n: int, day: datetime.date | None = None) -> list[str]:
+    """The ledger days to read: one picked day, or the last n days ending today."""
+    if day is not None:
+        return [day.isoformat()]
+    return day_keys(n)
+
+
+def day_label(day: datetime.date) -> str:
+    """Shamsi label for the date chip, same digits the rest of the panel uses."""
+    from game.battlepass import gregorian_to_jalali
+    from panel.stats import WEEKDAYS
+
+    y, m, d = gregorian_to_jalali(day.year, day.month, day.day)
+    return f"{WEEKDAYS[day.weekday()]} {y}/{m:02d}/{d:02d}"
+
+
 def clean(field: str | None, n) -> tuple[str, int]:
     field = field if field in FIELDS else "coins"
     try:
@@ -54,16 +94,18 @@ def _labels() -> dict:
     return _source_labels()
 
 
-def top(field: str, n: int) -> dict:
-    """The LIMIT players who gained the most of `field` over the last n game days."""
+def top(field: str, n: int, day: datetime.date | None = None) -> dict:
+    """The LIMIT players who gained the most of `field` over the window.
+
+    `day` replaces the rolling window with that single game day."""
     from bio_lab.models import DailyResourceGain, User
     from panel.stats import SPIKE
 
-    key = f"panel_gainers:v1:{field}:{n}"
+    keys = window_keys(n, day)
+    key = f"panel_gainers:v2:{field}:{'d:' + keys[0] if day else 'n:' + str(n)}"
     hit = cache.get(key)
     if hit is not None:
         return hit
-    keys = day_keys(n)
     base = DailyResourceGain.objects.filter(day__in=keys, **{f"{field}__gt": 0})
     total = base.aggregate(t=Sum(field))["t"] or 0
     players = base.values("user_id").distinct().count()
@@ -108,12 +150,14 @@ def top(field: str, n: int) -> dict:
     return data
 
 
-def player_gains(user_id: int, n: int) -> dict:
-    """One player's gains over the last n days, by source and by day."""
+def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict:
+    """One player's gains over the window, by source and by day.
+
+    `day` is that single game day — the same filter the income table uses."""
     from bio_lab.models import DailyResourceGain
     from game.battlepass import gregorian_to_jalali
 
-    keys = day_keys(n)
+    keys = window_keys(n, day)
     labels = _labels()
     rows = list(DailyResourceGain.objects.filter(user_id=user_id, day__in=keys)
                 .values("day", "source", "coins", "dna", "diamonds"))
