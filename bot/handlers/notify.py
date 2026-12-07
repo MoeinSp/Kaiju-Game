@@ -617,20 +617,25 @@ async def make_backup(label: str) -> dict:
 
 async def autobackup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """If the owner turned on auto-backup and its interval has elapsed, build a DB
-    backup and DM it to the owner."""
+    backup and send it to the ops hub (backup topic) or the configured chat / owner DM."""
     from config import OWNER_TELEGRAM_ID
-    from game import botconfig
+    from game import botconfig, ops_hub
 
     if not await run_db(botconfig.due_backup):
         return
-    dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
     try:
         meta = await make_backup("auto")
+        caption = "💾 بکاپ خودکار دیتابیس"
         with open(meta["path"], "rb") as fh:
-            await context.bot.send_document(
-                chat_id=dest, document=fh, filename=meta["name"],
-                caption="💾 بکاپ خودکار دیتابیس",
+            sent = await ops_hub.send_document(
+                context.bot, "backup", fh, filename=meta["name"], caption=caption,
             )
+        if not sent:
+            dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
+            with open(meta["path"], "rb") as fh:
+                await context.bot.send_document(
+                    chat_id=dest, document=fh, filename=meta["name"], caption=caption,
+                )
         await run_db(botconfig.mark_backup_done)
     except (Forbidden, TelegramError, OSError):
         pass

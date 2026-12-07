@@ -1481,12 +1481,20 @@ async def autobackup_now_callback(update: Update, context: ContextTypes.DEFAULT_
     from bot.handlers.notify import make_backup
 
     try:
+        from game import ops_hub
+
         meta = await make_backup("manual")
-        dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
+        caption = "💾 بکاپ دستی دیتابیس"
         with open(meta["path"], "rb") as fh:
-            await context.bot.send_document(
-                chat_id=dest, document=fh, filename=meta["name"], caption="💾 بکاپ دستی دیتابیس",
+            sent = await ops_hub.send_document(
+                context.bot, "backup", fh, filename=meta["name"], caption=caption,
             )
+        if not sent:
+            dest = await run_db(botconfig.get_backup_chat_id) or OWNER_TELEGRAM_ID
+            with open(meta["path"], "rb") as fh:
+                await context.bot.send_document(
+                    chat_id=dest, document=fh, filename=meta["name"], caption=caption,
+                )
         await query.message.reply_text(f"{get_emoji('confirm')} بکاپ ساخته و به مقصد فرستاده شد.", parse_mode="HTML")
     except (TelegramError, OSError) as exc:
         await query.message.reply_text(f"⚠️ نشد بکاپ رو بفرستم: {exc}")
@@ -1701,6 +1709,14 @@ def _broadcast_summary(counts: dict) -> str:
     return summary
 
 
+async def _broadcast_report_to_ops(bot, counts: dict) -> None:
+    from game import ops_hub
+
+    await ops_hub.send_text(
+        bot, "notify", "📢 <b>گزارش ارسال همگانی</b>\n" + _broadcast_summary(counts),
+    )
+
+
 async def broadcast_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update):
         return
@@ -1719,7 +1735,9 @@ async def broadcast_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 chat_id=uid, from_chat_id=target_msg.chat_id, message_id=target_msg.message_id,
             ))] += 1
             await asyncio.sleep(BROADCAST_DELAY_SECONDS)
-        await status_msg.edit_text(_broadcast_summary(counts), parse_mode="HTML")
+        summary = _broadcast_summary(counts)
+        await status_msg.edit_text(summary, parse_mode="HTML")
+        await _broadcast_report_to_ops(context.bot, counts)
         return
 
     if not context.args:
@@ -1746,6 +1764,7 @@ async def broadcast_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         ))] += 1
         await asyncio.sleep(BROADCAST_DELAY_SECONDS)
     await status_msg.edit_text(_broadcast_summary(counts), parse_mode="HTML")
+    await _broadcast_report_to_ops(context.bot, counts)
 
 
 def _user_info_text(data: dict) -> str:

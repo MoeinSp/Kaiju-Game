@@ -61,6 +61,7 @@ from bot.handlers import (
     welcome,
     wheel,
 )
+from bot.handlers import ops_hub as ops_hub_handlers  # noqa: E402
 from config import BOT_TOKEN, PROXY_URL, WEBHOOK_PORT, WEBHOOK_SECRET, WEBHOOK_URL  # noqa: E402
 from game import admins, botconfig  # noqa: E402
 from game.theme import refresh_theme_caches  # noqa: E402
@@ -112,9 +113,11 @@ _PRIVATE_COMMANDS = [
     BotCommand("start", "شروع بازی"),
     BotCommand("menu", "منوی اصلی"),
     BotCommand("help", "راهنما"),
+    BotCommand("ops_status", "وضعیت هاب گزارشات"),
 ]
 _GROUP_COMMANDS = [
     BotCommand("setup", "فعال‌سازی و راهنمای گروه"),
+    BotCommand("ops_setup", "هاب گزارشات سازنده (Topics)"),
     BotCommand("help", "راهنما و لیست کلمه‌ها"),
 ]
 
@@ -166,6 +169,15 @@ async def _global_error_handler(update: object, context: ContextTypes.DEFAULT_TY
         if "query is too old" in low or "message is not modified" in low:
             return
     logging.error("Update %s caused error %s", update, context.error, exc_info=context.error)
+    # Soft copy to the ops hub «errors» topic when configured (never raise from here).
+    try:
+        from game import ops_hub
+
+        err = context.error
+        brief = f"❌ <b>خطای بات</b>\n<code>{type(err).__name__}: {str(err)[:500]}</code>"
+        await ops_hub.send_text(context.bot, "errors", brief)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _widen_db_thread_pool() -> None:
@@ -481,6 +493,7 @@ def main() -> None:
     misc.register(application)
     owner.register(application)
     welcome.register(application)
+    ops_hub_handlers.register(application)
     # scoped to the lab's own callback_data prefix so it doesn't swallow battle.py's/private.py's callbacks
     application.add_handler(CallbackQueryHandler(private.lab_action_callback, pattern=r"^lab:"))
     # TEXT + documents only — photos/image-docs belong to purchase.receipt_photo_handler.

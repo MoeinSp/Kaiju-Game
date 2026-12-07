@@ -43,18 +43,37 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     result = update.my_chat_member
     if result is None or result.chat.type not in ("group", "supergroup"):
         return
+
+    # Owner promoted the bot to admin in a Topics group → ops hub (reports/backups).
+    from bot.handlers.ops_hub import maybe_activate_on_admin
+
+    try:
+        if await maybe_activate_on_admin(update, context):
+            return
+    except Exception:  # noqa: BLE001 — never break the normal welcome path
+        pass
+
     if not _bot_just_added(result):
         return
 
     chat_id = result.chat.id
+    adder = result.from_user
+    from config import OWNER_TELEGRAM_ID
 
-    # Check group member count on activation
+    adder_is_owner = adder is not None and adder.id == OWNER_TELEGRAM_ID
+
+    # Check group member count on activation — skip for the owner's ops hub group
+    # (those are often tiny private Topics groups).
     try:
         member_count = await context.bot.get_chat_member_count(chat_id=chat_id)
     except Exception:
         member_count = None
 
-    if member_count is not None and member_count < MIN_GROUP_MEMBERS:
+    if (
+        member_count is not None
+        and member_count < MIN_GROUP_MEMBERS
+        and not adder_is_owner
+    ):
         try:
             warning_text = (
                 f"{get_emoji('warning')} <b>عدم امکان فعالیت در گروه</b>\n"
@@ -72,7 +91,6 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             pass
         return
 
-    adder = result.from_user
     if adder is not None and not adder.is_bot:
         from bot.utils import run_db
         from game import group_growth

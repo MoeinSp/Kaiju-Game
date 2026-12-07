@@ -1916,6 +1916,10 @@ class BotConfig(models.Model):
     # channel where every in-bot purchase report is posted (0/None = only the owner's DM).
     # The bot must be an admin of this channel to post there.
     buy_channel_id = models.BigIntegerField(null=True, blank=True)
+    # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land
+    # instead of the owner's DM. Receipt photos with approve buttons stay in PV.
+    ops_chat_id = models.BigIntegerField(null=True, blank=True)
+    ops_topics_json = models.TextField(default="", blank=True)  # {"backup": thread_id, ...}
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:

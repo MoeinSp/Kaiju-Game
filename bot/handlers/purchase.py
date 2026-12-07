@@ -550,6 +550,8 @@ async def receipt_photo_handler(update: Update, context: ContextTypes.DEFAULT_TY
             chat_id=chat_id, photo=file_id, caption=caption, parse_mode="HTML", reply_markup=markup,
         )
 
+    # Receipt with approve/reject buttons ALWAYS goes to the owner's private chat
+    # (owner request: confirm inside the bot, not in the ops group).
     try:
         await _forward_receipt(OWNER_TELEGRAM_ID, base_caption, kb)
     except Exception:  # noqa: BLE001 — never fail the user's flow over a delivery hiccup
@@ -557,16 +559,27 @@ async def receipt_photo_handler(update: Update, context: ContextTypes.DEFAULT_TY
 
         logging.exception("purchase receipt could not be delivered to the owner (request %s)", req.id)
 
-    # also post a report to the configured purchase-report channel (no buttons — review
-    # happens in the owner's DM; the channel message is edited on approve/reject)
-    from game import botconfig
+    # Informational copy (no buttons): ops hub «purchases» topic first, else buy_channel.
+    status_caption = base_caption + "\n\n⏳ <b>وضعیت: در حال انتظار</b>"
+    from game import botconfig, ops_hub
+
+    posted_ops = False
+    try:
+        if as_doc:
+            posted_ops = await ops_hub.send_document(
+                context.bot, "purchases", file_id, caption=status_caption,
+            )
+        else:
+            posted_ops = await ops_hub.send_photo(
+                context.bot, "purchases", file_id, caption=status_caption,
+            )
+    except Exception:  # noqa: BLE001
+        posted_ops = False
 
     channel_id = botconfig.get_buy_channel_id()
-    if channel_id:
+    if channel_id and not posted_ops:
         try:
-            msg = await _forward_receipt(
-                channel_id, base_caption + "\n\n⏳ <b>وضعیت: در حال انتظار</b>",
-            )
+            msg = await _forward_receipt(channel_id, status_caption)
             await run_db(purchase.set_channel_message, req.id, channel_id, msg.message_id)
         except Exception:  # noqa: BLE001 — a channel delivery hiccup must not break the flow
             pass
