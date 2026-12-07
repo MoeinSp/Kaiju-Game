@@ -191,12 +191,24 @@ def _prize_line(snap: dict) -> str:
             f"{get_emoji(icon)} <b>{prize['n']:,}</b> {label}{hall}")
 
 
+def _crowd_line(snap: dict) -> str:
+    """Spectator count + the last few cheers (shown at the top of every live/done card)."""
+    n = int(snap.get("watchers") or 0)
+    line = f"👁 تماشاگر: <b>{n}</b>"
+    cheers = snap.get("cheers") or []
+    if cheers:
+        bits = [f"{html.escape(c['name'])} {c['glyph']}" for c in cheers[-3:]]
+        line += "\n📣 " + " · ".join(bits)
+    return line
+
+
 def _match_text(snap: dict, users) -> str:
     title = f"{get_emoji('spit')} <b>{spit_texts.GAMES[snap['game']]['title']}</b>"
+    crowd = _crowd_line(snap)
     board = _BOARDS[snap["game"]](snap, users)
     if snap["status"] == SpitMatch.DONE:
         end = snap["end"]
-        parts = [title] + board + ["\n".join(_last_round(snap))]
+        parts = [f"{title}\n{crowd}"] + board + ["\n".join(_last_round(snap))]
         if end["winner"] is None:
             parts.append(f"🤝 <b>{html.escape(end['say'])}</b>")
         else:
@@ -211,7 +223,7 @@ def _match_text(snap: dict, users) -> str:
             who = f"هر دو نفر <b>{nb['n']}</b> الماس گرفتن!" if nb.get("host", True) else f"{lab_mention(guest)} <b>{nb['n']}</b> الماس گرفت!"
             parts.append(f"{get_emoji('diamond')} اولین تف‌بازی {lab_mention(guest)} بود، با {lab_mention(host)}. {who}")
         return "\n\n".join(p for p in parts if p)
-    parts = [f"{title}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
+    parts = [f"{title}\n{crowd}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
     parts.append("\n".join(_last_round(snap)))
     if snap["round"] > 1:       # the first round already explained the buttons
         todo = spit_texts.pick_line(snap["id"], "todo", spit_texts.TODO[snap["game"]], snap["round"] - 2)
@@ -232,16 +244,35 @@ def _app_row(match_id: int, main_app: bool) -> list:
     ]
 
 
+def _crowd_rows(snap: dict) -> list[list]:
+    """Watch + cheer buttons under every live/done group card (anyone in the chat)."""
+    mid = snap["id"]
+    n = int(snap.get("watchers") or 0)
+    watch_label = f"تماشا ({n})" if n else "تماشا"
+    rows = [[btn(watch_label, emoji_key="btn_spit_me", style=NAV, callback_data=f"spit:watch:{mid}")]]
+    cheers = list(spit_texts.CHEERS.items())
+    rows.append([
+        btn(glyph, style=LIST, callback_data=f"spit:cheer:{mid}:{key}")
+        for key, glyph in cheers[:4]
+    ])
+    rows.append([
+        btn(glyph, style=LIST, callback_data=f"spit:cheer:{mid}:{key}")
+        for key, glyph in cheers[4:]
+    ])
+    return rows
+
+
 def _match_keyboard(snap: dict, main_app: bool) -> InlineKeyboardMarkup:
     mid, rnd = snap["id"], snap["round"]
+    crowd = _crowd_rows(snap)
     if snap["status"] == SpitMatch.DONE:
         rows = [] if snap["why"] == "asleep" else [
             [btn("دوباره", emoji_key="btn_spit_again", style=BATTLE, callback_data=f"spit:again:{mid}")]]
-        return InlineKeyboardMarkup(rows + [_app_row(mid, main_app)])
+        return InlineKeyboardMarkup(rows + crowd + [_app_row(mid, main_app)])
     if snap["game"] == "luck":          # one tap is the whole choice: no «ثبت», nothing to look up
         keys = [btn(str(n), emoji_key="btn_spit_box", style=LIST, callback_data=f"spit:b:{mid}:{rnd}:{n}")
                 for n in range(1, snap["view"]["boxes"] + 1)]
-        return InlineKeyboardMarkup([keys[:3], keys[3:], _app_row(mid, main_app)])
+        return InlineKeyboardMarkup([keys[:3], keys[3:]] + crowd + [_app_row(mid, main_app)])
     if snap["game"] == "hide":
         rows = [[btn(str(c + 1), style=LIST, callback_data=f"spit:c:{mid}:{rnd}:{c}")
                  for c in range(r * Hide.SIZE, (r + 1) * Hide.SIZE)] for r in range(Hide.SIZE)]
@@ -253,7 +284,7 @@ def _match_keyboard(snap: dict, main_app: bool) -> InlineKeyboardMarkup:
     rows.append([trick, btn("وضعیت من", emoji_key="btn_spit_me", style=NAV, callback_data=f"spit:me:{mid}")])
     rows.append([btn("از نو", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:redo:{mid}:{rnd}"),
                  btn("ثبت", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"spit:ok:{mid}:{rnd}")])
-    return InlineKeyboardMarkup(rows + [_app_row(mid, main_app)])
+    return InlineKeyboardMarkup(rows + crowd + [_app_row(mid, main_app)])
 
 
 _CLOSED = {
@@ -518,6 +549,30 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await push(context.bot, new_id)
         elif verb == "me":
             await query.answer(alert_text(await run_db(_status_sync, match_id, user.id)), show_alert=True)
+        elif verb == "watch":
+            def _watch(tg_user, mid):
+                u, _ = get_or_create_user(tg_user)
+                return spitgame.watch(mid, u)
+
+            res = await run_db(_watch, user, match_id)
+            if res["joined"]:
+                await query.answer(f"👁 اومدی تماشا! ({res['count']} نفر)")
+                await push(context.bot, match_id)
+            else:
+                await query.answer(f"👁 داری تماشا می‌کنی ({res['count']} نفر)")
+        elif verb == "cheer":
+            key = parts[3] if len(parts) > 3 else ""
+
+            def _cheer(tg_user, mid, k):
+                u, _ = get_or_create_user(tg_user)
+                return spitgame.cheer(mid, u, k)
+
+            res = await run_db(_cheer, user, match_id, key)
+            toast = f"{res['glyph']} تشویق شد!"
+            if res["joined"]:
+                toast = f"👁 اومدی تماشا · {toast}"
+            await query.answer(toast)
+            await push(context.bot, match_id)
         else:
             toast, played = await run_db(_pick_sync, match_id, user.id, numbers[1], verb, numbers[2] if len(numbers) > 2 else 0)
             await query.answer(alert_text(toast))
@@ -550,7 +605,8 @@ def _how_text() -> str:
         f"(هر حریف روزی حداکثر {spitgame.EXTRA_RIVAL_DAY} جایزه بهت می‌ده). بعد از {spitgame.DAY_WINS} برد در روز، دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
-        "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد."
+        "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد.\n"
+        "👁 بقیه هم می‌تونن «تماشا» کنن و با ایموجی تشویق کنن."
     )
     return "\n\n".join(parts)
 

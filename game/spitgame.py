@@ -38,6 +38,9 @@ ARRIVE_SECONDS = 3 * 60       # a match started from a chat / link waits this lo
 INLINE_SECONDS = 6 * 3600     # an invite sent from any chat («@bot») can be accepted this long
 GROUP_MAX = 2                 # invites + running matches in one group
 EMOTE_GAP = 3
+CHEER_GAP = 2                 # seconds between one person's cheers on the group card
+CHEER_KEEP = 5                # last cheers shown on the group message
+WATCH_MAX = 200               # soft cap so a viral card doesn't bloat state forever
 KEEP_DAYS = 30
 BOT_SKILL = 0.6
 
@@ -500,11 +503,89 @@ def emote(match_id: int, user_id: int, key: str) -> SpitMatch:
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
         raise GameError(GONE)
     said, side, now = m.state.setdefault("emotes", [None, None]), side_of(m, user_id), timezone.now().timestamp()
+    if side is None:
+        raise GameError("فقط بازیکن‌ها می‌تونن این پیام رو بفرستن — از دکمه‌های تشویق تماشاگر استفاده کن.")
     if said[side] and now - said[side][1] < EMOTE_GAP:
         raise GameError("یه نفس بگیر، بعد دوباره بگو.")
     said[side] = [key, round(now, 1)]
     m.save(update_fields=["state"])
     return m
+
+
+def _watchers(state: dict) -> dict:
+    raw = state.get("watch")
+    return raw if isinstance(raw, dict) else {}
+
+
+def watcher_count(m: SpitMatch) -> int:
+    return len(_watchers(m.state or {}))
+
+
+@transaction.atomic
+def watch(match_id: int, user: User) -> dict:
+    """Join the group-card audience. Players are already on the board — they can't «watch»."""
+    m = _locked(match_id)
+    if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
+        raise GameError("الان بازی‌ای برای تماشا نیست.")
+    if user.id in (m.a_id, m.b_id):
+        raise GameError("تو خودت بازیکنی — داری بازی می‌کنی!")
+    watchers = m.state.setdefault("watch", {})
+    if not isinstance(watchers, dict):
+        watchers = {}
+        m.state["watch"] = watchers
+    uid = str(user.id)
+    now = round(timezone.now().timestamp(), 1)
+    if uid in watchers:
+        return {"match": m, "joined": False, "count": len(watchers)}
+    if len(watchers) >= WATCH_MAX and uid not in watchers:
+        raise GameError("سالن پره — بعداً دوباره بیا.")
+    watchers[uid] = {"n": lab_plain(user)[:24], "t": now}
+    m.rev += 1
+    m.save(update_fields=["state", "rev"])
+    return {"match": m, "joined": True, "count": len(watchers)}
+
+
+@transaction.atomic
+def cheer(match_id: int, user: User, key: str) -> dict:
+    """Spectator cheer on the group card. Auto-joins the audience. Players may cheer too."""
+    if key not in spit_texts.CHEERS:
+        raise GameError("این تشویق رو نداریم.")
+    m = _locked(match_id)
+    if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
+        raise GameError("الان بازی‌ای برای تشویق نیست.")
+    now = timezone.now().timestamp()
+    last = (m.state.get("cheer_at") or {}) if isinstance(m.state.get("cheer_at"), dict) else {}
+    prev = last.get(str(user.id))
+    if prev and now - float(prev) < CHEER_GAP:
+        raise GameError("یه نفس بگیر، بعد دوباره تشویق کن.")
+    watchers = m.state.setdefault("watch", {})
+    if not isinstance(watchers, dict):
+        watchers = {}
+        m.state["watch"] = watchers
+    uid = str(user.id)
+    joined = False
+    if uid not in watchers and user.id not in (m.a_id, m.b_id):
+        if len(watchers) < WATCH_MAX:
+            watchers[uid] = {"n": lab_plain(user)[:24], "t": round(now, 1)}
+            joined = True
+    last[uid] = round(now, 1)
+    # prune old cheer timestamps so state stays small
+    cut = now - 600
+    m.state["cheer_at"] = {k: v for k, v in last.items() if float(v) >= cut}
+    cheers = m.state.setdefault("cheers", [])
+    if not isinstance(cheers, list):
+        cheers = []
+        m.state["cheers"] = cheers
+    cheers.append({"u": user.id, "n": lab_plain(user)[:18], "e": key, "t": round(now, 1)})
+    m.state["cheers"] = cheers[-CHEER_KEEP:]
+    m.rev += 1
+    m.save(update_fields=["state", "rev"])
+    return {
+        "match": m,
+        "joined": joined,
+        "count": len(watchers),
+        "glyph": spit_texts.CHEERS[key],
+    }
 
 
 # ── the day's paid wins ───────────────────────────────────────────────────────
@@ -774,11 +855,18 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
     labs = [lab_plain(m.a), "حریف تمرینی" if m.solo else lab_plain(m.b)]
     for row, say in zip(view["log"], spit_texts.match_lines(m.game, m.id, view["log"], names, view["rounds"])):
         row["say"] = say
+    cheers = m.state.get("cheers") if isinstance(m.state.get("cheers"), list) else []
     out.update({
         "round": min(len(view["log"]) + 1, view["rounds"]), "view": view,
         "who": [{"name": k["name"], "el": k["el"], "lab": lab, "pic": k.get("pic")} for k, lab in zip(m.state["kaiju"], labs)],
         "ready": [bool(p and p.get("ok")) for p in m.state["pick"]],
         "emotes": m.state.get("emotes") or [None, None],
+        "watchers": len(_watchers(m.state)),
+        "cheers": [
+            {"name": c.get("n") or "؟", "glyph": spit_texts.CHEERS.get(c.get("e"), "👏")}
+            for c in cheers if isinstance(c, dict)
+        ],
+        "watching": bool(user_id and str(user_id) in _watchers(m.state)),
     })
     if over:
         winner = m.state.get("win")

@@ -110,6 +110,18 @@ EMOTES = {
     "gg": "بازی خوبی بود!",
 }
 
+# what a spectator (or anyone watching the group card) can cheer with — short emoji taps
+CHEERS = {
+    "fire": "🔥",
+    "clap": "👏",
+    "laugh": "😂",
+    "wow": "😱",
+    "strong": "💪",
+    "eyes": "👀",
+    "wet": "💦",
+    "heart": "❤️",
+}
+
 # The lines below are dealt by `_Deck`: none comes back in a match before its whole pile is used.
 HIT = (
     "{a} صاف زد توی صورت {b}! الان یه دستمال لازمه.",
