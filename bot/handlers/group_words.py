@@ -654,7 +654,8 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                     style=PRIMARY,
                     callback_data=f"enr:ask:{user.id}:ghunt",
                 )
-            ])            rows.append([
+            ])
+            rows.append([
                 btn(
                     "اشتراک نقره‌ای",
                     emoji_key="btn_sub_silver",
