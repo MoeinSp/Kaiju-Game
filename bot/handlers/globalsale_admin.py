@@ -140,6 +140,15 @@ async def sale_wizard_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         n = await run_db(GS.stop)
         await query.answer(f"{n} تخفیف لغو شد.")
         await sale_panel(update, context)
+        try:
+            from game import ops_hub
+
+            await ops_hub.send_text(
+                context.bot, "sales",
+                f"⏹ <b>تخفیف همگانی لغو شد</b>\n{n} مورد بسته شد.",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return
 
     if step == "rebroadcast":
@@ -207,6 +216,20 @@ async def sale_wizard_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await safe_edit_message_text(
             query, note + "\n\n" + text, parse_mode="HTML", reply_markup=_panel_keyboard(True),
         )
+        try:
+            from game import ops_hub
+
+            reason = (sale.reason or "").strip() or "بدون مناسبت"
+            hours = max(1, round((sale.ends_at - sale.starts_at).total_seconds() / 3600))
+            await ops_hub.send_text(
+                context.bot, "sales",
+                f"🔥 <b>تخفیف همگانی فعال</b>\n"
+                f"{sale.percent}٪ · {_hours_label(hours)}\n"
+                f"مناسبت: <b>{reason}</b>\n"
+                f"ارسال همگانی: {'بله' if sale.broadcast else 'نه'}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return
 
     await query.answer()

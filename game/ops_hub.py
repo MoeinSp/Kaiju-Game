@@ -14,16 +14,27 @@ from bio_lab.models import BotConfig
 
 log = logging.getLogger("kaiju.ops_hub")
 
-# At most 8 topics (owner request). Keys are stable; titles are what Telegram shows.
+# Cap 20 (Telegram forum groups stay usable well below the hard limit). Keys are
+# stable; titles are what Telegram shows. Existing hubs get missing keys via
+# ensure_topics on the next /ops_status or send.
 TOPICS: tuple[tuple[str, str], ...] = (
-    ("backup", "بکاپ ربات 🤖"),
+    ("backup", "بکاپ و بازیابی 💾"),
     ("purchases", "گزارش خرید 🛍️"),
     ("finance", "گزارش مالی 💰"),
     ("nightly", "گزارش شبانه 🌙"),
     ("errors", "گزارش خطاها ❌"),
     ("notify", "اطلاع‌رسانی‌ها 📝"),
+    ("gifts", "شارژ همگانی 🎁"),
+    ("moderation", "مدیریت بازیکن 👤"),
+    ("sales", "تخفیف همگانی 🔥"),
+    ("blackmarket", "بازار سیاه 🌑"),
+    ("security", "فعالیت مشکوک 🚨"),
+    ("forcejoin", "جوین اجباری 📣"),
+    ("stats", "آمار روزانه 📊"),
     ("misc", "سایر گزارشات ⚙️"),
 )
+
+assert len(TOPICS) <= 20, "ops hub topic cap is 20"
 
 TOPIC_KEYS = tuple(k for k, _ in TOPICS)
 TOPIC_TITLE = {k: title for k, title in TOPICS}
@@ -111,11 +122,21 @@ async def ensure_topics(bot, chat_id: int) -> dict:
     return topics
 
 
-async def send_text(bot, key: str, text: str, **kwargs) -> bool:
-    """Post HTML text to an ops topic. Falls back to False if hub unset / send fails."""
+async def _ready(bot, key: str) -> tuple[int, int] | None:
+    """Resolve dest, creating any newly-added topic keys on the existing hub first."""
     from asgiref.sync import sync_to_async
 
-    target = await sync_to_async(dest, thread_sensitive=True)(key)
+    hub = await sync_to_async(get_hub, thread_sensitive=True)()
+    if hub is None:
+        return None
+    if key in TOPIC_KEYS and key not in hub["topics"]:
+        await ensure_topics(bot, hub["chat_id"])
+    return await sync_to_async(dest, thread_sensitive=True)(key)
+
+
+async def send_text(bot, key: str, text: str, **kwargs) -> bool:
+    """Post HTML text to an ops topic. Falls back to False if hub unset / send fails."""
+    target = await _ready(bot, key)
     if target is None:
         return False
     chat_id, thread_id = target
@@ -135,9 +156,7 @@ async def send_text(bot, key: str, text: str, **kwargs) -> bool:
 
 async def send_document(bot, key: str, document, *, filename: str | None = None,
                         caption: str = "", **kwargs) -> bool:
-    from asgiref.sync import sync_to_async
-
-    target = await sync_to_async(dest, thread_sensitive=True)(key)
+    target = await _ready(bot, key)
     if target is None:
         return False
     chat_id, thread_id = target
@@ -158,9 +177,7 @@ async def send_document(bot, key: str, document, *, filename: str | None = None,
 
 
 async def send_photo(bot, key: str, photo, *, caption: str = "", **kwargs) -> bool:
-    from asgiref.sync import sync_to_async
-
-    target = await sync_to_async(dest, thread_sensitive=True)(key)
+    target = await _ready(bot, key)
     if target is None:
         return False
     chat_id, thread_id = target
@@ -177,3 +194,85 @@ async def send_photo(bot, key: str, photo, *, caption: str = "", **kwargs) -> bo
     except Exception:  # noqa: BLE001
         log.exception("ops send_photo failed key=%s chat=%s", key, chat_id)
         return False
+
+
+def build_daily_digests(day) -> dict[str, str]:
+    """Sync: build yesterday's digest texts for finance / security / stats / nightly."""
+    import html as _html
+
+    from bio_lab.models import User
+    from game import metrics, purchase, report
+    from game.subscription import SUBSCRIPTION_TIERS
+
+    day_s = day.isoformat()
+    fin = purchase.daily_purchase_report(day)
+    finance_lines = [
+        f"💰 <b>گزارش مالی</b> — <code>{day_s}</code>",
+        f"🧾 خرید تأییدشده: <b>{fin['count']}</b>",
+        f"💵 مجموع: <b>{fin['total_toman']:,}</b> تومان",
+    ]
+    if fin["sub_counts"]:
+        bits = []
+        for tier, cnt in fin["sub_counts"].items():
+            cfg = SUBSCRIPTION_TIERS.get(tier)
+            bits.append(f"{(cfg or {}).get('badge', '⭐')} {(cfg or {}).get('name', tier)} ×{cnt}")
+        finance_lines.append("اشتراک: " + " · ".join(bits))
+    rt = fin["res_totals"]
+    res = []
+    if rt.get("coins"):
+        res.append(f"{rt['coins']:,} طلا")
+    if rt.get("dna"):
+        res.append(f"{rt['dna']:,} DNA")
+    if rt.get("diamonds"):
+        res.append(f"{rt['diamonds']:,} الماس")
+    if res:
+        finance_lines.append("منابع فروخته‌شده: " + " · ".join(res))
+
+    flagged = report.find_suspicious_activity(day_s)
+    if flagged:
+        sec_lines = [f"🚨 <b>فعالیت مشکوک</b> — <code>{day_s}</code>", f"پرچم: <b>{len(flagged)}</b>"]
+        for row in flagged[:20]:
+            sec_lines.append(
+                f"• {_html.escape(str(row.get('name') or row['user_id']))} "
+                f"(<code>{row['user_id']}</code>) — {row.get('label', row['action'])}: "
+                f"{row['count']}/{row['limit']}"
+            )
+        if len(flagged) > 20:
+            sec_lines.append(f"… و {len(flagged) - 20} مورد دیگر")
+        security_text = "\n".join(sec_lines)
+    else:
+        security_text = f"🚨 <b>فعالیت مشکوک</b> — <code>{day_s}</code>\nموردی ثبت نشد."
+
+    try:
+        mrep = metrics.day_report(day)
+    except Exception:  # noqa: BLE001
+        mrep = {}
+    users_total = User.objects.count()
+    dau = mrep.get("active")
+    dau_s = f"{dau:,}" if isinstance(dau, int) else "—"
+    stats_lines = [
+        f"📊 <b>آمار روزانه</b> — <code>{day_s}</code>",
+        f"بازیکن فعال: <b>{dau_s}</b>",
+        f"کاربر جدید: <b>{mrep.get('new', '—')}</b>",
+        f"کل کاربران: <b>{users_total:,}</b>",
+    ]
+    actions = mrep.get("actions") or []
+    if isinstance(actions, list) and actions:
+        stats_lines.append("اکشن‌های پرتکرار:")
+        for row in actions[:8]:
+            stats_lines.append(
+                f"• {row.get('action', '?')}: {row.get('total', 0):,} "
+                f"(بازیکن {row.get('users', 0):,})"
+            )
+
+    nightly = (
+        f"🌙 <b>گزارش شبانه</b> — <code>{day_s}</code>\n"
+        f"خرید تأییدشده: <b>{fin['count']}</b> · فروش: <b>{fin['total_toman']:,}</b> ت\n"
+        f"پرچم مشکوک: <b>{len(flagged)}</b> · DAU: <b>{dau_s}</b>"
+    )
+    return {
+        "finance": "\n".join(finance_lines),
+        "security": security_text,
+        "stats": "\n".join(stats_lines),
+        "nightly": nightly,
+    }

@@ -61,8 +61,19 @@ def toggle() -> AutoGift:
     return cfg
 
 
+_LAST_OPS_NOTE: str | None = None
+
+
+def pop_ops_note() -> str | None:
+    """Consume the ops-hub line left by the last successful automatic gift (if any)."""
+    global _LAST_OPS_NOTE
+    note, _LAST_OPS_NOTE = _LAST_OPS_NOTE, None
+    return note
+
+
 def tick() -> list[tuple]:
     """Pay the gift when it is due. Sync / ORM context, inside the caller's transaction."""
+    global _LAST_OPS_NOTE
     from game.moderation import gift_all
 
     cfg = AutoGift.objects.select_for_update().filter(id=1).first()
@@ -81,6 +92,18 @@ def tick() -> list[tuple]:
     cfg.last_at = now
     cfg.runs += 1
     cfg.save(update_fields=["last_at", "runs"])
+    parts = []
+    if cfg.coins:
+        parts.append(f"{cfg.coins:,} طلا")
+    if cfg.dna:
+        parts.append(f"{cfg.dna:,} DNA")
+    if cfg.diamonds:
+        parts.append(f"{cfg.diamonds:,} الماس")
+    _LAST_OPS_NOTE = (
+        f"🎁 <b>شارژ همگانی خودکار</b> اجرا شد\n"
+        f"{' · '.join(parts) or '—'}\n"
+        f"دفعهٔ {cfg.runs} · فاصله {cfg.interval_days} روز"
+    )
     return []  # paid silently: no DM to anyone
 
 

@@ -3362,6 +3362,15 @@ async def force_join_remove_confirm_callback(update: Update, context: ContextTyp
     await run_db(remove_channel, channel_id)
     await query.answer("🔴 حذف شد.")
     await force_join_panel(update, context)
+    try:
+        from game import ops_hub
+
+        await ops_hub.send_text(
+            context.bot, "forcejoin",
+            f"🗑 <b>جوین اجباری حذف شد</b>\n<code>{channel_id}</code>",
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def capture_force_join_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -3408,6 +3417,18 @@ async def capture_force_join_reply(update: Update, context: ContextTypes.DEFAULT
             parse_mode="HTML",
             reply_markup=_channel_manage_keyboard(channel.id),
         )
+        try:
+            from game import ops_hub
+
+            title = html.escape(channel.title or channel.username or str(channel.chat_id))
+            await ops_hub.send_text(
+                context.bot, "forcejoin",
+                f"📣 <b>جوین اجباری اضافه شد</b>\n"
+                f"{_fj_kind_label(channel)} · {title}\n"
+                f"<code>{channel.chat_id}</code>",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return
 
     if action == "add_bot":
@@ -4227,6 +4248,15 @@ async def gift_all_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[back_btn("admin_menu:admin_home", "بازگشت")]]),
             )
+            try:
+                from game import ops_hub
+
+                await ops_hub.send_text(
+                    context.bot, "gifts",
+                    f"🎁 <b>هدیه همگانی (بدون اعلان)</b>\n{summary}",
+                )
+            except Exception:  # noqa: BLE001
+                pass
             return
         from game import autogift
 
@@ -4248,6 +4278,15 @@ async def gift_all_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[back_btn("admin_menu:admin_home", "بازگشت")]]),
         )
+        try:
+            from game import ops_hub
+
+            await ops_hub.send_text(
+                context.bot, "gifts",
+                f"🎁 <b>هدیه همگانی</b>\n{summary}\n{_broadcast_summary(counts)}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return
 
     await query.answer()
@@ -4949,8 +4988,27 @@ async def admin_op_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 confirm = _admin_op_confirm(user, f"اعطا شد ({reward})", bal_lines)
                 if not dmed:
                     confirm += f"\n\n<i>{get_emoji('warning')} پیام به کاربر نرسید (بات رو استارت نزده یا بلاک کرده).</i>"
+                try:
+                    from game import ops_hub
+
+                    await ops_hub.send_text(
+                        context.bot, "moderation",
+                        f"➕ <b>اعطا</b> · <code>{user.id}</code> · {display_name(user)}\n{reward}",
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             else:
                 confirm = _admin_op_confirm(user, f"کسر شد ({op['amount']:,} {label})", bal_lines)
+                try:
+                    from game import ops_hub
+
+                    await ops_hub.send_text(
+                        context.bot, "moderation",
+                        f"➖ <b>کسر</b> · <code>{user.id}</code> · {display_name(user)}\n"
+                        f"{op['amount']:,} {label}",
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             await safe_edit_message_text(
                 query, confirm, parse_mode="HTML",
                 reply_markup=_user_manage_keyboard(user.id, user.is_banned),
@@ -4976,6 +5034,17 @@ async def admin_op_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 query, confirm, parse_mode="HTML",
                 reply_markup=_user_manage_keyboard(user.id, user.is_banned),
             )
+            try:
+                from game import ops_hub
+
+                bits = [f"{amounts[r]:,} {_RESOURCE_LABELS[r]}" for r in ("coins", "dna", "diamonds") if amounts[r]]
+                await ops_hub.send_text(
+                    context.bot, "moderation",
+                    f"⚡ <b>شارژ</b> · <code>{user.id}</code> · {display_name(user)}\n"
+                    + (" · ".join(bits) or "—"),
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return
 
 
@@ -5202,6 +5271,15 @@ async def admin_ban_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await safe_edit_message_text(query,
         _user_info_text(data), parse_mode="HTML", reply_markup=_user_manage_keyboard(user.id, True)
     )
+    try:
+        from game import ops_hub
+
+        await ops_hub.send_text(
+            context.bot, "moderation",
+            f"🔴 <b>مسدود</b> · <code>{user.id}</code> · {display_name(user)}",
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def admin_unban_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -5220,6 +5298,15 @@ async def admin_unban_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     await safe_edit_message_text(query,
         _user_info_text(data), parse_mode="HTML", reply_markup=_user_manage_keyboard(user.id, False)
     )
+    try:
+        from game import ops_hub
+
+        await ops_hub.send_text(
+            context.bot, "moderation",
+            f"✅ <b>رفع مسدود</b> · <code>{user.id}</code> · {display_name(user)}",
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ── daily-shop admin: per-day scheduling with inline price buttons ────────────
@@ -6326,6 +6413,15 @@ async def autobackup_restore_do_callback(update: Update, context: ContextTypes.D
         result = await run_db(_do_restore)
     except Exception as exc:  # noqa: BLE001 — surface any restore failure to the owner
         await query.message.reply_text(f"⚠️ بازیابی ناموفق بود: {exc}")
+        try:
+            from game import ops_hub
+
+            await ops_hub.send_text(
+                context.bot, "backup",
+                f"⚠️ <b>بازیابی ناموفق</b>\n<code>{html.escape(name)}</code>\n{html.escape(str(exc))}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return
     await safe_edit_message_text(
         query,
@@ -6333,6 +6429,17 @@ async def autobackup_restore_do_callback(update: Update, context: ContextTypes.D
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[back_btn("admin_menu:autobackup", "بازگشت")]]),
     )
+    try:
+        from game import ops_hub
+
+        await ops_hub.send_text(
+            context.bot, "backup",
+            f"✅ <b>بازیابی انجام شد</b>\n"
+            f"<code>{html.escape(name)}</code>\n"
+            f"{result.get('object_count', 0):,} رکورد",
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def capture_owner_text_reply(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -6669,6 +6776,19 @@ async def blackmarket_admin_action_callback(update: Update, context: ContextType
         created = await run_db(_do_add)
         if created:
             await query.answer(f"مزایده «{created.title}» با موفقیت ثبت شد!", show_alert=True)
+            try:
+                from game import ops_hub
+
+                await ops_hub.send_text(
+                    context.bot, "blackmarket",
+                    f"🌑 <b>مزایده جدید</b>\n"
+                    f"{html.escape(created.title)}\n"
+                    f"#{created.id} · شروع از "
+                    f"{'طلا' if created.bid_currency == 'coins' else 'الماس'} "
+                    f"<code>{created.current_bid:,}</code>",
+                )
+            except Exception:  # noqa: BLE001
+                pass
         else:
             await query.answer("قالب مورد نظر یافت نشد.", show_alert=True)
         await blackmarket_manage_panel(update, context)

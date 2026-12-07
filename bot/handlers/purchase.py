@@ -595,9 +595,6 @@ async def _notify_user(context, user_id: int, text: str, reply_markup=None) -> N
 
 async def _update_channel_status(context, res: dict, status_html: str) -> None:
     """Edit the purchase-report channel message so its status reflects approve/reject."""
-    chat_id, msg_id = res.get("channel_chat_id"), res.get("channel_message_id")
-    if not chat_id or not msg_id:
-        return
     bits = []
     if res.get("summary") and res.get("item"):
         bits.append(res["summary"])
@@ -619,6 +616,16 @@ async def _update_channel_status(context, res: dict, status_html: str) -> None:
         f"🛒 {' · '.join(bits) or '—'}\n"
         f"💰 مبلغ: <b>{res['price']:,} تومان</b>\n\n{status_html}"
     )
+    # Always mirror approve/reject into the ops purchases topic (informational).
+    try:
+        from game import ops_hub
+
+        await ops_hub.send_text(context.bot, "purchases", caption)
+    except Exception:  # noqa: BLE001
+        pass
+    chat_id, msg_id = res.get("channel_chat_id"), res.get("channel_message_id")
+    if not chat_id or not msg_id:
+        return
     try:
         await context.bot.edit_message_caption(chat_id=chat_id, message_id=msg_id,
                                                 caption=caption, parse_mode="HTML")

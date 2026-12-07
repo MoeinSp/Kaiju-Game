@@ -223,7 +223,16 @@ async def ops_status_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "توی گروه Topics ادمینم کن یا /ops_setup بزن؛ بعد توی پیوی «گروه گزارشات» رو انتخاب کن."
         )
     else:
-        lines = [f"📍 هاب فعال: <code>{hub['chat_id']}</code>", "تاپیک‌ها:"]
+        # backfill any newly-added topic keys (safe if already complete)
+        try:
+            topics = await ops_hub.ensure_topics(context.bot, hub["chat_id"])
+            hub = {"chat_id": hub["chat_id"], "topics": topics}
+        except Exception:  # noqa: BLE001
+            log.exception("ops_status ensure_topics failed")
+        lines = [
+            f"📍 هاب فعال: <code>{hub['chat_id']}</code>",
+            f"تاپیک‌ها ({len(hub['topics'])}/{len(ops_hub.TOPICS)}):",
+        ]
         for key, title in ops_hub.TOPICS:
             lines.append(f"• {title}: <code>{hub['topics'].get(key, '—')}</code>")
         text = "\n".join(lines)

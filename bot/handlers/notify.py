@@ -310,6 +310,20 @@ async def notify_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     pending = await run_db(collect_due)
     await _deliver(context, pending)
 
+    # silent autogift → ops hub «gifts» (players get no DM by design)
+    try:
+        import logging
+
+        from game import autogift, ops_hub
+
+        note = await run_db(autogift.pop_ops_note)
+        if note:
+            await ops_hub.send_text(context.bot, "gifts", note)
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).exception("autogift ops note failed")
+
 
 # ── delivery: per-type opt-outs, a daily cap on broadcasts, one message per player ──
 # marker → category the player can switch off in «پروفایل ← اعلان‌ها» (User.notify_off)
@@ -697,12 +711,40 @@ async def metrics_flush_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def stats_snapshot_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Hourly: today's game totals for «آمار کلی» (game/admin_stats.snapshot_today)."""
+    import logging
+
     from game import admin_stats
 
     try:
         await run_db(admin_stats.snapshot_today)
     except Exception:  # noqa: BLE001 — statistics must never break the bot
         logging.getLogger(__name__).exception("stats snapshot failed")
+
+
+async def ops_daily_digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Once a day (00:20 Tehran): finance / security / stats / nightly digests into ops hub."""
+    import datetime
+    import logging
+
+    from django.utils import timezone
+
+    from game import ops_hub
+
+    day = timezone.localdate() - datetime.timedelta(days=1)
+
+    try:
+        digests = await run_db(ops_hub.build_daily_digests, day)
+    except Exception:
+        logging.getLogger(__name__).exception("ops daily digest build failed")
+        return
+    for key in ("finance", "security", "stats", "nightly"):
+        text = digests.get(key)
+        if not text:
+            continue
+        try:
+            await ops_hub.send_text(context.bot, key, text)
+        except Exception:
+            logging.getLogger(__name__).exception("ops daily digest send failed key=%s", key)
 
 
 ARENA_POWER_SECONDS = 60
@@ -754,3 +796,16 @@ def register(application) -> None:
     job_queue.run_repeating(stats_snapshot_job, interval=3600, first=300)
     job_queue.run_repeating(autobackup_job, interval=AUTOBACKUP_CHECK_SECONDS, first=120)
     job_queue.run_repeating(cache_prune_job, interval=CACHE_PRUNE_SECONDS, first=90)
+    try:
+        from datetime import time as _time
+        from zoneinfo import ZoneInfo
+
+        job_queue.run_daily(
+            ops_daily_digest_job,
+            time=_time(0, 20, tzinfo=ZoneInfo("Asia/Tehran")),
+            name="ops_daily_digest",
+        )
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).exception("ops_daily_digest schedule failed")
