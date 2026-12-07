@@ -777,6 +777,36 @@ def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarku
     return _rich_text(bool(m.state.get("rich")), text), markup
 
 
+def _inline_crowd_block(m: SpitMatch, rich: bool) -> tuple[str, list[list]]:
+    """Spectator line + watch/cheer rows for an inline (or bot-posted guest) card."""
+    n = spitgame.watcher_count(m)
+    raw = (m.state or {}).get("cheers") if isinstance((m.state or {}).get("cheers"), list) else []
+    cheers = [
+        {"name": c.get("n") or "؟", "glyph": spit_texts.CHEERS.get(c.get("e"), "👏")}
+        for c in raw if isinstance(c, dict)
+    ]
+    line = f"👁 تماشاگر: <b>{n}</b>"
+    if cheers:
+        bits = [f"{html.escape(c['name'])} {c['glyph']}" for c in cheers[-3:]]
+        line += "\n📣 " + " · ".join(bits)
+    mid = m.id
+    watch_label = f"تماشا ({n})" if n else "تماشا"
+    rows = [[_key(rich, watch_label, "👁", "btn_spit_me", NAV, callback_data=f"spit:watch:{mid}")]]
+    items = list(spit_texts.CHEERS.items())
+    # label empty when not rich so the button is just the emoji (not «🔥 🔥»)
+    rows.append([
+        _key(rich, glyph if rich else "", glyph, "btn_spit_box", LIST,
+             callback_data=f"spit:cheer:{mid}:{key}")
+        for key, glyph in items[:4]
+    ])
+    rows.append([
+        _key(rich, glyph if rich else "", glyph, "btn_spit_box", LIST,
+             callback_data=f"spit:cheer:{mid}:{key}")
+        for key, glyph in items[4:]
+    ])
+    return line, rows
+
+
 def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, InlineKeyboardMarkup]:
     def B(label, **kw):   # «🎮 ورود به بازی» → the glyph, the words and a matching key/colour
         glyph, words = label.split(" ", 1)
@@ -790,20 +820,24 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
     if spitgame.waiting(m):
         here = m.state["here"]
         late = [_who(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
-        text = (f"💦 <b>{title}</b>\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
+        crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+        text = (f"💦 <b>{title}</b>\n{crowd_line}\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
                 "آب دهن‌ها آماده‌ست، کی اول خیس می‌شه؟\n\n"
                 f"⏳ بازی با ورود هر دو نفر شروع می‌شه\nمنتظر: {' و '.join(late)}")
-        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
+        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
     if m.status == SpitMatch.LIVE:
-        text = f"💦 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!"
-        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]])
+        crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+        text = (f"💦 <b>{title}</b>\n{crowd_line}\n"
+                f"{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!")
+        return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
+    crowd_line, crowd_rows = _inline_crowd_block(m, rich)
     if m.winner_id:
         winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
-        text = f"🏆 <b>{title}</b>\n{_who(winner)} برد و {_who(loser)} خیس خالی شد!"
+        text = f"🏆 <b>{title}</b>\n{crowd_line}\n{_who(winner)} برد و {_who(loser)} خیس خالی شد!"
     else:
-        text = f"🤝 <b>{title}</b>\n{_who(m.a)} و {_who(m.b)} مساوی شدن. هر دو خیس!"
+        text = f"🤝 <b>{title}</b>\n{crowd_line}\n{_who(m.a)} و {_who(m.b)} مساوی شدن. هر دو خیس!"
     rows = [[B("🔁 یه دست دیگه", switch_inline_query_current_chat="")], [B("❓ راهنما", url=_link("how"))]]
-    return text, InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows + crowd_rows)
 
 
 def _inline_results_sync(tg_user) -> list | None:
@@ -875,7 +909,8 @@ def _card_id(chat_id: int, message_id: int) -> str:
 
 async def _edit_inline(bot, inline_id: str, text: str, markup=None) -> None:
     """Change the card's caption (the picture stays). Raises TelegramError like any edit."""
-    if _INLINE_SHOWN.get(inline_id) == text:
+    # Same caption can still need a keyboard refresh (watcher count on «تماشا»).
+    if _INLINE_SHOWN.get(inline_id) == text and markup is None:
         return
     try:
         if inline_id.startswith("@"):
