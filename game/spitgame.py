@@ -236,9 +236,11 @@ def accept(match_id: int, user: User, game: str) -> SpitMatch:
         m.game = m.game or game
         _game(m.game)
         m.b = user
+        # play is only in the Mini App — both must open it before the clock starts
+        # (link accept: guest already tapped from their chat → here=[False, True])
         if m.chat_id is None:
             return _start(m, here=[False, True])
-        return _start(m, ROUND_SECONDS)
+        return _start(m, here=[False, False])
 
 
 def accept_inline(inviter_id: int, user: User, game: str, inline_id: str, rich: bool = False) -> SpitMatch:
@@ -376,7 +378,9 @@ def again(match_id: int, user: User) -> SpitMatch:
         if inline_id:
             m.inline_id = None
             m.save(update_fields=["inline_id"])
-        new = _start(SpitMatch(a=m.a, b=m.b, game=m.game, chat_id=m.chat_id, inline_id=inline_id))
+        # rematch also waits in Mini App (same as a fresh invite), solo starts at once
+        new = _start(SpitMatch(a=m.a, b=m.b, game=m.game, chat_id=m.chat_id, inline_id=inline_id),
+                     here=[False, False])
         m.state["next"] = new.id
         m.save(update_fields=["state"])
         return new

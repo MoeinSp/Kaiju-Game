@@ -296,9 +296,18 @@ def _late(m: SpitMatch) -> None:
     SpitMatch.objects.filter(id=m.id).update(deadline=timezone.now() - datetime.timedelta(seconds=1))
 
 
+def _arrive(m: SpitMatch) -> SpitMatch:
+    """Both players open the Mini App (group/link matches wait until then)."""
+    m = SpitMatch.objects.get(id=m.id)
+    if sg.waiting(m):
+        m = sg.look(m.id, m.a_id)
+        m = sg.look(m.id, m.b_id)
+    return m
+
+
 def _play_out(m: SpitMatch, winner: int) -> SpitMatch:
     """«تف دوربرد» to the end: `winner` always spits one stronger, and dumps the 1."""
-    m = SpitMatch.objects.get(id=m.id)
+    m = _arrive(m)
     while m.status == SpitMatch.LIVE:
         rnd = len(m.state["log"]) + 1
         hi, lo = (m.a_id, m.b_id) if winner == 0 else (m.b_id, m.a_id)
@@ -323,7 +332,8 @@ def check_group_invites() -> None:
     _refused(sg.decline, m.id, c.id)
     _refused(sg.accept, m.id, b, "nope")
     m = sg.accept(m.id, b, "far")
-    assert m.status == SpitMatch.LIVE and m.rev == 2 and [k["name"] for k in m.state["kaiju"]] == ["بهرام", "سیمرغ"]
+    assert m.status == SpitMatch.LIVE and sg.waiting(m) and m.rev == 2
+    assert [k["name"] for k in m.state["kaiju"]] == ["بهرام", "سیمرغ"]
     _refused(sg.accept, m.id, b, "far")
     # one match at a time, for both of them, whichever way they try
     for user in (a, b):
@@ -337,11 +347,14 @@ def check_group_invites() -> None:
     assert "یه بازی دیگه" in _refused(sg.accept, n.id, d, "far")
     n = sg.accept(n.id, d, "hide")
     assert n.state["kaiju"][1]["name"] == "هیولای مهمان"
-    # a stranger can't play, look, talk or give up
+    # a stranger can't play, talk or give up; looking is spectate
     e = _user()
-    for fn, args in ((sg.pick, (m.id, e.id, 1, {})), (sg.look, (m.id, e.id)), (sg.emote, (m.id, e.id, "laugh")),
+    for fn, args in ((sg.pick, (m.id, e.id, 1, {})), (sg.emote, (m.id, e.id, "laugh")),
                      (sg.leave, (m.id, e.id)), (sg.again, (m.id, e))):
         assert "دو نفر دیگه" in _refused(fn, *args)
+    sg.look(m.id, e.id)
+    m = _arrive(m)
+    assert not sg.waiting(m)
     sg.leave(m.id, a.id)
     m.refresh_from_db()
     assert (m.status, m.why, m.winner_id) == (SpitMatch.DONE, "quit", b.id) and "prize" not in m.state
@@ -443,7 +456,7 @@ def check_queue_link_solo() -> None:
 
 def check_play_clock_prize() -> None:
     a, b = _user(), _user("سیمرغ")
-    m = sg.accept(sg.invite_in_group(a, -BASE - 3, b.id).id, b, "far")
+    m = _arrive(sg.accept(sg.invite_in_group(a, -BASE - 3, b.id).id, b, "far"))
     sg.pick(m.id, a.id, 1, {"n": 3})
     sg.pick(m.id, a.id, 1, {"n": 4, "ok": True})
     assert "ثبت شده" in _refused(sg.pick, m.id, a.id, 1, {"n": 5})

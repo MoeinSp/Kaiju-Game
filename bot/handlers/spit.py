@@ -1,13 +1,12 @@
 """«تف‌بازی» in groups (game/spitgame.py): the invite, the match and its result are ONE message.
 
-A choice never changes that message; it is confirmed in a private toast, so it stays secret. The
-message is edited once per round, and all of «تف‌بازی» together sends or edits at most
-CHAT_LIMIT times a minute in one group. Whatever doesn't fit (or was played in the Mini App) is
-drawn by `spit_job` a few seconds later.
+Play itself is only in the Mini App — the group/inline card is status + «ورود به بازی» / «تماشا».
+The message is edited when the match moves (accept, arrive, round, end); all of «تف‌بازی»
+together sends or edits at most CHAT_LIMIT times a minute in one group. Whatever doesn't fit
+is drawn by `spit_job` a few seconds later.
 
 Every button starts with `spit:` and is shared (bot/gates.py): game/spitgame.py checks who may
-press it. The round number rides in the data, so a tap on an old keyboard can't count for the
-next round.
+press it.
 """
 
 from __future__ import annotations
@@ -27,13 +26,12 @@ from telegram.ext import CallbackQueryHandler, ContextTypes, InlineQueryHandler
 
 from bio_lab.models import Creature, SpitMatch
 from bio_lab.repository import get_or_create_user, lab_mention, lab_plain
-from bot.buttons import BATTLE, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, btn
+from bot.buttons import BATTLE, CONFIRM, DANGER, NAV, PRIMARY, btn
 from bot.utils import alert_text, run_db
 from config import BOT_USERNAME
 from game import constants, spit_texts, spitgame
 from game.creature import GameError
 from game.emoji import get_emoji
-from game.spit_rules import Hide
 
 logger = logging.getLogger(__name__)
 
@@ -90,93 +88,6 @@ def _link(param: str, main_app: bool = False) -> str:
     return f"https://t.me/{BOT_USERNAME}?{'startapp' if main_app else 'start'}=spit_{param}"
 
 
-# (a row of emoji never starts a line: the polish hook would push its first one away)
-def _hearts(hp: int, full: int) -> str:
-    return "❤️" * hp + "🤍" * (full - hp)
-
-
-def _grid(wet) -> str:
-    """The 16 cells as numbers, «~~» = wet. The numbers are also on the buttons, so a client that
-    mirrors the keyboard (Telegram Desktop in Persian) can't mix the cells up."""
-    rows = []
-    for r in range(Hide.SIZE):
-        cells = range(r * Hide.SIZE, (r + 1) * Hide.SIZE)
-        rows.append("  ".join("~~" if c in wet else f"{c + 1:2}" for c in cells))
-    return "<pre>" + "\n".join(rows) + "</pre>"
-
-
-def _clues(log: list[dict], side: int) -> str:
-    """Every answer about `side`'s field since it last hid, as «cell:steps»."""
-    out: list[str] = []
-    for row in log:
-        shot = row["s"][1 - side]
-        if shot.get("hit"):
-            out = []
-        elif shot["shot"] is not None:
-            out.append(f"{shot['shot'] + 1}:{shot['ans']}")
-    return "   ".join(out)
-
-
-def _player(snap: dict, users, i: int) -> str:
-    """Lab name only (kaiju species stays off the spit cards)."""
-    return lab_mention(users[i])
-
-
-def _last_round(snap: dict) -> list[str]:
-    log = snap["view"]["log"]
-    if not log:
-        return []
-    row, names = log[-1], [html.escape(w["name"]) for w in snap["who"]]
-    lines = [f"{get_emoji('spit')} <b>دور {row['r']}</b>"]
-    lines += [html.escape(s) for s in row["say"]]
-    if snap["game"] == "hide":
-        for i, s in enumerate(row["s"]):
-            if s["shot"] is not None:
-                got = "خورد!" if s.get("hit") else f"<b>{s['ans']}</b> قدم فاصله"
-                lines.append(f"تف {names[i]} به خونه‌ی <b>{s['shot'] + 1}</b>: {got}")
-    elif snap["game"] == "luck":
-        for i in (0, 1):
-            lines.append(f"{names[i]}: جعبه‌ی <b>{row['box'][i]}</b>")
-    else:
-        for i in (0, 1):
-            wind = " + باد مخالف" if row["wind"][i] else ""
-            lines.append(f"{names[i]}: زور <b>{row['n'][i]}</b> ({spit_texts.SPITS[row['n'][i]]}){wind}")
-    return lines
-
-
-def _hide_board(snap: dict, users) -> list[str]:
-    view, out = snap["view"], []
-    for i, side in enumerate(view["sides"]):
-        out.append(f"زمین {_player(snap, users, i)}\nقلب: {_hearts(side['hp'], view['hearts'])}\n{_grid(side['wet'])}")
-        clues = _clues(view["log"], i)
-        if clues:
-            out[-1] += f"\nسرنخ‌ها (خونه:قدم)\n<code>{clues}</code>"
-    return out
-
-
-def _far_board(snap: dict, users) -> list[str]:
-    view, out = snap["view"], []
-    if view["target"]:
-        pot = view["target"] + view["pot"]
-        extra = f"\n{view['pot']} امتیازش از دور قبل مونده" if view["pot"] else ""
-        out.append(f"🎯 هدف: <b>{spit_texts.TARGETS[view['target']]}</b>\nامتیاز: <b>{pot}</b>{extra}")
-    for i, side in enumerate(view["sides"]):
-        out.append(f"{_player(snap, users, i)}\nامتیاز: <b>{side['pts']}</b>")
-        if snap["status"] == SpitMatch.LIVE:
-            left = "  ".join(str(n) for n in side["left"])
-            out[-1] += f"\nزورهای مونده: <code>{left}</code>\nباد مخالف: {'داره' if side['wind'] else 'خرج شده'}"
-    return out
-
-
-def _luck_board(snap: dict, users) -> list[str]:
-    full = snap["view"]["full"]
-    return [f"{_player(snap, users, i)}\nخیسی: {'💧' * side.get('total', side['wet'])}{'▫️' * (full - side['wet'])}"
-            for i, side in enumerate(snap["view"]["sides"])]
-
-
-_BOARDS = {"hide": _hide_board, "far": _far_board, "luck": _luck_board}
-
-
 _NTH = {1: "اولین", 2: "دومین", 3: "سومین", 4: "چهارمین", 5: "پنجمین", 6: "ششمین", 7: "هفتمین", 8: "هشتمین",
         9: "نهمین", 10: "دهمین"}
 
@@ -205,89 +116,76 @@ def _rival_cap_line(snap: dict) -> str | None:
             f"یکی دیگه پیدا کن.")
 
 
-def _crowd_line(snap: dict) -> str:
+def _crowd_line(n: int) -> str:
     """Spectator count — only when someone is watching (hide the line at zero)."""
-    n = int(snap.get("watchers") or 0)
     return f"👁 تماشاگر: <b>{n}</b>" if n else ""
 
 
-def _match_text(snap: dict, users) -> str:
-    title = f"{get_emoji('spit')} <b>{spit_texts.GAMES[snap['game']]['title']}</b>"
-    crowd = _crowd_line(snap)
-    head = f"{title}\n{crowd}" if crowd else title
-    board = _BOARDS[snap["game"]](snap, users)
-    if snap["status"] == SpitMatch.DONE:
-        end = snap["end"]
-        parts = [head] + board + ["\n".join(_last_round(snap))]
-        if end["winner"] is None:
-            parts.append(f"🤝 <b>{html.escape(end['say'])}</b>")
+def _watch_row(match_id: int, n: int, main_app: bool) -> list:
+    label = f"تماشا ({n})" if n else "تماشا"
+    return [btn(label, emoji_key="btn_spit_me", style=NAV, url=_play_link(match_id, main_app))]
+
+
+def _play_row(match_id: int, main_app: bool) -> list:
+    return [btn("ورود به بازی", emoji_key="btn_spit_app", style=CONFIRM, url=_play_link(match_id, main_app))]
+
+
+def _group_match_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarkup]:
+    """Group LIVE/DONE card: status only — choices happen in the Mini App."""
+    title = spit_texts.GAMES[m.game]["title"]
+    n = spitgame.watcher_count(m)
+    crowd = _crowd_line(n)
+    head = f"{get_emoji('spit')} <b>{title}</b>" + (f"\n{crowd}" if crowd else "")
+    watch = _watch_row(m.id, n, main_app)
+
+    if spitgame.waiting(m):
+        here = m.state.get("here") or [False, False]
+        late = [lab_mention(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
+        text = (f"{head}\n\n{lab_mention(m.b)} دعوت {lab_mention(m.a)} رو قبول کرد 😈\n"
+                "بازی توی مینی‌اپه؛ هر دو باید وارد بشن.\n\n"
+                f"⏳ منتظر: {' و '.join(late)}")
+        return text, InlineKeyboardMarkup([_play_row(m.id, main_app), watch])
+
+    if m.status == SpitMatch.LIVE:
+        snap = spitgame.snapshot(m, None)
+        text = (f"{head}\n"
+                f"{lab_mention(m.a)} و {lab_mention(m.b)} دارن توی مینی‌اپ بازی می‌کنن!\n"
+                f"دور <code>{snap['round']}/{snap['view']['rounds']}</code>")
+        return text, InlineKeyboardMarkup([_play_row(m.id, main_app), watch])
+
+    # DONE
+    bits = [head]
+    if m.winner_id:
+        winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
+        bits.append(f"{get_emoji('trophy')} {lab_mention(winner)} برد و {lab_mention(loser)} خیس خالی شد!")
+    else:
+        why = m.why or ""
+        if why == "asleep":
+            bits.append("یکی از شما به موقع نیومد؛ بازی شروع نشد.")
+        elif why == "absent":
+            bits.append("یکی از شما به موقع نیومد؛ بازی شروع نشد.")
         else:
-            parts.append(f"{get_emoji('trophy')} <b>{html.escape(end['say'])}</b>\nبرنده: {lab_mention(users[end['winner']])}")
-        if end["lies"]:
-            parts.append("🤥 <b>دروغ‌ها لو رفت</b>\n" + "\n".join(html.escape(s) for s in end["lies"]))
-        if snap["prize"]:
-            parts.append(_prize_line(snap))
-        cap_line = _rival_cap_line(snap)
-        if cap_line:
-            parts.append(cap_line)
+            bits.append(f"🤝 {lab_mention(m.a)} و {lab_mention(m.b)} مساوی شدن.")
+    snap = spitgame.snapshot(m, None) if m.state and m.state.get("kaiju") else None
+    if snap and snap.get("prize") and m.winner_id:
+        bits.append(_prize_line(snap))
+    if snap:
+        cap = _rival_cap_line(snap)
+        if cap:
+            bits.append(cap)
         if snap.get("newbie"):
             nb = snap["newbie"]
+            users = (m.a, m.b)
             host, guest = users[nb["side"]], users[1 - nb["side"]]
-            who = f"هر دو نفر <b>{nb['n']}</b> الماس گرفتن!" if nb.get("host", True) else f"{lab_mention(guest)} <b>{nb['n']}</b> الماس گرفت!"
-            parts.append(f"{get_emoji('diamond')} اولین تف‌بازی {lab_mention(guest)} بود، با {lab_mention(host)}. {who}")
-        return "\n\n".join(p for p in parts if p)
-    parts = [f"{head}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
-    parts.append("\n".join(_last_round(snap)))
-    if snap["round"] > 1:       # the first round already explained the buttons
-        todo = spit_texts.pick_line(snap["id"], "todo", spit_texts.TODO[snap["game"]], snap["round"] - 2)
-    elif snap["game"] == "hide":
-        todo = "هر دو مخفیانه انتخاب کنین:\n1. خونه‌ای که خودت توشی یا می‌ری\n2. خونه‌ای که بهش تف می‌کنی\n3. «ثبت»"
-    elif snap["game"] == "luck":
-        todo = "هر کی یه جعبه رو بزنه. همون انتخاب اول حسابه!"
-    else:
-        todo = "هر دو مخفیانه یه زور انتخاب کنین و «ثبت» رو بزنین."
-    parts.append(f"{todo}\n⏳ {spitgame.ROUND_SECONDS} ثانیه")
-    return "\n\n".join(p for p in parts if p)
-
-
-def _app_row(match_id: int, main_app: bool) -> list:
-    return [
-        btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how")),
-        btn("توی مینی‌اپ", emoji_key="btn_spit_app", style=PRIMARY, url=_link(f"m{match_id}", main_app)),
-    ]
-
-
-def _crowd_rows(snap: dict, main_app: bool) -> list[list]:
-    """«تماشا» opens the Mini App as a spectator (watcher count updates when they open it)."""
-    mid = snap["id"]
-    n = int(snap.get("watchers") or 0)
-    watch_label = f"تماشا ({n})" if n else "تماشا"
-    return [[btn(watch_label, emoji_key="btn_spit_me", style=NAV, url=_play_link(mid, main_app))]]
-
-
-def _match_keyboard(snap: dict, main_app: bool) -> InlineKeyboardMarkup:
-    mid, rnd = snap["id"], snap["round"]
-    crowd = _crowd_rows(snap, main_app)
-    if snap["status"] == SpitMatch.DONE:
-        rows = [] if snap["why"] == "asleep" else [
-            [btn("دوباره", emoji_key="btn_spit_again", style=BATTLE, callback_data=f"spit:again:{mid}")]]
-        return InlineKeyboardMarkup(rows + crowd + [_app_row(mid, main_app)])
-    if snap["game"] == "luck":          # one tap is the whole choice: no «ثبت», nothing to look up
-        keys = [btn(str(n), emoji_key="btn_spit_box", style=LIST, callback_data=f"spit:b:{mid}:{rnd}:{n}")
-                for n in range(1, snap["view"]["boxes"] + 1)]
-        return InlineKeyboardMarkup([keys[:3], keys[3:]] + crowd + [_app_row(mid, main_app)])
-    if snap["game"] == "hide":
-        rows = [[btn(str(c + 1), style=LIST, callback_data=f"spit:c:{mid}:{rnd}:{c}")
-                 for c in range(r * Hide.SIZE, (r + 1) * Hide.SIZE)] for r in range(Hide.SIZE)]
-        trick = btn("دروغ", emoji_key="btn_spit_lie", style=SHOP, callback_data=f"spit:lie:{mid}:{rnd}")
-    else:
-        keys = [btn(str(n), style=LIST, callback_data=f"spit:n:{mid}:{rnd}:{n}") for n in range(1, snap["view"]["top"] + 1)]
-        rows = [keys[:4], keys[4:]]
-        trick = btn("باد مخالف", emoji_key="btn_spit_wind", style=SHOP, callback_data=f"spit:wind:{mid}:{rnd}")
-    rows.append([trick, btn("وضعیت من", emoji_key="btn_spit_me", style=NAV, callback_data=f"spit:me:{mid}")])
-    rows.append([btn("از نو", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:redo:{mid}:{rnd}"),
-                 btn("ثبت", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"spit:ok:{mid}:{rnd}")])
-    return InlineKeyboardMarkup(rows + crowd + [_app_row(mid, main_app)])
+            who = (f"هر دو نفر <b>{nb['n']}</b> الماس گرفتن!" if nb.get("host", True)
+                   else f"{lab_mention(guest)} <b>{nb['n']}</b> الماس گرفت!")
+            bits.append(f"{get_emoji('diamond')} اولین تف‌بازی {lab_mention(guest)} بود، با {lab_mention(host)}. {who}")
+    rows = []
+    if m.why not in ("asleep", "absent"):
+        rows.append([btn("دوباره", emoji_key="btn_spit_again", style=BATTLE, callback_data=f"spit:again:{m.id}")])
+    rows.append(watch)
+    rows.append([btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how"))])
+    return "\n\n".join(bits), InlineKeyboardMarkup(rows)
 
 
 _CLOSED = {
@@ -310,6 +208,7 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
     lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
     if len(games) > 1:
         lines.append("هر بازی رو بزنی، همون شروع می‌شه.")
+    lines.append("📱 بازی توی مینی‌اپ انجام می‌شه.")
     keys = [btn(spit_texts.GAMES[g]["title"], emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:go:{m.id}:{g}")
             for g in games]
     rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
@@ -326,8 +225,7 @@ def _card_sync(match_id: int, main_app: bool) -> dict | None:
     if m.chat_id is None:   # an inline invite's card: who plays, then who won (the game is in the Mini App)
         text, markup = _inline_card(m, main_app)
     elif m.status in (SpitMatch.LIVE, SpitMatch.DONE):
-        snap = spitgame.snapshot(m, None)
-        text, markup = _match_text(snap, (m.a, m.b)), _match_keyboard(snap, main_app)
+        text, markup = _group_match_card(m, main_app)
     else:
         text, markup = _invite_card(m)
     return {"text": text, "markup": markup, "chat_id": m.chat_id, "message_id": m.message_id, "rev": m.rev, "shown": m.shown,
@@ -449,81 +347,6 @@ def _again_sync(tg_user, match_id: int) -> int:
     return spitgame.again(match_id, user).id
 
 
-def _cells(cells) -> str:
-    return "، ".join(str(c + 1) for c in cells)
-
-
-def _hide_status(mine: dict) -> list[str]:
-    pick = mine["pick"]
-    out = [f"جات: {mine['pos'] + 1}" if mine["pos"] is not None else "هنوز قایم نشدی: هر خونه‌ی خشکی می‌شه."]
-    if mine["pos"] is not None:
-        out.append(f"می‌تونی باشی: {_cells(mine['spots'])}")
-    out.append(f"جای این دور: {pick['to'] + 1 if pick['to'] is not None else '؟'}")
-    out.append(f"تف به: {pick['shot'] + 1 if pick['shot'] is not None else '؟'}")
-    out.append("دروغ: " + ("خرج شده" if not mine["lie"] else "روشنه" if pick["lie"] else "داری"))
-    return out
-
-
-def _far_status(mine: dict) -> list[str]:
-    pick = mine["pick"]
-    return [
-        f"زور این دور: {pick['n'] or '؟'}",
-        "زورهای مونده: " + "، ".join(str(n) for n in mine["left"]),
-        "باد مخالف: " + ("خرج شده" if not mine["wind"] else "روشنه" if pick["wind"] else "داری"),
-    ]
-
-
-def _luck_status(mine: dict) -> list[str]:
-    return [f"جعبه‌ی این دور: {mine['pick']['box'] or '؟'}"]
-
-
-_STATUS = {"hide": _hide_status, "far": _far_status, "luck": _luck_status}
-_VERB_GAME = {"c": "hide", "lie": "hide", "n": "far", "wind": "far", "b": "luck"}
-
-
-def _status_sync(match_id: int, user_id: int) -> str:
-    m = spitgame.look(match_id, user_id)
-    snap = spitgame.snapshot(m, user_id)
-    if snap["status"] != SpitMatch.LIVE:
-        raise GameError(spitgame.GONE if snap["status"] != SpitMatch.DONE else "این بازی تموم شده.")
-    mine = snap["view"]["mine"]
-    lines = _STATUS[snap["game"]](mine)
-    lines.append("ثبت شده؛ منتظر حریفیم." if mine["pick"]["ok"] else f"وقت: {snap['left']} ثانیه")
-    return "\n".join(lines)
-
-
-def _pick_sync(match_id: int, user_id: int, rnd: int, verb: str, arg: int) -> tuple[str, bool]:
-    """Returns (toast, whether the round was played)."""
-    def choose(game: str, state: dict, side: int) -> dict:
-        if _VERB_GAME.get(verb, game) != game:
-            raise GameError("این دکمه مال یه بازی دیگه‌ست.")
-        now = state["pick"][side] or {}
-        if verb == "c":     # the first cell is where I am, every later one is where I spit
-            return {"to": arg} if now.get("to") is None else {"shot": arg}
-        return {"n": {"n": arg}, "b": {"box": arg, "ok": True}, "lie": {"lie": not now.get("lie")}, "wind": {"wind": not now.get("wind")},
-                "redo": {"to": None, "shot": None, "lie": False, "n": None, "wind": False}, "ok": {"ok": True}}[verb]
-
-    m = spitgame.pick(match_id, user_id, rnd, choose)
-    if len(m.state["log"]) >= rnd:
-        return ("جعبه‌ها باز شد!" if verb == "b" else "تف‌ها پرید!"), True
-    now = m.state["pick"][spitgame.side_of(m, user_id)]
-    if verb == "ok":
-        return "ثبت شد! منتظر حریفیم.", False
-    if verb == "b":
-        return f"جعبه‌ی {arg} مال توئه! منتظر حریفیم.", False
-    if verb == "redo":
-        return "پاک شد. از اول انتخاب کن.", False
-    if verb == "lie":
-        return ("این دور دروغ می‌گی. اگه بهت بخوره، دروغت خرج نمی‌شه." if now["lie"] else "این دور راستش رو می‌گی."), False
-    if verb == "wind":
-        return ("باد مخالف روشن شد: این دور زور کمتر می‌بره!" if now["wind"] else "باد مخالف خاموش شد."), False
-    if verb == "n":
-        return f"زور {arg} ({spit_texts.SPITS[arg]}). اگه مطمئنی «ثبت» رو بزن.", False
-    if now["shot"] is None:
-        return f"مخفیگاهت خونه‌ی {now['to'] + 1}. حالا بزن به کدوم خونه‌ی حریف تف کنی.", False
-    return f"مخفیگاه: {now['to'] + 1}\nتف به: {now['shot'] + 1}\nاگه مطمئنی «ثبت» رو بزن.", False
-
-
 async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query, user = update.callback_query, update.effective_user
     if query is None or user is None or not query.data:
@@ -539,7 +362,7 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         if verb == "go":
             await run_db(_accept_sync, user, match_id, parts[3], query.message.message_id)
-            await query.answer("بازی شروع شد! انتخاب‌هات رو فقط خودت می‌بینی.")
+            await query.answer("قبول شد! «ورود به بازی» رو بزن.")
             await push(context.bot, match_id)
         elif verb == "no":
             await run_db(spitgame.decline, match_id, user.id)
@@ -547,16 +370,15 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await push(context.bot, match_id)
         elif verb == "again":
             new_id = await run_db(_again_sync, user, match_id)
-            await query.answer("بازی بعدی شروع شد!" if new_id != match_id else "حله! حریفت هم باید «دوباره» رو بزنه.")
+            await query.answer(
+                "بازی بعدی آماده‌ست! «ورود به بازی» رو بزن." if new_id != match_id
+                else "حله! حریفت هم باید «دوباره» رو بزنه.")
             if new_id != match_id:
                 await push(context.bot, new_id)
-        elif verb == "me":
-            await query.answer(alert_text(await run_db(_status_sync, match_id, user.id)), show_alert=True)
+                await push(context.bot, match_id)  # old card gets «next» / still shows دوباره state
         else:
-            toast, played = await run_db(_pick_sync, match_id, user.id, numbers[1], verb, numbers[2] if len(numbers) > 2 else 0)
-            await query.answer(alert_text(toast))
-            if played:
-                await push(context.bot, match_id)
+            # old chat keyboards (boxes / cells / spits) — play is Mini App only now
+            await query.answer("بازی فقط توی مینی‌اپه؛ «ورود به بازی» رو بزن.", show_alert=True)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
 
@@ -583,8 +405,9 @@ def _how_text() -> str:
         f"بعد از {spitgame.DAY_WINS} برد در روز هم دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
+        "🎮 خودِ بازی فقط توی مینی‌اپ انجام می‌شه — توی چت فقط دعوت و وضعیته.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد.\n"
-        "👁 بقیه هم می‌تونن «تماشا» رو بزنن، بازی رو توی مینی‌اپ ببینن و با ایموجی تشویق یا تخریب کنن."
+        "👁 بقیه هم می‌تونن «تماشا» رو بزنن، بازی رو توی مینی‌اپ ببینن و با ایموجی واکنش بدن."
     )
     return "\n\n".join(parts)
 
