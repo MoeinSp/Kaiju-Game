@@ -545,25 +545,23 @@ def recycle_do(request, user, data):
 
 
 # ── energy ────────────────────────────────────────────────────────────────────
-def _refill_cost() -> int:
-    from game import botconfig
-
-    # the price is owner-tunable and read from an in-memory cache the BOT warms at start-up;
-    # this is another process, so reload it before showing or charging it
-    botconfig.refresh_cache()
-    return botconfig.get_energy_refill_cost()
-
-
 def _energy_payload(user) -> dict:
-    from game.energy import get_energy_regen_interval_seconds, get_max_energy, seconds_until_next_point, sync_energy
+    from game.energy import (
+        get_energy_regen_interval_seconds,
+        refill_cost_for_amount,
+        refill_quote,
+        seconds_until_next_point,
+    )
     from game.subscription import is_subscription_active
 
-    energy, max_energy = sync_energy(user), get_max_energy(user)  # in memory only, not saved
+    quote = refill_quote(user)  # syncs in memory; caller doesn't need to save
+    cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
     return {
-        "energy": energy, "max_energy": max_energy,
-        "next_in": 0 if energy >= max_energy else seconds_until_next_point(user),
+        "energy": quote["energy"], "max_energy": quote["max_energy"],
+        "needed": quote["needed"],
+        "next_in": 0 if quote["energy"] >= quote["max_energy"] else seconds_until_next_point(user),
         "regen_seconds": round(get_energy_regen_interval_seconds(user)),
-        "cost": _refill_cost(), "diamonds": user.diamonds,
+        "cost": cost, "diamonds": user.diamonds,
         "subscriber": is_subscription_active(user),
         "base_max": constants.MAX_ENERGY, "sub_max": constants.MAX_ENERGY_SUBSCRIBER,
     }
@@ -578,9 +576,9 @@ def energy_panel(request, user):
 def energy_refill(request, user, data):
     from game.energy import refill_energy
 
-    _refill_cost()
     result = refill_energy(user)
-    return {"cost": result["cost"], "energy": result["energy"], "panel": _energy_payload(_fresh(user))}
+    return {"cost": result["cost"], "energy": result["energy"],
+            "needed": result.get("needed", 0), "panel": _energy_payload(_fresh(user))}
 
 
 # ── real-money store: packs, preset packages, VIP, custom amount (game/purchase.py) ──

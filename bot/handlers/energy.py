@@ -15,25 +15,27 @@ from game import constants
 from game.creature import GameError
 
 
-def energy_refill_button(owner_id: int) -> InlineKeyboardButton:
+def energy_refill_button(owner_id: int, cost: int | None = None) -> InlineKeyboardButton:
     from bot.buttons import btn
-    from game import botconfig
+    from game import constants
 
+    shown = cost if cost is not None else constants.ENERGY_REFILL_COST_MID
     return btn(
-        f"شارژ کامل ({botconfig.get_energy_refill_cost()} 💎)",
+        f"شارژ کامل ({shown} 💎)",
         emoji_key="btn_charge",
         callback_data=f"enr:ask:{owner_id}",
     )
 
 
-def energy_refill_markup(owner_id: int, is_group: bool = False, origin: str | None = None) -> InlineKeyboardMarkup:
+def energy_refill_markup(owner_id: int, is_group: bool = False, origin: str | None = None,
+                         cost: int | None = None) -> InlineKeyboardMarkup:
     from bot.buttons import PRIMARY, SHOP, btn
     from config import BOT_USERNAME
-    from game import botconfig
+    from game import constants
 
-    cost = botconfig.get_energy_refill_cost()
+    shown = cost if cost is not None else constants.ENERGY_REFILL_COST_MID
     cb_ask = f"enr:ask:{owner_id}:{origin}" if origin else f"enr:ask:{owner_id}"
-    row1 = [btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=cb_ask)]
+    row1 = [btn(f"شارژ · {shown} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=cb_ask)]
     if is_group:
         row2 = [btn("اشتراک نقره‌ای", emoji_key="btn_sub_silver", style=SHOP, url=f"https://t.me/{BOT_USERNAME}?start=sub_silver")]
     else:
@@ -56,11 +58,16 @@ def _user_sub_info_sync(tg_user):
     return get_subscription_info(user)
 
 
+def _user_refill_quote_sync(tg_user) -> dict:
+    from game.energy import refill_quote
+    user, _ = get_or_create_user(tg_user)
+    return refill_quote(user)
+
+
 async def show_energy_error(query, exc, owner_id: int | None = None, origin: str | None = None) -> bool:
     """If `exc` is an out-of-energy error, replace the message with it + the refill
     button and return True; otherwise return False so the caller shows it normally."""
     from bot.buttons import NAV, PRIMARY, btn
-    from game import botconfig
     from game.energy import EnergyError
 
     if isinstance(exc, EnergyError):
@@ -82,8 +89,12 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
         elif is_group and origin == "hunt":
             origin = "ghunt"
 
+        from game.energy import refill_cost_for_amount
+
         info = await run_db(_user_sub_info_sync, query.from_user)
-        cost = botconfig.get_energy_refill_cost()
+        quote = await run_db(_user_refill_quote_sync, query.from_user)
+        # Spend-fail usually leaves needed > 0; if somehow full, quote as if empty→max.
+        cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
 
         cb_ask = f"enr:ask:{oid}:{origin}" if origin else f"enr:ask:{oid}"
         if info["is_active"]:
@@ -91,7 +102,7 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"{str(exc)}\n\n"
                 f"✨ <b>اشتراک {info['badge']} {info['tier_name']} برای شما فعال است</b> "
                 f"(<b>{info['days_left']} روز و {info['hours_left']} ساعت</b> باقی‌مانده).\n\n"
-                f"<i>💡 سقف انرژی شما ۶۰ است. می‌توانید با الماس آن را فوراً شارژ کامل کنید:</i>"
+                f"<i>💡 سقف انرژی شما {quote['max_energy']} است. می‌توانید با الماس آن را فوراً شارژ کامل کنید:</i>"
             )
             rows = [[btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=cb_ask)]]
             if origin == "hunt":
@@ -109,7 +120,7 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"  🥈 نشان پرمیوم نقره‌ای کنار اسمت قرار می‌گیره\n\n"
                 f"<i>💡 فقط با ۱۰۰ هزار تومان، محدودیت انرژی رو برای همیشه فراموش کن!</i>"
             )
-            markup = energy_refill_markup(oid, is_group=is_group, origin=origin)
+            markup = energy_refill_markup(oid, is_group=is_group, origin=origin, cost=cost)
 
         await safe_edit_message_text(query, caption, parse_mode="HTML", reply_markup=markup)
         return True
@@ -131,10 +142,12 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     owner_id = parts[2] if len(parts) > 2 else query.from_user.id
     origin = parts[3] if len(parts) > 3 else None
     from bot.buttons import CONFIRM, DANGER, btn
-    from game import botconfig
+    from game.energy import refill_cost_for_amount
 
-    cost = botconfig.get_energy_refill_cost()
-    max_en = await run_db(_user_max_energy_sync, update.effective_user)
+    quote = await run_db(_user_refill_quote_sync, update.effective_user)
+    max_en = quote["max_energy"]
+    needed = quote["needed"] if quote["needed"] > 0 else max_en
+    cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(max_en)
     await query.answer()
 
     cb_do = f"enr:do:{owner_id}:{origin}" if origin else f"enr:do:{owner_id}"
@@ -146,7 +159,8 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     ]])
     await safe_edit_message_text(
         query,
-        f"⚡ <b>شارژ کامل انرژی</b>\n\nانرژیت به <b>{max_en}</b> پر می‌شه و "
+        f"⚡ <b>شارژ کامل انرژی</b>\n\n"
+        f"الان <b>{quote['energy']}/{max_en}</b> داری؛ <b>{needed}</b> انرژی پر می‌شه و "
         f"<b>{cost}</b> الماس ازت کم می‌شه. تأیید می‌کنی؟",
         parse_mode="HTML", reply_markup=keyboard,
     )

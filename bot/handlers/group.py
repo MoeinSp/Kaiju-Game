@@ -71,15 +71,26 @@ def _subscription_info_sync(owner_id: int) -> dict:
     return get_subscription_info(user) if user else {"is_active": False}
 
 
+def _refill_cost_for_owner_sync(owner_id: int) -> int:
+    from bio_lab.models import User
+    from game.energy import refill_cost_for_amount, refill_quote
+
+    user = User.objects.filter(id=owner_id).first()
+    if user is None:
+        return refill_cost_for_amount(30)
+    quote = refill_quote(user)
+    return quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
+
+
 async def _reply_error(message, exc, owner_id: int) -> None:
     """Reply to a group message with an error. An out-of-energy error also gets the
     diamond-refill and silver subscription buttons (scoped to `owner_id`)."""
     from bot.handlers.energy import energy_refill_markup
-    from game import botconfig
     from game.energy import EnergyError
 
     if isinstance(exc, EnergyError):
         info = await run_db(_subscription_info_sync, owner_id)
+        cost = await run_db(_refill_cost_for_owner_sync, owner_id)
 
         if info["is_active"]:
             caption = (
@@ -87,7 +98,6 @@ async def _reply_error(message, exc, owner_id: int) -> None:
                 f"✨ <b>اشتراک {info['badge']} {info['tier_name']} برای شما فعال است</b> "
                 f"(<b>{info['days_left']} روز و {info['hours_left']} ساعت</b> باقی‌مانده)."
             )
-            cost = botconfig.get_energy_refill_cost()
             from bot.buttons import PRIMARY, btn
             row1 = [btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=f"enr:ask:{owner_id}:ghunt")]
             markup = InlineKeyboardMarkup([row1])
@@ -103,7 +113,7 @@ async def _reply_error(message, exc, owner_id: int) -> None:
                 f"💰 قیمت: ۱۰۰ هزار تومان"
                 f"</blockquote>"
             )
-            markup = energy_refill_markup(owner_id, is_group=True, origin="ghunt")
+            markup = energy_refill_markup(owner_id, is_group=True, origin="ghunt", cost=cost)
         await message.reply_text(caption, parse_mode="HTML", reply_markup=markup)
     else:
         await message.reply_text(str(exc), parse_mode="HTML")

@@ -32,7 +32,7 @@ BUILTIN_OFFERS = [
     {"key": "speedup30", "emoji": "⏱", "title": "کارت سرعت 30 دقیقه", "cost": 800, "currency": "coins", "contents": [{"type": "speedup", "minutes": 30, "count": 1}]},
     {"key": "speedup60", "emoji": "⏱", "title": "کارت سرعت 1 ساعت", "cost": 1500, "currency": "coins", "contents": [{"type": "speedup", "minutes": 60, "count": 1}]},
     {"key": "speedup720", "emoji": "⏱", "title": "کارت سرعت 12 ساعت", "cost": 30, "currency": "diamonds", "contents": [{"type": "speedup", "minutes": 720, "count": 1}]},
-    {"key": "energy", "emoji": "⚡", "title": "شارژ کامل انرژی", "cost": 10, "currency": "diamonds", "contents": [{"type": "energy"}]},
+    {"key": "energy", "emoji": "⚡", "title": "شارژ کامل انرژی", "cost": 20, "currency": "diamonds", "contents": [{"type": "energy"}]},
     # 🧪 XP capsules — level a kaiju fast. Priced so bulk XP via the large capsule is
     # a little cheaper per-XP than the small one (rewards buying the big one).
     {"key": "cap_small", "emoji": "🐭", "title": "موش (غذای هیولا)", "cost": 400, "currency": "coins", "contents": [{"type": "xp_capsule", "tier": "small", "count": 1}]},
@@ -56,6 +56,9 @@ def _ensure_catalog() -> None:
 
     # Prune deprecated packs completely
     DailyShopItem.objects.filter(key__in=["dna50", "dna150", "gold3000"]).delete()
+    # Pin daily energy refill to 20💎 (was 10) on every catalog read so owner edits
+    # and old seeds can't leave the cheap price live.
+    DailyShopItem.objects.filter(key="energy").exclude(cost=20).update(cost=20)
 
     if not DailyShopItem.objects.exists():
         for i, o in enumerate(BUILTIN_OFFERS):

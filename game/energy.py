@@ -25,8 +25,8 @@ def get_max_energy(user: User) -> int:
 def get_energy_regen_interval_seconds(user: User) -> float:
     """Computes seconds per energy point tick.
     Normal: base (constants.ENERGY_REGEN_MINUTES * 60)
-    Silver: +25% faster regen (interval / 1.25)
-    Gold: +50% faster regen (interval / 1.50)
+    Silver: +10% faster regen (interval / 1.10)
+    Gold: +20% faster regen (interval / 1.20)
     Alliance boost «بازیابی انرژی»: another /1.10 on top.
     """
     from game import alliance_boosts
@@ -35,12 +35,37 @@ def get_energy_regen_interval_seconds(user: User) -> float:
     base_sec = float(constants.ENERGY_REGEN_MINUTES * 60)
     tier = get_subscription_tier(user)
     if tier == "gold":
-        interval = base_sec / 1.50  # 50% faster regen rate
+        interval = base_sec / 1.20  # 20% faster regen rate
     elif tier == "silver":
-        interval = base_sec / 1.25  # 25% faster regen rate
+        interval = base_sec / 1.10  # 10% faster regen rate
     else:
         interval = base_sec
     return interval / alliance_boosts.regen_divisor(user)
+
+
+def refill_cost_for_amount(needed: int) -> int:
+    """Diamonds to top up `needed` missing energy points.
+
+    Uses the *real* fill amount (max − current), so gold-sub / relic / alliance
+    caps that raise the bar also raise the price when the gap crosses 40.
+    ≤40 → 30💎, >40 → 50💎.
+    """
+    if needed > constants.ENERGY_REFILL_HIGH_THRESHOLD:
+        return constants.ENERGY_REFILL_COST_HIGH
+    return constants.ENERGY_REFILL_COST_MID
+
+
+def refill_quote(user: User) -> dict:
+    """Sync energy and quote a refill using the player's real max (sub/boost/relic)."""
+    sync_energy(user)
+    max_en = get_max_energy(user)
+    needed = max(0, max_en - user.energy)
+    return {
+        "energy": user.energy,
+        "max_energy": max_en,
+        "needed": needed,
+        "cost": refill_cost_for_amount(needed) if needed else 0,
+    }
 
 
 def _synced_energy_and_anchor(user: User) -> tuple[int, datetime.datetime]:
@@ -113,20 +138,21 @@ def spend_energy(user: User, amount: int, action_label: str) -> None:
 
 
 def refill_energy(user: User) -> dict:
-    """Pay diamonds to top energy back up to full. Returns {"cost", "energy"}."""
+    """Pay diamonds to top energy back up to full. Returns {"cost", "energy", "needed"}."""
     from django.db import transaction
 
     with transaction.atomic():
         user = User.objects.select_for_update().get(id=user.id)
         sync_energy(user)
         max_en = get_max_energy(user)
-        if user.energy >= max_en:
+        needed = max_en - user.energy
+        if needed <= 0:
             raise GameError("انرژیت پره، نیازی به شارژ نیست.")
-        from game import botconfig
-
-        cost = botconfig.get_energy_refill_cost()
+        cost = refill_cost_for_amount(needed)
         if user.diamonds < cost:
-            raise GameError(f"الماس کافی نداری! شارژ کامل انرژی {cost} الماس می‌خواد.")
+            raise GameError(
+                f"الماس کافی نداری! پر کردن {needed} انرژی {cost} الماس می‌خواد."
+            )
         user.diamonds -= cost
         user.energy = max_en
         user.energy_updated_at = timezone.now()
@@ -134,5 +160,5 @@ def refill_energy(user: User) -> dict:
         from game.daily import record_action
 
         record_action(user, "energy_refill")   # read by game/report.find_suspicious_activity
-    return {"cost": cost, "energy": user.energy}
+    return {"cost": cost, "energy": user.energy, "needed": needed}
 

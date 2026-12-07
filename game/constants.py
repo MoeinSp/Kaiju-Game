@@ -446,7 +446,12 @@ DIAMOND_VEIN_DAILY_CAP = 1  # a player may claim at most one diamond vein per da
 JACKPOT_DROP_DAILY_CAP = 3   # a player may claim at most 3 rare jackpots per day across all groups
 JACKPOT_DROP_MAX_COINS = 10000  # hard max cap on rare jackpot reward
 ENERGY_REGEN_MINUTES = 10  # empty -> full in 5 hours
-ENERGY_REFILL_DIAMOND_COST = 25  # diamonds to instantly refill energy to full
+# Instant diamond refill is priced by how many points are actually missing
+# (max includes gold-sub / relic / alliance). ≤40 → mid, >40 → high.
+ENERGY_REFILL_HIGH_THRESHOLD = 40
+ENERGY_REFILL_COST_MID = 30
+ENERGY_REFILL_COST_HIGH = 50
+ENERGY_REFILL_DIAMOND_COST = ENERGY_REFILL_COST_MID  # legacy alias (admin defaults)
 FEED_ENERGY_COST = 1
 RAID_ATTACK_ENERGY_COST = 1
 GUARDIAN_CHALLENGE_ENERGY_COST = 1
@@ -1900,15 +1905,26 @@ ARENA_LOOT_GOLD_AT_REF = (8333, 25000)
 # a flat multiplier on ALL arena win loot (every cup, both ends of the band and the
 # cap), applied on top of the cup-scaled range — per owner request (+10%)
 ARENA_LOOT_BONUS = 1.10
+# Bot-only cut on top of the cup band: 0% at cup 0 → 30% at ARENA_LOOT_CUP_REF+.
+# Low cups barely notice; high-cup bot farms lose the full 30%.
+ARENA_BOT_LOOT_CUT_AT_REF = 0.30
+
+
+def arena_bot_loot_mult(cup: int) -> float:
+    """1.0 at cup 0 → (1 − ARENA_BOT_LOOT_CUT_AT_REF) at ARENA_LOOT_CUP_REF+."""
+    frac = max(0.0, min(1.0, max(0, int(cup)) / ARENA_LOOT_CUP_REF))
+    return 1.0 - ARENA_BOT_LOOT_CUT_AT_REF * frac
 
 
 def arena_loot_roll(cup: int) -> tuple[int, int]:
-    """Random (gold, dna) for one arena win, scaled by the player's cup. Returns a
+    """Random (gold, dna) for one BOT arena win, scaled by the player's cup. Returns a
     freshly-rolled pair every call — roll once per attack and reuse the result for both
-    the preview and the payout so they always match."""
+    the preview and the payout so they always match. Real-player loot is still 10% of
+    their wallet (not this roll). Cup-scaled cut softens high-cup bot farms."""
     frac = max(0.0, min(1.0, max(0, int(cup)) / ARENA_LOOT_CUP_REF))
-    lo = round((ARENA_LOOT_GOLD_AT_ZERO[0] + (ARENA_LOOT_GOLD_AT_REF[0] - ARENA_LOOT_GOLD_AT_ZERO[0]) * frac) * ARENA_LOOT_BONUS)
-    hi = round((ARENA_LOOT_GOLD_AT_ZERO[1] + (ARENA_LOOT_GOLD_AT_REF[1] - ARENA_LOOT_GOLD_AT_ZERO[1]) * frac) * ARENA_LOOT_BONUS)
+    cut = arena_bot_loot_mult(cup)
+    lo = round((ARENA_LOOT_GOLD_AT_ZERO[0] + (ARENA_LOOT_GOLD_AT_REF[0] - ARENA_LOOT_GOLD_AT_ZERO[0]) * frac) * ARENA_LOOT_BONUS * cut)
+    hi = round((ARENA_LOOT_GOLD_AT_ZERO[1] + (ARENA_LOOT_GOLD_AT_REF[1] - ARENA_LOOT_GOLD_AT_ZERO[1]) * frac) * ARENA_LOOT_BONUS * cut)
     if hi < lo:
         hi = lo
     gold = random.randint(lo, hi)
@@ -1923,23 +1939,25 @@ def arena_loot_roll(cup: int) -> tuple[int, int]:
 # curve (cup ~2,000 ≈ 6-8k gold); DNA is gold ÷ 20. These are FINAL per-win numbers —
 # the old ×ENERGY_REBASE step is not applied to them any more. `min_cup` is the floor to
 # BE in that league (list is ascending; league_for_cup walks from the top).
+# Per-win league bonus halved 2026-12-07 (owner): top was 20k🪙/win and dominated
+# arena income (~40%+ of daily gold for high-cup grinders sitting on bots).
 LEAGUES = [
-    {"min_cup": 0,    "key": "bronze_1",  "emoji": "🥉", "name": "برنز I",    "coins": 600,    "dna": 30},
-    {"min_cup": 200,  "key": "bronze_2",  "emoji": "🥉", "name": "برنز II",   "coins": 1_000,  "dna": 50},
-    {"min_cup": 400,  "key": "bronze_3",  "emoji": "🥉", "name": "برنز III",  "coins": 1_500,  "dna": 75},
-    {"min_cup": 650,  "key": "silver_1",  "emoji": "🥈", "name": "نقره I",    "coins": 2_200,  "dna": 110},
-    {"min_cup": 900,  "key": "silver_2",  "emoji": "🥈", "name": "نقره II",   "coins": 3_000,  "dna": 150},
-    {"min_cup": 1150, "key": "silver_3",  "emoji": "🥈", "name": "نقره III",  "coins": 3_900,  "dna": 195},
-    {"min_cup": 1450, "key": "gold_1",    "emoji": "🥇", "name": "طلا I",     "coins": 5_000,  "dna": 250},
-    {"min_cup": 1750, "key": "gold_2",    "emoji": "🥇", "name": "طلا II",    "coins": 6_500,  "dna": 325},
-    {"min_cup": 2050, "key": "gold_3",    "emoji": "🥇", "name": "طلا III",   "coins": 7_800,  "dna": 390},
-    {"min_cup": 2400, "key": "plat_1",    "emoji": "💠", "name": "پلاتین I",  "coins": 9_200,  "dna": 460},
-    {"min_cup": 2750, "key": "plat_2",    "emoji": "💠", "name": "پلاتین II", "coins": 10_700, "dna": 535},
-    {"min_cup": 3100, "key": "diamond_1", "emoji": "💎", "name": "الماس I",   "coins": 12_300, "dna": 615},
-    {"min_cup": 3450, "key": "diamond_2", "emoji": "💎", "name": "الماس II",  "coins": 14_000, "dna": 700},
-    {"min_cup": 3850, "key": "master",    "emoji": "🔮", "name": "استاد",     "coins": 16_000, "dna": 800},
-    {"min_cup": 4300, "key": "legend",    "emoji": "🏵", "name": "اسطوره",    "coins": 18_000, "dna": 900},
-    {"min_cup": 4750, "key": "champion",  "emoji": "👑", "name": "قهرمان",    "coins": 20_000, "dna": 1_000},
+    {"min_cup": 0,    "key": "bronze_1",  "emoji": "🥉", "name": "برنز I",    "coins": 300,   "dna": 15},
+    {"min_cup": 200,  "key": "bronze_2",  "emoji": "🥉", "name": "برنز II",   "coins": 500,   "dna": 25},
+    {"min_cup": 400,  "key": "bronze_3",  "emoji": "🥉", "name": "برنز III",  "coins": 750,   "dna": 38},
+    {"min_cup": 650,  "key": "silver_1",  "emoji": "🥈", "name": "نقره I",    "coins": 1_100, "dna": 55},
+    {"min_cup": 900,  "key": "silver_2",  "emoji": "🥈", "name": "نقره II",   "coins": 1_500, "dna": 75},
+    {"min_cup": 1150, "key": "silver_3",  "emoji": "🥈", "name": "نقره III",  "coins": 1_950, "dna": 98},
+    {"min_cup": 1450, "key": "gold_1",    "emoji": "🥇", "name": "طلا I",     "coins": 2_500, "dna": 125},
+    {"min_cup": 1750, "key": "gold_2",    "emoji": "🥇", "name": "طلا II",    "coins": 3_250, "dna": 163},
+    {"min_cup": 2050, "key": "gold_3",    "emoji": "🥇", "name": "طلا III",   "coins": 3_900, "dna": 195},
+    {"min_cup": 2400, "key": "plat_1",    "emoji": "💠", "name": "پلاتین I",  "coins": 4_600, "dna": 230},
+    {"min_cup": 2750, "key": "plat_2",    "emoji": "💠", "name": "پلاتین II", "coins": 5_350, "dna": 268},
+    {"min_cup": 3100, "key": "diamond_1", "emoji": "💎", "name": "الماس I",   "coins": 6_150, "dna": 308},
+    {"min_cup": 3450, "key": "diamond_2", "emoji": "💎", "name": "الماس II",  "coins": 7_000, "dna": 350},
+    {"min_cup": 3850, "key": "master",    "emoji": "🔮", "name": "استاد",     "coins": 8_000, "dna": 400},
+    {"min_cup": 4300, "key": "legend",    "emoji": "🏵", "name": "اسطوره",    "coins": 9_000, "dna": 450},
+    {"min_cup": 4750, "key": "champion",  "emoji": "👑", "name": "قهرمان",    "coins": 10_000,"dna": 500},
 ]
 
 

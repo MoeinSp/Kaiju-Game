@@ -607,12 +607,12 @@ def _feedcap_group_card(user, creature, caps: dict, maxed: bool) -> tuple[str, I
 def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
     from bot.buttons import PRIMARY, SHOP, btn
     from config import BOT_USERNAME
-    from game import botconfig
-    from game.energy import get_max_energy
+    from game.energy import get_max_energy, refill_cost_for_amount
     from game.subscription import get_subscription_info
 
     max_energy = get_max_energy(user)
-    cost = botconfig.get_energy_refill_cost()
+    needed = max(0, max_energy - int(energy))
+    cost = refill_cost_for_amount(needed if needed > 0 else max_energy)
     div = "━━━━━━━━━━━━━━━━━━━━"
 
     if energy <= 0:
@@ -626,7 +626,7 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
             status_text = (
                 f"{badge} <b>{sub_name}</b> برای شما فعال است\n"
                 f"⏳ زمان باقی‌مانده: <code>{days_left}</code> روز و <code>{hours_left}</code> ساعت\n\n"
-                f"<blockquote>💡 سقف انرژی شما ۶۰ است. شارژ کامل با الماس:</blockquote>"
+                f"<blockquote>💡 سقف انرژی شما {max_energy} است. شارژ کامل ≈ {cost} الماس:</blockquote>"
             )
             rows.append([
                 btn(
@@ -654,8 +654,7 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                     style=PRIMARY,
                     callback_data=f"enr:ask:{user.id}:ghunt",
                 )
-            ])
-            rows.append([
+            ])            rows.append([
                 btn(
                     "اشتراک نقره‌ای",
                     emoji_key="btn_sub_silver",
@@ -2637,7 +2636,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         # a whole-energy batch — the player spent all energy; attach quick refill / subscription options
         from bot.buttons import PRIMARY, SHOP, btn
         from config import BOT_USERNAME
-        from game import botconfig
+        from game.energy import refill_cost_for_amount, refill_quote
         from game.subscription import get_subscription_info
 
         u_obj = payload.get("user")
@@ -2647,7 +2646,8 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
             u_obj = (await run_db(get_or_create_user, update.effective_user))[0]
         sub_info = get_subscription_info(u_obj)
-        cost = botconfig.get_energy_refill_cost()
+        quote = refill_quote(u_obj)
+        cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
         kb_rows = []
         kb_rows.append([
             btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=f"enr:ask:{owner_id}:ghunt")
