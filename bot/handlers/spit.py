@@ -205,18 +205,19 @@ def _rival_cap_line(snap: dict) -> str | None:
 
 
 def _crowd_line(snap: dict) -> str:
-    """Spectator count (shown at the top of every live/done card)."""
+    """Spectator count — only when someone is watching (hide the line at zero)."""
     n = int(snap.get("watchers") or 0)
-    return f"👁 تماشاگر: <b>{n}</b>"
+    return f"👁 تماشاگر: <b>{n}</b>" if n else ""
 
 
 def _match_text(snap: dict, users) -> str:
     title = f"{get_emoji('spit')} <b>{spit_texts.GAMES[snap['game']]['title']}</b>"
     crowd = _crowd_line(snap)
+    head = f"{title}\n{crowd}" if crowd else title
     board = _BOARDS[snap["game"]](snap, users)
     if snap["status"] == SpitMatch.DONE:
         end = snap["end"]
-        parts = [f"{title}\n{crowd}"] + board + ["\n".join(_last_round(snap))]
+        parts = [head] + board + ["\n".join(_last_round(snap))]
         if end["winner"] is None:
             parts.append(f"🤝 <b>{html.escape(end['say'])}</b>")
         else:
@@ -234,7 +235,7 @@ def _match_text(snap: dict, users) -> str:
             who = f"هر دو نفر <b>{nb['n']}</b> الماس گرفتن!" if nb.get("host", True) else f"{lab_mention(guest)} <b>{nb['n']}</b> الماس گرفت!"
             parts.append(f"{get_emoji('diamond')} اولین تف‌بازی {lab_mention(guest)} بود، با {lab_mention(host)}. {who}")
         return "\n\n".join(p for p in parts if p)
-    parts = [f"{title}\n{crowd}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
+    parts = [f"{head}\nدور <code>{snap['round']}/{snap['view']['rounds']}</code>"] + board
     parts.append("\n".join(_last_round(snap)))
     if snap["round"] > 1:       # the first round already explained the buttons
         todo = spit_texts.pick_line(snap["id"], "todo", spit_texts.TODO[snap["game"]], snap["round"] - 2)
@@ -582,7 +583,7 @@ def _how_text() -> str:
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد.\n"
-        "👁 بقیه هم می‌تونن «تماشا» رو بزنن و بازی رو توی مینی‌اپ ببینن."
+        "👁 بقیه هم می‌تونن «تماشا» رو بزنن، بازی رو توی مینی‌اپ ببینن و با ایموجی تشویق یا تخریب کنن."
     )
     return "\n\n".join(parts)
 
@@ -754,9 +755,9 @@ def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarku
 
 
 def _inline_crowd_block(m: SpitMatch, rich: bool, main_app: bool) -> tuple[str, list[list]]:
-    """Spectator line + «تماشا» (opens the Mini App) for an inline / guest card."""
+    """Spectator line (only if count > 0) + «تماشا» for an inline / guest card."""
     n = spitgame.watcher_count(m)
-    line = f"👁 تماشاگر: <b>{n}</b>"
+    line = f"👁 تماشاگر: <b>{n}</b>" if n else ""
     watch_label = f"تماشا ({n})" if n else "تماشا"
     rows = [[_key(rich, watch_label, "👁", "btn_spit_me", NAV, url=_play_link(m.id, main_app))]]
     return line, rows
@@ -776,17 +777,20 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
         here = m.state["here"]
         late = [_who(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
         crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
-        text = (f"💦 <b>{title}</b>\n{crowd_line}\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
+        head = f"💦 <b>{title}</b>" + (f"\n{crowd_line}" if crowd_line else "")
+        text = (f"{head}\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
                 "آب دهن‌ها آماده‌ست، کی اول خیس می‌شه؟\n\n"
                 f"⏳ بازی با ورود هر دو نفر شروع می‌شه\nمنتظر: {' و '.join(late)}")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
     if m.status == SpitMatch.LIVE:
         crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
-        text = (f"💦 <b>{title}</b>\n{crowd_line}\n"
+        head = f"💦 <b>{title}</b>" + (f"\n{crowd_line}" if crowd_line else "")
+        text = (f"{head}\n"
                 f"{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
     crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
-    bits = [f"🏆 <b>{title}</b>\n{crowd_line}" if m.winner_id else f"🤝 <b>{title}</b>\n{crowd_line}"]
+    mark = "🏆" if m.winner_id else "🤝"
+    bits = [f"{mark} <b>{title}</b>" + (f"\n{crowd_line}" if crowd_line else "")]
     if m.winner_id:
         winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
         bits.append(f"{_who(winner)} برد و {_who(loser)} خیس خالی شد!")

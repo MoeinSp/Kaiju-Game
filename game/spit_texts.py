@@ -110,7 +110,7 @@ EMOTES = {
     "gg": "بازی خوبی بود!",
 }
 
-# what a spectator (or anyone watching the group card) can cheer with — short emoji taps
+# what a spectator can tap in the Mini App — short emoji reacts (boost = cheer, roast = target one side)
 CHEERS = {
     "fire": "🔥",
     "clap": "👏",
@@ -120,7 +120,15 @@ CHEERS = {
     "eyes": "👀",
     "wet": "💦",
     "heart": "❤️",
+    "poop": "💩",
+    "clown": "🤡",
+    "skull": "💀",
+    "down": "👎",
+    "tomato": "🍅",
+    "cry": "😭",
 }
+CHEER_BOOST = ("fire", "clap", "laugh", "wow", "strong", "eyes", "wet", "heart")
+CHEER_ROAST = ("poop", "clown", "skull", "down", "tomato", "cry")
 
 # The lines below are dealt by `_Deck`: none comes back in a match before its whole pile is used.
 HIT = (

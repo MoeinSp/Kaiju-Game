@@ -56,6 +56,9 @@ def lobby(request, user):
         "record": spitgame.record(user.id), "prize_taken": spitgame.prize_taken(user),
         "prizes_paid": spitgame.prizes_paid(user),
         "wins_today": spitgame.wins_today(user), "day_wins": spitgame.DAY_WINS, "week": spitgame.week_info(user.id), "newbie_diamonds": spitgame.NEWBIE_DIAMONDS,
+        "cheers": spit_texts.CHEERS,
+        "cheer_boost": list(spit_texts.CHEER_BOOST),
+        "cheer_roast": list(spit_texts.CHEER_ROAST),
     }
 
 
@@ -134,6 +137,21 @@ def emote(request, user, data):
     return _snap(spitgame.emote(need_int(data, "id"), user.id, need_str(data, "key")), user)
 
 
+@endpoint("POST", track=False)
+def cheer(request, user, data):
+    """Spectator (or player) emoji react — roast keys need `side` 0/1."""
+    key = need_str(data, "key", choices=spit_texts.CHEERS)
+    side = data.get("side")
+    if side is not None and side != "":
+        side = need_int(data, "side")
+        if side not in (0, 1):
+            raise GameError("طرف نامعتبره.")
+    else:
+        side = None
+    spitgame.cheer(need_int(data, "id"), user, key, side)
+    return _snap(spitgame.look(need_int(data, "id"), user.id), user)
+
+
 @endpoint("POST")
 def leave(request, user, data):
     return _snap(spitgame.leave(need_int(data, "id"), user.id), user)
@@ -158,6 +176,7 @@ routes = [
     ("join/", join),
     ("pick/", pick),
     ("emote/", emote),
+    ("cheer/", cheer),
     ("leave/", leave),
     ("again/", again),
 ]

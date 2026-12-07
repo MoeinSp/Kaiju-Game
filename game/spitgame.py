@@ -565,13 +565,21 @@ def watch(match_id: int, user: User) -> dict:
 
 
 @transaction.atomic
-def cheer(match_id: int, user: User, key: str) -> dict:
-    """Spectator cheer on the group card. Auto-joins the audience. Players may cheer too."""
+def cheer(match_id: int, user: User, key: str, side: int | None = None) -> dict:
+    """A spectator (or player) taps an emoji react. Roast keys must name a side (0/1)."""
     if key not in spit_texts.CHEERS:
         raise GameError("این تشویق رو نداریم.")
+    roast = key in spit_texts.CHEER_ROAST
+    if roast:
+        if side not in (0, 1):
+            raise GameError("بگو کدوم طرف رو می‌خوای تخریب کنی.")
+    else:
+        side = None
     m = _locked(match_id)
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
         raise GameError("الان بازی‌ای برای تشویق نیست.")
+    if roast and m.solo and side == 1:
+        raise GameError("روی حریف تمرینی ول کن!")
     now = timezone.now().timestamp()
     last = (m.state.get("cheer_at") or {}) if isinstance(m.state.get("cheer_at"), dict) else {}
     prev = last.get(str(user.id))
@@ -588,14 +596,16 @@ def cheer(match_id: int, user: User, key: str) -> dict:
             watchers[uid] = {"n": lab_plain(user)[:24], "t": round(now, 1)}
             joined = True
     last[uid] = round(now, 1)
-    # prune old cheer timestamps so state stays small
     cut = now - 600
     m.state["cheer_at"] = {k: v for k, v in last.items() if float(v) >= cut}
     cheers = m.state.setdefault("cheers", [])
     if not isinstance(cheers, list):
         cheers = []
         m.state["cheers"] = cheers
-    cheers.append({"u": user.id, "n": lab_plain(user)[:18], "e": key, "t": round(now, 1)})
+    row = {"u": user.id, "n": lab_plain(user)[:18], "e": key, "t": round(now, 1)}
+    if side is not None:
+        row["s"] = side
+    cheers.append(row)
     m.state["cheers"] = cheers[-CHEER_KEEP:]
     m.rev += 1
     m.save(update_fields=["state", "rev"])
@@ -604,6 +614,7 @@ def cheer(match_id: int, user: User, key: str) -> dict:
         "joined": joined,
         "count": len(watchers),
         "glyph": spit_texts.CHEERS[key],
+        "side": side,
     }
 
 
@@ -875,7 +886,14 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         "emotes": m.state.get("emotes") or [None, None],
         "watchers": len(_watchers(m.state)),
         "cheers": [
-            {"name": c.get("n") or "؟", "glyph": spit_texts.CHEERS.get(c.get("e"), "👏")}
+            {
+                "name": c.get("n") or "؟",
+                "glyph": spit_texts.CHEERS.get(c.get("e"), "👏"),
+                "key": c.get("e"),
+                "side": c.get("s") if c.get("s") in (0, 1) else None,
+                "t": c.get("t") or 0,
+                "roast": c.get("e") in spit_texts.CHEER_ROAST,
+            }
             for c in cheers if isinstance(c, dict)
         ],
         "watching": bool(user_id and str(user_id) in _watchers(m.state)),

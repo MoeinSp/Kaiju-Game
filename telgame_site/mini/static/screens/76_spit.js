@@ -311,14 +311,31 @@
     render: function (root, params, ctx) {
       var path = "spit/match/" + params.id + "/";
       var S = null, G = null, shown = 0, playing = false, queued = null, polling = false, sending = false;
-      var until = 0, choice = {}, choiceFor = 0, heard = [0, 0], started = Date.now(), endedAt = 0, finaleDone = false, tab = "foe", warned = 0, acts = 0, whole = 0, topFor = "", endHtml = "";
+      var until = 0, choice = {}, choiceFor = 0, heard = [0, 0], heardCheerT = 0, roastSide = 0, started = Date.now(), endedAt = 0, finaleDone = false, tab = "foe", warned = 0, acts = 0, whole = 0, topFor = "", endHtml = "";
 
       function spectating() { return S && S.me == null; }
       function me() { return S.me == null ? 0 : S.me; }
       function foe() { return 1 - me(); }
       function q(sel) { return root.querySelector(sel); }
       var lastSig = "";
-      function sigOf(m) { try { return JSON.stringify(m, function (k, val) { return this === m && k === "left" ? undefined : val; }); } catch (e) { return String(Math.random()); } }
+      function sigOf(m) { try { return JSON.stringify(m, function (k, val) { return this === m && (k === "left" || k === "cheers") ? undefined : val; }); } catch (e) { return String(Math.random()); } }
+      /* Keep a local deadline; only snap to the server if it drifted (stops the wait clock jumping by the poll gap). */
+      function syncUntil(m) {
+        if (m.left == null) { until = 0; return; }
+        var end = Date.now() + m.left * 1000;
+        if (!until || Math.abs(end - until) > 1500) until = end;
+      }
+      function fmtClock(sec) {
+        sec = Math.max(0, sec | 0);
+        return Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2);
+      }
+      function tickArrive() {
+        var el = q("#sp-arrive");
+        if (!el || !until) return;
+        var left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+        el.textContent = fmtClock(left);
+        if (!left) poll();
+      }
       /* the wooden-table look and the hidden bars are for the match itself, not its waiting rooms */
       function table(on) {
         document.body.classList.toggle("sp-on", on);
@@ -353,12 +370,12 @@
         // controls every 2 s is what made weak phones stutter.
         var sig = sigOf(m);
         if (S && m.id === S.id && sig === lastSig && q(".sp-match")) {
-          S = m; until = m.left == null ? 0 : Date.now() + m.left * 1000; return;
+          S = m; syncUntil(m); showCheers(); return;
         }
         lastSig = sig;
         var was = S; S = m; G = gameOf(m.game);
         if (m.next && m.next !== m.id) { K.replace("spit_match", { id: m.next }); return; }
-        until = m.left == null ? 0 : Date.now() + m.left * 1000;
+        syncUntil(m);
         if (m.status === "queue" || m.status === "invite") return waiting();
         if (m.status === "live" && m.wait) return m.me == null ? watchingWait() : arriving();
         if (m.status === "off") return gone(m.why === "late" ? "وقتش تموم شد و کسی نیومد." : m.why === "absent" ? "حریفت به موقع نیومد؛ بازی شروع نشد و چیزی هم از دست ندادی." :
@@ -372,6 +389,7 @@
         }
         if (m.status === "done" && !endedAt) endedAt = Date.now();
         listen();
+        showCheers();
         if (log.length > shown) {
           var row = log[log.length - 1]; shown = log.length;
           playing = true; q(".sp-match").classList.add("playing");
@@ -403,22 +421,23 @@
       /* started from a chat or a link: the clock waits until both players have opened the match */
       function arriving() {
         var left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), el = q("#sp-arrive");
-        if (el) { el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2); return; }
+        if (el) { el.textContent = fmtClock(left); return; }
         table(false); root.className = "sp";
         root.innerHTML = '<div class="sp-wait sp-arriving"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) + '<span class="sp-who">' +
           kaiju((K.me && K.me.active && K.me.active.element) || "water", "think", "me") + '</span><span class="sp-tg">' + TARGET[1] + "</span></div>" +
           '<h2 class="sp-t">منتظر حریفیم</h2><p>حریفت هنوز وارد بازی نشده. وقتی بیاد، بازی خودش شروع می‌شه.</p>' +
-          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2) + "</b>اگه تا این وقت نیاد، بازی بسته می‌شه و چیزی از دست نمی‌دی.</p>" +
+          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + fmtClock(left) + "</b>اگه تا این وقت نیاد، بازی بسته می‌شه و چیزی از دست نمی‌دی.</p>" +
           '<button class="btn ghost block mt" data-act="cancel">لغو</button></div>';
       }
       function watchingWait() {
         var left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), el = q("#sp-arrive");
-        if (el) { el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2); return; }
+        if (el) { el.textContent = fmtClock(left); return; }
         table(false); root.className = "sp";
         root.innerHTML = '<div class="sp-wait sp-arriving"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) +
           '<span class="sp-tg">' + TARGET[1] + "</span></div>" +
           '<h2 class="sp-t">👁 داری تماشا می‌کنی</h2><p>بازیکن‌ها هنوز وارد نشدن. وقتی بازی شروع بشه همین‌جا می‌بینی.</p>' +
-          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2) + "</b></p>" +
+          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + fmtClock(left) + "</b></p>" +
+          cheerPadHtml() +
           '<button class="btn block mt" data-act="home">برگشت</button></div>';
       }
       var hinted = 0;
@@ -450,7 +469,8 @@
         table(true); root.className = "sp sp-match-root";
         root.innerHTML = '<div class="sp-match ' + S.game + '"><div class="sp-hud">' + hudSide(me()) +
           '<div class="sp-time" id="sp-time"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27"/><circle class="v" id="sp-ring" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="100 100"/></svg><b id="sp-clock"></b><small id="sp-round"></small></div>' +
-          hudSide(foe()) + "</div>" + SHELL[S.game]() +
+          hudSide(foe()) + '</div><div class="sp-watch-badge" id="sp-watch-n">' + (S.watchers ? ("👁 " + K.n(S.watchers)) : "") + "</div>" +
+          SHELL[S.game]() +
           '<div class="sp-news" id="sp-news" role="status" aria-live="polite"></div><div class="sp-ctl" id="sp-ctl"></div></div>';
         choice = {}; choiceFor = 0; topFor = ""; endHtml = "";
       }
@@ -534,10 +554,51 @@
           (done ? K.ic("check") + "ثبت شد" : K.ic("drop", "f") + label) + "</button>" + (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + "</div>" +
           '<p class="sp-why">' + (done ? rivalLine() : S.ready[foe()] ? line("hurry", S.id + S.round) : why || "") + "</p>";
       }
+      function cheerPadHtml() {
+        var cheers = (META && META.cheers) || {}, boost = (META && META.cheer_boost) || [], roast = (META && META.cheer_roast) || [];
+        var nWatch = S && S.watchers ? S.watchers : 0;
+        var who = (S && S.who) || [{ lab: "بازیکن ۱" }, { lab: "بازیکن ۲" }];
+        function row(keys, roastMode) {
+          return '<div class="sp-cheers">' + keys.map(function (k) {
+            return '<button type="button" class="sp-cheer' + (roastMode ? " roast" : "") + '" data-act="cheer" data-key="' + k + '"' +
+              (roastMode ? ' data-roast="1"' : "") + ' aria-label="' + k + '">' + (cheers[k] || "?") + "</button>";
+          }).join("") + "</div>";
+        }
+        return '<div class="sp-crowd">' +
+          (nWatch ? '<p class="sp-why">👁 تماشاگر: <b>' + K.n(nWatch) + "</b></p>" : "") +
+          '<p class="sp-why">تشویق</p>' + row(boost, false) +
+          '<p class="sp-why">تخریب — کی؟</p>' +
+          '<div class="sp-roast-who">' +
+            '<button type="button" class="btn sp-roast-pick' + (roastSide === 0 ? " on" : "") + '" data-act="roast_side" data-side="0">' + K.esc((who[0] && who[0].lab) || "بازیکن ۱") + "</button>" +
+            '<button type="button" class="btn sp-roast-pick' + (roastSide === 1 ? " on" : "") + '" data-act="roast_side" data-side="1">' + K.esc((who[1] && who[1].lab) || "بازیکن ۲") + "</button>" +
+          "</div>" + row(roast, true) +
+          "</div>";
+      }
+      function showCheers() {
+        var list = (S && S.cheers) || [];
+        list.forEach(function (c) {
+          if ((c.t || 0) <= heardCheerT) return;
+          heardCheerT = Math.max(heardCheerT, c.t || 0);
+          var host = (c.side === 0 || c.side === 1)
+            ? (q('.sp-end [data-end="' + c.side + '"]') || q('.sp-who[data-side="' + c.side + '"]') || arena())
+            : (arena() || root);
+          if (!host) return;
+          var bubble = document.createElement("div");
+          bubble.className = "sp-cheer-fly" + (c.roast ? " roast" : "");
+          bubble.textContent = (c.glyph || "👏") + (c.name ? " " + c.name : "");
+          host.appendChild(bubble);
+          setTimeout(function () { if (bubble.parentNode) bubble.parentNode.removeChild(bubble); }, 1800);
+          if (c.roast) { K.haptic("hit"); snd("sad"); }
+          else { K.haptic("ok"); snd("blab"); }
+        });
+        var badge = q("#sp-watch-n");
+        if (badge) badge.textContent = S.watchers ? ("👁 " + K.n(S.watchers)) : "";
+      }
       function drawControls() {
         if (spectating()) {
-          q("#sp-ctl").innerHTML = '<div class="sp-row"><p class="sp-why">👁 داری تماشا می‌کنی — فقط نگاه کن</p>' +
-            '<button class="btn lg" data-act="home">برگشت</button></div>';
+          q("#sp-ctl").innerHTML = '<div class="sp-row"><p class="sp-why">👁 داری تماشا می‌کنی</p></div>' +
+            cheerPadHtml() +
+            '<div class="sp-go"><button class="btn lg" data-act="home">برگشت</button></div>';
           if (S.game === "luck") drawBoxes();
           return;
         }
@@ -1053,6 +1114,29 @@
       K.on(root, "send", function () { sendLink(S.id); });
       K.on(root, "cancel", function (el) { K.api.post("spit/leave/", { id: S.id }, el).then(function () { K.replace("spit"); }, function () {}); });
       K.on(root, "solo", function (el) { K.api.post("spit/solo/", { game: S.game }, el).then(function (d) { K.replace("spit_match", { id: d.match.id }); }, function () {}); });
+      K.on(root, "roast_side", function (el) {
+        roastSide = Number(el.getAttribute("data-side")) || 0;
+        if (spectating()) drawControls();
+        else if (q(".sp-crowd")) {
+          Array.prototype.forEach.call(root.querySelectorAll(".sp-roast-pick"), function (b) {
+            b.classList.toggle("on", Number(b.getAttribute("data-side")) === roastSide);
+          });
+        }
+      });
+      K.on(root, "cheer", function (el) {
+        if (sending) return;
+        var key = el.getAttribute("data-key") || "";
+        var body = { id: S.id, key: key };
+        if (el.getAttribute("data-roast")) body.side = roastSide;
+        sending = true;
+        K.api.post("spit/cheer/", body, el).then(function (d) {
+          sending = false;
+          if (ctx.alive()) take(d.match);
+        }, function (err) {
+          sending = false;
+          if (err && err.message) K.toast(err.message, "err");
+        });
+      });
       function giveUp() {
         K.confirm({ title: "بازی رو ول می‌کنی؟", text: "حریفت برنده می‌شه.", ok: "آره، ول می‌کنم", cancel: "می‌مونم", danger: true, icon: "flag" }).then(function (yes) {
           if (yes && ctx.alive() && S.status === "live") act("leave", { id: S.id });
@@ -1155,7 +1239,11 @@
       return Promise.all([meta(), fetchNow()]).then(function (r) { return r[1]; }).then(function (d) {
         take(d.match);
         K.every(POLL, function () { if (!S || S.solo) return; if (endedAt && (Date.now() - endedAt) % POLL_AFTER > POLL) return; poll(); });
-        K.every(500, function () { if (ctx.alive() && S && S.view && !playing) tick(); });
+        K.every(250, function () {
+          if (!ctx.alive() || !S || playing) return;
+          if (S.wait || (S.status === "live" && S.wait) || q("#sp-arrive")) tickArrive();
+          else if (S.view) tick();
+        });
         K.after(50, function () { if (ctx.alive() && S && S.view && S.game === "hide" && !playing) drawHide(); });
       }, function (err) {
         if (err.status !== 400) throw err;
