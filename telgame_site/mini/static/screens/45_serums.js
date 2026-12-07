@@ -50,7 +50,7 @@
           if (st.upgrading) html += '<div class="callout good mt">' + K.ic("up") + "<div>در حال ارتقای «" + K.esc(st.upgrading.label) + '» · <span class="timer" data-left="' + st.upgrading.left + '"></span></div></div>';
           html += '<div class="h2">' + K.ic("flask") + 'سرم‌ها</div><div class="sr-grid">' + st.kinds.map(card).join("") + "</div>" +
             '<div class="callout mt">' + K.ic("info") + "<div>سرم‌ها خودبه‌خود خرج نمی‌شن: خشم، ردیاب و غول‌کش رو همون لحظه توی صفحه‌ی حمله‌ی آرنا، شکار یا غول انتخاب می‌کنی (جنگاور توی پیش‌نمایش اتک گروه). پوسته رو همین‌جا برای دفاع فعال می‌کنی.</div></div>" +
-            '<p class="note">هزینه‌ی ساخت هر سرم: ' + dna(st.brew_cost) + " · سرم‌ها رو اینجا ارتقا می‌دی؛ سطح هر سرم از سطح ساختمون بالاتر نمی‌ره.</p>" +
+            '<p class="note">هزینه‌ی ساخت از ' + dna(st.brew_cost) + " (سطح ۱) و با سطح سرم بیشتر می‌شه · سرم‌ها رو اینجا ارتقا می‌دی؛ سطح هر سرم از سطح ساختمون بالاتر نمی‌ره.</p>" +
             '<button class="panel sr-notify" data-act="notify">' + K.ic("bell") + '<span class="grow">خبرم کن وقتی سرم‌ها آماده شد<small>حداکثر روزی ۲ پیام توی ربات</small></span>' +
             K.tag(st.notify ? "روشن" : "خاموش", st.notify ? "var(--good)" : "var(--muted)") + "</button>";
           root.innerHTML = html;
@@ -62,7 +62,7 @@
             '<button class="sr-art" data-act="info" data-key="' + k.key + '"><img src="' + K.asset(k.img) + '" alt=""><span class="sr-lv">سطح ' + K.n(k.level) + "</span>" +
             (k.stock ? '<span class="sr-cnt num">×' + K.n(k.stock) + "</span>" : "") + "</button>" +
             "<b>" + K.esc(k.label) + "</b><small>" + K.esc(k.effect) + "</small>" +
-            '<div class="sr-btns"><button class="btn sm" data-act="brew" data-key="' + k.key + '">' + K.ic("plus") + "ساخت</button>" +
+            '<div class="sr-btns"><button class="btn sm" data-act="brew" data-key="' + k.key + '">' + K.ic("plus") + "ساخت" + (k.brew_cost ? " · " + dna(k.brew_cost) : "") + "</button>" +
             (k.moment && k.armed ? '<button class="btn sm" data-act="unarm" data-key="' + k.key + '">' + K.ic("close") + "برداشتن</button>"
               : k.moment ? '<button class="btn sm" data-act="where" data-key="' + k.key + '"' + (k.stock ? "" : " disabled") + ">استفاده</button>"
               : '<button class="btn sm primary" data-act="use" data-key="' + k.key + '"' + (k.stock ? "" : " disabled") + ">مصرف</button>") +
@@ -188,6 +188,11 @@
      never spent unless the player picks it here; a second tap puts it back on the shelf. */
   K.serumRow = function (m) {
     if (!m) return "";
+    if (m.locked) {
+      return '<button class="panel sr-moment" data-act="serum-lock" data-kind="' + m.kind + '" data-reason="' + K.esc(m.lock_reason || "") + '">' +
+        '<img src="' + K.asset(m.img) + '" alt=""><span class="grow"><b>🔒 سرم ' + K.esc(m.label) + " قفله</b>" +
+        "<small>" + K.esc(m.lock_reason || "") + "</small></span></button>";
+    }
     var note = m.on ? "دوباره بزن تا برگرده توی قفسه · فقط یه ضربه"
       : K.n(m.stock) + " عدد داری · فقط اگه انتخابش کنی خرج می‌شه";
     return '<button class="panel sr-moment' + (m.on ? " on" : "") + '" data-act="serum" data-kind="' + m.kind + '">' +
@@ -196,9 +201,10 @@
       '<span class="sr-sw' + (m.on ? " on" : "") + '"><i></i></span></button>';
   };
   /* Toggle it; resolves with the fresh {serum} (callers redraw their card). */
-  K.serumToggle = function (el) {
+  K.serumToggle = function (el, extra) {
     var kind = el.dataset.kind;
-    return K.api.post("serums/toggle/", { kind: kind }, el).then(function (r) {
+    var body = Object.assign({ kind: kind }, extra || {});
+    return K.api.post("serums/toggle/", body, el).then(function (r) {
       K.invalidate("serums/"); K.haptic(r.serum && r.serum.on ? "ok" : "");
       K.toast(r.serum && r.serum.on ? "سرم «" + r.serum.label + "» انتخاب شد." : "سرم برگشت توی قفسه.", "ok");
       return r;

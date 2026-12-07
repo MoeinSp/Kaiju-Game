@@ -67,6 +67,19 @@ def moment_btn(m: dict | None, callback_data: str):
     return btn(f"سرم {m['label']} · {m['stock']}", emoji_key="btn_serum_use", style=CONFIRM, callback_data=callback_data)
 
 
+def moment_locked_lines(kind: str = "rage") -> list[str]:
+    """Caption lines when the opponent's cup blocks this arena serum."""
+    label = SR.KINDS[kind]["label"]
+    return [f"🔒 سرم {label} روی این حریف قفله.",
+            f"<i>{SR.TARGET_NO_SERUM_TEXT}</i>"]
+
+
+def moment_locked_btn(kind: str = "rage", *, callback_data: str = "arena_srm_lock"):
+    """Locked inline button (lock glyph in the label — colour alone is never the cue)."""
+    label = SR.KINDS[kind]["label"]
+    return btn(f"🔒 سرم {label}", emoji_key="btn_serum_use", style=NAV, callback_data=callback_data)
+
+
 def moment_toast(m: dict | None, kind: str) -> str:
     if m and m["on"]:
         return f"سرم {m['label']} برای این کار انتخاب شد."
@@ -110,7 +123,10 @@ def _lab_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     if note:   # the result of the last tap goes on top, where it is seen
         lines += [note, _DIV]
     lines.append(f"🧴 قفسه <code>{st['stock_total']}/{st['capacity']}</code> · ⏱ هر سرم <code>{st['brew_minutes']}</code> دقیقه")
-    lines.append(f"🧬 هزینه‌ی ساخت: <code>{st['brew_cost']:,}</code> دی‌ان‌ای برای هر سرم")
+    lines.append(
+        f"🧬 هزینه‌ی ساخت از <code>{st['brew_cost']:,}</code> دی‌ان‌ای "
+        f"(سطح ۱) — با سطح هر سرم بیشتر می‌شه"
+    )
     shelf = [f"{_ICON[k['key']]} {k['label']} ×{k['stock']}" for k in kinds if k["stock"]]
     lines.append("📦 روی قفسه: " + ("  ·  ".join(shelf) if shelf else "<i>خالی</i>"))
     lines += _queue_lines(st)
@@ -133,7 +149,10 @@ def _lab_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         lines.append("🔒 قفل: " + "، ".join(locked))
     lines += [_DIV, "<i>خشم، ردیاب، جنگاور و غول‌کش خودبه‌خود خرج نمی‌شن؛ همون لحظه توی صفحه‌ی حمله، شکار یا غول انتخابشون می‌کنی.</i>"]
 
-    brew = [btn(f"ساخت {k['label']}", emoji_key="btn_serum_brew", style=BUILD, callback_data=f"sr:b:{k['key']}")
+    brew = [btn(
+                f"ساخت {k['label']} · {k.get('brew_cost', st['brew_cost']):,}",
+                emoji_key="btn_serum_brew", style=BUILD, callback_data=f"sr:b:{k['key']}",
+            )
             for k in kinds if k["unlocked"]]
     acts = []
     for k in kinds:

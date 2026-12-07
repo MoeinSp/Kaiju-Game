@@ -119,7 +119,13 @@ def _context(user: User) -> dict:
     )
     from game.serums import brew_cost
 
-    return {"serums": _serum_kinds(user), "spare": spare, "gear": gear, "brew": brew_cost(user)}
+    return {
+        "user": user,
+        "serums": _serum_kinds(user),
+        "spare": spare,
+        "gear": gear,
+        "brew": brew_cost(user, serum_level=1),
+    }
 
 
 def _pool(ctx: dict) -> dict[str, float]:
@@ -137,8 +143,12 @@ def _pool(ctx: dict) -> dict[str, float]:
 def _req(kind: str, ctx: dict, big: bool) -> tuple[dict, float, int]:
     """One requirement: (requirement, value in hunts' worth — sizes the XP, gold it is worth)."""
     if kind == "serum":
+        from game.serums import brew_cost
+
         n = random.randint(2, 3) if big else random.randint(1, 2)
-        return {"t": "serum", "k": random.choice(ctx["serums"]), "n": n}, n * SERUM_VALUE, n * ctx["brew"] * GOLD_PER_DNA
+        serum_key = random.choice(ctx["serums"])
+        unit = brew_cost(ctx["user"], kind=serum_key) if ctx.get("user") else ctx["brew"]
+        return {"t": "serum", "k": serum_key, "n": n}, n * SERUM_VALUE, n * unit * GOLD_PER_DNA
     if kind == "creature":
         rarity = random.choice(sorted(ctx["spare"]))
         return {"t": "creature", "r": rarity, "n": 1}, CREATURE_VALUE.get(rarity, 3), CREATURE_GOLD.get(rarity, 2000)

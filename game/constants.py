@@ -763,7 +763,7 @@ BASE_LIFESTEAL = 0.0
 
 # ── Economy: loot boxes, fusion, wagered duels, alliance heist ────────────────
 BIOCRATE_GOLD_COST = 500   # doubled per owner request (was 250)
-BIOCRATE_DNA_COST = 60     # doubled again by the owner 2026-12-04 (was 30, before that 15)
+BIOCRATE_DNA_COST = 150    # sink rebalance 2026-12-07 (was 60; before that 30 / 15)
 
 # Genetic-box TICKETS: earned by exchanging spare gear (see game/equipment.py). One
 # ticket opens one basic genetic box for free. A mythic piece is worth 2, a legendary 1.
@@ -808,7 +808,7 @@ BIOCRATE_TIERS = {
         "dust": (1, 3),   # per gold the cheap box must not out-dust the big ones
     },
     "rare": {
-        "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 240,
+        "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 550,
         "creature_chance": 0.10,
         # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 45/30/15/7/3)
         "weights": {"common": 53, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 1},
@@ -819,7 +819,7 @@ BIOCRATE_TIERS = {
         "dust": (5, 15),
     },
     "epic": {
-        "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 480,
+        "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 1_100,
         "creature_chance": 0.18,
         # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 25/30/26/12/5)
         "weights": {"common": 39, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.7},
@@ -833,7 +833,7 @@ BIOCRATE_TIERS = {
     # more creatures (22% vs 18%), legendary/mythic odds x1.2 for creature and gear, and
     # side prizes from wider ranges (gold avg 1.7x the price vs 1.4x; dust/shards x1.2 per gold)
     "legendary": {
-        "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 2400,
+        "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
         "creature_chance": 0.22,
         "weights": {"common": 36, "rare": 46.8, "epic": 10.4, "legendary": 4.8, "mythic": 2.0},
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
@@ -1205,7 +1205,8 @@ def bank_daily_withdraw(level: int) -> int:
 # level 5 and can never exceed the research-lab building's own level.
 RESEARCH_MAX_LEVEL = 5
 RESEARCH_GOLD_COST = {1: 200_000, 2: 400_000, 3: 700_000, 4: 1_100_000, 5: 1_600_000}
-RESEARCH_DNA_COST = {1: 500, 2: 900, 3: 1_400, 4: 2_000, 5: 2_700}
+# sink rebalance 2026-12-07 (~2.4×)
+RESEARCH_DNA_COST = {1: 1_200, 2: 2_200, 3: 3_400, 4: 4_800, 5: 6_500}
 
 
 # The two premium elements cost — and take — twice as much to research as the base four.
@@ -1409,36 +1410,37 @@ EGG_HATCH_DIAMOND_COST = {
     "mythic": 800,
 }
 
-# دی‌ان‌ای cost for pairing by exact rarity combination (higher, lower)
+# دی‌ان‌ای cost for pairing by exact rarity combination (higher, lower).
+# sink rebalance 2026-12-07 (~2.3×)
 BREEDING_DNA_COST_BY_PAIR = {
-    ("mythic", "mythic"): 5_000,
-    ("mythic", "legendary"): 3_000,
-    ("mythic", "epic"): 2_200,
-    ("mythic", "rare"): 1_600,
-    ("mythic", "common"): 1_200,
+    ("mythic", "mythic"): 12_000,
+    ("mythic", "legendary"): 7_000,
+    ("mythic", "epic"): 5_000,
+    ("mythic", "rare"): 3_700,
+    ("mythic", "common"): 2_800,
 
-    ("legendary", "legendary"): 2_000,
-    ("legendary", "epic"): 1_400,
-    ("legendary", "rare"): 1_000,
-    ("legendary", "common"): 700,
+    ("legendary", "legendary"): 4_500,
+    ("legendary", "epic"): 3_200,
+    ("legendary", "rare"): 2_300,
+    ("legendary", "common"): 1_600,
 
-    ("epic", "epic"): 800,
-    ("epic", "rare"): 500,
-    ("epic", "common"): 350,
+    ("epic", "epic"): 1_900,
+    ("epic", "rare"): 1_150,
+    ("epic", "common"): 800,
 
-    ("rare", "rare"): 300,
-    ("rare", "common"): 200,
+    ("rare", "rare"): 700,
+    ("rare", "common"): 450,
 
-    ("common", "common"): 100,
+    ("common", "common"): 250,
 }
 
 # Base same-rarity costs (kept for quick lookups and guide displays)
 BREEDING_DNA_COST = {
-    "common": 100,
-    "rare": 300,
-    "epic": 800,
-    "legendary": 2_000,
-    "mythic": 5_000,
+    "common": 250,
+    "rare": 700,
+    "epic": 1_900,
+    "legendary": 4_500,
+    "mythic": 12_000,
 }
 
 
@@ -1448,7 +1450,7 @@ def cave_dna_cost(rarity_a: str, rarity_b: str) -> int:
     idx_b = RARITY_ORDER.index(rarity_b)
     hi = rarity_a if idx_a >= idx_b else rarity_b
     lo = rarity_b if idx_a >= idx_b else rarity_a
-    return BREEDING_DNA_COST_BY_PAIR.get((hi, lo), BREEDING_DNA_COST.get(hi, 100))
+    return BREEDING_DNA_COST_BY_PAIR.get((hi, lo), BREEDING_DNA_COST.get(hi, 250))
 # Bonuses to the offspring's rarity-upgrade roll. They reward a *considered*
 # pairing over two random creatures — matching element, matching species, and raw
 # power all push the odds up, but the cap keeps it a roll rather than a formula.

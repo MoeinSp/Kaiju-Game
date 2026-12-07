@@ -58,15 +58,26 @@ MOMENT = {"rage": "صفحه‌ی حمله‌ی آرنا", "tracker": "کارت �
 
 # From this cup up, the arena serums («خشم» for the attacker, «پوسته» for the defender) do nothing
 # and cannot be picked: at the top of the ladder every fight is decided by real power (owner,
-# 2026-12-03). The rule follows the player's OWN cup. A serum already armed when the player
-# crosses the line goes back on the shelf instead of being spent.
+# 2026-12-03). Own cup ≥ 4000 blocks both sides. Attacking a target with cup ≥ 4000 also
+# blocks «خشم» — otherwise a lower-cup raider could serum-boost into the top bracket
+# (owner, 2026-12-07). A serum already armed when the rule bites goes back on the shelf
+# instead of being spent.
 ARENA_NO_SERUM_CUP = 4000
 ARENA_KINDS = ("rage", "shell")
 NO_SERUM_TEXT = f"از کاپ {ARENA_NO_SERUM_CUP:,} به بالا توی آرنا سرم استفاده نمی‌شه — اینجا فقط قدرت واقعی می‌جنگه."
+TARGET_NO_SERUM_TEXT = f"حریف کاپ {ARENA_NO_SERUM_CUP:,}+ داره؛ سرم خشم روش اثر نداره."
 
 
 def arena_blocked(user, kind: str) -> bool:
     return kind in ARENA_KINDS and user is not None and int(getattr(user, "cup", 0) or 0) >= ARENA_NO_SERUM_CUP
+
+
+def arena_target_blocks_rage(vs_cup) -> bool:
+    """True when «سرم خشم» must not apply against this opponent's cup."""
+    try:
+        return int(vs_cup or 0) >= ARENA_NO_SERUM_CUP
+    except (TypeError, ValueError):
+        return False
 
 
 # by building level: shelf size and minutes per serum
@@ -74,8 +85,16 @@ CAPACITY = {1: 3, 2: 3, 3: 4, 4: 4, 5: 5}   # 3 places, +1 at levels 3 and 5
 BREW_MINUTES = {1: 30, 2: 30, 3: 25, 4: 20, 5: 15}
 # diamonds to finish one serum that has its whole brewing time left (less as its clock runs, min 1)
 FINISH_PER_SERUM = 4
-# raising a serum TO level n: (gold, dna, hours)
-UPGRADE = {2: (20_000, 400, 2), 3: (60_000, 1_000, 6), 4: (150_000, 2_000, 12), 5: (300_000, 4_000, 24)}
+# raising a serum TO level n: (gold, dna, hours) — DNA raised 2026-12-07 (owner sink rebalance)
+UPGRADE = {
+    2: (20_000, 1_000, 2),
+    3: (60_000, 2_500, 6),
+    4: (150_000, 5_500, 12),
+    5: (300_000, 12_000, 24),
+}
+# Brew DNA scales with the serum's own level (L1 keeps the old power basis).
+BREW_LEVEL_MULT = {1: 1.0, 2: 1.35, 3: 1.75, 4: 2.25, 5: 2.8}
+BREW_DNA_FLOOR = 80
 
 
 def lab_level(user: User) -> int:
@@ -97,11 +116,22 @@ def power_basis(user: User) -> int:
     return max((creature_power(c, gear.get(c.id, [])) for c in creatures), default=0)
 
 
-def brew_cost(user: User) -> int:
-    """دی‌ان‌ای per serum: about two and a half hunts' worth of دی‌ان‌ای for this player's power."""
+def brew_cost(user: User, kind: str | None = None, serum_level: int | None = None) -> int:
+    """دی‌ان‌ای per serum: ~2.5 hunts' DNA for this player's power, × serum level.
+
+    Pass `kind` (reads that serum's level from the lab) or an explicit `serum_level`.
+    With neither, prices a level-1 brew (merchant fallback / lab summary).
+    """
     from game.hunt import HUNT_DNA_PER_POWER, HUNT_LOOT_BONUS
 
-    return max(50, round(power_basis(user) * HUNT_DNA_PER_POWER * HUNT_LOOT_BONUS * 2.5))
+    lvl = serum_level
+    if lvl is None and kind:
+        row, _ = SerumLab.objects.get_or_create(user_id=user.id)
+        lvl = int((row.levels or {}).get(kind, 1))
+    lvl = max(1, min(MAX_LEVEL, int(lvl or 1)))
+    mult = BREW_LEVEL_MULT.get(lvl, 1.0)
+    base = power_basis(user) * HUNT_DNA_PER_POWER * HUNT_LOOT_BONUS * 2.5
+    return max(BREW_DNA_FLOOR, round(base * mult))
 
 
 def effect(kind: str, level: int) -> float:
@@ -259,11 +289,13 @@ def state(user: User) -> dict:
             "all": [effect_text(k, lv) for lv in range(1, MAX_LEVEL + 1)],
             "stock": int((row.stock or {}).get(k, 0)), "queued": row.queue.count(k),
             "armed": k in (row.armed or {}), "moment": MOMENT.get(k, ""),
+            "brew_cost": brew_cost(user, serum_level=klvl) if level else 0,
             "upgrade": {"gold": nxt[0], "dna": nxt[1], "hours": nxt[2], "capped": klvl + 1 > level} if nxt else None,
         })
     shell = (row.armed or {}).get("shell")
     return {
-        "level": level, "capacity": cap, "brew_minutes": step // 60, "brew_cost": brew_cost(user) if level else 0,
+        "level": level, "capacity": cap, "brew_minutes": step // 60,
+        "brew_cost": brew_cost(user, serum_level=1) if level else 0,
         "stock_total": sum((row.stock or {}).values()), "queue": list(row.queue), "next_in": next_in,
         "queue_left": lefts, "all_in": max(lefts) if lefts else None,
         "finish": {"count": len(fin_idx), "left": fin_secs, "cost": fin_cost,
@@ -277,9 +309,11 @@ def state(user: User) -> dict:
     }
 
 
-def peek(user: User, kind: str) -> float:
+def peek(user: User, kind: str, *, vs_cup=None) -> float:
     """The multiplier an armed serum WILL give (cards show it), without spending it: 1.0 if none."""
     if arena_blocked(user, kind):
+        return 1.0
+    if kind == "rage" and arena_target_blocks_rage(vs_cup):
         return 1.0
     try:
         row = SerumLab.objects.filter(user_id=user.id).only("armed").first()
@@ -296,7 +330,7 @@ def _mult(kind: str, level: int) -> float:
     return v if kind == "tracker" else 1 + v / 100
 
 
-def take(user: User, kind: str) -> float:
+def take(user: User, kind: str, *, vs_cup=None) -> float:
     """Spend an armed serum at its moment and return its multiplier (1.0 if none armed).
     Call it inside the caller's transaction (it locks the lab row)."""
     if kind not in ARMED:
@@ -306,8 +340,9 @@ def take(user: User, kind: str) -> float:
     if not a:
         return 1.0
     row.armed = {k: v for k, v in row.armed.items() if k != kind}
-    if arena_blocked(user, kind):
-        # high cup: not spent — back on the shelf (an expired shell is simply dropped)
+    blocked = arena_blocked(user, kind) or (kind == "rage" and arena_target_blocks_rage(vs_cup))
+    if blocked:
+        # high cup / high-cup target: not spent — back on the shelf (an expired shell is simply dropped)
         if not (a.get("until") and a["until"] <= timezone.now().timestamp()):
             row.stock = {**(row.stock or {}), kind: int((row.stock or {}).get(kind, 0)) + 1}
         row.save(update_fields=["armed", "stock"])
@@ -352,7 +387,7 @@ def unarm(user: User, kind: str) -> None:
         row.save(update_fields=["armed", "stock"])
 
 
-def toggle(user: User, kind: str) -> dict | None:
+def toggle(user: User, kind: str, *, vs_cup=None) -> dict | None:
     """The action screen's serum button: choose it for this attack, or put it back."""
     if kind not in MOMENT:
         raise GameError("این سرم اینجا انتخاب نمی‌شه.")
@@ -361,6 +396,8 @@ def toggle(user: User, kind: str) -> dict | None:
         on = kind in (row.armed or {})
     if not on and arena_blocked(user, kind):
         raise GameError(NO_SERUM_TEXT)
+    if not on and kind == "rage" and arena_target_blocks_rage(vs_cup):
+        raise GameError(TARGET_NO_SERUM_TEXT)
     if on:
         unarm(user, kind)
     else:
@@ -390,14 +427,15 @@ def brew(user: User, kind: str, count: int = 1) -> dict:
             brewing = "، با سرم‌های در حال ساخت" if row.queue else ""
             raise GameError(f"قفسه پره ({cap} از {cap}{brewing}). یه سرم مصرف کن یا حذفش کن{more}.")
         count = min(count, room)
-        cost = brew_cost(user) * count
+        unit = brew_cost(user, kind=kind)
+        cost = unit * count
         if user.dna_fragments < cost:
             raise GameError(f"دی‌ان‌ای کافی نداری: برای {count} سرم {cost:,} دی‌ان‌ای لازمه.")
         user.dna_fragments -= cost
         user.save(update_fields=["dna_fragments"])
         row.queue = list(row.queue) + [kind] * count
         row.starts = list(row.starts or []) + [timezone.now().timestamp()] * count   # brews side by side
-        row.paid = list(row.paid or []) + [cost // count] * count   # refunds give back what was paid
+        row.paid = list(row.paid or []) + [unit] * count   # refunds give back what was paid
         _sync_head(row)
         row.ping_armed = True
         row.save()

@@ -41,7 +41,7 @@ ENABLED = True
 
 # gold per 1 دی‌ان‌ای in each direction. BUY > SELL, so a full round-trip loses gold.
 GOLD_PER_DNA_BUY = 25    # buy_dna:  spend 25 gold to gain 1 دی‌ان‌ای
-GOLD_PER_DNA_SELL = 10   # buy_gold: gain 10 gold for 1 دی‌ان‌ای spent
+GOLD_PER_DNA_SELL = 5    # buy_gold: gain 5 gold for 1 دی‌ان‌ای spent (was 10; sink rebalance 2026-12-07)
 
 PRESET_DNA = [10, 50, 200]     # quick-pick sizes (in دی‌ان‌ای) offered when BUYING دی‌ان‌ای
 # When BUYING GOLD the player thinks in gold, so its quick-picks are gold amounts.
