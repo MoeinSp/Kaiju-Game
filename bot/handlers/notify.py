@@ -164,6 +164,43 @@ async def _send_purchase_card(context: ContextTypes.DEFAULT_TYPE, payload: dict)
             )
 
 
+def _pending_receipt_sync(req_id: int, user_id: int):
+    from bio_lab.models import PurchaseRequest
+
+    return (
+        PurchaseRequest.objects.filter(id=req_id, user_id=user_id, status="pending")
+        .exclude(receipt_file_id="")
+        .select_related("user")
+        .first()
+    )
+
+
+async def _send_receipt_review(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> None:
+    """Retry owner approve/reject DM after a NetworkError during the live receipt handler."""
+    import logging
+
+    from bot.handlers.purchase import deliver_receipt_review
+
+    req = await run_db(
+        _pending_receipt_sync,
+        int(payload.get("req_id") or 0),
+        int(payload.get("user_id") or 0),
+    )
+    if req is None:
+        return
+    file_id = payload.get("file_id") or req.receipt_file_id
+    if not file_id:
+        return
+    ok = await deliver_receipt_review(
+        context.bot, req.user, req, file_id, bool(payload.get("as_doc")),
+        queue_retry=False,
+    )
+    if not ok:
+        logging.getLogger(__name__).warning(
+            "receipt_review outbox retry still failed req=%s", req.id,
+        )
+
+
 async def outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Deliver what the web process (Mini App) queued for the bot to send — game/outbox.py."""
     from game import outbox
@@ -180,6 +217,8 @@ async def outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             await send_outbid_notification_now(context, payload)
         elif kind == "purchase_card":   # an order placed in the Mini App store: the card + «send the receipt here»
             await _send_purchase_card(context, payload)
+        elif kind == "receipt_review":  # owner forward failed after attach — retry approve/reject DM
+            await _send_receipt_review(context, payload)
         elif kind == "group_post":   # e.g. the «ارباب سایه» announcement (game/shadow.py)
             try:
                 await context.bot.send_message(chat_id=payload["chat_id"], text=payload["text"], parse_mode="HTML")

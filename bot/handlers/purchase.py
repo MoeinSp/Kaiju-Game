@@ -487,6 +487,24 @@ def _recent_awaiting_req_id_sync(tg_id):
     )
 
 
+def _recent_pending_req_sync(tg_id):
+    """A receipt already attached in the last 2 hours but still waiting for owner review —
+    used when the player resends the photo after a network blip ate the confirmation."""
+    import datetime
+
+    from django.utils import timezone
+
+    from bio_lab.models import PurchaseRequest
+
+    since = timezone.now() - datetime.timedelta(hours=2)
+    return (
+        PurchaseRequest.objects.filter(
+            user_id=tg_id, status="pending", created_at__gte=since,
+        ).exclude(receipt_file_id="")
+        .select_related("user").order_by("-id").first()
+    )
+
+
 def _receipt_file_id(message) -> str | None:
     """Largest photo size, or an image/PDF document (Telegram «send as file»)."""
     if message.photo:
@@ -503,86 +521,139 @@ def _receipt_file_id(message) -> str | None:
     return None
 
 
-async def receipt_photo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A photo/image-doc sent in private WHILE a purchase is awaiting its receipt is
-    treated as that receipt. Otherwise ignored (so ordinary photos aren't captured)."""
-    message = update.effective_message
-    if message is None or update.effective_user is None:
-        return
-    file_id = _receipt_file_id(message)
-    if not file_id:
-        return
-    req_id = context.user_data.get(_AWAIT_RECEIPT_KEY)
-    if req_id is None:
-        req_id = await run_db(_recent_awaiting_req_id_sync, update.effective_user.id)
-    if req_id is None:
-        return
-    user, req = await run_db(_attach_sync, update.effective_user, req_id, file_id)
-    context.user_data.pop(_AWAIT_RECEIPT_KEY, None)
-    if req is None:
-        await message.reply_text("این درخواست دیگه معتبر نیست. از منو دوباره «خرید» رو بزن.")
-        return
-    await message.reply_text(
-        "✅ رسیدت دریافت شد و برای تأیید ارسال شد. به‌محض تأیید، موجودی اضافه می‌شه. 🙏"
-    )
-    # forward the receipt to the owner with review actions
-    base_caption = (
+def _review_caption(user, req) -> str:
+    return (
         f"🧾 <b>درخواست خرید جدید</b>\n"
         f"👤 {display_name(user)} (<code>{user.id}</code>)\n"
         f"🛒 {purchase.request_summary(req)}\n"
         f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>"
     )
-    kb = InlineKeyboardMarkup([
+
+
+def _review_keyboard(user, req) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
         [btn("تأیید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"buyok:{req.id}"),
          btn("رد", emoji_key="btn_cancel", style=DANGER, callback_data=f"buyno:{req.id}")],
         [btn("بلاک رسید", emoji_key="btn_cancel", style=DANGER, callback_data=f"buyblk:{user.id}"),
          btn("آنبلاک", emoji_key="btn_confirm", style=NAV, callback_data=f"buyunblk:{user.id}")],
         [btn("مدیریت کاربر", emoji_key="btn_profile", style=ADMIN, callback_data=f"buymgr:{user.id}")],
     ])
-    as_doc = bool(message.document) and not message.photo
 
-    async def _forward_receipt(chat_id, caption, markup=None):
-        if as_doc:
-            return await context.bot.send_document(
-                chat_id=chat_id, document=file_id, caption=caption, parse_mode="HTML", reply_markup=markup,
-            )
-        return await context.bot.send_photo(
-            chat_id=chat_id, photo=file_id, caption=caption, parse_mode="HTML", reply_markup=markup,
+
+async def _forward_receipt_media(bot, chat_id, file_id: str, as_doc: bool, caption: str, markup=None):
+    if as_doc:
+        return await bot.send_document(
+            chat_id=chat_id, document=file_id, caption=caption, parse_mode="HTML", reply_markup=markup,
         )
+    return await bot.send_photo(
+        chat_id=chat_id, photo=file_id, caption=caption, parse_mode="HTML", reply_markup=markup,
+    )
 
-    # Receipt with approve/reject buttons ALWAYS goes to the owner's private chat
-    # (owner request: confirm inside the bot, not in the ops group).
+
+async def deliver_receipt_review(
+    bot, user, req, file_id: str, as_doc: bool = False, *, queue_retry: bool = True,
+) -> bool:
+    """Send the receipt to the owner (with approve/reject) and an info copy to ops/channel.
+    Returns True when the owner got the reviewable message. Never raises.
+    `queue_retry=False` for the outbox worker so a failed retry doesn't re-enqueue forever."""
+    import logging
+
+    from game import botconfig, ops_hub, outbox
+
+    base_caption = _review_caption(user, req)
+    kb = _review_keyboard(user, req)
+    owner_ok = False
     try:
-        await _forward_receipt(OWNER_TELEGRAM_ID, base_caption, kb)
-    except Exception:  # noqa: BLE001 — never fail the user's flow over a delivery hiccup
-        import logging
+        await _forward_receipt_media(bot, OWNER_TELEGRAM_ID, file_id, as_doc, base_caption, kb)
+        owner_ok = True
+    except Exception:  # noqa: BLE001 — queue a retry; the order is already pending
+        logging.getLogger(__name__).exception(
+            "purchase receipt could not be delivered to the owner (request %s)", req.id,
+        )
+        if queue_retry:
+            try:
+                await run_db(outbox.push, "receipt_review", {
+                    "req_id": int(req.id), "user_id": int(user.id),
+                    "file_id": file_id, "as_doc": bool(as_doc),
+                })
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).exception(
+                    "could not queue receipt_review outbox for request %s", req.id,
+                )
 
-        logging.exception("purchase receipt could not be delivered to the owner (request %s)", req.id)
-
-    # Informational copy (no buttons): ops hub «purchases» topic first, else buy_channel.
     status_caption = base_caption + "\n\n⏳ <b>وضعیت: در حال انتظار</b>"
-    from game import botconfig, ops_hub
-
     posted_ops = False
     try:
         if as_doc:
-            posted_ops = await ops_hub.send_document(
-                context.bot, "purchases", file_id, caption=status_caption,
-            )
+            posted_ops = await ops_hub.send_document(bot, "purchases", file_id, caption=status_caption)
         else:
-            posted_ops = await ops_hub.send_photo(
-                context.bot, "purchases", file_id, caption=status_caption,
-            )
+            posted_ops = await ops_hub.send_photo(bot, "purchases", file_id, caption=status_caption)
     except Exception:  # noqa: BLE001
         posted_ops = False
 
     channel_id = botconfig.get_buy_channel_id()
     if channel_id and not posted_ops:
         try:
-            msg = await _forward_receipt(channel_id, status_caption)
+            msg = await _forward_receipt_media(bot, channel_id, file_id, as_doc, status_caption)
             await run_db(purchase.set_channel_message, req.id, channel_id, msg.message_id)
         except Exception:  # noqa: BLE001 — a channel delivery hiccup must not break the flow
             pass
+    return owner_ok
+
+
+async def receipt_photo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A photo/image-doc sent in private WHILE a purchase is awaiting its receipt is
+    treated as that receipt. Otherwise ignored (so ordinary photos aren't captured).
+
+    Owner delivery is the critical path: a NetworkError on the player's «رسید دریافت شد»
+    reply must never skip the approve/reject forward (that left orphan pending rows)."""
+    import logging
+
+    message = update.effective_message
+    if message is None or update.effective_user is None:
+        return
+    file_id = _receipt_file_id(message)
+    if not file_id:
+        return
+    as_doc = bool(message.document) and not message.photo
+    req_id = context.user_data.get(_AWAIT_RECEIPT_KEY)
+    if req_id is None:
+        req_id = await run_db(_recent_awaiting_req_id_sync, update.effective_user.id)
+    if req_id is None:
+        # Player resends after a blip: receipt already pending — re-ping owner, reassure them.
+        pending = await run_db(_recent_pending_req_sync, update.effective_user.id)
+        if pending is None:
+            return
+        await deliver_receipt_review(
+            context.bot, pending.user, pending, pending.receipt_file_id or file_id, as_doc,
+        )
+        try:
+            await message.reply_text(
+                "✅ رسیدت از قبل دریافت شده و برای تأیید ارسال شده. اگه هنوز فعال نشده، چند دقیقه صبر کن."
+            )
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("pending-receipt reassure reply failed req=%s", pending.id)
+        return
+
+    user, req = await run_db(_attach_sync, update.effective_user, req_id, file_id)
+    context.user_data.pop(_AWAIT_RECEIPT_KEY, None)
+    if req is None:
+        try:
+            await message.reply_text("این درخواست دیگه معتبر نیست. از منو دوباره «خرید» رو بزن.")
+        except Exception:  # noqa: BLE001
+            pass
+        return
+
+    # Owner first — then the player. A ConnectError on reply used to abort before forward.
+    await deliver_receipt_review(context.bot, user, req, file_id, as_doc)
+    try:
+        await message.reply_text(
+            "✅ رسیدت دریافت شد و برای تأیید ارسال شد. به‌محض تأیید، موجودی اضافه می‌شه. 🙏"
+        )
+    except Exception:  # noqa: BLE001 — order is pending and owner was (or will be) notified
+        logging.getLogger(__name__).exception(
+            "receipt confirm reply failed for request %s (owner delivery still attempted)", req.id,
+        )
 
 
 # ── owner: review actions ─────────────────────────────────────────────────────
