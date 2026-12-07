@@ -421,25 +421,31 @@ body.sp-lite .sp-cell::after { display: none; }
 .sp-lie.used, .sp-lie:disabled { opacity: .4; }
 .sp-field { width: min(94%, clamp(176px, calc(100dvh - 520px), 350px)); }
 
-/* spectator cheer / roast pad */
+/* spectator count + floating react FAB (always reachable, even mid-animation) */
 .sp-watch-badge { min-height: 16px; text-align: center; font-size: 12.5px; color: #9fe3ff; margin: -4px 0 6px; }
-.sp-crowd { margin: 8px 0; padding: 10px; border-radius: 16px; background: rgba(255, 255, 255, .06); }
-.sp-crowd > .sp-why { margin: 6px 0 4px; font-size: 12px; color: #b5c3de; }
-.sp-cheers { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.sp-cheer { width: 42px; height: 42px; border-radius: 12px; border: 1.5px solid rgba(255, 255, 255, .18);
-  background: rgba(255, 255, 255, .08); font-size: 22px; line-height: 1; padding: 0; }
-.sp-cheer.roast { border-color: rgba(255, 100, 80, .35); background: rgba(255, 80, 60, .12); }
+.sp-react-fab {
+  position: fixed; z-index: 80; right: max(14px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom)); width: 54px; height: 54px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .28); background: rgba(18, 32, 72, .92); color: #fff;
+  font-size: 26px; line-height: 1; padding: 0; box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+}
+.sp-react-fab:active { transform: scale(.94); }
+.sp-react-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.sp-cheer { width: 100%; aspect-ratio: 1; border-radius: 14px; border: 1.5px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .08); font-size: 26px; line-height: 1; padding: 0; }
 .sp-cheer:active { transform: scale(.92); }
-.sp-roast-who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 8px; }
-.sp-roast-pick { font-size: 12px; padding: 8px 6px; }
-.sp-roast-pick.on { border-color: #ff6b93; box-shadow: 0 0 0 2px rgba(255, 107, 147, .45); }
+.sp-react-sides { display: grid; gap: 10px; }
+.sp-react-side { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; font-size: 15px; }
+.sp-react-side .g { font-size: 24px; }
 .sp-cheer-fly { position: absolute; z-index: 20; left: 50%; top: 12%; transform: translateX(-50%);
-  padding: 6px 10px; border-radius: 999px; background: rgba(12, 24, 58, .82); color: #fff; font-size: 14px;
-  pointer-events: none; animation: sp-cheer-up .9s ease-out forwards; white-space: nowrap; }
-.sp-cheer-fly.roast { background: rgba(90, 20, 30, .88); color: #ffb4a2; }
+  padding: 8px 12px; border-radius: 999px; background: rgba(12, 24, 58, .88); color: #fff; font-size: 15px;
+  pointer-events: none; animation: sp-cheer-up 4.2s ease-out forwards; white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.sp-cheer-fly.roast { background: rgba(90, 20, 30, .9); color: #ffb4a2; }
 @keyframes sp-cheer-up {
-  0% { opacity: 0; transform: translate(-50%, 12px) scale(.8); }
-  20% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
-  100% { opacity: 0; transform: translate(-50%, -36px) scale(1); }
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(.85); }
+  8% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  75% { opacity: 1; transform: translate(-50%, -10px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(1); }
 }
 .sp-who, .sp-end-art, .sp-stage, .sp-arena { position: relative; }

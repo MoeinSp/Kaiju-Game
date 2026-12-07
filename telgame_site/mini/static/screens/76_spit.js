@@ -310,8 +310,8 @@
     title: "تف‌بازی", tab: "battle", skeleton: "detail",
     render: function (root, params, ctx) {
       var path = "spit/match/" + params.id + "/";
-      var S = null, G = null, shown = 0, playing = false, queued = null, polling = false, sending = false;
-      var until = 0, choice = {}, choiceFor = 0, heard = [0, 0], heardCheerT = 0, roastSide = 0, started = Date.now(), endedAt = 0, finaleDone = false, tab = "foe", warned = 0, acts = 0, whole = 0, topFor = "", endHtml = "";
+      var S = null, G = null, shown = 0, playing = false, queued = null, polling = false, sending = false, cheering = false;
+      var until = 0, choice = {}, choiceFor = 0, heard = [0, 0], heardCheerT = 0, started = Date.now(), endedAt = 0, finaleDone = false, tab = "foe", warned = 0, acts = 0, whole = 0, topFor = "", endHtml = "";
 
       function spectating() { return S && S.me == null; }
       function me() { return S.me == null ? 0 : S.me; }
@@ -357,13 +357,25 @@
       }
       function gone(text) {
         endedAt = 1; ctx.actions("");
+        clearReactFab();
         table(false);
         root.innerHTML = K.state("drop", "این بازی بسته شد", text, '<button class="btn primary mt" data-act="home">برگشت به تف‌بازی</button>');
       }
 
-      /* A new answer from the server. While a round is being played it waits its turn. */
+      /* A new answer from the server. While a round is being played it waits its turn —
+         but cheer / watcher updates still land so reacts work during the spit animation. */
       function take(m) {
-        if (playing) { queued = m; return; }
+        if (playing) {
+          if (S && m && m.id === S.id) {
+            S.cheers = m.cheers || S.cheers;
+            S.watchers = m.watchers;
+            if ((m.rev || 0) > (S.rev || 0)) S.rev = m.rev;
+            syncUntil(m);
+            showCheers();
+          }
+          queued = m;
+          return;
+        }
         // an answer that left the server before one we already have (a slow poll) is dropped
         if (S && m.id === S.id && (m.rev || 0) < (S.rev || 0)) return;
         // most polls bring nothing new: then only the clock moves. Re-drawing the field and the
@@ -437,8 +449,8 @@
           '<span class="sp-tg">' + TARGET[1] + "</span></div>" +
           '<h2 class="sp-t">👁 داری تماشا می‌کنی</h2><p>بازیکن‌ها هنوز وارد نشدن. وقتی بازی شروع بشه همین‌جا می‌بینی.</p>' +
           '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + fmtClock(left) + "</b></p>" +
-          cheerPadHtml() +
           '<button class="btn block mt" data-act="home">برگشت</button></div>';
+        ensureReactFab();
       }
       var hinted = 0;
       function hint() {
@@ -460,19 +472,26 @@
 
       // ── the parts the games share ──
       var SCORE = { hide: "hearts", far: "pts", luck: "gauge" };
+      function whoName(i) {
+        var w = S.who[i] || {};
+        if (!spectating() && i === S.me) return "تو";
+        return w.lab || w.name || ("بازیکن " + (i + 1));
+      }
+      function whoLabel(i) { return K.esc(whoName(i)); }
       function hudSide(i) {
         var w = S.who[i], mine = !spectating() && i === S.me, kind = SCORE[S.game];
         return '<div class="sp-p ' + (mine ? "mine" : "foe") + '" data-p="' + i + '">' + face(w) + '<i class="sp-ok">' + K.ic("check") + "</i>" +
-          '<div><b class="cut">' + K.esc(w.name) + '</b><small class="cut">' + (mine ? "تو" : K.esc(w.lab)) + '</small><span class="sp-' + kind + '" data-' + kind + '="' + i + '"></span></div></div>';
+          '<div><b class="cut">' + whoLabel(i) + '</b><span class="sp-' + kind + '" data-' + kind + '="' + i + '"></span></div></div>';
       }
       function build() {
         table(true); root.className = "sp sp-match-root";
         root.innerHTML = '<div class="sp-match ' + S.game + '"><div class="sp-hud">' + hudSide(me()) +
           '<div class="sp-time" id="sp-time"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27"/><circle class="v" id="sp-ring" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="100 100"/></svg><b id="sp-clock"></b><small id="sp-round"></small></div>' +
-          hudSide(foe()) + '</div><div class="sp-watch-badge" id="sp-watch-n">' + (S.watchers ? ("👁 " + K.n(S.watchers)) : "") + "</div>" +
+          hudSide(foe()) + '</div><div class="sp-watch-badge" id="sp-watch-n">' + (S.watchers ? ("👁 تماشاگر: " + Number(S.watchers)) : "") + "</div>" +
           SHELL[S.game]() +
           '<div class="sp-news" id="sp-news" role="status" aria-live="polite"></div><div class="sp-ctl" id="sp-ctl"></div></div>';
         choice = {}; choiceFor = 0; topFor = ""; endHtml = "";
+        ensureReactFab();
       }
       function arena() { return q("#sp-stage") || q("#sp-arena"); }
       /* «راهنما» and «ول کردن» live in the app's top bar, so the match keeps its height. */
@@ -490,7 +509,7 @@
         snd("drum"); K.haptic("ok");
         if (reduced) return;
         var el = document.createElement("div");
-        function half(i, cls) { var w = S.who[i]; return '<div class="half ' + cls + '">' + face(w) + "<span><b class=\"cut\">" + K.esc(w.name) + '</b><small class="cut">' + (i === S.me ? "تو" : K.esc(w.lab)) + "</small></span></div>"; }
+        function half(i, cls) { return '<div class="half ' + cls + '">' + face(S.who[i]) + "<span><b class=\"cut\">" + whoLabel(i) + "</b></span></div>"; }
         el.className = "sp-vs " + S.game;
         el.innerHTML = Art.scene(S.game) + half(foe(), "foe") + half(me(), "mine") + '<i class="vs"><b>VS</b></i><em>' + K.esc(G.title) + "</em>";
         el.onclick = function () { el.remove(); };
@@ -534,7 +553,7 @@
         if (left <= 10 && left > 0 && warned !== left && !S.ready[me()] && !playing) { warned = left; snd("drip"); if (left === 10) { var k = q(".kj.me"); if (k) mood(k, "scared"); } }
         if (!left) poll();
       }
-      function rivalLine() { return line("rival", S.id + S.round).replace("{a}", K.esc(S.who[foe()].name)); }
+      function rivalLine() { return line("rival", S.id + S.round).replace("{a}", whoLabel(foe())); }
       function listen() {
         (S.emotes || []).forEach(function (e, i) {
           if (!e || e[1] <= heard[i]) return;
@@ -554,25 +573,77 @@
           (done ? K.ic("check") + "ثبت شد" : K.ic("drop", "f") + label) + "</button>" + (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + "</div>" +
           '<p class="sp-why">' + (done ? rivalLine() : S.ready[foe()] ? line("hurry", S.id + S.round) : why || "") + "</p>";
       }
-      function cheerPadHtml() {
-        var cheers = (META && META.cheers) || {}, boost = (META && META.cheer_boost) || [], roast = (META && META.cheer_roast) || [];
-        var nWatch = S && S.watchers ? S.watchers : 0;
-        var who = (S && S.who) || [{ lab: "بازیکن ۱" }, { lab: "بازیکن ۲" }];
-        function row(keys, roastMode) {
-          return '<div class="sp-cheers">' + keys.map(function (k) {
-            return '<button type="button" class="sp-cheer' + (roastMode ? " roast" : "") + '" data-act="cheer" data-key="' + k + '"' +
-              (roastMode ? ' data-roast="1"' : "") + ' aria-label="' + k + '">' + (cheers[k] || "?") + "</button>";
-          }).join("") + "</div>";
+      function clearReactFab() {
+        var fab = document.getElementById("sp-react-fab");
+        if (fab) fab.remove();
+      }
+      function ensureReactFab() {
+        if (!spectating() || !S || (S.status !== "live" && S.status !== "done")) {
+          clearReactFab();
+          return;
         }
-        return '<div class="sp-crowd">' +
-          (nWatch ? '<p class="sp-why">👁 تماشاگر: <b>' + K.n(nWatch) + "</b></p>" : "") +
-          '<p class="sp-why">تشویق</p>' + row(boost, false) +
-          '<p class="sp-why">تخریب — کی؟</p>' +
-          '<div class="sp-roast-who">' +
-            '<button type="button" class="btn sp-roast-pick' + (roastSide === 0 ? " on" : "") + '" data-act="roast_side" data-side="0">' + K.esc((who[0] && who[0].lab) || "بازیکن ۱") + "</button>" +
-            '<button type="button" class="btn sp-roast-pick' + (roastSide === 1 ? " on" : "") + '" data-act="roast_side" data-side="1">' + K.esc((who[1] && who[1].lab) || "بازیکن ۲") + "</button>" +
-          "</div>" + row(roast, true) +
-          "</div>";
+        var fab = document.getElementById("sp-react-fab");
+        if (fab) return;
+        fab = document.createElement("button");
+        fab.id = "sp-react-fab";
+        fab.type = "button";
+        fab.className = "sp-react-fab";
+        fab.setAttribute("aria-label", "ایموجی");
+        fab.textContent = "😍";
+        fab.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openReactFlow();
+        });
+        document.body.appendChild(fab);
+      }
+      function openReactFlow() {
+        if (!spectating() || !S) return;
+        var cheers = (META && META.cheers) || {};
+        var keys = Object.keys(cheers);
+        if (!keys.length) return;
+        var box = K.sheet('<div class="grab"></div><div class="pad"><div class="sp-react-grid">' +
+          keys.map(function (k) {
+            return '<button type="button" class="sp-cheer" data-act="pick_emoji" data-key="' + k + '">' + cheers[k] + "</button>";
+          }).join("") + "</div></div>");
+        K.on(box, "pick_emoji", function (el) {
+          var key = el.getAttribute("data-key");
+          K.closeSheet();
+          K.after(50, function () { if (ctx.alive()) pickReactSide(key); });
+        });
+      }
+      function pickReactSide(key) {
+        if (!S || !S.who) return;
+        var glyph = ((META && META.cheers) || {})[key] || "👏";
+        var box = K.sheet('<div class="grab"></div><div class="pad"><div class="sp-react-sides">' +
+          '<button type="button" class="btn sp-react-side" data-act="send_react" data-side="0"><span class="g">' + glyph + "</span><b>" + whoLabel(0) + "</b></button>" +
+          '<button type="button" class="btn sp-react-side" data-act="send_react" data-side="1"><span class="g">' + glyph + "</span><b>" + whoLabel(1) + "</b></button>" +
+          "</div></div>");
+        K.on(box, "send_react", function (el) {
+          var side = Number(el.getAttribute("data-side"));
+          K.closeSheet();
+          sendReact(key, side);
+        });
+      }
+      function sendReact(key, side) {
+        if (cheering || !S) return;
+        cheering = true;
+        K.api.post("spit/cheer/", { id: S.id, key: key, side: side }).then(function (d) {
+          cheering = false;
+          if (!ctx.alive() || !d || !d.match) return;
+          if (playing && S && d.match.id === S.id) {
+            S.cheers = d.match.cheers || S.cheers;
+            S.watchers = d.match.watchers;
+            if ((d.match.rev || 0) > (S.rev || 0)) S.rev = d.match.rev;
+            showCheers();
+            queued = d.match;
+          } else {
+            take(d.match);
+          }
+        }, function (err) {
+          cheering = false;
+          if (err && err.message) K.toast(err.message, "err");
+        });
       }
       function showCheers() {
         var list = (S && S.cheers) || [];
@@ -587,18 +658,18 @@
           bubble.className = "sp-cheer-fly" + (c.roast ? " roast" : "");
           bubble.textContent = (c.glyph || "👏") + (c.name ? " " + c.name : "");
           host.appendChild(bubble);
-          setTimeout(function () { if (bubble.parentNode) bubble.parentNode.removeChild(bubble); }, 1800);
+          setTimeout(function () { if (bubble.parentNode) bubble.parentNode.removeChild(bubble); }, 4500);
           if (c.roast) { K.haptic("hit"); snd("sad"); }
           else { K.haptic("ok"); snd("blab"); }
         });
         var badge = q("#sp-watch-n");
-        if (badge) badge.textContent = S.watchers ? ("👁 " + K.n(S.watchers)) : "";
+        if (badge) badge.textContent = S.watchers ? ("👁 تماشاگر: " + Number(S.watchers)) : "";
+        ensureReactFab();
       }
       function drawControls() {
+        ensureReactFab();
         if (spectating()) {
-          q("#sp-ctl").innerHTML = '<div class="sp-row"><p class="sp-why">👁 داری تماشا می‌کنی</p></div>' +
-            cheerPadHtml() +
-            '<div class="sp-go"><button class="btn lg" data-act="home">برگشت</button></div>';
+          q("#sp-ctl").innerHTML = '<div class="sp-go"><button class="btn lg" data-act="home">برگشت</button></div>';
           if (S.game === "luck") drawBoxes();
           return;
         }
@@ -665,7 +736,7 @@
       }
       function hideTab(name) {
         Array.prototype.forEach.call(root.querySelectorAll(".sp-yard .sp-who"), function (b) { b.classList.toggle("on", b.dataset.tab === name); });
-        q("#sp-side").textContent = name === "me" ? "زمین تو" : "زمین " + S.who[foe()].name;
+        q("#sp-side").textContent = name === "me" ? "زمین تو" : "زمین " + whoName(foe());
       }
       function drawHide() {
         var view = S.view, over = S.status === "done", mineOn = tab === "me", i = mineOn ? me() : foe(), can = !locked();
@@ -775,7 +846,7 @@
           ? '<button class="sp-w btn-w' + (choice.wind ? " on" : "") + (s.wind ? "" : " used") + '" data-act="wind"' + (s.wind && !locked() ? "" : " disabled") +
             ' aria-label="باد مخالف" aria-pressed="' + !!choice.wind + '">' + K.ic("wind") + "<small>باد</small></button>"
           : '<span class="sp-w' + (s.wind ? "" : " used") + '">' + K.ic("wind") + "</span>";
-        return '<div><small class="cut">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + '</small><span class="sp-nums">' + out + "</span>" + wind + "</div>";
+        return '<div><small class="cut">' + whoLabel(i) + '</small><span class="sp-nums">' + out + "</span>" + wind + "</div>";
       }
       function drawFar() {
         var view = S.view, over = S.status === "done";
@@ -920,7 +991,7 @@
         boxes.innerHTML = row.inside.map(function (g, j) {
           var n = j + 1, tags = [0, 1].filter(function (i) { return row.box[i] === n; });
           return '<span class="sp-box' + (tags.length ? " picked" : " not") + '" data-n="' + n + '">' + boxArt(n) + '<span class="in">' + gadget(g) + '</span><b class="num">' + n + "</b>" +
-            tags.map(function (i) { return '<em class="cut ' + (i === S.me ? "" : "foe") + '">' + (i === S.me ? "تو" : K.esc(S.who[i].name)) + "</em>"; }).join("") + "</span>";
+            tags.map(function (i) { return '<em class="cut ' + (i === S.me ? "" : "foe") + '">' + whoLabel(i) + "</em>"; }).join("") + "</span>";
         }).join("");
         function box(n) { return boxes.querySelector('[data-n="' + n + '"]'); }
         function ok() { return ctx.alive() && host.isConnected; }
@@ -1110,33 +1181,10 @@
       }
 
       // ── taps ──
-      K.on(root, "home", function () { K.replace("spit"); });
+      K.on(root, "home", function () { clearReactFab(); K.replace("spit"); });
       K.on(root, "send", function () { sendLink(S.id); });
-      K.on(root, "cancel", function (el) { K.api.post("spit/leave/", { id: S.id }, el).then(function () { K.replace("spit"); }, function () {}); });
-      K.on(root, "solo", function (el) { K.api.post("spit/solo/", { game: S.game }, el).then(function (d) { K.replace("spit_match", { id: d.match.id }); }, function () {}); });
-      K.on(root, "roast_side", function (el) {
-        roastSide = Number(el.getAttribute("data-side")) || 0;
-        if (spectating()) drawControls();
-        else if (q(".sp-crowd")) {
-          Array.prototype.forEach.call(root.querySelectorAll(".sp-roast-pick"), function (b) {
-            b.classList.toggle("on", Number(b.getAttribute("data-side")) === roastSide);
-          });
-        }
-      });
-      K.on(root, "cheer", function (el) {
-        if (sending) return;
-        var key = el.getAttribute("data-key") || "";
-        var body = { id: S.id, key: key };
-        if (el.getAttribute("data-roast")) body.side = roastSide;
-        sending = true;
-        K.api.post("spit/cheer/", body, el).then(function (d) {
-          sending = false;
-          if (ctx.alive()) take(d.match);
-        }, function (err) {
-          sending = false;
-          if (err && err.message) K.toast(err.message, "err");
-        });
-      });
+      K.on(root, "cancel", function (el) { K.api.post("spit/leave/", { id: S.id }, el).then(function () { clearReactFab(); K.replace("spit"); }, function () {}); });
+      K.on(root, "solo", function (el) { K.api.post("spit/solo/", { game: S.game }, el).then(function (d) { clearReactFab(); K.replace("spit_match", { id: d.match.id }); }, function () {}); });
       function giveUp() {
         K.confirm({ title: "بازی رو ول می‌کنی؟", text: "حریفت برنده می‌شه.", ok: "آره، ول می‌کنم", cancel: "می‌مونم", danger: true, icon: "flag" }).then(function (yes) {
           if (yes && ctx.alive() && S.status === "live") act("leave", { id: S.id });
@@ -1240,7 +1288,7 @@
         take(d.match);
         K.every(POLL, function () { if (!S || S.solo) return; if (endedAt && (Date.now() - endedAt) % POLL_AFTER > POLL) return; poll(); });
         K.every(250, function () {
-          if (!ctx.alive() || !S || playing) return;
+          if (!ctx.alive() || !S) return;
           if (S.wait || (S.status === "live" && S.wait) || q("#sp-arrive")) tickArrive();
           else if (S.view) tick();
         });

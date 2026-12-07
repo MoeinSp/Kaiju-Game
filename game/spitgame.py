@@ -566,25 +566,21 @@ def watch(match_id: int, user: User) -> dict:
 
 @transaction.atomic
 def cheer(match_id: int, user: User, key: str, side: int | None = None) -> dict:
-    """A spectator (or player) taps an emoji react. Roast keys must name a side (0/1)."""
+    """Spectator emoji react aimed at one side (0/1)."""
     if key not in spit_texts.CHEERS:
-        raise GameError("این تشویق رو نداریم.")
-    roast = key in spit_texts.CHEER_ROAST
-    if roast:
-        if side not in (0, 1):
-            raise GameError("بگو کدوم طرف رو می‌خوای تخریب کنی.")
-    else:
-        side = None
+        raise GameError("این ایموجی رو نداریم.")
+    if side not in (0, 1):
+        raise GameError("بگو برای کدوم طرفه.")
     m = _locked(match_id)
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
-        raise GameError("الان بازی‌ای برای تشویق نیست.")
-    if roast and m.solo and side == 1:
+        raise GameError("الان بازی‌ای برای واکنش نیست.")
+    if m.solo and side == 1:
         raise GameError("روی حریف تمرینی ول کن!")
     now = timezone.now().timestamp()
     last = (m.state.get("cheer_at") or {}) if isinstance(m.state.get("cheer_at"), dict) else {}
     prev = last.get(str(user.id))
     if prev and now - float(prev) < CHEER_GAP:
-        raise GameError("یه نفس بگیر، بعد دوباره تشویق کن.")
+        raise GameError("یه نفس بگیر، بعد دوباره بزن.")
     watchers = m.state.setdefault("watch", {})
     if not isinstance(watchers, dict):
         watchers = {}
@@ -602,10 +598,9 @@ def cheer(match_id: int, user: User, key: str, side: int | None = None) -> dict:
     if not isinstance(cheers, list):
         cheers = []
         m.state["cheers"] = cheers
-    row = {"u": user.id, "n": lab_plain(user)[:18], "e": key, "t": round(now, 1)}
-    if side is not None:
-        row["s"] = side
-    cheers.append(row)
+    cheers.append({
+        "u": user.id, "n": lab_plain(user)[:18], "e": key, "t": round(now, 1), "s": side,
+    })
     m.state["cheers"] = cheers[-CHEER_KEEP:]
     m.rev += 1
     m.save(update_fields=["state", "rev"])
@@ -873,15 +868,16 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
     if m.status not in (SpitMatch.LIVE, SpitMatch.DONE) or not m.state.get("kaiju"):
         return out
     rules, over, me = GAMES[m.game], m.status == SpitMatch.DONE, out["me"]
-    names = [k["name"] for k in m.state["kaiju"]]
-    view = rules.view(m.state, me, over)
+    # Display name everywhere = lab (not the kaiju species). Art still uses el/pic from kaiju.
     labs = [lab_plain(m.a), "حریف تمرینی" if m.solo else lab_plain(m.b)]
+    names = labs
+    view = rules.view(m.state, me, over)
     for row, say in zip(view["log"], spit_texts.match_lines(m.game, m.id, view["log"], names, view["rounds"])):
         row["say"] = say
     cheers = m.state.get("cheers") if isinstance(m.state.get("cheers"), list) else []
     out.update({
         "round": min(len(view["log"]) + 1, view["rounds"]), "view": view,
-        "who": [{"name": k["name"], "el": k["el"], "lab": lab, "pic": k.get("pic")} for k, lab in zip(m.state["kaiju"], labs)],
+        "who": [{"name": lab, "el": k["el"], "lab": lab, "pic": k.get("pic")} for k, lab in zip(m.state["kaiju"], labs)],
         "ready": [bool(p and p.get("ok")) for p in m.state["pick"]],
         "emotes": m.state.get("emotes") or [None, None],
         "watchers": len(_watchers(m.state)),

@@ -118,7 +118,8 @@ def _clues(log: list[dict], side: int) -> str:
 
 
 def _player(snap: dict, users, i: int) -> str:
-    return f"<b>{html.escape(snap['who'][i]['name'])}</b>\n{lab_mention(users[i])}"
+    """Lab name only (kaiju species stays off the spit cards)."""
+    return lab_mention(users[i])
 
 
 def _last_round(snap: dict) -> list[str]:

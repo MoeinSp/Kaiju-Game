@@ -139,15 +139,11 @@ def emote(request, user, data):
 
 @endpoint("POST", track=False)
 def cheer(request, user, data):
-    """Spectator (or player) emoji react — roast keys need `side` 0/1."""
+    """Spectator emoji react aimed at one side (0/1)."""
     key = need_str(data, "key", choices=spit_texts.CHEERS)
-    side = data.get("side")
-    if side is not None and side != "":
-        side = need_int(data, "side")
-        if side not in (0, 1):
-            raise GameError("طرف نامعتبره.")
-    else:
-        side = None
+    side = need_int(data, "side")
+    if side not in (0, 1):
+        raise GameError("طرف نامعتبره.")
     spitgame.cheer(need_int(data, "id"), user, key, side)
     return _snap(spitgame.look(need_int(data, "id"), user.id), user)
 
