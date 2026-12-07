@@ -57,12 +57,13 @@ class OpponentUnavailableError(GameError):
     than dead-ending, so a found opponent never leaves the player stuck."""
 
 
-def attack_power(user: User) -> int:
+def attack_power(user: User, vs_cup=None) -> int:
     """The attacker's power as every arena card shows it: the active creature with an armed
-    «سرم خشم» counted (attack() spends it on the fight)."""
+    «سرم خشم» counted (attack() spends it on the fight). Pass `vs_cup` so a 4000+ target
+    does not inflate the preview with rage that will not apply."""
     from game import serums
 
-    return round(active_power(user) * serums.peek(user, "rage"))
+    return round(active_power(user) * serums.peek(user, "rage", vs_cup=vs_cup))
 
 
 def active_power(user: User) -> int:
@@ -285,10 +286,8 @@ def cup_delta(attacker: User, defender_cup: int, won: bool, attacker_power: int)
     """Cup swing for one raid. Beating someone rated above you pays more than
     beating someone below; losing to someone below you costs more than losing to
     someone above. Gains are damped once the attacker is already above the cup
-    their power deserves. A loss with a kaiju far below the attacker's own strongest is
-    worth 0 (game/fairplay.py): nobody drops cups on purpose, nobody is fed cups."""
-    if not won and fairplay.is_weak_fighter(attacker, attacker_power):
-        return 0
+    their power deserves. Losses always move cups (no weak-fighter exemption) —
+    otherwise a lucky climb stuck players above the bracket they can hold."""
     gap = defender_cup - attacker.cup
     softcap = constants.ARENA_CUP_SOFTCAP
 
@@ -529,7 +528,7 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool
     attacker_creature = Creature.objects.filter(owner=attacker, is_active=True).first()
     if attacker_creature is None:
         raise GameError("اول یه موجود فعال انتخاب کن.")
-    best = fairplay.account_power(attacker)   # also what cup_delta's weak-loss rule reads
+    best = fairplay.account_power(attacker)   # matchmaking / 60% fair-target checks
 
     defense_note = ""
     if opponent["is_fake"]:
@@ -574,7 +573,7 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool
     from game import serums
 
     touch_arena_activity(attacker)  # saved with attacker_fields below
-    rage = serums.take(attacker, "rage")
+    rage = serums.take(attacker, "rage", vs_cup=opponent.get("cup"))
     shell = serums.take(defender_user, "shell") if defender_user is not None else 1.0
     power_a = round(creature_power(attacker_creature, get_equipped_items(attacker_creature)) * rage) if rage > 1 else None
     # a bot fights with exactly the power its card showed (the stand-in creature built
@@ -739,7 +738,7 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool
         "league_name": league["name"],
         "league_emoji": league["emoji"],
         "cup_delta": delta,
-        "weak_loss": bool(award_cup and not won and delta == 0),   # too weak a fighter: cup untouched
+        "weak_loss": False,  # kept for API compat; cup losses are never skipped now
         "sa": sa,
         "sb": sb,
         "attacker_creature_name": sa["name"],

@@ -255,46 +255,35 @@ def check_newcomer():
 
 
 def check_weak_loss():
+    """Losses always move cups — the old weak-fighter exemption was removed so climbers
+    can fall back into a fair bracket instead of getting stuck."""
     _clear()
     me = _user()
     c = _kaiju(me, 2999)
     _kaiju(me, 5000, active=False)
     Team.objects.create(owner=me, slot1=c)
-    # a bot: lost, nothing moves
     res = arena.attack(me, _bot(12000))
     me.refresh_from_db()
-    assert (res["won"], res["cup_delta"], res["weak_loss"], me.cup) == (False, 0, True, CUP)
-    # a real player: their cup doesn't rise either, and they still get the short shield
+    assert not res["won"] and res["cup_delta"] < 0 and not res["weak_loss"]
+    assert me.cup == CUP + res["cup_delta"]
     foe = _player(9000)
+    before = foe.cup
     res = arena.attack(me, _opp(foe))
     foe.refresh_from_db()
-    assert (res["cup_delta"], res["defense"]["cup_change"], foe.cup) == (0, 0, CUP)
+    assert res["cup_delta"] < 0
+    assert foe.cup == before + res["defense"]["cup_change"]
     assert arena.is_shielded(foe)
-    assert AttackLog.objects.filter(attacker=me, cup_delta=0, attacker_won=False).count() == 2
-    # a WIN with a weak fighter pays as before
+    # a WIN with a weak fighter still pays
     res = arena.attack(me, _bot(10))
     assert res["won"] and res["cup_delta"] > 0 and not res["weak_loss"]
-    # exactly 60%: a normal loss
-    for power, weak in ((2999, True), (3000, False), (5000, False)):
+    for power in (2999, 3000, 5000):
         c.delete()
         c = _kaiju(me, power)
         Team.objects.filter(owner=me).update(slot1=c)
         me.refresh_from_db()
         res = arena.attack(me, _bot(12000))
-        assert (res["cup_delta"] == 0) == weak == res["weak_loss"], power
-        # the card says the same as the fight
-        me.refresh_from_db()
-        assert (arena.cup_delta(me, CUP, False, power) == 0) == weak
-    # «سرم خشم» counts: the fight was really fought with that power
-    c.delete()
-    c = _kaiju(me, 2999)
-    Team.objects.filter(owner=me).update(slot1=c)
-    with mock.patch("game.serums.take", lambda user, kind: 1.15 if user and kind == "rage" else 1.0):
-        res = arena.attack(me, _bot(12000))
-    assert not res["won"] and res["cup_delta"] < 0 and not res["weak_loss"]
-    # a fresh count, never the saved copy
-    User.objects.filter(id=me.id).update(best_power=1)
-    assert arena.attack(User.objects.get(id=me.id), _bot(12000))["weak_loss"]
+        assert res["cup_delta"] < 0 and not res["weak_loss"], power
+        assert arena.cup_delta(me, CUP, False, power) < 0
 
 
 def check_revenge():

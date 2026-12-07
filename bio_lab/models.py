@@ -734,7 +734,7 @@ class WorldBossState(models.Model):
 
     next_spawn_at = models.DateTimeField(null=True, blank=True)
     # the fixed daily times (Asia/Tehran, «HH:MM,HH:MM») — set from the admin panel
-    spawn_times = models.CharField(max_length=64, default="17:00,21:00")
+    spawn_times = models.CharField(max_length=64, default="15:00,21:00")
 
 
 class FestivalProgress(models.Model):

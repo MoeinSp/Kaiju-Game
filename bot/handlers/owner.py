@@ -617,7 +617,7 @@ async def wboss_times_set_start(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "wboss_times"}
     await update.effective_message.reply_text(
         "🕒 ساعت‌های غول رو بفرست (به وقت تهران، با فاصله یا کاما).\n"
-        "مثال: <code>17:00 21:00</code> یا <code>13:30, 18, 22:15</code>\n"
+        "مثال: <code>15:00 21:00</code> یا <code>13:30, 18, 22:15</code>\n"
         f"<i>حداکثر 6 بار در روز؛ فاصله‌ی دو غول حداقل 30 دقیقه.</i>",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[back_btn("admin_menu:wboss_times", "انصراف")]]),

@@ -207,14 +207,29 @@ async def worldboss_open_callback(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def worldboss_spawn_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Puts the boss up on its fixed minute (the 5-minute notification job was too coarse
-    once the times are printed in the panel)."""
-    try:
-        await run_db(worldboss.spawn_due)
-    except Exception:  # noqa: BLE001 — the 5-minute tick spawns it as a fallback
-        import logging
+    """Puts the boss up on its fixed minute and DMs recently-active players."""
+    import logging
 
+    try:
+        boss = await run_db(worldboss.spawn_due)
+    except Exception:  # noqa: BLE001 — the 5-minute tick spawns it as a fallback
         logging.getLogger(__name__).exception("world boss spawn failed")
+        return
+    if boss is None:
+        return
+    try:
+        pending = await run_db(worldboss.spawn_announce, boss)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("world boss announce build failed")
+        return
+    if not pending:
+        return
+    try:
+        from bot.handlers.notify import _deliver
+
+        await _deliver(context, pending)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("world boss announce send failed")
 
 
 def register(application) -> None:

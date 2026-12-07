@@ -7,11 +7,9 @@ moment of the day: short, collective, and usable by a solo player with no allian
 How it runs:
 
 * The boss comes at FIXED daily times (WorldBossState.spawn_times, Asia/Tehran, set from
-  the admin panel; owner's call 2026-12-03 — it used to be a random minute inside a window
-  plus a DM to everyone). The times are shown in the panel, so no spawn DM is sent any more.
-* WorldBossState.next_spawn_at holds the next one. A 20-second bot job calls spawn_due(),
-  so the boss is up on the minute; the 5-minute notification job calls tick() to settle
-  finished bosses (their reward DMs) and as a fallback spawner.
+  the admin panel; default 15:00 and 21:00). A 20-second bot job calls spawn_due() so the
+  boss is up on the minute, then DMs recently-active players. The 5-minute notification
+  job calls tick() to settle finished bosses (reward DMs) and as a fallback spawner.
 * A hit costs 1 energy. Damage = the active creature's power (the same number every card
   shows), ×1.20 with the element advantage over the boss — the game's one element rule.
   No random swing (removed 2026-10-16): equal power always deals equal damage, and a tie
@@ -43,10 +41,11 @@ from game.creature import GameError, creature_power
 DURATION_MINUTES = 30
 HITS_PER_PLAYER = 3
 ENERGY_COST = 1
-# fixed daily spawn times (game timezone) when the admin hasn't set any — afternoon/evening
-# only, many players are at school in the morning
-DEFAULT_SPAWN_TIMES = ((17, 0), (21, 0))
+# fixed daily spawn times (game timezone) when the admin hasn't set any
+DEFAULT_SPAWN_TIMES = ((15, 0), (21, 0))  # 3 عصر و ۹ شب تهران
 MAX_SPAWN_TIMES = 6
+# only players seen this recently are told a boss appeared (no DM storm to dead accounts)
+ANNOUNCE_ACTIVE_DAYS = 3
 
 # reward per hit, as a share of the damage dealt (damage ≈ the creature's power). One hit
 # is worth about three hunts — the boss comes twice a day and people wait for it.
@@ -103,7 +102,7 @@ def parse_times(text: str) -> list[tuple[int, int]]:
             raise GameError(f"«{tok}» ساعت درستی نیست.")
         times.add((h, mi))
     if not times:
-        raise GameError("حداقل یه ساعت بفرست، مثلاً 17:00 21:00")
+        raise GameError("حداقل یه ساعت بفرست، مثلاً 15:00 21:00")
     if len(times) > MAX_SPAWN_TIMES:
         raise GameError(f"حداکثر {MAX_SPAWN_TIMES} غول در روز.")
     out = sorted(times)
@@ -449,6 +448,21 @@ def _settle(boss_id: int) -> list[tuple]:
     return out
 
 
+def spawn_announce(boss: WorldBoss) -> list[tuple]:
+    """DMs for recently-active players when a boss just appeared."""
+    since = timezone.now() - datetime.timedelta(days=ANNOUNCE_ACTIVE_DAYS)
+    text = (
+        f"👹 <b>غول سرگردان پیدا شد!</b>\n"
+        f"<b>{boss.name}</b> — عنصر {constants.element_label(boss.element)}\n"
+        f"❤️ جون: <code>{boss.max_hp:,}</code> · ⏳ فقط <b>{DURATION_MINUTES} دقیقه</b> می‌مونه\n"
+        f"هر نفر {HITS_PER_PLAYER} ضربه داره؛ اگه با هم از پا درش بیارید همه جعبه می‌گیرن."
+    )
+    recipients = User.objects.filter(
+        notifications_on=True, is_banned=False, energy_updated_at__gte=since,
+    ).values_list("id", flat=True)
+    return [(uid, text, "worldboss") for uid in recipients]
+
+
 def tick() -> list[tuple]:
     """Called from the notification job. Settles finished bosses, spawns a due one and
     returns every DM to send: (user_id, text, "worldboss")."""
@@ -460,14 +474,16 @@ def tick() -> list[tuple]:
     ).values_list("id", flat=True)
     for boss_id in list(finished):
         out.extend(_settle(boss_id))
-    spawn_due(now)
+    boss = spawn_due(now)
+    if boss is not None:
+        out.extend(spawn_announce(boss))
     return out
 
 
 @transaction.atomic
 def spawn_due(now: datetime.datetime | None = None) -> WorldBoss | None:
     """Spawn the boss whose fixed time has come (called every 20 s by the bot, and by tick()).
-    No DM: the times are fixed and shown in the panel (owner, 2026-12-03)."""
+    Caller is responsible for spawn_announce() DMs when a boss is returned."""
     now = now or timezone.now()
     state = WorldBossState.objects.select_for_update().get(id=_state().id)
     times = spawn_times(state)
