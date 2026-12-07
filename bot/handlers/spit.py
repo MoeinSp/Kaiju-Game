@@ -191,6 +191,19 @@ def _prize_line(snap: dict) -> str:
             f"{get_emoji(icon)} <b>{prize['n']:,}</b> {label}{hall}")
 
 
+def _rival_cap_line(snap: dict) -> str | None:
+    """Shown when this rival's prize pool is used up (or this was the last one)."""
+    cap = snap.get("rival_cap")
+    if not cap:
+        return None
+    n = int(cap.get("n") or spitgame.RIVAL_PRIZE_MAX)
+    if cap.get("last"):
+        return (f"⚠️ این آخرین جایزه با این حریف بود (<b>{n}</b> تا). "
+                f"از حالا باهاش جایزه نداره — یکی دیگه پیدا کن.")
+    return (f"⚠️ با این شخص دیگه جایزه نمی‌گیری؛ فقط <b>{n}</b> تا می‌تونی. "
+            f"یکی دیگه پیدا کن.")
+
+
 def _crowd_line(snap: dict) -> str:
     """Spectator count + the last few cheers (shown at the top of every live/done card)."""
     n = int(snap.get("watchers") or 0)
@@ -217,6 +230,9 @@ def _match_text(snap: dict, users) -> str:
             parts.append("🤥 <b>دروغ‌ها لو رفت</b>\n" + "\n".join(html.escape(s) for s in end["lies"]))
         if snap["prize"]:
             parts.append(_prize_line(snap))
+        cap_line = _rival_cap_line(snap)
+        if cap_line:
+            parts.append(cap_line)
         if snap.get("newbie"):
             nb = snap["newbie"]
             host, guest = users[nb["side"]], users[1 - nb["side"]]
@@ -596,13 +612,12 @@ def _how_text() -> str:
         parts.append(f"<b>{g['title']}</b>\n" + "\n".join(f"• {line}" for line in g["how"]))
     parts.append(
         f"⏳ {spit_texts.TIMING}\n"
-        f"{get_emoji('gift')} هر روز 3 برد اول جلوی بازیکن واقعی جایزه داره: اولی یه جایزه‌ی خوب، دومی و سومی یه جایزه‌ی کوچیک "
-        "(هر کدوم از یه حریف دیگه).\n"
-        f"{get_emoji('gift')} از برد چهارم به بعد هم هر برد یه جایزه‌ی شانسی داره: "
-        f"{spitgame.EXTRA_DIAMONDS} الماس (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار)، "
-        f"{spitgame.EXTRA_ENERGY_N} انرژی (روزی {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار)، کمی خاکه‌ی فلز، "
-        f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای "
-        f"(هر حریف روزی حداکثر {spitgame.EXTRA_RIVAL_DAY} جایزه بهت می‌ده). بعد از {spitgame.DAY_WINS} برد در روز، دیگه جایزه‌ای نیست.\n"
+        f"{get_emoji('gift')} هر برد جلوی بازیکن واقعی جایزه داره: ۳ برد اول روز قوی‌ترن، از چهارم به بعد جایزه‌ی شانسی "
+        f"({spitgame.EXTRA_DIAMONDS} الماس تا {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار در روز، "
+        f"{spitgame.EXTRA_ENERGY_N} انرژی تا {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار، خاکه‌ی فلز، "
+        f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای).\n"
+        f"{get_emoji('gift')} با هر حریف حداکثر <b>{spitgame.RIVAL_PRIZE_MAX}</b> جایزه می‌گیری؛ بعدش باید یکی دیگه پیدا کنی. "
+        f"بعد از {spitgame.DAY_WINS} برد در روز هم دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد.\n"
@@ -831,11 +846,20 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
                 f"{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
     crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+    bits = [f"🏆 <b>{title}</b>\n{crowd_line}" if m.winner_id else f"🤝 <b>{title}</b>\n{crowd_line}"]
     if m.winner_id:
         winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)
-        text = f"🏆 <b>{title}</b>\n{crowd_line}\n{_who(winner)} برد و {_who(loser)} خیس خالی شد!"
+        bits.append(f"{_who(winner)} برد و {_who(loser)} خیس خالی شد!")
     else:
-        text = f"🤝 <b>{title}</b>\n{crowd_line}\n{_who(m.a)} و {_who(m.b)} مساوی شدن. هر دو خیس!"
+        bits.append(f"{_who(m.a)} و {_who(m.b)} مساوی شدن. هر دو خیس!")
+    prize = (m.state or {}).get("prize")
+    if prize and m.winner_id:
+        snap = {"prize": prize}
+        bits.append(_prize_line(snap))
+    cap = (m.state or {}).get("rival_cap")
+    if cap:
+        bits.append(_rival_cap_line({"rival_cap": cap}))
+    text = "\n".join(bits)
     rows = [[B("🔁 یه دست دیگه", switch_inline_query_current_chat="")], [B("❓ راهنما", url=_link("how"))]]
     return text, InlineKeyboardMarkup(rows + crowd_rows)
 

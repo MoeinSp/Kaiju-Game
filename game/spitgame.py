@@ -60,14 +60,14 @@ FIRST_COINS, FIRST_DNA = (20_000 * PRIZE_X, 50_000 * PRIZE_X), (600 * PRIZE_X, 1
 SMALL_COINS, SMALL_DNA = (5_000 * PRIZE_X, 12_000 * PRIZE_X), (150 * PRIZE_X, 400 * PRIZE_X)
 # The 4th win of the day onwards (owner 2026-12-05): a small random prize, no daily limit except
 # per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, or the main hall's level
-# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most EXTRA_RIVAL_DAY prizes a day, all kinds
-# counted (two friends trading wins all day).
+# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most RIVAL_PRIZE_MAX prizes ever (lifetime);
+# after that every end screen tells the winner to find someone else.
 EXTRA_PRIZES = (("diamonds", 10), ("energy", 20), ("dust", 20), ("coins", 25), ("dna", 25))
 EXTRA_DIAMOND, EXTRA_ENERGY = "spit_extra_diamond", "spit_extra_energy"   # DailyActionLog keys (caps in ENERGY_CAPS)
 EXTRA_DIAMONDS, EXTRA_ENERGY_N = 1, 2
 EXTRA_DUST = (200, 500)
 EXTRA_COINS_PER_HALL, EXTRA_DNA_PER_HALL = 1000, 100
-EXTRA_RIVAL_DAY = 3
+RIVAL_PRIZE_MAX = 10          # owner 2026-12-07: lifetime prize-paying wins vs one rival (was 3/day)
 DAY_WINS = 50                 # owner 2026-12-05: after this many real wins in a day, wins pay no prize (the newcomer bonus has its own cap)
 WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
 WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
@@ -405,9 +405,17 @@ def _finish(m: SpitMatch, end: dict) -> None:
     winner = m.a if end["winner"] == 0 else None if m.solo else m.b
     m.winner = winner
     if winner is not None and not m.solo and end["why"] in REAL_WINS:
-        prize = _daily_prize(winner, m.b_id if winner.id == m.a_id else m.a_id)
-        if prize:
-            m.state["prize"] = prize
+        rival_id = m.b_id if winner.id == m.a_id else m.a_id
+        paid = _rival_prizes(winner, rival_id)
+        if paid >= RIVAL_PRIZE_MAX:
+            # already used up this rival: every later end tells them to find someone else
+            m.state["rival_cap"] = {"n": RIVAL_PRIZE_MAX, "side": end["winner"]}
+        else:
+            prize = _daily_prize(winner, rival_id)
+            if prize:
+                m.state["prize"] = prize
+                if paid + 1 >= RIVAL_PRIZE_MAX:
+                    m.state["rival_cap"] = {"n": RIVAL_PRIZE_MAX, "side": end["winner"], "last": True}
 
 
 def _resolve(m: SpitMatch) -> None:
@@ -605,16 +613,11 @@ def _day_start() -> datetime.datetime:
     return timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def _rival_paid_today(user: User, rival_id: int | None) -> bool:
-    """This rival already paid `user` a prize today: two friends trading wins get one each."""
-    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, ended_at__gte=_day_start())
-            .filter(Q(a_id=rival_id) | Q(b_id=rival_id)).values_list("state", flat=True))
-    return any(isinstance(s, dict) and s.get("prize") for s in rows)
-
-
-def _rival_prizes_today(user: User, rival_id: int | None) -> int:
-    """How many of today's wins over this rival already paid `user` a prize."""
-    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, ended_at__gte=_day_start())
+def _rival_prizes(user: User, rival_id: int | None) -> int:
+    """How many prize-paying wins `user` already took from this rival (lifetime)."""
+    if rival_id is None:
+        return 0
+    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user)
             .filter(Q(a_id=rival_id) | Q(b_id=rival_id)).values_list("state", flat=True))
     return sum(1 for s in rows if isinstance(s, dict) and s.get("prize"))
 
@@ -626,14 +629,13 @@ def wins_today(user: User) -> int:
 
 
 def _extra_prize(user: User, rival_id: int | None) -> dict | None:
-    """A 4th+ win of the day: one small random prize (EXTRA_PRIZES). `user` is locked."""
+    """A 4th+ win of the day: one small random prize (EXTRA_PRIZES). `user` is locked.
+    Rival lifetime cap is checked in `_finish` before this runs."""
     from game.buildings import main_hall_level
     from game.daily import consume_daily, get_daily_count
     from game.energy import get_max_energy, sync_energy
     from game.ledger import record_gain
 
-    if _rival_prizes_today(user, rival_id) >= EXTRA_RIVAL_DAY:
-        return None
     nth = constants.ENERGY_CAPS[ACTION] + 1 + extra_paid(user)
     pool = dict(EXTRA_PRIZES)
     if get_daily_count(user, EXTRA_DIAMOND) >= constants.ENERGY_CAPS[EXTRA_DIAMOND]:
@@ -679,8 +681,9 @@ def extra_paid(user: User) -> int:
 
 
 def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
-    """The day's first real win pays a good random prize; the 2nd and 3rd a small one, each from
-    a rival who hasn't paid this player yet today. Never diamonds (owner 2026-12-04)."""
+    """Every real win pays: the day's first three (good / small / small), then a small random
+    extra. Rival lifetime cap is gated in `_finish`. Never diamonds on the first three
+    (owner 2026-12-04)."""
     from game.daily import consume_daily
     from game.energy import get_max_energy, sync_energy
     from game.ledger import record_gain
@@ -693,8 +696,6 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     nth = prizes_paid(user) + 1
     if nth > constants.ENERGY_CAPS[ACTION]:
         return _extra_prize(user, rival_id)
-    if nth > 1 and _rival_paid_today(user, rival_id):
-        return None
     consume_daily(user, ACTION)
     table = FIRST_PRIZES if nth == 1 else SMALL_PRIZES
     kind = random.choices([k for k, _ in table], weights=[w for _, w in table])[0]
@@ -878,6 +879,7 @@ def snapshot(m: SpitMatch, user_id: int | None) -> dict:
         out["can_again"] = m.solo or bool(m.ended_at and m.ended_at > _in(-AGAIN_SECONDS))
         out["prize"] = m.state.get("prize")   # the winner's; the group message shows it too
         out["newbie"] = m.state.get("newbie")  # {"side", "n", "host"}: the other side was a newcomer
+        out["rival_cap"] = m.state.get("rival_cap")  # {"n", "side", "last"?}: this rival's prize pool is done
     return out
 
 

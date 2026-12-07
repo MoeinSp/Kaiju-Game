@@ -491,11 +491,13 @@ def check_play_clock_prize() -> None:
         else:
             assert prize["min"] == sg.FIRST_SPEEDUP_MINUTES and prize["n"] == 5
         assert sg.prizes_paid(after) == 1 and not sg.prize_taken(after) and sg.prizes_paid(y) == 0
-        # the same rival never pays twice in a day
+        # the same rival still pays (lifetime cap is RIVAL_PRIZE_MAX, not once a day)
         coins = after.coins
-        again = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
-        assert again.winner_id == x.id and "prize" not in again.state and User.objects.get(id=x.id).coins == coins
-        assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 1
+        with mock.patch.object(sg.random, "choices", return_value=["coins"]):
+            again = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
+        assert again.winner_id == x.id and "prize" in again.state and again.state["prize"]["nth"] == 2
+        assert User.objects.get(id=x.id).coins > coins
+        assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 2
     # the 2nd and 3rd win over new rivals pay a little; the 4th a small extra one (check_extra)
     x = _user()
     for nth in (1, 2, 3, 4):
@@ -521,7 +523,7 @@ def check_play_clock_prize() -> None:
 
 def check_extra() -> None:
     """The 4th win of the day onwards: 1 diamond (5 a day), 2 energy (10 a day), a little dust, or
-    the main hall's level × 1000 gold / × 100 دی‌ان‌ای; one rival pays at most 3 prizes a day."""
+    the main hall's level × 1000 gold / × 100 دی‌ان‌ای; one rival pays at most RIVAL_PRIZE_MAX ever."""
     from bio_lab.models import Building
     from game import forge_mats
     from game.buildings import get_or_create_buildings
@@ -529,7 +531,8 @@ def check_extra() -> None:
     def win(x, kind, y=None):
         y = y or _user("سیمرغ")
         with mock.patch.object(sg.random, "choices", return_value=[kind]):
-            return _play_out(sg.accept(sg.invite_in_group(x, -BASE - 16, y.id).id, y, "far"), 0).state.get("prize")
+            m = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 16, y.id).id, y, "far"), 0)
+            return m.state.get("prize"), m.state.get("rival_cap")
 
     x = _user()
     get_or_create_buildings(x)
@@ -538,13 +541,13 @@ def check_extra() -> None:
         win(x, "coins")
     assert sg.prize_taken(User.objects.get(id=x.id))
     before = User.objects.get(id=x.id)
-    p = win(x, "coins")
+    p, _cap = win(x, "coins")
     assert p == {"kind": "coins", "n": 7_000, "nth": 4, "hall": 7}, p
     assert User.objects.get(id=x.id).coins == before.coins + 7_000
-    p = win(x, "dna")
+    p, _cap = win(x, "dna")
     assert p["n"] == 700 and p["nth"] == 5 and User.objects.get(id=x.id).dna_fragments == before.dna_fragments + 700
     dust = forge_mats.get(x).metal_dust
-    p = win(x, "dust")
+    p, _cap = win(x, "dust")
     assert p["kind"] == "dust" and sg.EXTRA_DUST[0] <= p["n"] <= sg.EXTRA_DUST[1], p
     assert forge_mats.get(x).metal_dust == dust + p["n"]
     # diamonds: 1 each, 5 a day, then the kind leaves the pool
@@ -571,12 +574,17 @@ def check_extra() -> None:
     with mock.patch.object(sg.random, "choices", side_effect=lambda pop, weights: ["energy"] if "energy" in pop else ["coins"]):
         y = _user("سیمرغ")
         assert _play_out(sg.accept(sg.invite_in_group(z, -BASE - 16, y.id).id, y, "far"), 0).state["prize"]["kind"] != "energy"
-    # one rival: at most 3 prizes a day, the first three included
+    # one rival: at most RIVAL_PRIZE_MAX prizes ever; then every end shows rival_cap
     w, r = _user(), _user("سیمرغ")
-    for _ in range(3):
-        win(w, "coins")                     # the day's three, from three other rivals
-    got = [win(w, "coins", r) for _ in range(5)]
-    assert [bool(g) for g in got] == [True, True, True, False, False], got
+    got, caps = [], []
+    for _ in range(sg.RIVAL_PRIZE_MAX + 2):
+        p, cap = win(w, "coins", r)
+        got.append(bool(p))
+        caps.append(cap)
+    assert got == [True] * sg.RIVAL_PRIZE_MAX + [False, False], got
+    assert caps[sg.RIVAL_PRIZE_MAX - 1].get("last") is True and caps[sg.RIVAL_PRIZE_MAX - 1]["n"] == sg.RIVAL_PRIZE_MAX
+    assert caps[sg.RIVAL_PRIZE_MAX] == {"n": sg.RIVAL_PRIZE_MAX, "side": 0}
+    assert caps[sg.RIVAL_PRIZE_MAX + 1] == {"n": sg.RIVAL_PRIZE_MAX, "side": 0}
     # after DAY_WINS real wins in a day, wins pay nothing; losses don't count
     v = _user()
     rival = _user("سیمرغ")
@@ -587,12 +595,14 @@ def check_extra() -> None:
     SpitMatch.objects.create(game="far", a=v, b=rival, status=SpitMatch.DONE, solo=False, ended_at=now, state={}, shown=1,
                              winner=v, why="timeout")   # a timeout win doesn't count
     assert sg.wins_today(v) == sg.DAY_WINS - 1
-    assert win(v, "coins")                  # the 50th win still pays
+    p, _cap = win(v, "coins")
+    assert p                      # the 50th win still pays
     assert sg.wins_today(v) == sg.DAY_WINS
-    assert win(v, "coins") is None          # the 51st doesn't
+    p, _cap = win(v, "coins")
+    assert p is None              # the 51st doesn't
     from django.db.models import F
     SpitMatch.objects.filter(chat_id=-BASE - 16).update(shown=F("rev"))   # drawn: tick()'s 30 are for the next checks
-    print("ok the 4th+ win prize: kinds, daily caps, the main hall, one rival, 50 wins a day")
+    print("ok the 4th+ win prize: kinds, daily caps, the main hall, rival lifetime cap, 50 wins a day")
 
 
 def check_week() -> None:
