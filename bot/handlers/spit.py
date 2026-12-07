@@ -205,14 +205,9 @@ def _rival_cap_line(snap: dict) -> str | None:
 
 
 def _crowd_line(snap: dict) -> str:
-    """Spectator count + the last few cheers (shown at the top of every live/done card)."""
+    """Spectator count (shown at the top of every live/done card)."""
     n = int(snap.get("watchers") or 0)
-    line = f"👁 تماشاگر: <b>{n}</b>"
-    cheers = snap.get("cheers") or []
-    if cheers:
-        bits = [f"{html.escape(c['name'])} {c['glyph']}" for c in cheers[-3:]]
-        line += "\n📣 " + " · ".join(bits)
-    return line
+    return f"👁 تماشاگر: <b>{n}</b>"
 
 
 def _match_text(snap: dict, users) -> str:
@@ -260,27 +255,17 @@ def _app_row(match_id: int, main_app: bool) -> list:
     ]
 
 
-def _crowd_rows(snap: dict) -> list[list]:
-    """Watch + cheer buttons under every live/done group card (anyone in the chat)."""
+def _crowd_rows(snap: dict, main_app: bool) -> list[list]:
+    """«تماشا» opens the Mini App as a spectator (watcher count updates when they open it)."""
     mid = snap["id"]
     n = int(snap.get("watchers") or 0)
     watch_label = f"تماشا ({n})" if n else "تماشا"
-    rows = [[btn(watch_label, emoji_key="btn_spit_me", style=NAV, callback_data=f"spit:watch:{mid}")]]
-    cheers = list(spit_texts.CHEERS.items())
-    rows.append([
-        btn(glyph, style=LIST, callback_data=f"spit:cheer:{mid}:{key}")
-        for key, glyph in cheers[:4]
-    ])
-    rows.append([
-        btn(glyph, style=LIST, callback_data=f"spit:cheer:{mid}:{key}")
-        for key, glyph in cheers[4:]
-    ])
-    return rows
+    return [[btn(watch_label, emoji_key="btn_spit_me", style=NAV, url=_play_link(mid, main_app))]]
 
 
 def _match_keyboard(snap: dict, main_app: bool) -> InlineKeyboardMarkup:
     mid, rnd = snap["id"], snap["round"]
-    crowd = _crowd_rows(snap)
+    crowd = _crowd_rows(snap, main_app)
     if snap["status"] == SpitMatch.DONE:
         rows = [] if snap["why"] == "asleep" else [
             [btn("دوباره", emoji_key="btn_spit_again", style=BATTLE, callback_data=f"spit:again:{mid}")]]
@@ -565,30 +550,6 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await push(context.bot, new_id)
         elif verb == "me":
             await query.answer(alert_text(await run_db(_status_sync, match_id, user.id)), show_alert=True)
-        elif verb == "watch":
-            def _watch(tg_user, mid):
-                u, _ = get_or_create_user(tg_user)
-                return spitgame.watch(mid, u)
-
-            res = await run_db(_watch, user, match_id)
-            if res["joined"]:
-                await query.answer(f"👁 اومدی تماشا! ({res['count']} نفر)")
-                await push(context.bot, match_id)
-            else:
-                await query.answer(f"👁 داری تماشا می‌کنی ({res['count']} نفر)")
-        elif verb == "cheer":
-            key = parts[3] if len(parts) > 3 else ""
-
-            def _cheer(tg_user, mid, k):
-                u, _ = get_or_create_user(tg_user)
-                return spitgame.cheer(mid, u, k)
-
-            res = await run_db(_cheer, user, match_id, key)
-            toast = f"{res['glyph']} تشویق شد!"
-            if res["joined"]:
-                toast = f"👁 اومدی تماشا · {toast}"
-            await query.answer(toast)
-            await push(context.bot, match_id)
         else:
             toast, played = await run_db(_pick_sync, match_id, user.id, numbers[1], verb, numbers[2] if len(numbers) > 2 else 0)
             await query.answer(alert_text(toast))
@@ -621,7 +582,7 @@ def _how_text() -> str:
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"
         "👥 توی گروه روی پیام حریف ریپلای کن و بنویس «تف‌بازی». بدون ریپلای، هر کی خواست میاد.\n"
-        "👁 بقیه هم می‌تونن «تماشا» کنن و با ایموجی تشویق کنن."
+        "👁 بقیه هم می‌تونن «تماشا» رو بزنن و بازی رو توی مینی‌اپ ببینن."
     )
     return "\n\n".join(parts)
 
@@ -792,33 +753,12 @@ def _inline_card(m: SpitMatch, main_app: bool) -> tuple[str, InlineKeyboardMarku
     return _rich_text(bool(m.state.get("rich")), text), markup
 
 
-def _inline_crowd_block(m: SpitMatch, rich: bool) -> tuple[str, list[list]]:
-    """Spectator line + watch/cheer rows for an inline (or bot-posted guest) card."""
+def _inline_crowd_block(m: SpitMatch, rich: bool, main_app: bool) -> tuple[str, list[list]]:
+    """Spectator line + «تماشا» (opens the Mini App) for an inline / guest card."""
     n = spitgame.watcher_count(m)
-    raw = (m.state or {}).get("cheers") if isinstance((m.state or {}).get("cheers"), list) else []
-    cheers = [
-        {"name": c.get("n") or "؟", "glyph": spit_texts.CHEERS.get(c.get("e"), "👏")}
-        for c in raw if isinstance(c, dict)
-    ]
     line = f"👁 تماشاگر: <b>{n}</b>"
-    if cheers:
-        bits = [f"{html.escape(c['name'])} {c['glyph']}" for c in cheers[-3:]]
-        line += "\n📣 " + " · ".join(bits)
-    mid = m.id
     watch_label = f"تماشا ({n})" if n else "تماشا"
-    rows = [[_key(rich, watch_label, "👁", "btn_spit_me", NAV, callback_data=f"spit:watch:{mid}")]]
-    items = list(spit_texts.CHEERS.items())
-    # label empty when not rich so the button is just the emoji (not «🔥 🔥»)
-    rows.append([
-        _key(rich, glyph if rich else "", glyph, "btn_spit_box", LIST,
-             callback_data=f"spit:cheer:{mid}:{key}")
-        for key, glyph in items[:4]
-    ])
-    rows.append([
-        _key(rich, glyph if rich else "", glyph, "btn_spit_box", LIST,
-             callback_data=f"spit:cheer:{mid}:{key}")
-        for key, glyph in items[4:]
-    ])
+    rows = [[_key(rich, watch_label, "👁", "btn_spit_me", NAV, url=_play_link(m.id, main_app))]]
     return line, rows
 
 
@@ -835,17 +775,17 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
     if spitgame.waiting(m):
         here = m.state["here"]
         late = [_who(u) for u, ok in ((m.a, here[0]), (m.b, here[1])) if not ok]
-        crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+        crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
         text = (f"💦 <b>{title}</b>\n{crowd_line}\n\n{_who(m.b)} دعوت {_who(m.a)} رو قبول کرد 😈\n"
                 "آب دهن‌ها آماده‌ست، کی اول خیس می‌شه؟\n\n"
                 f"⏳ بازی با ورود هر دو نفر شروع می‌شه\nمنتظر: {' و '.join(late)}")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
     if m.status == SpitMatch.LIVE:
-        crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+        crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
         text = (f"💦 <b>{title}</b>\n{crowd_line}\n"
                 f"{_who(m.a)} و {_who(m.b)} دارن توی مینی‌اپ همدیگه رو خیس می‌کنن!")
         return text, InlineKeyboardMarkup([[B("🎮 ورود به بازی", url=_play_link(m.id, main_app))]] + crowd_rows)
-    crowd_line, crowd_rows = _inline_crowd_block(m, rich)
+    crowd_line, crowd_rows = _inline_crowd_block(m, rich, main_app)
     bits = [f"🏆 <b>{title}</b>\n{crowd_line}" if m.winner_id else f"🤝 <b>{title}</b>\n{crowd_line}"]
     if m.winner_id:
         winner, loser = (m.a, m.b) if m.winner_id == m.a_id else (m.b, m.a)

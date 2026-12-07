@@ -445,13 +445,24 @@ def settle(match_id: int) -> SpitMatch | None:
 
 
 def look(match_id: int, user_id: int) -> SpitMatch:
-    """The match as it is NOW, for one of its players. A waiting player's look also keeps
-    their place in the queue."""
+    """The match as it is NOW. Players keep their queue place; anyone else may spectate a
+    LIVE/DONE match (and is counted as a watcher)."""
     m = SpitMatch.objects.select_related("a", "b").filter(id=match_id).first()
     if m is None:
         raise GameError(GONE)
     if side_of(m, user_id) is None:
-        raise GameError("این بازی مال دو نفر دیگه‌ست.")
+        if m.status not in (SpitMatch.LIVE, SpitMatch.DONE):
+            raise GameError("این بازی مال دو نفر دیگه‌ست.")
+        if m.deadline is not None and m.deadline <= timezone.now():
+            m = settle(match_id) or m
+        user = User.objects.filter(id=user_id).first()
+        if user is not None:
+            try:
+                watch(match_id, user)
+            except GameError:
+                pass
+            m = SpitMatch.objects.select_related("a", "b").filter(id=match_id).first() or m
+        return m
     if m.status == SpitMatch.QUEUE:
         # only while it still waits: never a write over a match that has just started
         if SpitMatch.objects.filter(id=m.id, status=SpitMatch.QUEUE).update(deadline=_in(QUEUE_SECONDS)):

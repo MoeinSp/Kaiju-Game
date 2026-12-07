@@ -313,6 +313,7 @@
       var S = null, G = null, shown = 0, playing = false, queued = null, polling = false, sending = false;
       var until = 0, choice = {}, choiceFor = 0, heard = [0, 0], started = Date.now(), endedAt = 0, finaleDone = false, tab = "foe", warned = 0, acts = 0, whole = 0, topFor = "", endHtml = "";
 
+      function spectating() { return S && S.me == null; }
       function me() { return S.me == null ? 0 : S.me; }
       function foe() { return 1 - me(); }
       function q(sel) { return root.querySelector(sel); }
@@ -359,7 +360,7 @@
         if (m.next && m.next !== m.id) { K.replace("spit_match", { id: m.next }); return; }
         until = m.left == null ? 0 : Date.now() + m.left * 1000;
         if (m.status === "queue" || m.status === "invite") return waiting();
-        if (m.status === "live" && m.wait) return arriving();
+        if (m.status === "live" && m.wait) return m.me == null ? watchingWait() : arriving();
         if (m.status === "off") return gone(m.why === "late" ? "وقتش تموم شد و کسی نیومد." : m.why === "absent" ? "حریفت به موقع نیومد؛ بازی شروع نشد و چیزی هم از دست ندادی." :
           "خودت رفتی سراغ یه بازی دیگه یا بازی لغو شد.");
         ctx.setTitle(G.title);
@@ -410,6 +411,16 @@
           '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2) + "</b>اگه تا این وقت نیاد، بازی بسته می‌شه و چیزی از دست نمی‌دی.</p>" +
           '<button class="btn ghost block mt" data-act="cancel">لغو</button></div>';
       }
+      function watchingWait() {
+        var left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), el = q("#sp-arrive");
+        if (el) { el.textContent = Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2); return; }
+        table(false); root.className = "sp";
+        root.innerHTML = '<div class="sp-wait sp-arriving"><div class="sp-wait-art ' + S.game + '">' + Art.scene(S.game) +
+          '<span class="sp-tg">' + TARGET[1] + "</span></div>" +
+          '<h2 class="sp-t">👁 داری تماشا می‌کنی</h2><p>بازیکن‌ها هنوز وارد نشدن. وقتی بازی شروع بشه همین‌جا می‌بینی.</p>' +
+          '<p class="sp-arrive-t"><b id="sp-arrive" class="num">' + Math.floor(left / 60) + ":" + ("0" + left % 60).slice(-2) + "</b></p>" +
+          '<button class="btn block mt" data-act="home">برگشت</button></div>';
+      }
       var hinted = 0;
       function hint() {
         if (S.status !== "queue") return;
@@ -431,7 +442,7 @@
       // ── the parts the games share ──
       var SCORE = { hide: "hearts", far: "pts", luck: "gauge" };
       function hudSide(i) {
-        var w = S.who[i], mine = i === S.me, kind = SCORE[S.game];
+        var w = S.who[i], mine = !spectating() && i === S.me, kind = SCORE[S.game];
         return '<div class="sp-p ' + (mine ? "mine" : "foe") + '" data-p="' + i + '">' + face(w) + '<i class="sp-ok">' + K.ic("check") + "</i>" +
           '<div><b class="cut">' + K.esc(w.name) + '</b><small class="cut">' + (mine ? "تو" : K.esc(w.lab)) + '</small><span class="sp-' + kind + '" data-' + kind + '="' + i + '"></span></div></div>';
       }
@@ -446,7 +457,7 @@
       function arena() { return q("#sp-stage") || q("#sp-arena"); }
       /* «راهنما» and «ول کردن» live in the app's top bar, so the match keeps its height. */
       function topButtons() {
-        var key = S.status === "live" && !S.solo ? "both" : "how";
+        var key = S.status === "live" && !S.solo && !spectating() ? "both" : "how";
         if (key === topFor) return;
         topFor = key;
         ctx.actions('<button class="iconbtn" id="sp-how" aria-label="راهنما">' + K.ic("info") + "</button>" + (key === "both" ? '<button class="iconbtn" id="sp-quit" aria-label="ول کردن">' + K.ic("flag") + "</button>" : ""));
@@ -487,7 +498,7 @@
         else choice = S.game === "luck" ? { box: p.box } : { n: p.n, wind: p.wind };
       }
       function v() { return S.view; }
-      function locked() { return S.status !== "live" || playing || sending || S.ready[me()]; }
+      function locked() { return spectating() || S.status !== "live" || playing || sending || S.ready[me()]; }
       function news() {
         var log = S.view.log, el = q("#sp-news"), row = log[log.length - 1];
         el.innerHTML = row ? row.say.map(function (t) { return "<p>" + K.esc(t) + "</p>"; }).join("")
@@ -524,6 +535,12 @@
           '<p class="sp-why">' + (done ? rivalLine() : S.ready[foe()] ? line("hurry", S.id + S.round) : why || "") + "</p>";
       }
       function drawControls() {
+        if (spectating()) {
+          q("#sp-ctl").innerHTML = '<div class="sp-row"><p class="sp-why">👁 داری تماشا می‌کنی — فقط نگاه کن</p>' +
+            '<button class="btn lg" data-act="home">برگشت</button></div>';
+          if (S.game === "luck") drawBoxes();
+          return;
+        }
         q("#sp-ctl").innerHTML = CONTROLS[S.game]();
         if (S.game === "luck") drawBoxes();   // the boxes are the controls
       }
@@ -994,25 +1011,26 @@
           per("اردک پیدا کرد", count(function (r, i) { return r.fx[i] && r.fx[i].g === "duck"; }))];
       }
       function drawEnd() {
-        var e = S.end, won = e.winner === S.me, draw = e.winner == null, lies = e.lies || [], table = facts();
-        var again = S.again || [false, false], i = me(), f = foe(), top = draw ? null : won ? i : f;
+        var e = S.end, watch = spectating(), won = !watch && e.winner === S.me, draw = e.winner == null, lies = e.lies || [], table = facts();
+        var again = S.again || [false, false], i = me(), f = foe(), top = draw ? null : (e.winner != null ? e.winner : null);
         q("#sp-news").innerHTML = "";
-        var html = '<div class="sp-end ' + (draw ? "draw" : won ? "won" : "lost") + '"><div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
-          (draw ? '<span data-end="' + f + '">' + body(f, "wet") + '</span><span data-end="' + i + '">' + body(i, "wet") + "</span>"
+        var html = '<div class="sp-end ' + (draw ? "draw" : watch ? "draw" : won ? "won" : "lost") + '"><div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
+          (draw || top == null ? '<span data-end="' + f + '">' + body(f, "wet") + '</span><span data-end="' + i + '">' + body(i, "wet") + "</span>"
             : '<span class="win" data-end="' + top + '"><i class="crown">' + TARGET[7] + "</i>" + body(top, "laugh") + '</span><span class="lose" data-end="' + (1 - top) + '">' + body(1 - top, "wet") + "</span>") + "</div>" +
-          '<div class="sp-end-b"><h2 class="sp-t">' + (S.why === "asleep" ? "بازی لغو شد" : draw ? line("draw", S.id) : S.why === "quit" || S.why === "timeout" ? (won ? "بردی!" : "باختی!") : line(won ? "won" : "lost", S.id)) + "</h2><p>" + K.esc(e.say) + "</p>" +
+          '<div class="sp-end-b"><h2 class="sp-t">' + (S.why === "asleep" ? "بازی لغو شد" : watch ? "👁 تموم شد" : draw ? line("draw", S.id) : S.why === "quit" || S.why === "timeout" ? (won ? "بردی!" : "باختی!") : line(won ? "won" : "lost", S.id)) + "</h2><p>" + K.esc(e.say) + "</p>" +
           (table.length ? '<div class="sp-facts">' + face(S.who[i]) + "<b>نتیجه</b>" + face(S.who[f]) + table.map(function (t) {
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
           }).join("") + "</div>" : "") +
           lies.map(function (l) { return '<p class="sp-lie">' + K.ic("nose") + K.esc(l) + "</p>"; }).join("") +
-          (S.newbie && (S.newbie.side !== i || S.newbie.host !== false) ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>" + (S.newbie.side === i ? "با یه عضو جدید بازی کردی!" : "اولین تف‌بازیت! خوش اومدی") + "</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
+          (watch ? '<div class="sp-prize"><b>👁 تماشا کردی</b></div>' : "") +
+          (!watch && S.newbie && (S.newbie.side !== i || S.newbie.host !== false) ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>" + (S.newbie.side === i ? "با یه عضو جدید بازی کردی!" : "اولین تف‌بازیت! خوش اومدی") + "</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
           (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین", "چهارمین", "پنجمین", "ششمین", "هفتمین", "هشتمین", "نهمین", "دهمین"][S.prize.nth || 1] || K.n(S.prize.nth) + "مین") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
-          (S.rival_cap ? '<div class="sp-prize" style="color:#ffb4a2;background:rgba(255,100,80,.12);border-color:rgba(255,100,80,.45)">' + K.ic("users") + "<b>" + (S.rival_cap.last
+          (!watch && S.rival_cap ? '<div class="sp-prize" style="color:#ffb4a2;background:rgba(255,100,80,.12);border-color:rgba(255,100,80,.45)">' + K.ic("users") + "<b>" + (S.rival_cap.last
             ? ("این آخرین جایزه با این حریف بود (" + K.n(S.rival_cap.n || 10) + " تا). از حالا باهاش جایزه نداره — یکی دیگه پیدا کن.")
             : ("با این شخص دیگه جایزه نمی‌گیری؛ فقط " + K.n(S.rival_cap.n || 10) + " تا می‌تونی. یکی دیگه پیدا کن.")) + "</b></div>" : "") +
-          '<div class="sp-go">' + (S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
-          (S.solo ? "" : '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +
-          (again[f] && !again[i] ? '<p class="sp-why hot">حریفت می‌خواد دوباره بازی کنه!</p>' : "") +
+          '<div class="sp-go">' + (!watch && S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
+          (!watch && !S.solo ? '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>" : "") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +
+          (!watch && again[f] && !again[i] ? '<p class="sp-why hot">حریفت می‌خواد دوباره بازی کنه!</p>' : "") +
           (S.game === "hide" && table.length ? '<p class="sp-why">پایین‌تر زمین‌ها رو ببین: آخرش هر کی کجا بود؟</p>' : "") + "</div></div>";
         if (html === endHtml) return;      // every poll comes by here: what's on screen (and moving) stays
         q("#sp-ctl").innerHTML = endHtml = html;
@@ -1020,7 +1038,7 @@
         finaleDone = true;
         if (Date.now() - started < 1500) { q(".sp-end").classList.add("still"); return; }   // the match was already over when it was opened
         if (won) party();
-        K.sfx(draw ? "coin" : won ? "win" : "lose"); setTimeout(function () { snd(draw ? "boing" : won ? "yay" : "sad"); }, 500);
+        K.sfx(draw || watch ? "coin" : won ? "win" : "lose"); setTimeout(function () { snd(draw || watch ? "boing" : won ? "yay" : "sad"); }, 500);
         K.haptic(won ? "ok" : "hit"); K.invalidate("spit/");
         window.scrollTo(0, 0);
       }
