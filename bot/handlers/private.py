@@ -4057,7 +4057,13 @@ def _alliance_action_keyboard(in_alliance: bool, can_edit_flag: bool = False,
 
 
 def _alliance_info_text(info: dict) -> str:
-    deputy_line = f"\n🎖 قائم‌مقام: {display_name(info['deputy'])}" if info.get('deputy') else ""
+    deps = info.get("deputies") or ([info["deputy"]] if info.get("deputy") else [])
+    if not deps:
+        deputy_line = ""
+    elif len(deps) == 1:
+        deputy_line = f"\n🎖 قائم‌مقام: {display_name(deps[0])}"
+    else:
+        deputy_line = "\n🎖 قائم‌مقام‌ها: " + " · ".join(display_name(d) for d in deps)
     lines = [
         f"{get_emoji('alliance')} <b>اتحاد {info['name']}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -4260,11 +4266,13 @@ def _members_sync(tg_user):
     if user.alliance_id is None:
         return None
     al = user.alliance
+    roster = alliance_mod.member_roster(al)
     return {
         "name": al.name,
-        "roster": alliance_mod.member_roster(al),
+        "roster": roster,
         "viewer_role": alliance_mod._role_of(al, user.id),
-        "has_deputy": al.deputy_id is not None,
+        "has_deputy": any(r["is_deputy"] for r in roster),
+        "deputy_count": sum(1 for r in roster if r["is_deputy"]),
         "pending": alliance_mod.pending_request_count(al),
         "auto_accept": al.auto_accept,
         "min_join_power": al.min_join_power,
@@ -4312,9 +4320,13 @@ def _members_render(data: dict, page: int = 0) -> tuple[str, InlineKeyboardMarku
         rows.append([btn("تنظیمات عضوگیری", emoji_key="btn_settings", style=NAV, callback_data="ally_settings")])
         rows.append([btn("اخراج عضو", emoji_key="btn_kick", style=DANGER, callback_data="ally_kick")])
     if role == "leader":
-        rows.append([btn("تعیین قائم‌مقام", emoji_key="btn_deputy", style=PRIMARY, callback_data="ally_deputy")])
+        dep_n = data.get("deputy_count", 0)
+        rows.append([btn(
+            f"تعیین قائم‌مقام ({dep_n})", emoji_key="btn_deputy", style=PRIMARY, callback_data="ally_deputy",
+        )])
         if data["has_deputy"]:
             rows.append([btn("عزل قائم‌مقام", emoji_key="btn_cancel", style=DANGER, callback_data="ally_deputy_off")])
+        rows.append([btn("انتقال رهبری", emoji_key="btn_deputy", style=DANGER, callback_data="ally_transfer")])
     rows.append([back_btn("menu:alliance_info", "بازگشت به اتحاد")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -4521,9 +4533,71 @@ async def alliance_deputy_start(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data[AWAITING_PLAYER_KEY] = {"action": "ally_deputy"}
     await query.answer()
     await safe_edit_message_text(
-        query, f"🎖 آیدیِ عضوی که قائم‌مقام بشه رو بفرست:{_reply_hint(update)}",
+        query,
+        f"🎖 آیدیِ عضوی که قائم‌مقام بشه رو بفرست "
+        f"(می‌تونی چند قائم‌مقام داشته باشی، بدون سقف):{_reply_hint(update)}",
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[back_btn("menu:alliance_info", "انصراف")]]),
+        reply_markup=InlineKeyboardMarkup([[back_btn("ally_members", "انصراف")]]),
+    )
+
+
+async def alliance_deputy_off_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    context.user_data[AWAITING_PLAYER_KEY] = {"action": "ally_deputy_off"}
+    await query.answer()
+    await safe_edit_message_text(
+        query, f"🎖 آیدیِ قائم‌مقامی که می‌خوای عزل بشه رو بفرست:{_reply_hint(update)}",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("ally_members", "انصراف")]]),
+    )
+
+
+async def alliance_transfer_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    context.user_data[AWAITING_PLAYER_KEY] = {"action": "ally_transfer"}
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        "👑 <b>انتقال رهبری</b>\n"
+        "آیدیِ عضوی که رهبری بهش منتقل بشه رو بفرست.\n"
+        "<i>بعدش دو بار تأیید می‌گیریم: دکمه + نوشتن اسم آزمایشگاهش.</i>"
+        f"{_reply_hint(update)}",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("ally_members", "انصراف")]]),
+    )
+
+
+async def alliance_transfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Step 2 → 3: leader pressed confirm; now ask them to type the target's lab name."""
+    query = update.callback_query
+    target_id = int(query.data.split(":")[1])
+
+    def _preview(tg_user, tid):
+        from game import alliance as alliance_mod
+
+        user, _ = get_or_create_user(tg_user)
+        return alliance_mod.transfer_preview(user, tid)
+
+    try:
+        preview = await run_db(_preview, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    context.user_data[AWAITING_PLAYER_KEY] = {
+        "action": "ally_transfer_lab",
+        "target_id": target_id,
+        "lab_name": preview["lab_name"],
+    }
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        f"👑 انتقال رهبری به <b>{preview['target_name']}</b>\n"
+        f"اتحاد: <b>{preview['alliance_name']}</b>\n\n"
+        f"برای تأیید نهایی، اسم آزمایشگاه این عضو رو دقیقاً بنویس:\n"
+        f"<code>{preview['lab_name']}</code>"
+        f"{_reply_hint(update)}",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("ally_members", "انصراف")]]),
     )
 
 
@@ -4587,24 +4661,6 @@ async def alliance_rename_cancel_callback(update: Update, context: ContextTypes.
     )
 
 
-def _deputy_off_sync(tg_user):
-    from game import alliance as alliance_mod
-
-    user, _ = get_or_create_user(tg_user)
-    alliance_mod.remove_deputy(user)
-    return _members_sync(tg_user)
-
-
-async def alliance_deputy_off_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    try:
-        data = await run_db(_deputy_off_sync, update.effective_user)
-    except GameError as exc:
-        await query.answer(alert_text(exc), show_alert=True)
-        return
-    await query.answer("قائم‌مقام برداشته شد.")
-    text, keyboard = _members_render(data)
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 AWAITING_PLAYER_KEY = "awaiting_player_input"
@@ -5417,16 +5473,17 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         )
         return
 
-    if action in ("ally_kick", "ally_deputy"):
+    if action in ("ally_kick", "ally_deputy", "ally_deputy_off", "ally_transfer"):
         digits = text.strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
         if not digits.isdigit():
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ آیدیِ عددی عضو رو بفرست (کد جلوی اسمش توی لیست اعضا).")
             return
+        target_id = int(digits)
 
         if action == "ally_kick":
             try:
-                name = await run_db(_kick_preview_sync, update.effective_user, int(digits))
+                name = await run_db(_kick_preview_sync, update.effective_user, target_id)
             except GameError as exc:
                 await message.reply_text(
                     alert_text(exc, 3500), reply_markup=back_only_keyboard("menu:alliance_info", "بازگشت به اتحاد")
@@ -5442,26 +5499,85 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             )
             return
 
-        def _do(tg_user, target_id, act):
+        if action == "ally_transfer":
+            def _xfer_preview(tg_user, tid):
+                from game import alliance as alliance_mod
+
+                user, _ = get_or_create_user(tg_user)
+                return alliance_mod.transfer_preview(user, tid)
+
+            try:
+                preview = await run_db(_xfer_preview, update.effective_user, target_id)
+            except GameError as exc:
+                await message.reply_text(
+                    alert_text(exc, 3500), reply_markup=back_only_keyboard("ally_members", "بازگشت به اعضا"),
+                )
+                return
+            await message.reply_text(
+                f"👑 <b>انتقال رهبری</b>\n"
+                f"رهبری اتحاد <b>{preview['alliance_name']}</b> به "
+                f"<b>{preview['target_name']}</b> (<code>{preview['target_id']}</code>) منتقل بشه؟\n\n"
+                f"<blockquote>⚠️ این کار برگشت‌ناپذیره. تو دیگه رهبر نیستی.</blockquote>",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup([[
+                    btn("بله، ادامه", emoji_key="btn_confirm", style=DANGER,
+                        callback_data=f"ally_xfer_ask:{preview['target_id']}"),
+                    btn("نه", emoji_key="btn_cancel", style=NAV, callback_data="ally_members"),
+                ]]),
+            )
+            return
+
+        def _do_rank(tg_user, tid, act):
             from game import alliance as alliance_mod
 
             user, _ = get_or_create_user(tg_user)
-            if act == "ally_kick":
-                return alliance_mod.kick_member(user, target_id)
-            return alliance_mod.set_deputy(user, target_id)
+            if act == "ally_deputy":
+                return alliance_mod.set_deputy(user, tid)
+            return alliance_mod.remove_deputy(user, tid)
 
         try:
-            result = await run_db(_do, update.effective_user, int(digits), action)
+            result = await run_db(_do_rank, update.effective_user, target_id, action)
         except GameError as exc:
             await message.reply_text(alert_text(exc, 3500))
             return
-        if action == "ally_kick":
-            await message.reply_text(f"🥾 <b>{result['name']}</b> از اتحاد حذف شد.", parse_mode="HTML")
-        else:
+        if action == "ally_deputy":
             await message.reply_text(
                 f"🎖 <b>{result['name']}</b> حالا قائم‌مقام اتحاده.", parse_mode="HTML",
-                reply_markup=back_only_keyboard("menu:alliance_info", "بازگشت به اتحاد"),
+                reply_markup=back_only_keyboard("ally_members", "بازگشت به اعضا"),
             )
+        else:
+            await message.reply_text(
+                f"✅ <b>{result['name']}</b> از قائم‌مقامی عزل شد.", parse_mode="HTML",
+                reply_markup=back_only_keyboard("ally_members", "بازگشت به اعضا"),
+            )
+        return
+
+    if action == "ally_transfer_lab":
+        target_id = int(awaiting.get("target_id") or 0)
+        if not target_id:
+            await message.reply_text("مرحله‌ی انتقال ناقصه — دوباره از «انتقال رهبری» شروع کن.")
+            return
+
+        def _do_xfer(tg_user, tid, lab):
+            from game import alliance as alliance_mod
+
+            user, _ = get_or_create_user(tg_user)
+            return alliance_mod.transfer_leadership(user, tid, lab)
+
+        try:
+            result = await run_db(_do_xfer, update.effective_user, target_id, text or "")
+        except GameError as exc:
+            # keep waiting so a typo can be retried without restarting the whole flow
+            context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            await message.reply_text(alert_text(exc, 3500))
+            return
+        await message.reply_text(
+            f"✅ رهبری اتحاد <b>{result['alliance_name']}</b> به "
+            f"<b>{result['new_leader']}</b> منتقل شد.\n"
+            f"<i>تو دیگه رهبر نیستی.</i>",
+            parse_mode="HTML",
+            reply_markup=back_only_keyboard("menu:alliance_info", "اتحاد"),
+        )
         return
 
     if action == "alliance_search":
@@ -6838,7 +6954,9 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(alliance_set_minpow_start, pattern=r"^ally_set_minpow$"))
     application.add_handler(CallbackQueryHandler(alliance_kick_start, pattern=r"^ally_kick$"))
     application.add_handler(CallbackQueryHandler(alliance_deputy_start, pattern=r"^ally_deputy$"))
-    application.add_handler(CallbackQueryHandler(alliance_deputy_off_callback, pattern=r"^ally_deputy_off$"))
+    application.add_handler(CallbackQueryHandler(alliance_deputy_off_start, pattern=r"^ally_deputy_off$"))
+    application.add_handler(CallbackQueryHandler(alliance_transfer_start, pattern=r"^ally_transfer$"))
+    application.add_handler(CallbackQueryHandler(alliance_transfer_confirm_callback, pattern=r"^ally_xfer_ask:\d+$"))
     application.add_handler(
         CallbackQueryHandler(alliance_leave_confirm_callback, pattern=r"^ally_leave_confirm$")
     )

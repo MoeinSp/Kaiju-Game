@@ -122,13 +122,14 @@ def reprice(alliance_id: int, notify: bool = True) -> list[dict]:
     if changed:
         invalidate(alliance_id)
         if notify:
-            al = Alliance.objects.filter(id=alliance_id).only("id", "name", "leader_id", "deputy_id").first()
+            al = Alliance.objects.filter(id=alliance_id).only("id", "name", "leader_id").first()
             if al is not None:
                 _notify_repriced(al, members, price, changed)
     return changed
 
 
 def _notify_repriced(al, members: int, price: int, changed: list[dict]) -> None:
+    from game import alliance as alliance_mod
     from game import alliance_recruit
 
     lines = [f"اعضای اتحاد «{al.name}» به {members} نفر رسید و قیمت هر بوست شد {price:,} طلا.",
@@ -136,7 +137,7 @@ def _notify_repriced(al, members: int, price: int, changed: list[dict]) -> None:
     for c in changed:
         lines.append(f"• {c['title']}: {_fmt_left(c['before'])} ← {_fmt_left(c['after'])}")
     lines.append("کم شدن اعضا زمانی اضافه نمی‌کنه.")
-    for uid in {al.leader_id, al.deputy_id} - {None}:
+    for uid in alliance_mod._manager_ids(al):
         try:
             alliance_recruit.send_mail(uid, "ally_note", "زمان بوست‌های اتحاد کم شد", "\n".join(lines))
         except Exception:  # noqa: BLE001 — the repricing itself already happened

@@ -108,6 +108,7 @@ def _alliance_dict(user, al: Alliance) -> dict:
         "role": alliance_mod._role_of(al, user.id),
         "leader": _text(display_name(info["leader"])) if info["leader"] else None,
         "deputy": _text(display_name(info["deputy"])) if info["deputy"] else None,
+        "deputies": [_text(display_name(d)) for d in (info.get("deputies") or [])],
         "member_count": info["member_count"],
         "capacity": info["capacity"],
         "power": info["power"],
@@ -148,7 +149,7 @@ def _alliance_dict(user, al: Alliance) -> dict:
         "leave": {
             "last_member": others <= 0,
             "is_leader": al.leader_id == user.id,
-            "heir": "deputy" if (al.deputy_id and al.deputy_id != user.id) else "member",
+            "heir": "deputy" if alliance_mod.has_any_deputy(al) else "member",
         },
     }
 

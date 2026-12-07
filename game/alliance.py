@@ -120,7 +120,8 @@ def _join_stamp(user: User, alliance: Alliance) -> None:
     gated from raid attacks and war rallies until the next midnight."""
     user.alliance = alliance
     user.alliance_joined_at = timezone.now()
-    user.save(update_fields=["alliance", "alliance_joined_at"])
+    user.is_alliance_deputy = False  # rank never carries over from a previous alliance
+    user.save(update_fields=["alliance", "alliance_joined_at", "is_alliance_deputy"])
     # every way in (auto-join, approved request, invite, link) passes here: the player's other
     # invites close and «پاداش رشد» is paid when it applies (game/alliance_recruit.py)
     from game import alliance_boosts, alliance_recruit
@@ -150,14 +151,38 @@ def _active_power(user: User) -> int:
     return creature_power(c, get_equipped_items(c)) if c is not None else 0
 
 
+def _deputies_qs(alliance: Alliance):
+    return User.objects.filter(alliance_id=alliance.id, is_alliance_deputy=True)
+
+
+def _manager_ids(alliance: Alliance) -> set[int]:
+    ids = set(_deputies_qs(alliance).values_list("id", flat=True))
+    if alliance.leader_id:
+        ids.add(alliance.leader_id)
+    return ids
+
+
+def _sync_legacy_deputy(alliance: Alliance) -> None:
+    """Keep Alliance.deputy pointing at one deputy so old single-deputy readers still work."""
+    first = _deputies_qs(alliance).order_by("id").first()
+    new_id = first.id if first else None
+    if alliance.deputy_id != new_id:
+        alliance.deputy_id = new_id
+        alliance.save(update_fields=["deputy"])
+
+
 def _is_manager(user: User, alliance: Alliance) -> bool:
-    return alliance is not None and user.id in (alliance.leader_id, alliance.deputy_id)
+    if alliance is None or user is None or user.alliance_id != alliance.id:
+        return False
+    if user.id == alliance.leader_id:
+        return True
+    return bool(user.is_alliance_deputy)
 
 
 def _assert_manager(user: User, alliance: Alliance, what: str = "این کار") -> None:
-    """Leader OR deputy may do it. The deputy has the leader's full operational powers
+    """Leader OR any deputy may do it. Deputies have the leader's full operational powers
     (building/perk upgrades, treasury, starting a war, approvals, kicks…) — everything
-    except disbanding the alliance and (re)assigning the deputy role itself."""
+    except disbanding the alliance, transferring leadership, and (re)assigning deputies."""
     if not _is_manager(user, alliance):
         raise GameError(f"فقط رهبر یا قائم‌مقام می‌تونه {what} رو انجام بده.")
 
@@ -203,14 +228,14 @@ def _request_or_join(user: User, alliance: Alliance) -> dict:
         from game import alliance_recruit
 
         who = user.lab_name or user.first_name or str(user.id)
-        for mid in {alliance.leader_id, alliance.deputy_id} - {None}:
+        for mid in _manager_ids(alliance):
             alliance_recruit.send_mail(mid, "ally_request", f"درخواست عضویت از {who}",
                                        f"«{who}» (قدرت {power:,}) می‌خواد به «{alliance.name}» بپیونده.",
                                        {"request": req.id, "alliance": alliance.id}, dm=False)
     return {
         "joined": False, "alliance": alliance, "already": not created,
         "requester_power": power,
-        "notify_ids": [i for i in (alliance.leader_id, alliance.deputy_id) if i],
+        "notify_ids": list(_manager_ids(alliance)),
     }
 
 
@@ -269,7 +294,7 @@ def approve_request(actor: User, request_id: int) -> dict:
         "applicant": applicant,
         "alliance": alliance,
         "invalidated": [
-            {"manager_ids": [i for i in (o.alliance.leader_id, o.alliance.deputy_id) if i],
+            {"manager_ids": list(_manager_ids(o.alliance)),
              "alliance_name": o.alliance.name, "applicant_name": applicant.first_name or str(applicant.id)}
             for o in others
         ],
@@ -317,27 +342,26 @@ def leave_alliance(user: User) -> None:
     if alliance is None:
         raise GameError("توی هیچ اتحادی نیستی.")
 
+    was_leader = alliance.leader_id == user.id
     user.alliance = None
-    user.save(update_fields=["alliance"])
+    user.is_alliance_deputy = False
+    user.save(update_fields=["alliance", "is_alliance_deputy"])
 
     remaining = list(User.objects.filter(alliance=alliance).exclude(id=user.id))
     if not remaining:
         alliance.delete()
         return
     fields = []
-    if alliance.deputy_id == user.id:  # the deputy left
-        alliance.deputy = None
-        fields.append("deputy")
-    if alliance.leader_id == user.id:  # the leader left → deputy inherits if there is one
-        heir = alliance.deputy if (alliance.deputy_id and alliance.deputy_id != user.id) else remaining[0]
+    if was_leader:  # any remaining deputy inherits; else the first remaining member
+        heir = next((m for m in remaining if m.is_alliance_deputy), remaining[0])
         alliance.leader = heir
         fields.append("leader")
-        if alliance.deputy_id == heir.id:  # the new leader shouldn't also be deputy
-            alliance.deputy = None
-            if "deputy" not in fields:
-                fields.append("deputy")
+        if heir.is_alliance_deputy:
+            User.objects.filter(id=heir.id).update(is_alliance_deputy=False)
+            heir.is_alliance_deputy = False
     if fields:
         alliance.save(update_fields=fields)
+    _sync_legacy_deputy(alliance)
 
 
 def leave_note(user: User) -> str:
@@ -350,7 +374,8 @@ def leave_note(user: User) -> str:
         return ("تو آخرین عضوی: با خروجت <b>اتحاد و خزانه‌ش "
                 f"(<code>{alliance.treasury_gold:,}</code> طلا) برای همیشه حذف می‌شه</b>.")
     if alliance.leader_id == user.id:
-        heir = "قائم‌مقام" if alliance.deputy_id and alliance.deputy_id != user.id else "یکی از اعضا"
+        has_dep = _deputies_qs(alliance).exclude(id=user.id).exists()
+        heir = "قائم‌مقام" if has_dep else "یکی از اعضا"
         return f"تو رهبری: با خروجت <b>رهبری به {heir} می‌رسه</b> و طلایی که به خزانه دادی برنمی‌گرده."
     return "طلایی که به خزانه واریز کردی برنمی‌گرده."
 
@@ -366,10 +391,13 @@ def _alliance_power(alliance: Alliance) -> int:
 
 def alliance_info(alliance: Alliance) -> dict:
     members = list(alliance.members.all())
+    deputies = [m for m in members if m.is_alliance_deputy and m.id != alliance.leader_id]
+    deputies.sort(key=lambda m: m.id)
     return {
         "name": alliance.name,
         "leader": alliance.leader,
-        "deputy": alliance.deputy,
+        "deputy": deputies[0] if deputies else None,  # legacy single-deputy slot
+        "deputies": deputies,
         "member_count": len(members),
         "capacity": max_members(alliance),
         "members": members,
@@ -379,7 +407,7 @@ def alliance_info(alliance: Alliance) -> dict:
 
 
 def member_roster(alliance: Alliance) -> list[dict]:
-    """Every member with their id and role, leader → deputy → the rest by power."""
+    """Every member with their id and role, leader → deputies → the rest by power."""
     from bio_lab.repository import display_name
 
     rows = []
@@ -387,8 +415,9 @@ def member_roster(alliance: Alliance) -> list[dict]:
         rows.append({
             "id": m.id,
             "name": display_name(m),
+            "lab_name": (m.lab_name or "").strip(),
             "is_leader": m.id == alliance.leader_id,
-            "is_deputy": m.id == alliance.deputy_id,
+            "is_deputy": bool(m.is_alliance_deputy) and m.id != alliance.leader_id,
             "power": _member_power(m),
         })
     rows.sort(key=lambda r: (not r["is_leader"], not r["is_deputy"], -r["power"]))
@@ -398,9 +427,13 @@ def member_roster(alliance: Alliance) -> list[dict]:
 def _role_of(alliance: Alliance, user_id: int) -> str:
     if user_id == alliance.leader_id:
         return "leader"
-    if user_id == alliance.deputy_id:
+    if User.objects.filter(id=user_id, alliance_id=alliance.id, is_alliance_deputy=True).exists():
         return "deputy"
     return "member"
+
+
+def has_any_deputy(alliance: Alliance) -> bool:
+    return _deputies_qs(alliance).exclude(id=alliance.leader_id).exists()
 
 
 @transaction.atomic
@@ -423,11 +456,10 @@ def kick_member(actor: User, target_id: int) -> dict:
         raise GameError("رهبر رو نمی‌شه حذف کرد.")
     if actor_role == "deputy" and target_role == "deputy":
         raise GameError("قائم‌مقام نمی‌تونه قائم‌مقام دیگه رو حذف کنه.")
-    if target_role == "deputy":
-        alliance.deputy = None
-        alliance.save(update_fields=["deputy"])
     target.alliance = None
-    target.save(update_fields=["alliance"])
+    target.is_alliance_deputy = False
+    target.save(update_fields=["alliance", "is_alliance_deputy"])
+    _sync_legacy_deputy(alliance)
     from game import alliance_recruit
 
     alliance_recruit.send_mail(target.id, "ally_kick", f"از اتحاد «{alliance.name}» حذف شدی",
@@ -437,7 +469,7 @@ def kick_member(actor: User, target_id: int) -> dict:
 
 @transaction.atomic
 def set_deputy(leader: User, target_id: int) -> dict:
-    """Leader-only: make a member the alliance's single قائم‌مقام (deputy)."""
+    """Leader-only: promote a member to قائم‌مقام. Multiple deputies are allowed."""
     if leader.alliance_id is None:
         raise GameError("عضو هیچ اتحادی نیستی.")
     alliance = Alliance.objects.select_for_update().get(id=leader.alliance_id)
@@ -445,23 +477,103 @@ def set_deputy(leader: User, target_id: int) -> dict:
         raise GameError("فقط رهبر می‌تونه قائم‌مقام تعیین کنه.")
     if target_id == leader.id:
         raise GameError("خودت رهبری، نمی‌تونی قائم‌مقام خودت بشی.")
-    target = User.objects.filter(id=target_id, alliance_id=alliance.id).first()
+    target = User.objects.select_for_update().filter(id=target_id, alliance_id=alliance.id).first()
     if target is None:
         raise GameError("این بازیکن عضو اتحاد تو نیست.")
-    alliance.deputy = target
-    alliance.save(update_fields=["deputy"])
+    if target.is_alliance_deputy:
+        raise GameError(f"<b>{_display(target)}</b> از قبل قائم‌مقامه.")
+    target.is_alliance_deputy = True
+    target.save(update_fields=["is_alliance_deputy"])
+    _sync_legacy_deputy(alliance)
     return {"name": _display(target)}
 
 
 @transaction.atomic
-def remove_deputy(leader: User) -> None:
+def remove_deputy(leader: User, target_id: int | None = None) -> dict:
+    """Leader-only: demote one قائم‌مقام (or the legacy single deputy if no id given)."""
     if leader.alliance_id is None:
         raise GameError("عضو هیچ اتحادی نیستی.")
     alliance = Alliance.objects.select_for_update().get(id=leader.alliance_id)
     if alliance.leader_id != leader.id:
         raise GameError("فقط رهبر می‌تونه قائم‌مقام رو برداره.")
-    alliance.deputy = None
-    alliance.save(update_fields=["deputy"])
+    if target_id is None:
+        target = _deputies_qs(alliance).order_by("id").first()
+        if target is None:
+            raise GameError("الان قائم‌مقامی نداری.")
+    else:
+        target = User.objects.select_for_update().filter(
+            id=target_id, alliance_id=alliance.id, is_alliance_deputy=True,
+        ).first()
+        if target is None:
+            raise GameError("این بازیکن قائم‌مقام اتحاد تو نیست.")
+    target.is_alliance_deputy = False
+    target.save(update_fields=["is_alliance_deputy"])
+    _sync_legacy_deputy(alliance)
+    return {"name": _display(target)}
+
+
+def transfer_preview(leader: User, target_id: int) -> dict:
+    """Validate a leadership transfer target and return what the confirm screens show."""
+    if leader.alliance_id is None:
+        raise GameError("عضو هیچ اتحادی نیستی.")
+    alliance = Alliance.objects.filter(id=leader.alliance_id).first()
+    if alliance is None or alliance.leader_id != leader.id:
+        raise GameError("فقط رهبر فعلی می‌تونه رهبری رو منتقل کنه.")
+    if target_id == leader.id:
+        raise GameError("نمی‌تونی رهبری رو به خودت منتقل کنی.")
+    target = User.objects.filter(id=target_id, alliance_id=alliance.id).first()
+    if target is None:
+        raise GameError("این بازیکن عضو اتحاد تو نیست.")
+    lab = (target.lab_name or "").strip()
+    if not lab:
+        raise GameError("این عضو هنوز اسم آزمایشگاه نداره؛ اول باید اسم آزمایشگاه داشته باشه.")
+    return {
+        "alliance_name": alliance.name,
+        "target_id": target.id,
+        "target_name": _display(target),
+        "lab_name": lab,
+        "was_deputy": bool(target.is_alliance_deputy),
+    }
+
+
+@transaction.atomic
+def transfer_leadership(leader: User, target_id: int, confirm_lab_name: str) -> dict:
+    """Leader-only: hand leadership to another member after they type that member's lab name."""
+    preview = transfer_preview(leader, target_id)
+    typed = (confirm_lab_name or "").strip()
+    if typed != preview["lab_name"]:
+        raise GameError(
+            "اسم آزمایشگاه اشتباهه.\n"
+            f"برای تأیید باید دقیقاً «<b>{preview['lab_name']}</b>» رو بنویسی."
+        )
+    alliance = Alliance.objects.select_for_update().get(id=leader.alliance_id)
+    if alliance.leader_id != leader.id:
+        raise GameError("فقط رهبر فعلی می‌تونه رهبری رو منتقل کنه.")
+    target = User.objects.select_for_update().filter(id=target_id, alliance_id=alliance.id).first()
+    if target is None:
+        raise GameError("این بازیکن عضو اتحاد تو نیست.")
+    # new leader drops deputy rank; old leader becomes a regular member
+    target.is_alliance_deputy = False
+    target.save(update_fields=["is_alliance_deputy"])
+    if leader.is_alliance_deputy:
+        leader.is_alliance_deputy = False
+        leader.save(update_fields=["is_alliance_deputy"])
+    alliance.leader = target
+    alliance.save(update_fields=["leader"])
+    _sync_legacy_deputy(alliance)
+    from game import alliance_recruit
+
+    alliance_recruit.send_mail(
+        target.id, "ally_leader",
+        f"رهبری اتحاد «{alliance.name}» به تو رسید",
+        f"<b>{_display(leader)}</b> رهبری رو به تو منتقل کرد. حالا رهبر اتحادی.",
+    )
+    return {
+        "alliance_name": alliance.name,
+        "old_leader": _display(leader),
+        "new_leader": _display(target),
+        "target_id": target.id,
+    }
 
 
 def _display(user: User) -> str:

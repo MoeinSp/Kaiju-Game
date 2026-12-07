@@ -394,7 +394,9 @@ def accept_invite(user: User, invite_id: int, switch: bool = False) -> Alliance:
     _close_invite_mails([inv.id])
     _join_stamp(user, alliance)   # → on_joined: the bonus, the other invites and requests
     who = user.lab_name or user.first_name or str(user.id)
-    for mid in {alliance.leader_id, alliance.deputy_id, inv.inviter_id} - {None}:
+    from game.alliance import _manager_ids
+
+    for mid in _manager_ids(alliance) | ({inv.inviter_id} - {None}):
         send_mail(mid, "ally_note", f"{who} به اتحاد پیوست", f"«{who}» دعوت اتحاد «{alliance.name}» رو قبول کرد.", dm=False)
     return alliance
 

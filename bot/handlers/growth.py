@@ -200,8 +200,10 @@ def _ally_war_sync(chat, tg, start: bool):
     started = None
     if start:
         user, _ = get_or_create_user(tg)
-        if user.alliance_id != al.id or user.id not in (al.leader_id, al.deputy_id):
-            raise GameError("فقط رهبر یا معاون همین اتحاد می‌تونه جنگ رو شروع کنه.")
+        from game import alliance as alliance_mod
+
+        if user.alliance_id != al.id or not alliance_mod._is_manager(user, al):
+            raise GameError("فقط رهبر یا قائم‌مقام همین اتحاد می‌تونه جنگ رو شروع کنه.")
         war = A.start_war(user)
         foe = war.alliance_b
         started = (foe.home_group_id,

@@ -158,6 +158,8 @@ class User(models.Model):
     alliance = models.ForeignKey(
         "Alliance", null=True, blank=True, on_delete=models.SET_NULL, related_name="members"
     )
+    # قائم‌مقام اتحاد (چندنفره، بدون سقف). رهبر جدا روی Alliance.leader است.
+    is_alliance_deputy = models.BooleanField(default=False)
     # when the player joined their CURRENT alliance — a brand-new member is gated from
     # raid attacks / war rallies until the next midnight (game/raid, game/alliance)
     alliance_joined_at = models.DateTimeField(null=True, blank=True)

@@ -203,7 +203,7 @@ def _war1d_sync(tg_user):
     view = alliance.war_view(user)
     # leader OR deputy may start the war (the deputy has the leader's full powers)
     al = Alliance.objects.filter(id=user.alliance_id).first()
-    can_start = al is not None and user.id in (al.leader_id, al.deputy_id)
+    can_start = al is not None and alliance._is_manager(user, al)
     return {"in_alliance": True, "view": view, "is_leader": can_start,
             "chests": alliance.unopened_war_chests(user)}
 

@@ -25,7 +25,7 @@
     try { if (K.tg && K.tg.openTelegramLink) { K.tg.openTelegramLink(url); return; } } catch (e) {}
     window.open(url, "_blank");
   }
-  var BOT_NOTE = "ساخت اتحاد، اخراج و قائم‌مقام، ارتقای ساختمان‌ها، شبیخون، رید و شروع جنگ از داخل ربات انجام می‌شه. بوست‌ها و شرکت در جنگ یک‌روزه همین‌جاست.";
+  var BOT_NOTE = "ساخت اتحاد، اخراج، قائم‌مقام (چندنفره)، انتقال رهبری، ارتقای ساختمان‌ها، شبیخون، رید و شروع جنگ از داخل ربات انجام می‌شه. بوست‌ها و شرکت در جنگ یک‌روزه همین‌جاست.";
 
   // ───────────────────────── alliance ─────────────────────────
   var ROLE = { leader: ["رهبر", "crown", "var(--gold)"], deputy: ["قائم‌مقام", "shieldcheck", "var(--accent)"], member: ["عضو", "user", "var(--muted)"] };
@@ -229,7 +229,9 @@
         root.innerHTML = banner(d.banner, "اتحاد " + a.name, K.tag(role[0], role[2], role[1]) + (a.leader ? '<span class="sm" style="color:#c5cee2">رهبر: ' + K.esc(a.leader) + "</span>" : "")) +
           flagCard +
           '<div class="tiles mt" id="so-astats"></div>' +
-          (a.deputy ? '<p class="note" style="margin-top:8px">قائم‌مقام: ' + K.esc(a.deputy) + "</p>" : "") +
+          ((a.deputies && a.deputies.length)
+            ? '<p class="note" style="margin-top:8px">قائم‌مقام' + (a.deputies.length > 1 ? "‌ها" : "") + ": " + a.deputies.map(K.esc).join(" · ") + "</p>"
+            : (a.deputy ? '<p class="note" style="margin-top:8px">قائم‌مقام: ' + K.esc(a.deputy) + "</p>" : "")) +
           (a.joined_today ? '<div class="callout warn mt">' + K.ic("clock") + "<div>تازه عضو شدی؛ تا نیمه‌شب امشب نمی‌تونی توی رید و جنگ اتحاد شرکت کنی.</div></div>" : "") +
           '<div class="btns mt mb"><button class="btn gold" data-act="deposit">' + K.ic("bank") + 'واریز به خزانه</button><button class="btn" data-act="ranks">' + K.ic("podium") + "جدول اتحادها</button></div>" +
           (a.can_edit_flag ? '<button class="btn block mb" data-act="flag">' + K.ic("flag") + (a.flag_img ? "عوض کردن پرچم" : "ساختن پرچم") + "</button>" : "") +
