@@ -130,11 +130,11 @@ def badge(request, user):
 
 
 def _boxes_payload(user) -> dict:
-    from game.lootbox import BULK_OPEN, BULK_PAY, batch_open_cost
+    from game.lootbox import BULK_OPEN, BULK_PAY, batch_open_cost, priced_biocrate_cfg
 
     gold = []
     for tier in constants.BIOCRATE_TIER_ORDER:
-        cfg = constants.BIOCRATE_TIERS[tier]
+        cfg = priced_biocrate_cfg(user, tier)
         cc = cfg["creature_chance"]
         weights = cfg["weights"]
         total = sum(weights.values())
@@ -144,6 +144,7 @@ def _boxes_payload(user) -> dict:
         side_total, side = _side_odds(cfg)
         gold.append({
             "tier": tier, "label": clean(cfg["label"]), "gold": cfg["gold"], "dna": cfg["dna"],
+            "hall": cfg["hall"], "full_gold": cfg["full_gold"], "full_dna": cfg["full_dna"],
             # the same numbers, formatted the same way, as the bot's box detail screen
             "equip_total": f"{gs * 100:g}", "creature_total": f"{cc * 100:g}",
             "side_total": side_total, "side": side,

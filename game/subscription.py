@@ -3,12 +3,14 @@
 Silver (۲۵۰,۰۰۰ تومان):
 - Special premium badge 🥈 next to name in reports, attacks, and groups
 - Max energy capped at 100 (refills up to 100)
-- Ability to queue a 2nd arena chest (like Clash Royale)
+- Ability to queue a 2nd arena chest
+- Arena chest unlock time halved
 - +25% income from auto-hunt (automated only, manual unchanged)
 
 Gold (۵۰۰,۰۰۰ تومان):
 - All Silver perks + special premium badge 👑
 - Concurrent cave breeding limit increased to 2
+- Arena chest unlock time halved
 - +50% income from auto-hunt (automated only, manual unchanged)
 """
 
@@ -33,7 +35,8 @@ SUBSCRIPTION_TIERS = {
             "🥈 نشان اختصاصی پرمیوم در کنار نام",
             "⚡ سقف انرژی ۶۰ (به جای ۳۰)",
             "⚡ ۱۰٪ سرعت شارژ سریع‌تر انرژی",
-            "📋 امکان در صف گذاشتن یک جعبه آرنا (مانند کلش رویال)",
+            "📋 امکان در صف گذاشتن یک جعبه آرنا",
+            "⏱ نصف شدن زمان باز شدن جعبه‌های آرنا",
             "🎯 افزایش ۲۵ درصدی درآمد شکار خودکار",
         ],
     },
@@ -53,7 +56,8 @@ SUBSCRIPTION_TIERS = {
             "⚡ سقف انرژی ۶۰ (به جای ۳۰)",
             "⚡ ۲۰٪ سرعت شارژ سریع‌تر انرژی",
             "🕳 افزایش ظرفیت همزمانی غار هیولا به ۲ جفت",
-            "📋 امکان در صف گذاشتن یک جعبه آرنا (مانند کلش رویال)",
+            "📋 امکان در صف گذاشتن یک جعبه آرنا",
+            "⏱ نصف شدن زمان باز شدن جعبه‌های آرنا",
             "🎯 افزایش ۵۰ درصدی درآمد شکار خودکار",
             "🗝 +۱ کلید رایگان سیاه‌چال در روز",
         ],

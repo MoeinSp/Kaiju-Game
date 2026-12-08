@@ -947,8 +947,10 @@ def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
         "یه باکس انتخاب کن:",
     ]
     rows = []
+    from game.lootbox import priced_biocrate_cfg
+
     for t in constants.BIOCRATE_TIER_ORDER:
-        cfg = constants.BIOCRATE_TIERS[t]
+        cfg = priced_biocrate_cfg(user, t)
         rows.append([btn(
             f"{cfg['label']} ({cfg['gold']:,} طلا)",
             emoji_key="btn_biocrate", style=SHOP, callback_data=_act("bgx_pick", user.id, t)
@@ -960,9 +962,10 @@ def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
 def _bgx_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
     """Genetic-box tier detail (odds) + ×1/×10 open buttons, reusing the DM's text/labels."""
     from bot.handlers.lootbox import _biocrate_detail_text, _biocrate_ticket_note
+    from game.lootbox import priced_biocrate_cfg
 
     tickets = getattr(user, "biocrate_tickets", 0)
-    text = _biocrate_detail_text(tier) + _biocrate_ticket_note(tier, tickets)
+    text = _biocrate_detail_text(tier, priced_biocrate_cfg(user, tier)) + _biocrate_ticket_note(tier, tickets)
     rows = [
         [
             btn("باز کردن ×۱", emoji_key="btn_confirm", style=CONFIRM,

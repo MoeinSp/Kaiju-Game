@@ -113,6 +113,22 @@ def _biocrate_cfg(tier: str) -> dict:
     return cfg
 
 
+def priced_biocrate_cfg(user: User, tier: str) -> dict:
+    """Tier config with gold/دی‌ان‌ای scaled to the player's main-hall level
+    (hall/cap of the list price — see constants.hall_scaled_cost)."""
+    from game.buildings import main_hall_level
+
+    base = _biocrate_cfg(tier)
+    cfg = dict(base)
+    hall = main_hall_level(user)
+    cfg["gold"] = constants.hall_scaled_cost(base["gold"], hall)
+    cfg["dna"] = constants.hall_scaled_cost(base["dna"], hall)
+    cfg["hall"] = hall
+    cfg["full_gold"] = base["gold"]
+    cfg["full_dna"] = base["dna"]
+    return cfg
+
+
 def _charge_biocrate(user: User, cfg: dict, times: int) -> None:
     gold, dna = cfg["gold"] * times, cfg["dna"] * times
     if user.dna_fragments < dna:
@@ -133,8 +149,8 @@ def _charge_biocrate(user: User, cfg: dict, times: int) -> None:
 
 @transaction.atomic
 def open_biocrate(user: User, tier: str = "basic") -> dict:
-    cfg = _biocrate_cfg(tier)
     lock_row(user)
+    cfg = priced_biocrate_cfg(user, tier)
     _charge_biocrate(user, cfg, 1)
     result = _biocrate_roll_once(user, cfg, tier)
     _grant_side_prizes(user, [result])
@@ -144,13 +160,14 @@ def open_biocrate(user: User, tier: str = "basic") -> dict:
 def batch_open_cost(user: User, tier: str, count: int) -> dict:
     """How a batch of `count` opens would be paid: tickets first (1 box each), the rest
     with the tier's gold+دی‌ان‌ای. Read-only — used to preview the price before opening."""
-    cfg = _biocrate_cfg(tier)
+    cfg = priced_biocrate_cfg(user, tier)
     count = max(1, int(count))
     from_tickets = min(user.biocrate_tickets, count)
     paid = count - from_tickets
     return {
         "count": count, "from_tickets": from_tickets, "paid": paid,
         "gold": cfg["gold"] * paid, "dna": cfg["dna"] * paid,
+        "unit_gold": cfg["gold"], "unit_dna": cfg["dna"], "hall": cfg["hall"],
     }
 
 
@@ -159,9 +176,9 @@ def open_biocrate_batch(user: User, tier: str, count: int) -> dict:
     """Open `count` genetic boxes of `tier`, spending tickets FIRST (one box each) and
     paying the tier's gold+دی‌ان‌ای for the remainder. Tickets come from exchanging spare
     legendary/mythic gear (game.equipment.exchange_for_tickets)."""
-    cfg = _biocrate_cfg(tier)
     count = max(1, int(count))
     user = User.objects.select_for_update().get(id=user.id)
+    cfg = priced_biocrate_cfg(user, tier)
     from_tickets = min(user.biocrate_tickets, count)
     paid = count - from_tickets
     gold, dna = cfg["gold"] * paid, cfg["dna"] * paid
@@ -193,7 +210,8 @@ def open_biocrate_batch(user: User, tier: str, count: int) -> dict:
 @transaction.atomic
 def open_biocrate_bulk(user: User, tier: str = "basic") -> dict:
     """Pay for BULK_PAY boxes, open BULK_OPEN (one free). Returns an aggregate."""
-    cfg = _biocrate_cfg(tier)
+    lock_row(user)
+    cfg = priced_biocrate_cfg(user, tier)
     _charge_biocrate(user, cfg, BULK_PAY)
     rolls = [_biocrate_roll_once(user, cfg, tier) for _ in range(BULK_OPEN)]
     _grant_side_prizes(user, rolls)

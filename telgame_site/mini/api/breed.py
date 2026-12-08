@@ -191,13 +191,16 @@ def fusion_do(request, user, data):
 
 
 # ══════════════════════════════ cave ══════════════════════════════
-def _cave_rules() -> dict:
-    """The numbers of the bot's «راهنمای کامل غار», read from the same constants."""
+def _cave_rules(user=None) -> dict:
+    """The numbers of the bot's «راهنمای کامل غار», read from the same constants.
+    DNA prices follow the player's main-hall level (hall_scaled_cost)."""
     from game import events
+    from game.buildings import main_hall_level
 
     ro = constants.RARITY_ORDER
     hours = constants.CAVE_MATING_HOURS_BY_RARITY_SUM
     hatch = [constants.egg_hatch_minutes(r, r) for r in ro]
+    hall = main_hall_level(user) if user is not None else constants.building_max_level("main_hall")
     combos = []
     for i in range(len(ro) - 1, -1, -1):
         combos.append((ro[i], ro[i]))
@@ -210,7 +213,8 @@ def _cave_rules() -> dict:
         "half_factor": constants.CAVE_HALF_CHANCE_FACTOR,
         "mating_hours": [hours[min(hours)], hours[max(hours)]],
         "hatch_minutes": [min(hatch), max(hatch)],
-        "dna": [{"a": a, "b": b, "dna": constants.cave_dna_cost(a, b)} for a, b in combos],
+        "hall": hall,
+        "dna": [{"a": a, "b": b, "dna": constants.cave_dna_cost(a, b, hall)} for a, b in combos],
         "gems_per_hour": constants.DIAMOND_FINISH_PER_HOUR * constants.CAVE_FINISH_MULTIPLIER,
         "luck_pct": _pct(events.cave_top_bonus()),
     }
@@ -242,7 +246,7 @@ def _cave_state(user) -> dict:
         "free_ids": [c.id for c in free], "free_count": len(free),
         "diamonds": user.diamonds, "dna": user.dna_fragments,
         "img": asset_img(_cave_image()),
-        "rules": _cave_rules(),
+        "rules": _cave_rules(user),
     }
 
 

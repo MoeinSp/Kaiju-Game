@@ -40,7 +40,7 @@ if not log.handlers:
 ENABLED = True
 
 # gold per 1 دی‌ان‌ای in each direction. BUY > SELL, so a full round-trip loses gold.
-GOLD_PER_DNA_BUY = 25    # buy_dna:  spend 25 gold to gain 1 دی‌ان‌ای
+GOLD_PER_DNA_BUY = 10    # buy_dna:  spend 10 gold to gain 1 دی‌ان‌ای
 GOLD_PER_DNA_SELL = 10   # buy_gold: gain 10 gold for 1 دی‌ان‌ای spent
 
 PRESET_DNA = [10, 50, 200]     # quick-pick sizes (in دی‌ان‌ای) offered when BUYING دی‌ان‌ای

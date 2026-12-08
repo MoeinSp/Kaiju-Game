@@ -231,17 +231,23 @@ async def biocrate_melt_callback(update: Update, context: ContextTypes.DEFAULT_T
         pass
 
 
-def _biocrate_detail_text(tier: str) -> str:
-    cfg = constants.BIOCRATE_TIERS[tier]
+def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
+    cfg = cfg or constants.BIOCRATE_TIERS[tier]
     cc = cfg["creature_chance"]
     gear_share = cfg.get("equip_chance", 1 - cc)
     weights = cfg["weights"]
     total = sum(weights.values())
+    hall_note = ""
+    if cfg.get("hall") is not None and cfg.get("full_gold") is not None:
+        hall_note = (
+            f"\n<i>قیمت با سطح تالار مِهر ({cfg['hall']}) — "
+            f"لیست کامل: {cfg['full_gold']:,} طلا / {cfg['full_dna']:,} دی‌ان‌ای</i>"
+        )
     lines = [
         f"{cfg['label']}",
         "━━━━━━━━━━━━━━━━━━━━",
         f"<blockquote>💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
-        f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}</blockquote>",
+        f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}{hall_note}</blockquote>",
         "",
         f"🎒 <b>تجهیزات</b> (مجموعاً <code>{gear_share * 100:g}٪</code>):",
     ]
@@ -279,17 +285,24 @@ def _biocrate_ticket_note(tier: str, tickets: int) -> str:
     )
 
 
+def _biocrate_detail_sync(tg_user, tier: str):
+    from game.lootbox import priced_biocrate_cfg
+
+    user, _ = get_or_create_user(tg_user)
+    return priced_biocrate_cfg(user, tier), user.biocrate_tickets
+
+
 async def biocrate_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     tier = query.data.split(":")[1]
     if tier not in constants.BIOCRATE_TIERS:
         await query.answer("این باکس پیدا نشد.", show_alert=True)
         return
-    tickets = await run_db(_user_tickets_sync, update.effective_user)
+    cfg, tickets = await run_db(_biocrate_detail_sync, update.effective_user, tier)
     await query.answer()
     await safe_edit_message_text(
         query,
-        _biocrate_detail_text(tier) + _biocrate_ticket_note(tier, tickets),
+        _biocrate_detail_text(tier, cfg) + _biocrate_ticket_note(tier, tickets),
         parse_mode="HTML", reply_markup=_biocrate_detail_keyboard(tier, tickets),
     )
 

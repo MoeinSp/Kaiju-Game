@@ -307,10 +307,15 @@ def advance_user_chests(user: User) -> None:
 
 
 def _unlock_duration(user: User, cfg: dict) -> datetime.timedelta:
-    """How long a chest of this tier takes to open for this player («ساعت شنی» relic: −15%)."""
+    """How long a chest of this tier takes to open for this player.
+    «ساعت شنی» relic: −15%. Active Silver/Gold subscription: half the unlock time."""
     from game import relics
+    from game.subscription import is_subscription_active
 
-    return datetime.timedelta(hours=cfg["unlock_hours"] * relics.mult(user, "sand_clock"))
+    hours = cfg["unlock_hours"] * relics.mult(user, "sand_clock")
+    if is_subscription_active(user):
+        hours *= 0.5
+    return datetime.timedelta(hours=hours)
 
 
 @transaction.atomic
@@ -369,7 +374,7 @@ def seconds_until_ready(chest: ArenaChest) -> int:
         return 0
     if chest.status != "unlocking" or not chest.unlock_finishes_at:
         cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
-        return cfg["unlock_hours"] * 3600
+        return int(_unlock_duration(chest.user, cfg).total_seconds())
     now = timezone.now()
     rem = (chest.unlock_finishes_at - now).total_seconds()
     return max(0, int(rem))

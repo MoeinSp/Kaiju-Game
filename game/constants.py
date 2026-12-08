@@ -1101,6 +1101,20 @@ def building_max_level(building_type: str) -> int:
     return BUILDING_MAX_LEVEL_BY_TYPE.get(building_type, BUILDING_MAX_LEVEL)
 
 
+def hall_price_scale(hall_level: int) -> float:
+    """Fraction of the full list price at this main-hall level: level/cap.
+    Cap = building_max_level("main_hall") (6 today) — raising the hall max later
+    (e.g. to 7) automatically changes every hall-scaled cost to n/7 without edits."""
+    cap = building_max_level("main_hall")
+    lvl = max(1, min(int(hall_level or 1), cap))
+    return lvl / cap
+
+
+def hall_scaled_cost(base: int, hall_level: int) -> int:
+    """List price × hall/cap, rounded (at least 1). Used by genetic boxes and the cave."""
+    return max(1, round(int(base) * hall_price_scale(hall_level)))
+
+
 # Lab-level required to REACH each building level. Lab level comes from actual play
 # (missions, fusions, rewards…), which a throwaway account can't rush, so this stops
 # someone from speed-maxing a building (e.g. the main hall) on day one.
@@ -1444,13 +1458,17 @@ BREEDING_DNA_COST = {
 }
 
 
-def cave_dna_cost(rarity_a: str, rarity_b: str) -> int:
-    """دی‌ان‌ای cost to breed two creatures in the Monster Cave. Scales by both parents' rarities."""
+def cave_dna_cost(rarity_a: str, rarity_b: str, hall_level: int | None = None) -> int:
+    """دی‌ان‌ای cost to breed two creatures in the Monster Cave. Scales by both parents'
+    rarities, then by main-hall level (same hall_scaled_cost curve as genetic boxes)."""
     idx_a = RARITY_ORDER.index(rarity_a)
     idx_b = RARITY_ORDER.index(rarity_b)
     hi = rarity_a if idx_a >= idx_b else rarity_b
     lo = rarity_b if idx_a >= idx_b else rarity_a
-    return BREEDING_DNA_COST_BY_PAIR.get((hi, lo), BREEDING_DNA_COST.get(hi, 250))
+    base = BREEDING_DNA_COST_BY_PAIR.get((hi, lo), BREEDING_DNA_COST.get(hi, 250))
+    if hall_level is None:
+        return base
+    return hall_scaled_cost(base, hall_level)
 # Bonuses to the offspring's rarity-upgrade roll. They reward a *considered*
 # pairing over two random creatures — matching element, matching species, and raw
 # power all push the odds up, but the cap keeps it a roll rather than a formula.

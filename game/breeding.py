@@ -97,8 +97,11 @@ def hatch_minutes(parent_a: Creature, parent_b: Creature, user: User | None = No
     return minutes
 
 
-def dna_cost(parent_a: Creature, parent_b: Creature) -> int:
-    return constants.cave_dna_cost(parent_a.rarity, parent_b.rarity)
+def dna_cost(parent_a: Creature, parent_b: Creature, user: User | None = None) -> int:
+    from game.buildings import main_hall_level
+
+    hall = main_hall_level(user) if user is not None else None
+    return constants.cave_dna_cost(parent_a.rarity, parent_b.rarity, hall)
 
 
 def _power(creature: Creature) -> int:
@@ -131,7 +134,7 @@ def preview(user: User, parent_a: Creature, parent_b: Creature) -> dict:
     return {
         "mating_minutes": mating_minutes(parent_a, parent_b, user),
         "hatch_minutes": hatch_minutes(parent_a, parent_b, user),
-        "dna": dna_cost(parent_a, parent_b),
+        "dna": dna_cost(parent_a, parent_b, user),
         "base_rarity": top,          # the top attainable rarity (never exceeded)
         "top_rarity": top,
         "fallback_rarity": fallback,  # what you get on a miss
@@ -165,7 +168,7 @@ def start(user: User, parent_a: Creature, parent_b: Creature) -> BreedingJob:
     assert_free(user, parent_a, for_action="بفرستی توی غار هیولا")
     assert_free(user, parent_b, for_action="بفرستی توی غار هیولا")
 
-    cost = dna_cost(parent_a, parent_b)
+    cost = dna_cost(parent_a, parent_b, user)
     if user.dna_fragments < cost:
         raise GameError(f"دی‌ان‌ای کافی نداری! این جفت‌گیری {cost:,} دی‌ان‌ای لازم داره.")
     user.dna_fragments -= cost
