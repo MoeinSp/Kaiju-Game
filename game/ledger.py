@@ -28,6 +28,23 @@ def exchange_net_coins(coins: int = 0, dna: int = 0) -> int:
     return int(coins or 0) - int(dna or 0) * GOLD_PER_DNA_BUY
 
 
+def split_exchange(coins: int = 0, dna: int = 0, diamonds: int = 0) -> list[tuple[str, int, int, int]]:
+    """Turn one ledger exchange row into display rows: DNA→gold (+) and gold→DNA (−).
+
+    Returns (source_key, coins, dna, diamonds) pairs. Empty sides are omitted."""
+    from game.exchange import GOLD_PER_DNA_BUY
+
+    coins, dna, diamonds = int(coins or 0), int(dna or 0), int(diamonds or 0)
+    out: list[tuple[str, int, int, int]] = []
+    if coins:
+        out.append(("exchange_in", coins, 0, 0))
+    if dna:
+        out.append(("exchange_out", -dna * GOLD_PER_DNA_BUY, dna, 0))
+    if diamonds and not out:
+        out.append(("exchange", 0, 0, diamonds))
+    return out
+
+
 def record_gain(user: User, source: str, *, coins: int = 0, dna: int = 0, diamonds: int = 0) -> None:
     coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
     if not (coins or dna or diamonds):
@@ -91,6 +108,8 @@ SOURCE_LABELS = {
     "collect": "برداشت ساختمون",
     "shop": "فروشگاه",
     "exchange": "مبادله",
+    "exchange_in": "مبادله دی‌ان‌ای→طلا",
+    "exchange_out": "مبادله طلا→دی‌ان‌ای",
     "referral": "دعوت دوستان",
     "battlepass": "پاس ماهانه",
     "achievement": "دستاورد",
@@ -168,8 +187,7 @@ def resource_log(user: User, field: str, days: int = 7) -> dict:
     per day, broken down by source, newest first. Powers the owner's «لاگ الماس» /
     «لاگ طلا» views.
 
-    For gold, «مبادله» is net (DNA→gold minus gold→DNA), so a day can show a
-    negative exchange line when the player spent more gold converting than they got back."""
+    For gold, «مبادله» splits into DNA→gold (+) and gold→DNA (−) so both sides show."""
     import datetime
 
     from django.utils import timezone
@@ -180,13 +198,15 @@ def resource_log(user: User, field: str, days: int = 7) -> dict:
     total = 0
     for r in rows:
         if field == "coins" and r.source == "exchange":
-            amount = exchange_net_coins(r.coins, r.dna)
-            if amount == 0:
-                continue
-        else:
-            amount = getattr(r, field, 0) or 0
-            if amount <= 0:
-                continue
+            for src, c, _d, _g in split_exchange(r.coins, r.dna, r.diamonds):
+                if c == 0:
+                    continue
+                per_day[r.day].append((src, c))
+                total += c
+            continue
+        amount = getattr(r, field, 0) or 0
+        if amount <= 0:
+            continue
         per_day[r.day].append((r.source, amount))
         total += amount
     for d in per_day:

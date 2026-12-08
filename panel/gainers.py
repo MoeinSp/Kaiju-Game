@@ -23,7 +23,7 @@ from django.core.cache import cache
 from django.db.models import Sum
 from django.utils import timezone
 
-from game.ledger import exchange_net_coins
+from game.ledger import exchange_net_coins, split_exchange
 
 FIELDS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
 PERIODS = (1, 2, 3, 7)
@@ -231,35 +231,47 @@ def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict
     """One player's gains over the window, by source and by day.
 
     `day` is that single game day — the same filter the income table uses.
-    Gold «مبادله» is net (can be negative)."""
+    «مبادله» splits into DNA→gold (+) and gold→DNA (−) so both sides are visible;
+    the day/total gold sums still net correctly."""
     from bio_lab.models import DailyResourceGain
     from game.battlepass import gregorian_to_jalali
 
     keys = window_keys(n, day)
     labels = _labels()
+    labels = {
+        **labels,
+        "exchange_in": "مبادله دی‌ان‌ای→طلا",
+        "exchange_out": "مبادله طلا→دی‌ان‌ای",
+    }
     rows = list(DailyResourceGain.objects.filter(user_id=user_id, day__in=keys)
                 .values("day", "source", "coins", "dna", "diamonds"))
     by_src: dict[str, dict] = {}
     by_day = {d: {"day": d, "coins": 0, "dna": 0, "diamonds": 0, "rows": []} for d in keys}
     tot = {"coins": 0, "dna": 0, "diamonds": 0}
+
+    def _add(day: str, src: str, coins: int, dna: int, diamonds: int) -> None:
+        if not (coins or dna or diamonds):
+            return
+        s = by_src.setdefault(src, {"src": src, "label": labels.get(src, src),
+                                    "coins": 0, "dna": 0, "diamonds": 0})
+        for f, v in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
+            s[f] += v
+            by_day[day][f] += v
+            tot[f] += v
+        by_day[day]["rows"].append({
+            "label": labels.get(src, src),
+            "coins": coins, "dna": dna, "diamonds": diamonds,
+        })
+
     for r in rows:
         coins = r["coins"] or 0
         dna = r["dna"] or 0
         diamonds = r["diamonds"] or 0
         if r["source"] == "exchange":
-            coins = exchange_net_coins(coins, dna)
-        if not (coins or dna or diamonds):
+            for src, c, d, g in split_exchange(coins, dna, diamonds):
+                _add(r["day"], src, c, d, g)
             continue
-        s = by_src.setdefault(r["source"], {"src": r["source"], "label": labels.get(r["source"], r["source"]),
-                                            "coins": 0, "dna": 0, "diamonds": 0})
-        for f, v in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
-            s[f] += v
-            by_day[r["day"]][f] += v
-            tot[f] += v
-        by_day[r["day"]]["rows"].append({
-            "label": labels.get(r["source"], r["source"]),
-            "coins": coins, "dna": dna, "diamonds": diamonds,
-        })
+        _add(r["day"], r["source"], coins, dna, diamonds)
     sources = sorted(by_src.values(), key=lambda s: (-abs(s["coins"]), -s["diamonds"], -s["dna"]))
     for s in sources:
         for f in tot:
@@ -268,7 +280,14 @@ def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict
     days = []
     for d in keys:
         b = by_day[d]
-        b["rows"].sort(key=lambda x: (-abs(x["coins"] or 0), -(x["diamonds"] or 0)))
+        # Merge same-label rows that landed on the same day from split_exchange + others
+        merged: dict[str, dict] = {}
+        for row in b["rows"]:
+            m = merged.setdefault(row["label"], {"label": row["label"], "coins": 0, "dna": 0, "diamonds": 0})
+            m["coins"] += row["coins"] or 0
+            m["dna"] += row["dna"] or 0
+            m["diamonds"] += row["diamonds"] or 0
+        b["rows"] = sorted(merged.values(), key=lambda x: (-abs(x["coins"] or 0), -(x["diamonds"] or 0)))
         y, m, dd = gregorian_to_jalali(*map(int, d.split("-")))
         b["label"] = f"{y}/{m:02d}/{dd:02d}"
         days.append(b)

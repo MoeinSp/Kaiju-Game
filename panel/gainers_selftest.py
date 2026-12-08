@@ -71,7 +71,8 @@ def check_rows():
     one = g.player_gains(UID, 7, day=yday)
     _ok("player one day", one["totals"]["coins"] == 550 and len(one["days"]) == 1, one["totals"])
     srcs = {s["src"]: s["coins"] for s in one["sources"]}
-    _ok("player sources net exchange", srcs == {"exchange": 500, "hunt": 50}, srcs)
+    _ok("player sources split exchange", srcs == {"exchange_in": 900, "exchange_out": -400, "hunt": 50}, srcs)
+    _ok("player exchange dna out", next(s["dna"] for s in one["sources"] if s["src"] == "exchange_out") == 40)
 
     both = g.player_gains(UID, 2)
     _ok("player two days", both["totals"]["coins"] == 650 and len(both["days"]) == 2, both["totals"])
