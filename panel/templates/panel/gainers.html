@@ -24,6 +24,9 @@
   .srcs i{display:inline-block; width:8px; height:8px; border-radius:2px; margin-inline-end:4px}
   .srcs b{direction:ltr; display:inline-block; font-variant-numeric:tabular-nums}
   .legend{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--ink-2); margin-bottom:10px}
+  .legend a{color:var(--ink-2); text-decoration:none; padding:2px 6px; border-radius:8px}
+  .legend a:hover{background:var(--panel-3); text-decoration:none}
+  .legend a.on{background:rgba(79,143,247,.18); color:var(--ink); font-weight:700}
   .legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-inline-end:5px; vertical-align:-1px}
   .flag{font-size:11px; padding:0 7px; border-radius:999px; background:rgba(240,82,82,.15); color:#ff9a9a; border:1px solid rgba(240,82,82,.5); margin-inline-start:4px}
   .daypick{display:inline-flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:3px}
@@ -38,35 +41,37 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h2>بیشترین درآمد</h2>
-    <p class="lead">{{ data.rows|length }} بازیکنی که بیشترین {{ field_label }} رو گرفتن، و دقیقاً از چه راهی. روی هر نفر بزن تا صفحه‌ی کاملش باز بشه.</p>
+    <h2>بیشترین درآمد{% if source %} — {{ data.source_label }}{% endif %}</h2>
+    <p class="lead">{% if source %}بازیکن‌هایی که از «{{ data.source_label }}» {{ field_label }} گرفتن (برای مبادله: خالص = دی‌ان‌ای→طلا منهای طلا→دی‌ان‌ای).{% else %}{{ data.rows|length }} بازیکنی که بیشترین {{ field_label }} رو گرفتن، و دقیقاً از چه راهی. روی هر منبع بزن تا فقط همون رو ببینی؛ روی هر نفر بزن تا صفحه‌ی کاملش باز بشه.{% endif %}</p>
   </div>
 </div>
 
 <div class="filters">
-  <div class="seg">{% for k, label in fields.items %}<a href="?f={{ k }}&n={{ n }}{% if picked %}&d={{ picked }}{% endif %}" class="{% if k == field %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
-  <div class="seg">{% for p in periods %}<a href="?f={{ field }}&n={{ p }}" class="{% if not picked and p == n %}on{% endif %}">{% if p == 1 %}امروز{% else %}{{ p }} روز{% endif %}</a>{% endfor %}</div>
+  <div class="seg">{% for k, label in fields.items %}<a href="?f={{ k }}&n={{ n }}{% if picked %}&d={{ picked }}{% endif %}{% if source %}&src={{ source }}{% endif %}" class="{% if k == field %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
+  <div class="seg">{% for p in periods %}<a href="?f={{ field }}&n={{ p }}{% if source %}&src={{ source }}{% endif %}" class="{% if not picked and p == n %}on{% endif %}">{% if p == 1 %}امروز{% else %}{{ p }} روز{% endif %}</a>{% endfor %}</div>
   <form class="daypick{% if picked %} on{% endif %}" method="get">
     <input type="hidden" name="f" value="{{ field }}">
     <input type="hidden" name="n" value="{{ n }}">
+    {% if source %}<input type="hidden" name="src" value="{{ source }}">{% endif %}
     <span>یک روز</span>
     <input type="date" name="d" value="{{ picked }}" min="2024-01-01" max="{{ today }}" aria-label="یک روز تقویمی" onchange="this.form.submit()">
     <button type="submit">نمایش</button>
   </form>
+  {% if source %}<a class="seg" href="?f={{ field }}&n={{ n }}{% if picked %}&d={{ picked }}{% endif %}" style="padding:0"><span style="padding:5px 13px">✕ همه منابع</span></a>{% endif %}
   <span class="hint" style="margin:0">محاسبه: {{ data.generated }} · هر 2 دقیقه تازه می‌شه</span>
 </div>
 
 <div class="summary">
-  <div class="stat"><div class="n">{{ data.total|num }}</div><div class="l">کل {{ field_label }} تولیدشده در این بازه</div></div>
-  <div class="stat"><div class="n">{{ data.players|num }}</div><div class="l">بازیکنی که {{ field_label }} گرفته</div></div>
+  <div class="stat"><div class="n">{{ data.total|num }}</div><div class="l">{% if source %}جمع «{{ data.source_label }}»{% else %}کل {{ field_label }} تولیدشده در این بازه{% endif %}</div></div>
+  <div class="stat"><div class="n">{{ data.players|num }}</div><div class="l">بازیکنی که {% if source %}از این منبع {% endif %}{{ field_label }} گرفته</div></div>
   <div class="stat"><div class="n">{{ data.days|length }}</div><div class="l">{% if picked %}فقط {{ picked_label }}{% elif n == 1 %}روز (از ساعت 00:00 امروز){% else %}روز (امروز و {{ n|add:"-1" }} روز قبل){% endif %}</div></div>
 </div>
 
 <div class="card">
-  {% if data.legend %}<div class="legend">{% for l in data.legend %}<span><i style="background:{{ l.color }}"></i>{{ l.label }}</span>{% endfor %}</div>{% endif %}
+  {% if data.legend %}<div class="legend">{% for l in data.legend %}<a href="?f={{ field }}&n={{ n }}{% if picked %}&d={{ picked }}{% endif %}&src={{ l.src }}" {% if source == l.src %}class="on"{% endif %}><i style="background:{{ l.color }}"></i>{{ l.label }}</a>{% endfor %}</div>{% endif %}
   <div class="scroll">
     <table class="top">
-      <tr><th>#</th><th>بازیکن</th><th style="text-align:left">{{ field_label }} گرفته</th><th>از کجا</th><th class="hide-sm" style="text-align:left">موجودی الان</th></tr>
+      <tr><th>#</th><th>بازیکن</th><th style="text-align:left">{{ field_label }}{% if source %} از {{ data.source_label }}{% else %} گرفته{% endif %}</th><th>از کجا</th><th class="hide-sm" style="text-align:left">موجودی الان</th></tr>
       {% for r in data.rows %}
         <tr class="click" onclick="location.href='{% url 'panel:player_detail' r.id %}?n={{ n }}{% if picked %}&d={{ picked }}{% endif %}'">
           <td class="rk {% if r.rank <= 3 %}g{% endif %}">{{ r.rank }}</td>
@@ -76,7 +81,7 @@
           </td>
           <td class="amt">{{ r.total|num }}<small>{{ r.share|floatformat:1 }}% کل</small></td>
           <td>
-            <div class="mix">{% for s in r.parts %}<i style="flex:{{ s.v }};background:{{ s.color }}" title="{{ s.label }}: {{ s.v }}"></i>{% endfor %}</div>
+            <div class="mix">{% for s in r.parts %}<i style="flex:{{ s.av }};background:{{ s.color }}" title="{{ s.label }}: {{ s.v }}"></i>{% endfor %}</div>
             <div class="srcs">{% for s in r.parts|slice:":4" %}<span><i style="background:{{ s.color }}"></i>{{ s.label }} <b>{{ s.v|num }}</b></span>{% endfor %}{% if r.parts|length > 4 %}<span>+{{ r.parts|length|add:"-4" }} منبع دیگه</span>{% endif %}</div>
           </td>
           <td class="amt hide-sm">{{ r.balance|num }}</td>
@@ -87,5 +92,5 @@
     </table>
   </div>
 </div>
-<p class="hint">«مشکوک» یعنی این بازیکن توی یه روز از یه منبع مقدار غیرعادی گرفته (همون فهرست «جهش‌های مشکوک» صفحه‌ی آمار).</p>
+<p class="hint">«مبادله» برای طلا خالص است: طلای به‌دست‌آمده از تبدیل دی‌ان‌ای منهای طلایی که برای خرید دی‌ان‌ای خرج شده. روی اسم منبع در راهنما بزن تا بازیکن‌به‌بازیکن ببینی. «مشکوک» یعنی جهش غیرعادی در یک روز از یک منبع.</p>
 {% endblock %}

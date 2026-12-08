@@ -79,6 +79,8 @@
   /* horizontal bars */
   .hb{display:grid; grid-template-columns:minmax(90px,auto) 1fr auto; gap:6px 10px; align-items:center; font-size:13px}
   .hb .nm{color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px}
+  .hb a.nm{color:var(--accent); text-decoration:none}
+  .hb a.nm:hover{text-decoration:underline}
   .hb .tr{height:12px; background:rgba(148,163,184,.08); border-radius:4px; overflow:hidden}
   .hb .br{height:100%; border-radius:4px}
   .hb .v{direction:ltr; font-variant-numeric:tabular-nums; color:var(--ink); font-weight:600; min-width:40px; text-align:left}
@@ -425,12 +427,17 @@ function card(key, title, sub, cfg){
 function hbars(el, rows, opts){
   opts = opts || {};
   if (!rows.length){ el.innerHTML = '<div class="empty">داده‌ای نیست.</div>'; return; }
-  const max = Math.max(...rows.map(r => r.value), 1), base = opts.base || null;
+  const max = Math.max(...rows.map(r => Math.abs(r.value)), 1), base = opts.base || null;
+  const shareBase = opts.share ? Math.abs(opts.share) || 1 : null;
   el.innerHTML = '<div class="hb">' + rows.map((r, i) => {
-    const w = 100 * r.value / max;
-    const extra = base ? ` <small>${pct(100 * r.value / base)}</small>` : (opts.share ? ` <small>${pct(100 * r.value / opts.share)}</small>` : "");
+    const w = 100 * Math.abs(r.value) / max;
+    const extra = base ? ` <small>${pct(100 * r.value / base)}</small>` : (shareBase ? ` <small>${pct(100 * Math.abs(r.value) / shareBase)}</small>` : "");
     const col = r.color || opts.color || PAL[0];
-    return `<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="tr"><div class="br" style="width:${w.toFixed(1)}%;background:${col}"></div></div><div class="v">${(opts.fmt || fmt)(r.value)}${extra}</div>`;
+    const href = opts.link ? opts.link(r) : null;
+    const nm = href
+      ? `<a class="nm" href="${href}" title="${esc(r.name)} — بازیکن‌به‌بازیکن">${esc(r.name)}</a>`
+      : `<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div>`;
+    return `${nm}<div class="tr"><div class="br" style="width:${w.toFixed(1)}%;background:${col}"></div></div><div class="v">${(opts.fmt || fmt)(r.value)}${extra}</div>`;
   }).join("") + "</div>";
 }
 
@@ -537,8 +544,12 @@ function srcChart(f){
   chart(host, {id: "src" + f, type: "bar", stack: true, partialLast: true, legend: true,
     series: ss.map((s, i) => ({name: s.name, data: s.data, color: s.key === "_other" ? MUTED : PAL[i % 8]}))});
   const tot = sum(ss.map(s => s.total));
-  $("#share-sub").textContent = `${RES[f]} — جمع ${fmt(tot)} در ${N} روز`;
-  hbars($("#src-share"), ss.map((s, i) => ({name: s.name, value: s.total, color: s.key === "_other" ? MUTED : PAL[i % 8]})), {share: tot, fmt: compact});
+  const note = f === "coins" ? " · مبادله = طلای دی‌ان‌ای→طلا منهای طلا→دی‌ان‌ای" : "";
+  $("#share-sub").textContent = `${RES[f]} — جمع ${fmt(tot)} در ${N} روز${note}`;
+  hbars($("#src-share"), ss.map((s, i) => ({name: s.name, value: s.total, key: s.key, color: s.key === "_other" ? MUTED : PAL[i % 8]})), {
+    share: tot, fmt: compact,
+    link: r => r.key && r.key !== "_other" ? `../gainers/?f=${encodeURIComponent(f)}&n=7&src=${encodeURIComponent(r.key)}` : null,
+  });
 }
 document.querySelectorAll("#src-tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#src-tabs button").forEach(o => o.classList.toggle("on", o === b)); srcChart(b.dataset.f);

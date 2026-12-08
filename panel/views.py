@@ -115,11 +115,13 @@ def gainers(request):
 
     field, n = g.clean(request.GET.get("f"), request.GET.get("n"))
     day = g.parse_day(request.GET.get("d"))
+    source = g.parse_source(request.GET.get("src"))
     return render(request, "panel/gainers.html", {
-        "page": "gainers", "field": field, "n": n, "data": g.top(field, n, day=day),
+        "page": "gainers", "field": field, "n": n, "data": g.top(field, n, day=day, source=source),
         "fields": g.FIELDS, "periods": g.PERIODS, "field_label": g.FIELDS[field],
         "picked": day.isoformat() if day else "",
         "picked_label": g.day_label(day) if day else "",
+        "source": source or "",
         "today": timezone.localdate().isoformat(),
     })
 

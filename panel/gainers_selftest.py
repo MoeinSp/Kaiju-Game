@@ -54,27 +54,40 @@ def check_parse():
 
 
 def check_rows():
+    from game.exchange import GOLD_PER_DNA_BUY
+    from game.ledger import exchange_net_coins
+
     today = timezone.localdate()
     yday = today - datetime.timedelta(days=1)
     user = User.objects.create(id=UID, username="gainers_date", first_name="t", coins=18988)
     DailyResourceGain.objects.create(user=user, day=today.isoformat(), source="arena", coins=100)
-    DailyResourceGain.objects.create(user=user, day=yday.isoformat(), source="exchange", coins=900)
+    # buy_gold 900 + buy_dna 40 DNA (= 400 gold spent) → net exchange = 500
+    DailyResourceGain.objects.create(user=user, day=yday.isoformat(), source="exchange", coins=900, dna=40)
     DailyResourceGain.objects.create(user=user, day=yday.isoformat(), source="hunt", coins=50)
     cache.clear()
 
+    _ok("net helper", exchange_net_coins(900, 40) == 900 - 40 * GOLD_PER_DNA_BUY)
+
     one = g.player_gains(UID, 7, day=yday)
-    _ok("player one day", one["totals"]["coins"] == 950 and len(one["days"]) == 1, one["totals"])
+    _ok("player one day", one["totals"]["coins"] == 550 and len(one["days"]) == 1, one["totals"])
     srcs = {s["src"]: s["coins"] for s in one["sources"]}
-    _ok("player sources", srcs == {"exchange": 900, "hunt": 50}, srcs)
+    _ok("player sources net exchange", srcs == {"exchange": 500, "hunt": 50}, srcs)
 
     both = g.player_gains(UID, 2)
-    _ok("player two days", both["totals"]["coins"] == 1050 and len(both["days"]) == 2, both["totals"])
+    _ok("player two days", both["totals"]["coins"] == 650 and len(both["days"]) == 2, both["totals"])
 
     board = g.top("coins", 7, day=yday)
     row = next((r for r in board["rows"] if r["id"] == UID), None)
     _ok("board has the player", row is not None)
-    _ok("board is yesterday only", row["total"] == 950 and board["days"] == [yday.isoformat()], row)
+    _ok("board is yesterday only", row["total"] == 550 and board["days"] == [yday.isoformat()], row)
     _ok("board skips today", all(p["src"] != "arena" for p in row["parts"]))
+    exch = next(p for p in row["parts"] if p["src"] == "exchange")
+    _ok("board exchange net", exch["v"] == 500, exch)
+
+    filt = g.top("coins", 7, day=yday, source="exchange")
+    _ok("source filter", filt["source"] == "exchange" and filt["rows"][0]["id"] == UID)
+    _ok("source filter amount", filt["rows"][0]["total"] == 500 and filt["total"] == 500, filt["rows"][0])
+    _ok("parse source", g.parse_source("exchange") == "exchange" and g.parse_source("nope") is None)
 
 
 def check_page():

@@ -88,9 +88,12 @@ def _rolling(vals: list, k: int = 7) -> list:
 
 
 def _top_series(rows: dict[str, dict[str, float]], isos: list[str], keep: int, labels: dict) -> list[dict]:
-    """{key: {iso: value}} → the `keep` biggest keys as series, the rest folded into «سایر»."""
-    totals = sorted(((sum(v.values()), k) for k, v in rows.items()), reverse=True)
-    totals = [(t, k) for t, k in totals if t > 0]
+    """{key: {iso: value}} → the `keep` biggest keys as series, the rest folded into «سایر».
+
+    Totals may be negative (gold «مبادله» net); ranking uses absolute size so a large
+    sink still shows up instead of disappearing behind positive sources."""
+    totals = sorted(((sum(v.values()), k) for k, v in rows.items()), key=lambda x: -abs(x[0]))
+    totals = [(t, k) for t, k in totals if t != 0]
     out = [{"key": k, "name": labels.get(k, k), "total": t, "data": [rows[k].get(i, 0) for i in isos]}
            for t, k in totals[:keep]]
     rest = [k for _, k in totals[keep:]]
@@ -215,13 +218,17 @@ def _economy(days: list[datetime.date]) -> dict:
         for r in spikes:
             r["name"], r["banned"] = names.get(r["user_id"], ("(حذف‌شده)", False))
             r["source_label"] = labels.get(r["source"], r["source"])
+    from game.ledger import exchange_net_coins
+
     rows = (DailyResourceGain.objects.filter(day__in=isos).exclude(spike_q).values("day", "source")
             .annotate(c=Sum("coins"), d=Sum("dna"), g=Sum("diamonds")))
     by = {"coins": {}, "dna": {}, "diamonds": {}}
     for r in rows:
         for field, key in (("coins", "c"), ("dna", "d"), ("diamonds", "g")):
             v = r[key] or 0
-            if v > 0:
+            if field == "coins" and r["source"] == "exchange":
+                v = exchange_net_coins(r["c"] or 0, r["d"] or 0)
+            if v != 0:
                 by[field].setdefault(r["source"], {})[r["day"]] = v
     minted = {f: [sum(src.get(i, 0) for src in by[f].values()) for i in isos] for f in by}
     net = {f: delta(f2) for f, f2 in (("coins", "coins"), ("dna", "dna"), ("diamonds", "diamonds"))}
@@ -408,7 +415,7 @@ def _verdict(d: dict) -> list[dict]:
 # ── entry point ───────────────────────────────────────────────────────────────
 def build(n: int = 30, fresh: bool = False) -> dict:
     n = n if n in PERIODS else 30
-    key = f"panel_stats:v2:{n}"
+    key = f"panel_stats:v3:{n}"
     if not fresh:
         hit = cache.get(key)
         if hit is not None:

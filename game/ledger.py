@@ -18,6 +18,16 @@ from bio_lab.models import DailyForgeMatGain, DailyResourceGain, User
 from game.daily import today_str
 
 
+def exchange_net_coins(coins: int = 0, dna: int = 0) -> int:
+    """Gold report for «مبادله»: DNA→gold gained minus gold spent on gold→DNA.
+
+    The ledger only stores positive gains. buy_gold writes coins; buy_dna writes dna.
+    Gold spent buying DNA is reconstructed from the DNA gained at GOLD_PER_DNA_BUY."""
+    from game.exchange import GOLD_PER_DNA_BUY
+
+    return int(coins or 0) - int(dna or 0) * GOLD_PER_DNA_BUY
+
+
 def record_gain(user: User, source: str, *, coins: int = 0, dna: int = 0, diamonds: int = 0) -> None:
     coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
     if not (coins or dna or diamonds):
@@ -156,7 +166,10 @@ def recent_mat_gains(user: User, days: int = 3) -> dict:
 def resource_log(user: User, field: str, days: int = 7) -> dict:
     """A focused, longer history for ONE resource ('coins' | 'dna' | 'diamonds') —
     per day, broken down by source, newest first. Powers the owner's «لاگ الماس» /
-    «لاگ طلا» views."""
+    «لاگ طلا» views.
+
+    For gold, «مبادله» is net (DNA→gold minus gold→DNA), so a day can show a
+    negative exchange line when the player spent more gold converting than they got back."""
     import datetime
 
     from django.utils import timezone
@@ -166,11 +179,16 @@ def resource_log(user: User, field: str, days: int = 7) -> dict:
     per_day: dict[str, list] = {d: [] for d in day_keys}
     total = 0
     for r in rows:
-        amount = getattr(r, field, 0) or 0
-        if amount <= 0:
-            continue
+        if field == "coins" and r.source == "exchange":
+            amount = exchange_net_coins(r.coins, r.dna)
+            if amount == 0:
+                continue
+        else:
+            amount = getattr(r, field, 0) or 0
+            if amount <= 0:
+                continue
         per_day[r.day].append((r.source, amount))
         total += amount
     for d in per_day:
-        per_day[d].sort(key=lambda x: -x[1])
+        per_day[d].sort(key=lambda x: -abs(x[1]))
     return {"days": day_keys, "per_day": per_day, "total": total, "field": field}

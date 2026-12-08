@@ -10,6 +10,9 @@ player, day and source. The table is indexed on (user, day), so:
 The ledger is per game DAY, not per hour, so "1 day" means today since midnight.
 A picked calendar day (`d=YYYY-MM-DD`) is that one game day only — yesterday
 stays yesterday, it is not "the last 24 hours" and it is not rolled into today.
+
+Gold «مبادله» is net: DNA→gold gained minus gold spent on gold→DNA (dna × GOLD_PER_DNA_BUY).
+`?src=exchange` filters the board to that source and lists every player who swapped.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ import datetime
 from django.core.cache import cache
 from django.db.models import Sum
 from django.utils import timezone
+
+from game.ledger import exchange_net_coins
 
 FIELDS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
 PERIODS = (1, 2, 3, 7)
@@ -88,64 +93,136 @@ def clean(field: str | None, n) -> tuple[str, int]:
     return field, (n if n in PERIODS else 1)
 
 
+def parse_source(raw) -> str | None:
+    """Optional `?src=` filter — only known ledger sources (plus extras used in stats)."""
+    from panel.stats import _source_labels
+
+    text = (raw or "").strip()
+    if not text or text not in _source_labels():
+        return None
+    return text
+
+
 def _labels() -> dict:
     from panel.stats import _source_labels
 
     return _source_labels()
 
 
-def top(field: str, n: int, day: datetime.date | None = None) -> dict:
+def _source_value(field: str, source: str, coins: int, dna: int, diamonds: int) -> int:
+    """Amount that should count for `field` from one ledger row."""
+    if field == "coins" and source == "exchange":
+        return exchange_net_coins(coins, dna)
+    return {"coins": coins, "dna": dna, "diamonds": diamonds}[field] or 0
+
+
+def _split_for_users(ids: list[int], keys: list[str], field: str) -> tuple[dict[int, dict[str, int]], dict[int, int]]:
+    """Per-user source totals (with net exchange on gold) and the per-day peak used for spikes."""
+    from bio_lab.models import DailyResourceGain
+
+    split: dict[int, dict[str, int]] = {}
+    peak: dict[int, int] = {}
+    if not ids:
+        return split, peak
+    for r in DailyResourceGain.objects.filter(user_id__in=ids, day__in=keys).values(
+        "user_id", "source", "day", "coins", "dna", "diamonds"
+    ):
+        v = _source_value(field, r["source"], r["coins"] or 0, r["dna"] or 0, r["diamonds"] or 0)
+        if v == 0:
+            continue
+        split.setdefault(r["user_id"], {})
+        split[r["user_id"]][r["source"]] = split[r["user_id"]].get(r["source"], 0) + v
+        peak[r["user_id"]] = max(peak.get(r["user_id"], 0), abs(v))
+    return split, peak
+
+
+def top(field: str, n: int, day: datetime.date | None = None, source: str | None = None) -> dict:
     """The LIMIT players who gained the most of `field` over the window.
 
-    `day` replaces the rolling window with that single game day."""
+    `day` replaces the rolling window with that single game day.
+    `source` keeps only that ledger source (e.g. exchange) and ranks by its amount."""
     from bio_lab.models import DailyResourceGain, User
     from panel.stats import SPIKE
 
     keys = window_keys(n, day)
-    key = f"panel_gainers:v2:{field}:{'d:' + keys[0] if day else 'n:' + str(n)}"
+    src_key = source or "-"
+    key = f"panel_gainers:v3:{field}:{src_key}:{'d:' + keys[0] if day else 'n:' + str(n)}"
     hit = cache.get(key)
     if hit is not None:
         return hit
-    base = DailyResourceGain.objects.filter(day__in=keys, **{f"{field}__gt": 0})
-    total = base.aggregate(t=Sum(field))["t"] or 0
-    players = base.values("user_id").distinct().count()
-    rows = list(base.values("user_id").annotate(t=Sum(field)).order_by("-t")[:LIMIT])
-    ids = [r["user_id"] for r in rows]
+
     labels = _labels()
-    split: dict[int, dict[str, int]] = {}
-    peak: dict[int, int] = {}
-    for r in (DailyResourceGain.objects.filter(user_id__in=ids, day__in=keys, **{f"{field}__gt": 0})
-              .values("user_id", "source", "day").annotate(v=Sum(field))):
-        split.setdefault(r["user_id"], {})
-        split[r["user_id"]][r["source"]] = split[r["user_id"]].get(r["source"], 0) + r["v"]
-        peak[r["user_id"]] = max(peak.get(r["user_id"], 0), r["v"])
+    if source:
+        # Need coins+dna for exchange-net; otherwise the single field is enough.
+        rows_qs = DailyResourceGain.objects.filter(day__in=keys, source=source)
+        by_user: dict[int, int] = {}
+        for r in rows_qs.values("user_id", "coins", "dna", "diamonds"):
+            v = _source_value(field, source, r["coins"] or 0, r["dna"] or 0, r["diamonds"] or 0)
+            if v == 0:
+                continue
+            by_user[r["user_id"]] = by_user.get(r["user_id"], 0) + v
+        ranked = sorted(by_user.items(), key=lambda kv: (-abs(kv[1]), -kv[1], kv[0]))[:LIMIT]
+        rows = [{"user_id": uid, "t": tot} for uid, tot in ranked]
+        total = sum(by_user.values())
+        players = len(by_user)
+    else:
+        # Gold totals must fold net exchange in, so we can't Sum(coins) alone.
+        if field == "coins":
+            by_user = {}
+            for r in DailyResourceGain.objects.filter(day__in=keys).values(
+                "user_id", "source", "coins", "dna", "diamonds"
+            ):
+                v = _source_value("coins", r["source"], r["coins"] or 0, r["dna"] or 0, r["diamonds"] or 0)
+                if v == 0:
+                    continue
+                by_user[r["user_id"]] = by_user.get(r["user_id"], 0) + v
+            ranked = sorted(by_user.items(), key=lambda kv: (-kv[1], kv[0]))[:LIMIT]
+            # Keep players with positive net gold inflow for the main board.
+            ranked = [(uid, tot) for uid, tot in ranked if tot > 0][:LIMIT]
+            rows = [{"user_id": uid, "t": tot} for uid, tot in ranked]
+            total = sum(v for v in by_user.values() if v > 0)
+            players = sum(1 for v in by_user.values() if v > 0)
+        else:
+            base = DailyResourceGain.objects.filter(day__in=keys, **{f"{field}__gt": 0})
+            total = base.aggregate(t=Sum(field))["t"] or 0
+            players = base.values("user_id").distinct().count()
+            rows = list(base.values("user_id").annotate(t=Sum(field)).order_by("-t")[:LIMIT])
+
+    ids = [r["user_id"] for r in rows]
+    split, peak = _split_for_users(ids, keys, field)
+    if source:
+        # When filtering one source, only that part is shown.
+        split = {uid: {source: split.get(uid, {}).get(source, r["t"])} for uid, r in zip(ids, rows)}
     users = {u.id: u for u in User.objects.filter(id__in=ids).only(
         "id", "username", "first_name", "lab_name", "is_banned", "coins", "dna_fragments", "diamonds")}
     balance_field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[field]
-    # one colour per source across the whole page, in order of how much it gave overall
-    order = {}
+    order: dict[str, int] = {}
     for parts in split.values():
         for src, v in parts.items():
-            order[src] = order.get(src, 0) + v
+            order[src] = order.get(src, 0) + abs(v)
     colours = {src: PALETTE[i] if i < len(PALETTE) else "#64748b"
                for i, (src, _) in enumerate(sorted(order.items(), key=lambda kv: -kv[1]))}
     out = []
     for rank, r in enumerate(rows, 1):
         u = users.get(r["user_id"])
-        parts = sorted(split.get(r["user_id"], {}).items(), key=lambda kv: -kv[1])
+        parts = sorted(split.get(r["user_id"], {}).items(), key=lambda kv: -abs(kv[1]))
         t = r["t"] or 0
         out.append({
             "rank": rank, "id": r["user_id"], "name": plain_name(u), "lab": (u.lab_name if u else "") or "",
             "banned": bool(u and u.is_banned), "total": t,
-            "share": (100.0 * t / total) if total else 0,
+            "share": (100.0 * abs(t) / abs(total)) if total else 0,
             "balance": getattr(u, balance_field, 0) if u else 0,
             "spike": peak.get(r["user_id"], 0) >= SPIKE[field],
-            "parts": [{"src": s, "label": labels.get(s, s), "v": v, "pct": 100.0 * v / t if t else 0,
-                       "color": colours.get(s, "#64748b")} for s, v in parts],
+            "parts": [{"src": s, "label": labels.get(s, s), "v": v, "av": abs(v),
+                       "pct": 100.0 * abs(v) / abs(t) if t else 0,
+                       "color": colours.get(s, "#64748b")} for s, v in parts if v],
         })
-    data = {"rows": out, "total": total, "players": players, "days": keys,
-            "legend": [{"label": labels.get(s, s), "color": c} for s, c in colours.items()][:9],
-            "generated": timezone.localtime().strftime("%H:%M")}
+    data = {
+        "rows": out, "total": total, "players": players, "days": keys,
+        "legend": [{"src": s, "label": labels.get(s, s), "color": c} for s, c in colours.items()][:9],
+        "source": source, "source_label": labels.get(source, source) if source else "",
+        "generated": timezone.localtime().strftime("%H:%M"),
+    }
     cache.set(key, data, CACHE_SECONDS)
     return data
 
@@ -153,7 +230,8 @@ def top(field: str, n: int, day: datetime.date | None = None) -> dict:
 def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict:
     """One player's gains over the window, by source and by day.
 
-    `day` is that single game day — the same filter the income table uses."""
+    `day` is that single game day — the same filter the income table uses.
+    Gold «مبادله» is net (can be negative)."""
     from bio_lab.models import DailyResourceGain
     from game.battlepass import gregorian_to_jalali
 
@@ -165,23 +243,32 @@ def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict
     by_day = {d: {"day": d, "coins": 0, "dna": 0, "diamonds": 0, "rows": []} for d in keys}
     tot = {"coins": 0, "dna": 0, "diamonds": 0}
     for r in rows:
+        coins = r["coins"] or 0
+        dna = r["dna"] or 0
+        diamonds = r["diamonds"] or 0
+        if r["source"] == "exchange":
+            coins = exchange_net_coins(coins, dna)
+        if not (coins or dna or diamonds):
+            continue
         s = by_src.setdefault(r["source"], {"src": r["source"], "label": labels.get(r["source"], r["source"]),
                                             "coins": 0, "dna": 0, "diamonds": 0})
-        for f in tot:
-            v = r[f] or 0
+        for f, v in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
             s[f] += v
             by_day[r["day"]][f] += v
             tot[f] += v
-        by_day[r["day"]]["rows"].append({"label": labels.get(r["source"], r["source"]),
-                                         "coins": r["coins"], "dna": r["dna"], "diamonds": r["diamonds"]})
-    sources = sorted(by_src.values(), key=lambda s: (-s["coins"], -s["diamonds"], -s["dna"]))
+        by_day[r["day"]]["rows"].append({
+            "label": labels.get(r["source"], r["source"]),
+            "coins": coins, "dna": dna, "diamonds": diamonds,
+        })
+    sources = sorted(by_src.values(), key=lambda s: (-abs(s["coins"]), -s["diamonds"], -s["dna"]))
     for s in sources:
         for f in tot:
-            s[f"{f}_pct"] = (100.0 * s[f] / tot[f]) if tot[f] else 0
+            denom = abs(tot[f]) if tot[f] else 0
+            s[f"{f}_pct"] = (100.0 * abs(s[f]) / denom) if denom else 0
     days = []
     for d in keys:
         b = by_day[d]
-        b["rows"].sort(key=lambda x: (-(x["coins"] or 0), -(x["diamonds"] or 0)))
+        b["rows"].sort(key=lambda x: (-abs(x["coins"] or 0), -(x["diamonds"] or 0)))
         y, m, dd = gregorian_to_jalali(*map(int, d.split("-")))
         b["label"] = f"{y}/{m:02d}/{dd:02d}"
         days.append(b)

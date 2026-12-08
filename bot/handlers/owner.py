@@ -2360,10 +2360,14 @@ async def resource_log_callback(update: Update, context: ContextTypes.DEFAULT_TY
         "",
         "📋 <b>ریز گزارش منابع دریافتی امروز:</b>",
     ]
+    def _amt(amount: int) -> str:
+        sign = "+" if amount >= 0 else "−"
+        return f"{sign}{abs(amount):,}"
+
     if today_entries:
         for src, amount in today_entries:
             src_lbl = SOURCE_LABELS.get(src, src)
-            lines.append(f"  ↳ <b>+{amount:,}</b> از <b>{src_lbl}</b>")
+            lines.append(f"  ↳ <b>{_amt(amount)}</b> از <b>{src_lbl}</b>")
     else:
         lines.append(f"  <i>امروز هیچ {label} دریافت نشده است.</i>")
 
@@ -2378,13 +2382,15 @@ async def resource_log_callback(update: Update, context: ContextTypes.DEFAULT_TY
             continue
         has_past = True
         d_tot = sum(a for _s, a in entries)
-        sub_items = " ، ".join(f"{amount:,} ({SOURCE_LABELS.get(s, s)})" for s, amount in entries)
-        lines.append(f"• <b>{day}</b>: +{d_tot:,} {icon}\n   ↳ {sub_items}")
+        sub_items = " ، ".join(f"{_amt(amount)} ({SOURCE_LABELS.get(s, s)})" for s, amount in entries)
+        lines.append(f"• <b>{day}</b>: {_amt(d_tot)} {icon}\n   ↳ {sub_items}")
     if not has_past:
         lines.append("  <i>در روزهای گذشته دریافتی ثبت نشده است.</i>")
 
     lines.append("")
-    lines.append(f"📊 <b>مجموع ۷ روز اخیر:</b> <code>+{log['total']:,}</code> {icon}")
+    if field == "coins":
+        lines.append("<i>مبادله = طلای دی‌ان‌ای→طلا منهای طلا→دی‌ان‌ای.</i>")
+    lines.append(f"📊 <b>مجموع ۷ روز اخیر:</b> <code>{_amt(log['total'])}</code> {icon}")
 
     c_btn = f"• {get_emoji('coin')} طلا •" if field == "coins" else f"{get_emoji('coin')} طلا"
     dna_btn = f"• {get_emoji('dna')} دی‌ان‌ای •" if field == "dna" else f"{get_emoji('dna')} دی‌ان‌ای"
