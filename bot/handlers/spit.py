@@ -785,55 +785,41 @@ def _group_card_sync(tg_user, game: str):
 
 
 async def on_group_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A «@bot» invite in a group the bot is in (owner 2026-12-06: «نه دکمه نه متنش ایموجی پرمیوم
-    نیست»). An inline message is the sender's, so Telegram drops the Premium emoji, icons and
-    colours, and guest mode only answers where the bot isn't a member. So here the bot posts the
-    same card ITSELF, with the Premium look, and it plays exactly like the inline one (_card_id):
-    - the sender's inline card (via this bot): replaced, if the bot may delete it (else it stays);
-    - «@bot» or «@bot دوربرد» sent as a plain message: answered with the card."""
+    """A plain «@bot» / «@bot دوربرد» in a group the bot is in → bot posts the invite card.
+
+    Inline invites (via @bot picker) stay as the sender's own message — they must not be
+    deleted and re-posted by the bot (owner 2026-12-08)."""
     message, user, bot = update.effective_message, update.effective_user, context.bot
     if message is None or user is None or user.is_bot or user.id == _ANON:
         return
+    # Leave the player's own inline card alone (message.via_bot == this bot).
     if message.via_bot is not None:
-        if message.via_bot.id != bot.id or message.reply_markup is None:
-            return
-        datas = [b.callback_data or "" for row in message.reply_markup.inline_keyboard for b in row]
-        games = [d.split(":")[3] for d in datas if d.startswith(f"spit:iv:{user.id}:")]
-        if not games:
-            return
-        game = games[0] if len(games) == 1 else ""
-        replace = True
-    else:
-        text = (message.text or "").strip()
-        head, _sep, rest = text.partition(" ")
-        if not bot.username or head.lower() != f"@{bot.username.lower()}":
-            return
-        game, replace = game_of(rest), False
+        return
+    text = (message.text or "").strip()
+    head, _sep, rest = text.partition(" ")
+    if not bot.username or head.lower() != f"@{bot.username.lower()}":
+        return
+    game = game_of(rest)
     now = time.monotonic()
     if now - _invited_at.get(user.id, -INVITE_GAP) < INVITE_GAP / 3 or not _may_send(message.chat_id, WORD_LIMIT):
         return
     card = await run_db(_group_card_sync, user, game)
     if card is None:
         return
-    if replace:
-        try:
-            await message.delete()
-        except TelegramError:   # no right to delete it: the sender's own card keeps working
-            return
     _invited_at[user.id] = now
     caption, markup = card
     try:
         await bot.send_photo(message.chat_id, _pic(game), caption=caption, parse_mode="HTML", reply_markup=markup,
                              message_thread_id=message.message_thread_id if message.is_topic_message else None,
-                             reply_to_message_id=None if replace else message.message_id,
+                             reply_to_message_id=message.message_id,
                              allow_sending_without_reply=True)
     except TelegramError as exc:
         logger.warning("spit group card failed: %s", exc)
         return
-    if not replace:   # «@bot تف‌بازی» must not also start a group invite through the group words
-        from telegram.ext import ApplicationHandlerStop
+    # «@bot تف‌بازی» must not also start a group invite through the group words
+    from telegram.ext import ApplicationHandlerStop
 
-        raise ApplicationHandlerStop
+    raise ApplicationHandlerStop
 
 
 def _inline_accept_sync(tg_user, inviter_id: int, game: str, inline_id: str, rich: bool = False) -> tuple[int, str]:
@@ -895,7 +881,8 @@ def register(application) -> None:
     # a «@bot» invite in a group the bot is in: its own Premium card instead (no catch-all in -8)
     from telegram.ext import MessageHandler, filters
 
-    application.add_handler(MessageHandler(filters.ChatType.GROUPS & (filters.VIA_BOT | filters.Regex(r"^@\w+")), on_group_card),
+    # plain «@bot …» only — inline via-bot invites stay as the sender's message
+    application.add_handler(MessageHandler(filters.ChatType.GROUPS & filters.Regex(r"^@\w+"), on_group_card),
                             group=-8)
     if application.job_queue is not None:
         application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")

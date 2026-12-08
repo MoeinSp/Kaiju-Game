@@ -71,8 +71,19 @@ def check_rows():
     one = g.player_gains(UID, 7, day=yday)
     _ok("player one day", one["totals"]["coins"] == 550 and len(one["days"]) == 1, one["totals"])
     srcs = {s["src"]: s["coins"] for s in one["sources"]}
-    _ok("player sources split exchange", srcs == {"exchange_in": 900, "exchange_out": -400, "hunt": 50}, srcs)
+    _ok("player sources split exchange", srcs == {"hunt": 50, "exchange_in": 900, "exchange_out": -400}, srcs)
+    _ok("exchange at end", [s["src"] for s in one["sources"][-2:]] == ["exchange_in", "exchange_out"],
+        [s["src"] for s in one["sources"]])
     _ok("player exchange dna out", next(s["dna"] for s in one["sources"] if s["src"] == "exchange_out") == 40)
+
+    # only DNA→gold still keeps a zero طلا→دی‌ان‌ای line at the end
+    DailyResourceGain.objects.filter(user=user, day=yday.isoformat(), source="exchange").update(coins=900, dna=0)
+    cache.clear()
+    only_in = g.player_gains(UID, 7, day=yday)
+    _ok("zero out kept", [s["src"] for s in only_in["sources"] if s["src"].startswith("exchange")]
+        == ["exchange_in", "exchange_out"], [s["src"] for s in only_in["sources"]])
+    _ok("zero out value", next(s["coins"] for s in only_in["sources"] if s["src"] == "exchange_out") == 0)
+    DailyResourceGain.objects.filter(user=user, day=yday.isoformat(), source="exchange").update(coins=900, dna=40)
 
     both = g.player_gains(UID, 2)
     _ok("player two days", both["totals"]["coins"] == 650 and len(both["days"]) == 2, both["totals"])

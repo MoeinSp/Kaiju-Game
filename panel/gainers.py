@@ -248,9 +248,10 @@ def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict
     by_src: dict[str, dict] = {}
     by_day = {d: {"day": d, "coins": 0, "dna": 0, "diamonds": 0, "rows": []} for d in keys}
     tot = {"coins": 0, "dna": 0, "diamonds": 0}
+    saw_exchange = False
 
-    def _add(day: str, src: str, coins: int, dna: int, diamonds: int) -> None:
-        if not (coins or dna or diamonds):
+    def _add(day: str, src: str, coins: int, dna: int, diamonds: int, *, force: bool = False) -> None:
+        if not force and not (coins or dna or diamonds):
             return
         s = by_src.setdefault(src, {"src": src, "label": labels.get(src, src),
                                     "coins": 0, "dna": 0, "diamonds": 0})
@@ -268,26 +269,48 @@ def player_gains(user_id: int, n: int, day: datetime.date | None = None) -> dict
         dna = r["dna"] or 0
         diamonds = r["diamonds"] or 0
         if r["source"] == "exchange":
-            for src, c, d, g in split_exchange(coins, dna, diamonds):
-                _add(r["day"], src, c, d, g)
+            saw_exchange = True
+            for src, c, d, g in split_exchange(coins, dna, diamonds, keep_zero=True):
+                _add(r["day"], src, c, d, g, force=True)
             continue
         _add(r["day"], r["source"], coins, dna, diamonds)
-    sources = sorted(by_src.values(), key=lambda s: (-abs(s["coins"]), -s["diamonds"], -s["dna"]))
+    if saw_exchange:
+        for src in ("exchange_in", "exchange_out"):
+            by_src.setdefault(src, {"src": src, "label": labels.get(src, src),
+                                    "coins": 0, "dna": 0, "diamonds": 0})
+    _EXCHANGE_TAIL = {"exchange_in", "exchange_out"}
+
+    def _src_key(s: dict):
+        # Exchange rows always sit at the end (zeros included), ordered in then out.
+        if s["src"] in _EXCHANGE_TAIL:
+            return (1, 0 if s["src"] == "exchange_in" else 1)
+        return (0, -abs(s["coins"]), -s["diamonds"], -s["dna"])
+
+    sources = sorted(by_src.values(), key=_src_key)
     for s in sources:
         for f in tot:
             denom = abs(tot[f]) if tot[f] else 0
             s[f"{f}_pct"] = (100.0 * abs(s[f]) / denom) if denom else 0
+    in_l, out_l = labels["exchange_in"], labels["exchange_out"]
     days = []
     for d in keys:
         b = by_day[d]
-        # Merge same-label rows that landed on the same day from split_exchange + others
         merged: dict[str, dict] = {}
         for row in b["rows"]:
             m = merged.setdefault(row["label"], {"label": row["label"], "coins": 0, "dna": 0, "diamonds": 0})
             m["coins"] += row["coins"] or 0
             m["dna"] += row["dna"] or 0
             m["diamonds"] += row["diamonds"] or 0
-        b["rows"] = sorted(merged.values(), key=lambda x: (-abs(x["coins"] or 0), -(x["diamonds"] or 0)))
+        day_ex = in_l in merged or out_l in merged
+        if day_ex:
+            merged.setdefault(in_l, {"label": in_l, "coins": 0, "dna": 0, "diamonds": 0})
+            merged.setdefault(out_l, {"label": out_l, "coins": 0, "dna": 0, "diamonds": 0})
+        others = [
+            v for k, v in merged.items()
+            if k not in (in_l, out_l) and (v["coins"] or v["dna"] or v["diamonds"])
+        ]
+        others.sort(key=lambda x: (-abs(x["coins"] or 0), -(x["diamonds"] or 0)))
+        b["rows"] = others + ([merged[in_l], merged[out_l]] if day_ex else [])
         y, m, dd = gregorian_to_jalali(*map(int, d.split("-")))
         b["label"] = f"{y}/{m:02d}/{dd:02d}"
         days.append(b)

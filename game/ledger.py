@@ -28,17 +28,20 @@ def exchange_net_coins(coins: int = 0, dna: int = 0) -> int:
     return int(coins or 0) - int(dna or 0) * GOLD_PER_DNA_BUY
 
 
-def split_exchange(coins: int = 0, dna: int = 0, diamonds: int = 0) -> list[tuple[str, int, int, int]]:
+def split_exchange(
+    coins: int = 0, dna: int = 0, diamonds: int = 0, *, keep_zero: bool = False,
+) -> list[tuple[str, int, int, int]]:
     """Turn one ledger exchange row into display rows: DNA→gold (+) and gold→DNA (−).
 
-    Returns (source_key, coins, dna, diamonds) pairs. Empty sides are omitted."""
+    Returns (source_key, coins, dna, diamonds) pairs. With `keep_zero`, both sides are
+    always returned (zeros included) so a report can pin them at the end of the list."""
     from game.exchange import GOLD_PER_DNA_BUY
 
     coins, dna, diamonds = int(coins or 0), int(dna or 0), int(diamonds or 0)
     out: list[tuple[str, int, int, int]] = []
-    if coins:
+    if coins or keep_zero:
         out.append(("exchange_in", coins, 0, 0))
-    if dna:
+    if dna or keep_zero:
         out.append(("exchange_out", -dna * GOLD_PER_DNA_BUY, dna, 0))
     if diamonds and not out:
         out.append(("exchange", 0, 0, diamonds))
