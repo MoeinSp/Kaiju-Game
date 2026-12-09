@@ -93,7 +93,7 @@ def _amount_screen(context, is_sub: bool = True) -> tuple[str, InlineKeyboardMar
     if minimum > 0:
         lines.append(f"<i>حداقل خرید: {minimum:,} تومان</i>")
     if total > 0 and total >= minimum:
-        rows.append([btn("کارت بانکی", emoji_key="btn_confirm", style=PRIMARY, callback_data="buy_submit")])
+        rows.append([btn("ثبت سفارش و پرداخت", emoji_key="btn_confirm", style=PRIMARY, callback_data="buy_submit")])
     elif total > 0 and minimum > 0:
         lines.append(f"⚠️ <b>برای ثبت خرید حداقل {minimum:,} تومان لازمه</b> — کمی بیشتر انتخاب کن.")
     if total > 0:
@@ -428,28 +428,41 @@ def _create_pending_sync(tg_user, coins, dna, diamonds):
 
 
 def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
-    """The «pay & send receipt» screen for a pending purchase — shared by the custom
-    stepper flow and the one-tap pack flow."""
-    card, _holder = botconfig.get_buy_card()
+    """Method picker for an open order: gateway first (default), card-to-card second.
+
+    Shared by custom amount, packs, deals, shop items, subscription, and notify outbox.
+    Card-only installs skip the picker and open the card instructions directly.
+    """
+    botconfig.refresh_cache()
     zibal_on = botconfig.zibal_ready()
-    if card:
-        text = purchase.receipt_instructions_html(req)
-    else:
-        # Zibal-only: no card number to paste — still show the order summary.
-        import html as _html
-        summary = _html.escape(purchase.request_summary(req))
-        text = "\n".join([
-            "🧾 <b>پرداخت سفارش</b>",
-            "",
-            f"سفارش تو: {summary}",
-            f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
-            "",
-            "از دکمهٔ درگاه بانکی آنلاین استفاده کن؛ بعد از پرداخت موجودی خودکار واریز می‌شه.",
-        ])
+    card_on = bool(botconfig.get_buy_card()[0])
+    if card_on and not zibal_on:
+        return _card_screen(req)
+    text = purchase.payment_choice_html(req)
     rows = []
     if zibal_on:
         rows.append([btn(
-            "💳 درگاه بانکی آنلاین (همه‌ی کارت‌های شتاب)",
+            "💳 درگاه بانکی آنلاین (پیشنهادی)",
+            emoji_key="btn_buy", style=PRIMARY,
+            callback_data=f"buy_zibal:{req.id}",
+        )])
+    if card_on:
+        rows.append([btn(
+            "🏦 کارت‌به‌کارت",
+            emoji_key="btn_confirm", style=NAV,
+            callback_data=f"buy_card:{req.id}",
+        )])
+    rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
+    return text, InlineKeyboardMarkup(rows)
+
+
+def _card_screen(req) -> tuple[str, InlineKeyboardMarkup]:
+    """Card-to-card details after the player picks that method."""
+    text = purchase.receipt_instructions_html(req)
+    rows = []
+    if botconfig.zibal_ready():
+        rows.append([btn(
+            "💳 درگاه بانکی آنلاین",
             emoji_key="btn_buy", style=PRIMARY,
             callback_data=f"buy_zibal:{req.id}",
         )])
@@ -460,6 +473,47 @@ def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
 def _start_zibal_sync(tg_user, req_id: int):
     user, _ = get_or_create_user(tg_user)
     return purchase.start_zibal(req_id, user_id=user.id)
+
+
+def _owned_req_sync(tg_user, req_id: int):
+    from bio_lab.models import PurchaseRequest
+
+    user, _ = get_or_create_user(tg_user)
+    return PurchaseRequest.objects.filter(id=req_id, user_id=user.id).first()
+
+
+def _mark_card_path_sync(req_id: int) -> None:
+    from bio_lab.models import PurchaseRequest
+
+    PurchaseRequest.objects.filter(id=req_id).update(
+        status="awaiting_receipt", payment_method="card",
+    )
+
+
+async def buy_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show card-to-card instructions for an open order."""
+    query = update.callback_query
+    try:
+        req_id = int(query.data.split(":", 1)[1])
+    except (IndexError, ValueError):
+        await query.answer("سفارش نامعتبر.", show_alert=True)
+        return
+    req = await run_db(_owned_req_sync, update.effective_user, req_id)
+    if req is None or req.status not in ("awaiting_receipt", "awaiting_payment"):
+        await query.answer("این سفارش دیگه قابل پرداخت نیست.", show_alert=True)
+        return
+    if not botconfig.get_buy_card()[0]:
+        await query.answer("کارت‌به‌کارت الان فعال نیست.", show_alert=True)
+        return
+    # Card path keeps/returns the draft to awaiting_receipt so photo upload matches.
+    if req.status == "awaiting_payment":
+        await run_db(_mark_card_path_sync, req.id)
+        req.status = "awaiting_receipt"
+        req.payment_method = "card"
+    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
+    await query.answer()
+    text, kb = _card_screen(req)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -479,15 +533,20 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     url = result["url"]
     text = (
         "💳 <b>درگاه بانکی آنلاین</b>\n\n"
-        "روی دکمهٔ زیر بزن، پرداخت رو انجام بده، و بعد از بازگشت به سایت "
+        "روی دکمهٔ زیر بزن، پرداخت رو انجام بده؛ بعد از بازگشت به سایت "
         "موجودی خودکار شارژ می‌شه.\n"
         f"شماره سفارش: <code>{result['req_id']}</code>"
     )
-    kb = InlineKeyboardMarkup([
+    rows = [
         [btn("ورود به درگاه پرداخت", emoji_key="btn_buy", style=PRIMARY, url=url)],
-        [btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")],
-    ])
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    ]
+    if botconfig.get_buy_card()[0]:
+        rows.append([btn(
+            "🏦 کارت‌به‌کارت", emoji_key="btn_confirm", style=NAV,
+            callback_data=f"buy_card:{result['req_id']}",
+        )])
+    rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 
 
 def _cancel_awaiting_sync(tg_user):
@@ -1062,6 +1121,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(buy_reset_callback, pattern=r"^buy_reset$"))
     application.add_handler(CallbackQueryHandler(buy_submit_callback, pattern=r"^buy_submit$"))
     application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
+    application.add_handler(CallbackQueryHandler(buy_card_callback, pattern=r"^buy_card:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_cancel_callback, pattern=r"^buy_cancel$"))
     application.add_handler(CallbackQueryHandler(buy_approve_callback, pattern=r"^buyok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_reject_callback, pattern=r"^buyno:\d+$"))

@@ -18,41 +18,50 @@
     window.open(url, "_blank");
   }
 
-  /* the «pay & send the receipt» sheet for an open order (card and/or Zibal) */
+  /* Pay sheet: gateway first (default), card-to-card second */
   function paySheet(p, onCancel) {
     if (!p || (!p.card && !p.zibal)) {
       K.toast((p && p.error) || "پرداخت آماده نیست — دوباره امتحان کن", "bad");
       return;
     }
-    var steps = "";
-    var n = 1;
+    var methods = "";
     if (p.zibal) {
-      steps += '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">' +
-        'پرداخت آنلاین با درگاه بانکی (همه‌ی کارت‌های شتاب):' +
-        '<button class="btn primary block mt" data-zibal style="margin-top:8px">' + K.ic("gem") +
-        "درگاه بانکی آنلاین</button>" +
-        '<div class="sm muted">بعد از پرداخت، موجودی خودکار شارژ می‌شه.</div></div></div>';
+      methods += '<button class="btn primary block lg mt" data-zibal>' + K.ic("gem") +
+        "درگاه بانکی آنلاین (پیشنهادی)</button>" +
+        '<div class="sm muted" style="margin-top:6px;text-align:center">همه‌ی کارت‌های شتاب · شارژ خودکار بعد از پرداخت</div>';
     }
     if (p.card) {
-      steps += '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">مبلغ رو به این کارت واریز کن:' +
-        '<button class="st-card" data-copy="' + K.esc(p.card) + '"><span class="num">' + K.esc(p.card) + '</span><span class="st-copy">' + K.ic("doc") + "کپی</span></button>" +
-        (p.holder ? '<div class="sm muted">به نام: <b>' + K.esc(p.holder) + "</b></div>" : "") + "</div></div>" +
-        '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">عکس رسید رو توی <b>چت همین ربات</b> بفرست.' +
-        (p.zibal ? "" : " کارت و راهنما همین الان اونجا هم برات فرستاده شد.") +
-        '<div class="sm muted">رسید رو تا ' + K.n(p.hours) + " ساعت بفرست؛ بعدش سفارش رو دوباره ثبت کن.</div></div></div>" +
-        '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">بعد از تأیید پشتیبانی، موجودی خودش به حسابت اضافه می‌شه.</div></div>';
+      methods += '<button class="btn ' + (p.zibal ? "ghost" : "primary") + ' block ' + (p.zibal ? "mt" : "lg mt") +
+        '" data-showcard>' + K.ic("doc") + "کارت‌به‌کارت</button>";
+      methods += '<div class="st-cardbox" data-cardbox' + (p.zibal ? " hidden" : "") + ' style="margin-top:12px">' +
+        '<div class="st-step"><span class="st-no">۱</span><div class="grow">مبلغ رو به این کارت واریز کن:' +
+        '<button class="st-card" data-copy="' + K.esc(p.card) + '"><span class="num">' + K.esc(p.card) +
+        '</span><span class="st-copy">' + K.ic("doc") + "کپی</span></button>" +
+        (p.holder ? '<div class="sm muted">به نام: <b>' + K.esc(p.holder) + "</b></div>" : "") +
+        "</div></div>" +
+        '<div class="st-step"><span class="st-no">۲</span><div class="grow">عکس رسید رو توی <b>چت همین ربات</b> بفرست.' +
+        '<div class="sm muted">رسید رو تا ' + K.n(p.hours) + " ساعت بفرست.</div></div></div>" +
+        '<div class="st-step"><span class="st-no">۳</span><div class="grow">بعد از تأیید پشتیبانی، موجودی اضافه می‌شه.</div></div>' +
+        (p.bot ? '<button class="btn primary block mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
+        "</div>";
     }
     var box = K.sheet('<div class="grab"></div><div class="pad st-pay">' +
-      '<div class="ttl" style="font-size:20px">پرداخت' + (p.card ? " و ارسال رسید" : "") + "</div>" +
-      '<div class="panel pad st-order"><span class="muted sm">سفارش تو</span><b>' + K.esc(p.summary) + '</b><span class="st-sum">' + toman(p.price) + "</span></div>" +
-      steps +
-      (p.bot && p.card ? '<button class="btn primary block lg mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
+      '<div class="ttl" style="font-size:20px">پرداخت سفارش</div>' +
+      '<div class="panel pad st-order"><span class="muted sm">سفارش تو</span><b>' + K.esc(p.summary) +
+      '</b><span class="st-sum">' + toman(p.price) + "</span></div>" +
+      '<div class="sm muted" style="margin:10px 0 4px">روش پرداخت رو انتخاب کن:</div>' +
+      methods +
       '<button class="btn ghost block mt t-bad" data-cancel>' + K.ic("close") + "لغو سفارش</button></div>");
     box.addEventListener("click", function (ev) {
       var c = ev.target.closest("[data-copy]");
       if (c) {
         var done = function () { K.toast("شماره کارت کپی شد", "ok"); };
         try { navigator.clipboard.writeText(c.dataset.copy).then(done, done); } catch (e) { done(); }
+        return;
+      }
+      if (ev.target.closest("[data-showcard]")) {
+        var cardbox = box.querySelector("[data-cardbox]");
+        if (cardbox) cardbox.hidden = !cardbox.hidden;
         return;
       }
       if (ev.target.closest("[data-zibal]")) {
@@ -233,11 +242,13 @@
           "</div></div>";
       }
       function draw() {
+        var payHint = d.zibal && d.card ? "درگاه بانکی یا کارت‌به‌کارت"
+          : (d.zibal ? "درگاه بانکی آنلاین" : "پرداخت کارت‌به‌کارت");
         var html = '<div class="banner mb st-ban" style="background-image:url(\'' + K.asset(d.banner) + '\')"><div><div class="ttl">خرید طلا و الماس</div>' +
-          '<div class="sm" style="color:#d6f6ff">افر ویژه · پک · VIP · پرداخت کارت‌به‌کارت</div></div></div>' + saleBanner();
-        if (d.pending) html += '<div class="callout gold mb">' + K.ic("hourglass") + '<div class="grow"><b>سفارش در انتظار رسید</b><div class="sm">' +
+          '<div class="sm" style="color:#d6f6ff">افر ویژه · پک · VIP · ' + payHint + "</div></div></div>" + saleBanner();
+        if (d.pending) html += '<div class="callout gold mb">' + K.ic("hourglass") + '<div class="grow"><b>سفارش باز</b><div class="sm">' +
           K.esc(d.pending.summary) + " · " + toman(d.pending.price) + '</div></div><div class="col gap">' +
-          '<button class="btn sm gold" data-act="pay">ارسال رسید</button>' +
+          '<button class="btn sm gold" data-act="pay">ادامه پرداخت</button>' +
           '<button class="btn sm ghost t-bad" data-act="cancelpay">لغو</button></div></div>';
         html += dealsHtml() + offersHtml();
         if (!d.ready) {
@@ -247,13 +258,16 @@
         } else {
           html += packsHtml() + presetsHtml() + vipHtml() + customHtml();
         }
-        html += '<div class="panel pad st-how"><b>' + K.ic("info") + "خرید چطوریه؟</b><ol><li>بسته رو انتخاب کن و «خرید» بزن.</li>" +
-          "<li>مبلغ رو به کارتی که نشون داده می‌شه واریز کن.</li><li>عکس رسید رو توی چت ربات بفرست؛ بعد از تأیید، موجودی اضافه می‌شه.</li></ol></div>";
+        var how = '<div class="panel pad st-how"><b>' + K.ic("info") + "خرید چطوریه؟</b><ol><li>بسته رو انتخاب کن و ثبت سفارش بزن.</li>";
+        if (d.zibal) how += "<li><b>پیشنهادی:</b> درگاه بانکی آنلاین — پرداخت و شارژ خودکار.</li>";
+        if (d.card) how += "<li>یا کارت‌به‌کارت: واریز به کارت و ارسال عکس رسید در چت ربات.</li>";
+        how += "</ol></div>";
+        html += how;
         root.innerHTML = html;
       }
       function order(body, el, label) {
         if (busy) return; busy = true;
-        K.confirm({ title: "ثبت سفارش", text: label, ok: "ثبت و نمایش کارت", cancel: "بی‌خیال" }).then(function (yes) {
+        K.confirm({ title: "ثبت سفارش", text: label, ok: "ثبت و پرداخت", cancel: "بی‌خیال" }).then(function (yes) {
           if (!yes) { busy = false; return; }
           K.api.post("shop/paid/order/", body, el).then(function (p) {
             busy = false; K.haptic("ok");

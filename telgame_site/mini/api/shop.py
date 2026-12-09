@@ -718,6 +718,8 @@ def paid(request, user):
         "offers": offers_payload(user),
         "deals": deals,
         "sale": sale_info,
+        "zibal": botconfig.zibal_ready(),
+        "card": bool(botconfig.get_buy_card()[0]),
         "pending": {"summary": clean(purchase.request_summary(pending)), "price": pending.price_toman} if pending else None,
         "banner": "img/store_banner.jpg",
     }

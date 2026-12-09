@@ -145,7 +145,8 @@ async def send_subscription_invoice(target, tg_user, tier: str, context: Context
         else:
             await target.reply_text(msg)
         return
-    if not botconfig.get_buy_card()[0]:
+    botconfig.refresh_cache()
+    if not (botconfig.get_buy_card()[0] or botconfig.zibal_ready()):
         msg = "سیستم پرداخت موقتاً در دسترس نیست."
         if hasattr(target, "answer"):
             await target.answer(msg, show_alert=True)
@@ -162,44 +163,13 @@ async def send_subscription_invoice(target, tg_user, tier: str, context: Context
             await target.reply_text(alert_text(exc, 3500))
         return
 
-    context.user_data["buy_awaiting_receipt_req"] = req.id
-    card_number, holder = botconfig.get_buy_card()
+    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _receipt_screen
+
+    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     if hasattr(target, "answer"):
         await target.answer()
 
-    sub_cfg = SUBSCRIPTION_TIERS.get(tier, {})
-    lines = [
-        f"🧾 <b>پرداخت و فعال‌سازی {get_emoji('sub_vip')} اشتراک ویژه</b>",
-        "",
-        f"<blockquote>⭐ سطح انتخابی: <b>{sub_cfg.get('name', tier)}</b> (۳۰ روزه)\n"
-        f"{get_emoji('coin')} مبلغ قابل پرداخت: <b>{req.price_toman:,} تومان</b></blockquote>",
-        "",
-        "💳 <b>مبلغ رو به این کارت واریز کن:</b>",
-        f"<code>{card_number}</code>",
-    ]
-    if holder:
-        lines.append(f"به نام: <b>{holder}</b>")
-    lines += [
-        "",
-        "📸 بعد از واریز، <b>عکس رسید</b> رو همین‌جا بفرست تا بلافاصله بررسی و فعال بشه.",
-        "<i>به‌محض تأیید رسید توسط پشتیبانی، اشتراک به مدت ۳۰ روز روی اکانتت اعمال می‌شه.</i>",
-    ]
-    cancel_cb = "menu:subscription"
-    if origin == "hunt":
-        cancel_cb = "hunt_next"
-    elif origin == "arena":
-        cancel_cb = "arena_find"
-    elif origin == "camp":
-        cancel_cb = "menu:campaign"
-    elif origin == "upg":
-        cancel_cb = "menu:upgrade"
-    elif origin == "me":
-        cancel_cb = "menu:me"
-    elif origin and origin.startswith("menu:"):
-        cancel_cb = origin
-
-    kb = InlineKeyboardMarkup([[back_btn(cancel_cb, "انصراف")]])
-    text = "\n".join(lines)
+    text, kb = _receipt_screen(req)
     if hasattr(target, "edit_message_text"):
         await safe_edit_message_text(target, text, parse_mode="HTML", reply_markup=kb)
     else:

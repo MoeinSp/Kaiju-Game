@@ -753,16 +753,38 @@ def request_summary(req: PurchaseRequest) -> str:
     return " · ".join(parts) or "—"
 
 
+def payment_choice_html(req: PurchaseRequest) -> str:
+    """Order summary for the method-picker screen (gateway first, card second)."""
+    import html as _html
+
+    summary = _html.escape(request_summary(req))
+    zibal_on = botconfig.zibal_ready()
+    card_on = bool(botconfig.get_buy_card()[0])
+    lines = [
+        "🧾 <b>پرداخت سفارش</b>",
+        "",
+        f"سفارش تو: {summary}",
+        f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
+        "",
+    ]
+    if zibal_on and card_on:
+        lines.append("روش پرداخت رو انتخاب کن — <b>درگاه آنلاین پیشنهادی و سریع‌تره</b>:")
+    elif zibal_on:
+        lines.append("با دکمهٔ زیر وارد درگاه بانکی شو؛ بعد از پرداخت موجودی خودکار واریز می‌شه.")
+    else:
+        lines.append("با دکمهٔ زیر مشخصات کارت‌به‌کارت رو ببین و بعد از واریز، عکس رسید رو بفرست.")
+    return "\n".join(lines)
+
+
 def receipt_instructions_html(req: PurchaseRequest, card: str = "", holder: str = "") -> str:
-    """HTML DM body for «pay this card, then send the receipt photo here».
-    Used by the bot and by the Mini App (which has no PTB Application)."""
+    """HTML body for the card-to-card path only (after the player picks that method)."""
     import html as _html
 
     if not card:
         card, holder = botconfig.get_buy_card()
     summary = _html.escape(request_summary(req))
     lines = [
-        "🧾 <b>پرداخت و ارسال رسید</b>",
+        "🏦 <b>پرداخت کارت‌به‌کارت</b>",
         "",
         f"سفارش تو: {summary}",
         f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",

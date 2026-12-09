@@ -334,7 +334,7 @@
         var html = '<button class="st-buycta mb" data-act="gotobuy">' +
           '<img src="' + K.asset("img/store_banner.jpg") + '" alt="">' +
           '<span class="st-buycta-b"><small>' + K.ic("spark") + "بخش خرید</small><b>خرید طلا و الماس</b>" +
-          '<span class="sm">پک ویژه · افر · VIP · پرداخت کارت‌به‌کارت</span></span>' +
+          '<span class="sm">پک ویژه · افر · VIP · درگاه بانکی / کارت‌به‌کارت</span></span>' +
           '<span class="st-buycta-go">' + K.ic("chevron") + "</span></button>";
         html += seg([["daily", "روزانه", "cart"], ["packs", "بسته‌ها", "gift", d.items.length || ""], ["shield", "حفاظ", "shield"], ["gold", "طلا", "coin"]], tabs.shop, "tab");
         if (tabs.shop === "daily") html += daily(d);
@@ -539,7 +539,7 @@
         var it = scr.data.items.filter(function (x) { return x.id === +el.dataset.id; })[0]; if (!it) return;
         K.confirm({ title: "خرید بسته‌ی ویژه", icon: "gift", ok: it.price_toman ? "پرداخت" : "تأیید و خرید",
           html: kv([["بسته", K.esc(it.title)], ["محتویات", K.esc(it.gets)], ["قیمت", packPrice(it) || "رایگان"]]) +
-            (it.price_toman ? '<p class="note">پرداخت کارت‌به‌کارته؛ بعد از تأیید رسید، بسته به حسابت می‌آد.</p>' : "") })
+            (it.price_toman ? '<p class="note">اول درگاه بانکی آنلاین (پیشنهادی)، یا کارت‌به‌کارت.</p>' : "") })
           .then(function (yes) {
             if (!yes || busy) return;
             busy = true;
