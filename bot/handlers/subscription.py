@@ -145,7 +145,7 @@ async def send_subscription_invoice(target, tg_user, tier: str, context: Context
         else:
             await target.reply_text(msg)
         return
-    botconfig.refresh_cache()
+    # Memory-only getters — never refresh_cache() here (async handler).
     if not (botconfig.get_buy_card()[0] or botconfig.zibal_ready()):
         msg = "سیستم پرداخت موقتاً در دسترس نیست."
         if hasattr(target, "answer"):
@@ -169,6 +169,7 @@ async def send_subscription_invoice(target, tg_user, tier: str, context: Context
     if hasattr(target, "answer"):
         await target.answer()
 
+    # _receipt_screen is pure cache/HTML — safe from async after the order is created.
     text, kb = _receipt_screen(req)
     if hasattr(target, "edit_message_text"):
         await safe_edit_message_text(target, text, parse_mode="HTML", reply_markup=kb)

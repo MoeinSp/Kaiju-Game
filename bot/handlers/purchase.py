@@ -432,8 +432,9 @@ def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
 
     Shared by custom amount, packs, deals, shop items, subscription, and notify outbox.
     Card-only installs skip the picker and open the card instructions directly.
+
+    Async-safe: only reads the in-process botconfig cache (no ORM).
     """
-    botconfig.refresh_cache()
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
     if card_on and not zibal_on:
