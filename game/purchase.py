@@ -10,7 +10,7 @@ Zibal → handle_zibal_callback verifies and calls approve(). Card-to-card stays
 
 Zibal merchant is registered on starsino.ir (shared). callbackUrl always goes to
 ZIBAL_RELAY_URL?pid=… which redirects to our /pay/zibal/callback. orderId is
-always GAME-<id>. Daily rolling limit: DAILY_LIMIT_TOMAN (default 700000).
+always GAME-<id>.
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ log = logging.getLogger(__name__)
 
 ZIBAL_CHECKOUT_MINUTES = 15
 ZIBAL_VERIFY_GRACE = timedelta(hours=2)
-_DEFAULT_DAILY_LIMIT_TOMAN = 700_000
 _DEFAULT_ZIBAL_RELAY = "https://starsino.ir/api/payments/relay/game"
 
 # stepper increments per tap, and a sane ceiling so a mis-tap can't request millions
@@ -354,16 +353,6 @@ def attach_receipt(req_id: int, user_id: int, file_id: str) -> PurchaseRequest |
     return req
 
 
-def daily_limit_toman() -> int:
-    raw = (os.environ.get("DAILY_LIMIT_TOMAN") or "").strip()
-    if not raw:
-        return _DEFAULT_DAILY_LIMIT_TOMAN
-    try:
-        return max(0, int(raw))
-    except ValueError:
-        return _DEFAULT_DAILY_LIMIT_TOMAN
-
-
 def zibal_relay_callback_url(pid: int) -> str:
     """Callback registered with Zibal — always the shared starsino relay + pid."""
     base = (os.environ.get("ZIBAL_RELAY_URL") or _DEFAULT_ZIBAL_RELAY).strip()
@@ -398,75 +387,6 @@ def public_base_url() -> str:
     return base.rstrip("/")
 
 
-def _counts_toward_daily_limit(req: PurchaseRequest, now) -> bool:
-    """pending + success + expired-but-recent (<2h after expires_at)."""
-    if req.status == "approved":
-        return True
-    if req.status == "awaiting_payment":
-        return True
-    exp = req.zibal_expires_at
-    if exp is not None and now < exp + ZIBAL_VERIFY_GRACE:
-        return req.status in ("failed", "awaiting_receipt")
-    return False
-
-
-def assert_zibal_daily_room(
-    user_id: int,
-    amount_toman: int,
-    *,
-    exclude_req_id: int | None = None,
-) -> None:
-    """Rolling 24h cap. Caller should hold the user row locked (FOR UPDATE)."""
-    limit = daily_limit_toman()
-    if limit <= 0:
-        return
-    amount = int(amount_toman)
-    now = timezone.now()
-    since = now - timedelta(hours=24)
-    qs = PurchaseRequest.objects.filter(
-        user_id=user_id,
-        payment_method="zibal",
-        created_at__gte=since,
-    )
-    if exclude_req_id is not None:
-        qs = qs.exclude(id=exclude_req_id)
-
-    used = 0
-    free_events: list[tuple] = []
-    for r in qs.only("price_toman", "status", "created_at", "zibal_expires_at"):
-        if not _counts_toward_daily_limit(r, now):
-            continue
-        price = int(r.price_toman)
-        used += price
-        free_at = r.created_at + timedelta(hours=24)
-        if r.status != "approved" and r.zibal_expires_at is not None:
-            free_at = min(free_at, r.zibal_expires_at + ZIBAL_VERIFY_GRACE)
-        free_events.append((free_at, price))
-
-    if used + amount <= limit:
-        return
-
-    remaining = max(0, limit - used)
-    need = used + amount - limit
-    free_events.sort(key=lambda x: x[0])
-    unlocked = 0
-    unlock_at = None
-    for when, price in free_events:
-        unlocked += price
-        unlock_at = when
-        if unlocked >= need:
-            break
-
-    msg = (
-        f"سقف پرداخت ۲۴ ساعته {limit:,} تومان است. "
-        f"باقی‌ماندهٔ قابل پرداخت: {remaining:,} تومان."
-    )
-    if unlock_at is not None:
-        local = timezone.localtime(unlock_at)
-        msg += f" حدود ساعت {local.strftime('%H:%M')} آزاد می‌شود."
-    raise GameError(msg)
-
-
 def start_zibal(req_id: int, user_id: int | None = None) -> dict:
     """Ask Zibal for a payment track and mark the order awaiting_payment.
     Returns ``{"url": gateway_url, "track_id": ..., "req_id": ...}``.
@@ -489,11 +409,6 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
             raise GameError("این سفارش دیگه قابل پرداخت نیست.")
         if req.price_toman <= 0:
             raise GameError("مبلغ سفارش نامعتبر است.")
-        # Lock the user before summing so two concurrent starts cannot both pass.
-        User.objects.select_for_update().filter(id=req.user_id).first()
-        assert_zibal_daily_room(
-            req.user_id, int(req.price_toman), exclude_req_id=req.id,
-        )
         price_toman = int(req.price_toman)
         pid = req.id
 
