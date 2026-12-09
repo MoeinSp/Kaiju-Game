@@ -159,6 +159,18 @@
       </div><button name="action" value="charge" class="green">اعمال</button></form>
     </div>
     <div class="act-box">
+      <h4>اهدا افر / پک</h4><p>هر افر روزانه، هفتگی، پیشنهاد ویژه یا پک ثابت — محتوایش رایگان به این بازیکن می‌رسه (حتی اگه الان توی فروش نباشه).</p>
+      <form method="post" onsubmit="return confirm('این افر به {{ name|escapejs }} اهدا بشه؟')">{% csrf_token %}
+        <select name="offer_key" required style="width:100%;margin-bottom:8px">
+          <option value="">— انتخاب افر —</option>
+          {% for o in gift_offers %}
+          <option value="{{ o.key }}">{{ o.emoji }} {{ o.title }} · {{ o.tag }}{% if o.price %} ({{ o.price }}ت){% endif %}</option>
+          {% endfor %}
+        </select>
+        <button name="action" value="gift_offer" class="green">اهدا کن</button>
+      </form>
+    </div>
+    <div class="act-box">
       <h4>صفر کردن همه‌ی منابع</h4><p>طلا، دی‌ان‌ای و الماس این بازیکن رو صفر می‌کنه. هیولاها دست نمی‌خورن.</p>
       <form method="post" onsubmit="return confirm('همه‌ی طلا، دی‌ان‌ای و الماس {{ name|escapejs }} صفر بشه؟')">{% csrf_token %}<button name="action" value="zero" class="red">صفر کن</button></form>
     </div>

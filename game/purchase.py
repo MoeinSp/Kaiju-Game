@@ -265,9 +265,18 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
     if item is None or not item.price_toman:
         raise GameError("این بسته دیگه در دسترس نیست.")
     cadence = (getattr(item, "offer_cadence", "") or "").strip()
-    # Replace any previous draft first so a same-period awaiting_receipt cannot
-    # block re-entry into the same deal (assert used to run before this delete).
-    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").delete()
+
+    # Keep an open draft for THIS item so a midnight rotation cannot wipe a player who
+    # already started paying (paid at 23:50, photo at 00:30). Never delete before the
+    # live-check — that used to erase the draft and then fail with «افر تموم شده».
+    existing = (
+        PurchaseRequest.objects.filter(user=user, shop_item=item, status="awaiting_receipt")
+        .order_by("-id")
+        .first()
+    )
+    if existing is not None:
+        return existing
+
     if cadence:
         from game import paid_offers
 
@@ -281,6 +290,10 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
         if bought + waiting >= item.max_per_user:
             raise GameError(f"این بسته رو هر نفر حداکثر {item.max_per_user} بار می‌تونه بخره و تو سقفت رو زدی"
                             + (" (یکی هم در انتظار تأییده)." if waiting else "."))
+
+    # Drop drafts for OTHER items only — same-item draft already returned above.
+    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").exclude(shop_item=item).delete()
+
     sale = globalsale.active_sync()
     snapshot = {"id": item.id, "title": item.title, "contents": json.loads(item.contents_json)}
     if cadence:

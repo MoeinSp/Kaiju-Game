@@ -251,13 +251,22 @@ def _deal_go_sync(tg_user, item_id: int):
 
 
 async def buy_deal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Daily/weekly paid deal → same receipt flow as a ShopItem Toman pack."""
+    """Daily/weekly paid deal → same receipt flow as a ShopItem Toman pack.
+
+    A tap on yesterday's store message after the daily rotation must not look like a
+    successful buy: show why it failed and redraw today's deals so the dead button goes."""
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
     try:
         req = await run_db(_deal_go_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
+        try:
+            packs, custom_ok, deals = await run_db(_store_state_for, update.effective_user)
+            body, kb = _store_screen(packs, custom_ok, deals)
+            await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
+        except Exception:  # noqa: BLE001 — alert already shown; redraw is best-effort
+            pass
         return
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     await query.answer()

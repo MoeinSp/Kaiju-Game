@@ -1849,6 +1849,7 @@ def _user_manage_keyboard(target_id: int, is_banned: bool) -> InlineKeyboardMark
                 btn(f"{get_emoji('gift')} اهدای جعبه آرنا", emoji_key="btn_chest_grant", style=PRIMARY, callback_data=f"adm_chest_grant:{target_id}"),
             ],
             [btn(f"{get_emoji('gift')} دادن آیتم به کاربر", style=CONFIRM, callback_data=f"admin_give_item:{target_id}")],
+            [btn(f"{get_emoji('gift')} اهدا افر / پک", style=CONFIRM, callback_data=f"adm_ogift:{target_id}:0")],
             [btn("🦖 کایجوی دلخواه", style=CONFIRM, callback_data=f"admin_givek:{target_id}")],
             [btn(f"{get_emoji('status_premium')} کایجوی مکس", style=CONFIRM, callback_data=f"admin_givekmax:{target_id}")],
             [btn(f"{get_emoji('atk')} تجهیزات دلخواه", style=CONFIRM, callback_data=f"admin_givee:{target_id}")],
@@ -5069,6 +5070,107 @@ async def admin_give_item_start(update: Update, context: ContextTypes.DEFAULT_TY
     await _ish_show_home(update, context)
 
 
+_OGIFT_PAGE = 8
+
+
+def _ogift_list_sync(target_id: int, page: int):
+    from game import offer_gift
+    from game.moderation import find_user_or_raise
+
+    user = find_user_or_raise(str(target_id))
+    rows = offer_gift.catalog()
+    page = max(0, int(page))
+    start = page * _OGIFT_PAGE
+    chunk = rows[start: start + _OGIFT_PAGE]
+    return user, rows, chunk, page, (len(rows) + _OGIFT_PAGE - 1) // _OGIFT_PAGE
+
+
+def _ogift_screen(user, rows, chunk, page: int, pages: int) -> tuple[str, InlineKeyboardMarkup]:
+    lines = [
+        f"{get_emoji('gift')} <b>اهدا افر / پک</b> — {display_name(user)} (<code>{user.id}</code>)",
+        "",
+        "از تمام افرهای روزانه/هفتگی، پیشنهاد ویژه و پک‌های ثابت یکی رو بزن تا همون محتوا رایگان بهش برسه.",
+        f"<i>{len(rows)} مورد · صفحه {page + 1} از {max(1, pages)}</i>",
+        "",
+    ]
+    kb_rows = []
+    if not chunk:
+        lines.append("<i>هیچ افر/پک فعالی برای اهدا نیست.</i>")
+    for r in chunk:
+        lines.append(f"{r['emoji']} <b>{html.escape(r['title'])}</b> · {r['tag']}")
+        lines.append(f"┘ {html.escape(r['summary'])}")
+        if r["price"]:
+            lines.append(f"┘ قیمت فروشگاه: <code>{r['price']:,}</code> ت")
+        lines.append("")
+        kb_rows.append([btn(
+            f"{r['emoji']} {r['title']}"[:64],
+            emoji_key="btn_gift", style=CONFIRM,
+            callback_data=f"adm_ogift_go:{user.id}:{r['kind']}:{r['id']}",
+        )])
+    nav = []
+    if page > 0:
+        nav.append(btn("◀️ قبل", style=NAV, callback_data=f"adm_ogift:{user.id}:{page - 1}"))
+    if page + 1 < pages:
+        nav.append(btn("بعد ▶️", style=NAV, callback_data=f"adm_ogift:{user.id}:{page + 1}"))
+    if nav:
+        kb_rows.append(nav)
+    kb_rows.append([back_btn(f"admin_userback:{user.id}", "بازگشت به کاربر")])
+    return "\n".join(lines), InlineKeyboardMarkup(kb_rows)
+
+
+async def admin_ogift_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Pick any catalog offer/pack and gift its contents to this player."""
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    parts = query.data.split(":")
+    target_id, page = int(parts[1]), int(parts[2]) if len(parts) > 2 else 0
+    try:
+        user, rows, chunk, page, pages = await run_db(_ogift_list_sync, target_id, page)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _ogift_screen(user, rows, chunk, page, pages)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _ogift_do_sync(target_id: int, kind: str, offer_id: int):
+    from game import offer_gift
+    from game.moderation import find_user_or_raise
+
+    user = find_user_or_raise(str(target_id))
+    result = offer_gift.gift(user, kind, offer_id)
+    return user, result
+
+
+async def admin_ogift_go(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    _, target_s, kind, offer_s = query.data.split(":")
+    try:
+        user, result = await run_db(_ogift_do_sync, int(target_s), kind, int(offer_s))
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("✅ اهدا شد!")
+    notes = result["notes"]
+    bal = _balance_lines_for(user, ["coins", "dna", "diamonds"])
+    dmed = await _notify_recipient(context, user, notes, bal)
+    confirm = _admin_op_confirm(
+        user, f"افر اهدا شد: {result['emoji']} {result['title']} ({' + '.join(notes)})", bal,
+    )
+    if not dmed:
+        confirm += f"\n\n<i>{get_emoji('warning')} پیام به کاربر نرسید.</i>"
+    await safe_edit_message_text(
+        query, confirm, parse_mode="HTML",
+        reply_markup=_user_manage_keyboard(user.id, user.is_banned),
+    )
+
+
 async def admin_givek_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Start the custom-kaiju grant: the owner sends one line describing the creature."""
     query = update.callback_query
@@ -6882,6 +6984,8 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(user_open_callback, pattern=r"^admin_uinfo:\d+$"))
     application.add_handler(CallbackQueryHandler(dm_user_start, pattern=r"^admin_dm:\d+$"))
     application.add_handler(CallbackQueryHandler(admin_give_item_start, pattern=r"^admin_give_item:\d+$"))
+    application.add_handler(CallbackQueryHandler(admin_ogift_list, pattern=r"^adm_ogift:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(admin_ogift_go, pattern=r"^adm_ogift_go:\d+:(pack|item):\d+$"))
     application.add_handler(CallbackQueryHandler(admin_givek_callback, pattern=r"^admin_givek:\d+$"))
     application.add_handler(CallbackQueryHandler(admin_givekmax_callback, pattern=r"^admin_givekmax:\d+$"))
     application.add_handler(CallbackQueryHandler(admin_givee_callback, pattern=r"^admin_givee:\d+$"))
