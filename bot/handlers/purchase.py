@@ -823,9 +823,11 @@ async def _update_channel_status(context, res: dict, status_html: str) -> None:
         bits.append(f"{res['dna']:,} 🧬")
     if res.get("diamonds"):
         bits.append(f"{res['diamonds']:,} 💎")
+    from game.purchase import buyer_label_html
+
     caption = (
         f"🧾 <b>درخواست خرید</b>\n"
-        f"👤 کاربر: <code>{res['user_id']}</code>\n"
+        f"👤 کاربر: {buyer_label_html(res)}\n"
         f"🛒 {' · '.join(bits) or '—'}\n"
         f"💰 مبلغ: <b>{res['price']:,} تومان</b>\n\n{status_html}"
     )

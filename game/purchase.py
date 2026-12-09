@@ -507,6 +507,17 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
     return body + "\n" + " · ".join(extras)
 
 
+def buyer_label_html(res: dict) -> str:
+    """``@username`` when known, else numeric id — safe for HTML parse_mode."""
+    import html as _html
+
+    uid = int(res.get("user_id") or 0)
+    uname = str(res.get("username") or "").strip().lstrip("@")
+    if uname:
+        return f"@{_html.escape(uname)} (<code>{uid}</code>)"
+    return f"<code>{uid}</code>"
+
+
 def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_masked: str = "") -> str:
     """Ops / buy-channel status line after approve (escaped)."""
     import html as _html
@@ -514,7 +525,7 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
     method_label = "درگاه زیبال" if method == "zibal" else "کارت‌به‌کارت"
     lines = [
         f"🛍️ <b>خرید تأیید شد</b> — {method_label}",
-        f"👤 کاربر: <code>{int(res.get('user_id') or 0)}</code>",
+        f"👤 کاربر: {buyer_label_html(res)}",
         f"🛒 {_html.escape(str(res.get('summary') or '—'))}",
         f"💰 مبلغ: <b>{int(res.get('price') or 0):,}</b> تومان",
     ]
@@ -858,6 +869,7 @@ def approve(req_id: int) -> dict:
     return {
         "req_id": req.id,
         "user_id": user.id,
+        "username": (user.username or "").strip().lstrip("@"),
         "coins": req.coins,
         "dna": req.dna,
         "diamonds": req.diamonds,
@@ -883,8 +895,14 @@ def reject(req_id: int) -> dict:
     req.status = "rejected"
     req.reviewed_at = timezone.now()
     req.save(update_fields=["status", "reviewed_at"])
+    uname = ""
+    try:
+        uname = (User.objects.filter(id=req.user_id).values_list("username", flat=True).first() or "")
+    except Exception:
+        pass
     return {
         "user_id": req.user_id,
+        "username": str(uname or "").strip().lstrip("@"),
         "price": req.price_toman,
         "coins": req.coins,
         "dna": req.dna,
