@@ -4773,26 +4773,25 @@ async def buy_zibal_merchant_start(update: Update, context: ContextTypes.DEFAULT
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "set_zibal_merchant"}
     await update.effective_message.reply_text(
         "🔑 کد مرچنت زیبال رو بفرست (متن خام).\n"
-        "برای پاک کردن مقدار ذخیره‌شده <code>-</code> بفرست "
-        "(در این صورت از env <code>ZIBAL_MERCHANT</code> استفاده می‌شه).\n"
-        "<i>مرچنت رمزنگاری‌شده ذخیره می‌شه و توی پنل کامل نشون داده نمی‌شه.</i>",
+        "ترجیح: مقدار رو فقط توی env با نام <code>ZIBAL_MERCHANT</code> بگذار "
+        "(env بر ذخیره‌ی پنل اولویت داره).\n"
+        "برای پاک کردن مقدار ذخیره‌شده در دیتابیس <code>-</code> بفرست.\n"
+        "<i>مرچنت هرگز کامل توی پنل نشون داده نمی‌شه.</i>",
         parse_mode="HTML",
     )
 
 
 async def buy_zibal_callback_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "set_zibal_callback"}
-    cur = botconfig.get_zibal_callback_base() or "(خالی → WEBHOOK_URL)"
+    cur = botconfig.get_zibal_callback_base() or "(خالی → PUBLIC_BASE_URL / WEBHOOK_URL)"
     await update.effective_message.reply_text(
-        "🌐 آدرس پایهٔ callback زیبال رو بفرست — باید <b>همان دامنه‌ای</b> باشه "
-        "که توی پنل زیبال برای درگاه ثبت شده.\n\n"
+        "🌐 آدرس عمومی <b>همین سرور بازی</b> (صفحهٔ نتیجه / مینی‌اپ).\n"
+        "callback واقعی زیبال همیشه از طریق رلهٔ "
+        "<code>ZIBAL_RELAY_URL</code> می‌ره "
+        "(پیش‌فرض: <code>https://starsino.ir/api/payments/relay/game</code>).\n\n"
         f"الان: <code>{cur}</code>\n"
-        "مثال: <code>https://starsino.ir</code>\n"
-        "برای پاک کردن و برگشت به WEBHOOK_URL بفرست: <code>-</code>\n\n"
-        "<i>الان زیبال برای مرچنتت دامنهٔ starsino.ir می‌خواد؛ "
-        "اگه همون دامنه به این سرور وصل نیست، یا DNS رو بیار اینجا "
-        "یا توی پنل زیبال وبسایت درگاه رو به "
-        "<code>https://hero.spayerx.ir</code> عوض کن.</i>",
+        "مثال: <code>https://hero.spayerx.ir</code>\n"
+        "برای پاک کردن بفرست: <code>-</code>",
         parse_mode="HTML",
     )
 

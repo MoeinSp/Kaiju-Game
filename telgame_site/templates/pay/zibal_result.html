@@ -38,11 +38,11 @@
       {% if retry %}
       <a class="btn primary" href="{{ reload_url }}">بررسی مجدد</a>
       {% endif %}
-      {% if mini_url %}
-      <a class="btn {% if retry %}ghost{% else %}primary{% endif %}" href="{{ mini_url }}">بازگشت به بازی</a>
-      {% endif %}
       {% if bot_url %}
-      <a class="btn ghost" href="{{ bot_url }}">باز کردن ربات</a>
+      <a class="btn {% if retry %}ghost{% else %}primary{% endif %}" href="{{ bot_url }}">بازگشت به ربات</a>
+      {% endif %}
+      {% if mini_url %}
+      <a class="btn ghost" href="{{ mini_url }}">بازگشت به بازی</a>
       {% endif %}
     </div>
   </div>

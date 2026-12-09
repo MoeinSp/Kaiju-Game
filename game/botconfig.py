@@ -133,27 +133,27 @@ def zibal_merchant_set() -> bool:
 
 
 def get_zibal_merchant() -> str:
-    """Resolve the Zibal merchant code. Sync — may decrypt from DB.
+    """Resolve the Zibal merchant code. Live path prefers env ``ZIBAL_MERCHANT``
+    (never log/print it). Encrypted BotConfig is a fallback only.
     Test mode always returns the sandbox merchant ``zibal``."""
     from game.creature import GameError
 
     if zibal_test_mode():
         return "zibal"
+    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
+    if env:
+        return env
     from game import zibal as zibal_api
 
     row = BotConfig.objects.filter(id=1).first()
-    enc = (row.zibal_merchant_enc if row else "") or ""
-    enc = enc.strip()
+    enc = ((row.zibal_merchant_enc if row else "") or "").strip()
     if enc:
         try:
             return zibal_api.decrypt_merchant(enc)
         except Exception:
             log.exception("zibal merchant decrypt failed")
             raise GameError("تنظیمات درگاه بانکی ناقص است. به پشتیبانی پیام بده.")
-    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
-    if env:
-        return env
-    raise GameError("درگاه بانکی هنوز پیکربندی نشده.")
+    raise GameError("درگاه بانکی هنوز پیکربندی نشده (ZIBAL_MERCHANT).")
 
 
 def zibal_ready() -> bool:
@@ -224,6 +224,11 @@ def zibal_merchant_hint() -> str:
     """Masked hint for admin UI — never the full merchant."""
     if zibal_test_mode():
         return "zibal (تست)"
+    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
+    if env:
+        if len(env) <= 4:
+            return "env:****"
+        return f"env:{env[:2]}…{env[-2:]}"
     row = BotConfig.objects.filter(id=1).first()
     enc = ((row.zibal_merchant_enc if row else "") or "").strip()
     if enc:
@@ -236,11 +241,6 @@ def zibal_merchant_hint() -> str:
             return m[:2] + "…" + m[-2:]
         except Exception:
             return "(ذخیره‌شده)"
-    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
-    if env:
-        if len(env) <= 4:
-            return "env:****"
-        return f"env:{env[:2]}…{env[-2:]}"
     return "—"
 
 

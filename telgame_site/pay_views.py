@@ -70,11 +70,16 @@ def zibal_result(request: HttpRequest, pid: int) -> HttpResponse:
     retry_flag = request.GET.get("retry") == "1"
     status_q = (request.GET.get("s") or "").strip()
 
-    # Reload after a verify network blip: try again if still awaiting / pending
-    if retry_flag and req is not None and req.status in ("awaiting_payment", "pending") and req.zibal_track_id:
+    # Reload after a verify network blip: try again if still awaiting payment
+    if retry_flag and req is not None and req.status == "awaiting_payment" and req.zibal_track_id:
+        from game import zibal as zibal_api
+
         try:
             result = purchase.handle_zibal_callback(
-                pid=pid, success=1, track_id=int(req.zibal_track_id), order_id=str(req.id),
+                pid=pid,
+                success=1,
+                track_id=int(req.zibal_track_id),
+                order_id=zibal_api.game_order_id(pid),
             )
             req = result.get("req") or PurchaseRequest.objects.filter(id=pid).first()
             ok = bool(result.get("ok"))

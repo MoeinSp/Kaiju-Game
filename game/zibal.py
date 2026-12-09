@@ -1,7 +1,8 @@
-"""Zibal payment gateway — HTTP client + merchant encryption.
+"""Zibal payment gateway — HTTP client only.
 
 Docs: https://docs.zibal.ir/
-No payment business logic lives here; game.purchase owns order state.
+Business rules (relay URL, GAME- order ids, daily limit, fulfill) live in game.purchase.
+Merchant code is read from env by botconfig — never log or hardcode it.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ VERIFY_URL = "https://gateway.zibal.ir/v1/verify"
 START_URL = "https://gateway.zibal.ir/start/{track_id}"
 HTTP_TIMEOUT = 15
 
+ORDER_PREFIX = "GAME-"
+
 
 def toman_to_rial(toman: int) -> int:
     return int(toman) * 10
@@ -36,7 +39,22 @@ def gateway_start_url(track_id: int) -> str:
     return START_URL.format(track_id=int(track_id))
 
 
-# ── merchant encryption (Fernet, key derived from DJANGO_SECRET_KEY) ───────────
+def game_order_id(pid: int) -> str:
+    return f"{ORDER_PREFIX}{int(pid)}"
+
+
+def parse_game_order_id(order_id: str | None) -> int | None:
+    """Return payment id if orderId is GAME-<int>, else None."""
+    raw = str(order_id or "").strip()
+    if not raw.startswith(ORDER_PREFIX):
+        return None
+    try:
+        return int(raw[len(ORDER_PREFIX):])
+    except ValueError:
+        return None
+
+
+# ── merchant encryption (optional admin storage; live path prefers env) ────────
 
 def _fernet():
     from cryptography.fernet import Fernet
@@ -91,19 +109,14 @@ def _post_json(url: str, payload: dict) -> dict:
     return data
 
 
-# Player/admin-facing hints for common /v1/request result codes
 _REQUEST_ERRORS = {
     102: "مرچنت زیبال پیدا نشد.",
     103: "مرچنت زیبال غیرفعال است.",
     104: "مرچنت زیبال نامعتبر است.",
     105: "مبلغ کمتر از حد مجاز درگاه است.",
-    106: (
-        "آدرس بازگشت (callback) با دامنه‌ی ثبت‌شده در پنل زیبال یکی نیست. "
-        "یا دامنهٔ درگاه را در زیبال به همین سرور عوض کن، "
-        "یا «آدرس callback زیبال» را در تنظیمات خرید روی همان دامنه بگذار."
-    ),
+    106: "آدرس بازگشت درگاه نامعتبر است (دامنهٔ مرچنت).",
     113: "مبلغ از سقف مجاز درگاه بیشتر است.",
-    115: "IP سرور در پنل زیبال ثبت نشده (IP whitelist).",
+    115: "IP سرور در پنل زیبال ثبت نشده.",
     117: "آدرس callback خیلی بلند است.",
     140: "آدرس callback خالی است.",
 }
@@ -133,34 +146,28 @@ def request_payment(
         "amount": int(amount_rial),
         "callbackUrl": callback_url,
         "orderId": str(order_id),
+        "description": (description or str(order_id))[:200],
     }
-    # Keep description plain ASCII/digits — fancy emoji summaries have caused rejects.
-    clean_desc = "".join(
-        ch for ch in (description or f"order-{order_id}")
-        if ch.isascii() and (ch.isalnum() or ch in " -_#.")
-    )[:200].strip() or f"order-{order_id}"
-    payload["description"] = clean_desc
     data = _post_json(REQUEST_URL, payload)
     result = data.get("result")
     if result != 100:
         api_msg = str(data.get("message") or "")
+        # Never log merchant
         log.warning(
-            "zibal request failed result=%s message=%s callback=%s amount=%s",
-            result, api_msg, callback_url, amount_rial,
+            "zibal request failed result=%s message=%s callback=%s amount=%s orderId=%s",
+            result, api_msg, callback_url, amount_rial, order_id,
         )
         raise GameError(request_error_message(int(result or 0), api_msg))
     track_id = data.get("trackId")
     if track_id is None:
-        log.error("zibal request missing trackId: %s", data)
+        log.error("zibal request missing trackId: %s", {k: data.get(k) for k in ("result", "message")})
         raise GameError("درگاه بانکی پاسخ ناقص داد.")
     return int(track_id)
 
 
 def verify_payment(*, merchant: str, track_id: int) -> dict:
-    """Verify a paid track. Returns the raw verify dict.
-    Success when result is 100 (first verify) or 201 (already verified)."""
-    data = _post_json(VERIFY_URL, {"merchant": merchant, "trackId": int(track_id)})
-    return data
+    """Verify a paid track. Success when result is 100 or 201."""
+    return _post_json(VERIFY_URL, {"merchant": merchant, "trackId": int(track_id)})
 
 
 def verify_ok(data: dict) -> bool:

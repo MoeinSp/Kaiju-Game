@@ -7,12 +7,17 @@ resources.
 
 Online gateway (Zibal) uses the same PurchaseRequest row: start_zibal → pay on
 Zibal → handle_zibal_callback verifies and calls approve(). Card-to-card stays.
+
+Zibal merchant is registered on starsino.ir (shared). callbackUrl always goes to
+ZIBAL_RELAY_URL?pid=… which redirects to our /pay/zibal/callback. orderId is
+always GAME-<id>. Daily rolling limit: DAILY_LIMIT_TOMAN (default 700000).
 """
 
 from __future__ import annotations
 
 import logging
 import os
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -22,6 +27,11 @@ from game import botconfig
 from game.creature import GameError
 
 log = logging.getLogger(__name__)
+
+ZIBAL_CHECKOUT_MINUTES = 15
+ZIBAL_VERIFY_GRACE = timedelta(hours=2)
+_DEFAULT_DAILY_LIMIT_TOMAN = 700_000
+_DEFAULT_ZIBAL_RELAY = "https://starsino.ir/api/payments/relay/game"
 
 # stepper increments per tap, and a sane ceiling so a mis-tap can't request millions
 STEP = {"coins": 10_000, "dna": 1_000, "diamonds": 50}
@@ -344,31 +354,117 @@ def attach_receipt(req_id: int, user_id: int, file_id: str) -> PurchaseRequest |
     return req
 
 
-def public_base_url() -> str:
-    """HTTPS origin for Zibal callback pages.
+def daily_limit_toman() -> int:
+    raw = (os.environ.get("DAILY_LIMIT_TOMAN") or "").strip()
+    if not raw:
+        return _DEFAULT_DAILY_LIMIT_TOMAN
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return _DEFAULT_DAILY_LIMIT_TOMAN
 
-    Order: BotConfig.zibal_callback_base → env ZIBAL_CALLBACK_BASE / PUBLIC_BASE_URL → WEBHOOK_URL.
-    Must match the website domain registered on the Zibal merchant.
+
+def zibal_relay_callback_url(pid: int) -> str:
+    """Callback registered with Zibal — always the shared starsino relay + pid."""
+    base = (os.environ.get("ZIBAL_RELAY_URL") or _DEFAULT_ZIBAL_RELAY).strip()
+    if not base:
+        base = _DEFAULT_ZIBAL_RELAY
+    sep = "&" if "?" in base else "?"
+    return f"{base}{sep}pid={int(pid)}"
+
+
+def public_base_url() -> str:
+    """HTTPS origin of THIS game host (result page / mini app), not the merchant domain.
+
+    Order: PUBLIC_BASE_URL → WEBHOOK_URL → legacy BotConfig.zibal_callback_base.
     """
     from bio_lab.models import BotConfig
 
     row = BotConfig.objects.filter(id=1).only("zibal_callback_base").first()
     configured = ((row.zibal_callback_base if row else "") or "").strip().rstrip("/")
     base = (
-        configured
-        or (os.environ.get("ZIBAL_CALLBACK_BASE") or "").strip().rstrip("/")
-        or (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+        (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
         or (os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+        or configured
+        or (os.environ.get("ZIBAL_CALLBACK_BASE") or "").strip().rstrip("/")
     )
     if not base:
         raise GameError(
-            "آدرس بازگشت درگاه تنظیم نشده. "
-            "در تنظیمات خرید «آدرس callback زیبال» را بگذار "
-            "(همان دامنه‌ای که در پنل زیبال ثبت شده)."
+            "آدرس عمومی سایت بازی تنظیم نشده "
+            "(PUBLIC_BASE_URL یا WEBHOOK_URL)."
         )
     if not base.startswith("http://") and not base.startswith("https://"):
         base = "https://" + base
     return base.rstrip("/")
+
+
+def _counts_toward_daily_limit(req: PurchaseRequest, now) -> bool:
+    """pending + success + expired-but-recent (<2h after expires_at)."""
+    if req.status == "approved":
+        return True
+    if req.status == "awaiting_payment":
+        return True
+    exp = req.zibal_expires_at
+    if exp is not None and now < exp + ZIBAL_VERIFY_GRACE:
+        return req.status in ("failed", "awaiting_receipt")
+    return False
+
+
+def assert_zibal_daily_room(
+    user_id: int,
+    amount_toman: int,
+    *,
+    exclude_req_id: int | None = None,
+) -> None:
+    """Rolling 24h cap. Caller should hold the user row locked (FOR UPDATE)."""
+    limit = daily_limit_toman()
+    if limit <= 0:
+        return
+    amount = int(amount_toman)
+    now = timezone.now()
+    since = now - timedelta(hours=24)
+    qs = PurchaseRequest.objects.filter(
+        user_id=user_id,
+        payment_method="zibal",
+        created_at__gte=since,
+    )
+    if exclude_req_id is not None:
+        qs = qs.exclude(id=exclude_req_id)
+
+    used = 0
+    free_events: list[tuple] = []
+    for r in qs.only("price_toman", "status", "created_at", "zibal_expires_at"):
+        if not _counts_toward_daily_limit(r, now):
+            continue
+        price = int(r.price_toman)
+        used += price
+        free_at = r.created_at + timedelta(hours=24)
+        if r.status != "approved" and r.zibal_expires_at is not None:
+            free_at = min(free_at, r.zibal_expires_at + ZIBAL_VERIFY_GRACE)
+        free_events.append((free_at, price))
+
+    if used + amount <= limit:
+        return
+
+    remaining = max(0, limit - used)
+    need = used + amount - limit
+    free_events.sort(key=lambda x: x[0])
+    unlocked = 0
+    unlock_at = None
+    for when, price in free_events:
+        unlocked += price
+        unlock_at = when
+        if unlocked >= need:
+            break
+
+    msg = (
+        f"سقف پرداخت ۲۴ ساعته {limit:,} تومان است. "
+        f"باقی‌ماندهٔ قابل پرداخت: {remaining:,} تومان."
+    )
+    if unlock_at is not None:
+        local = timezone.localtime(unlock_at)
+        msg += f" حدود ساعت {local.strftime('%H:%M')} آزاد می‌شود."
+    raise GameError(msg)
 
 
 def start_zibal(req_id: int, user_id: int | None = None) -> dict:
@@ -381,6 +477,7 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
 
     if not botconfig.zibal_ready():
         raise GameError("درگاه بانکی آنلاین الان فعال نیست.")
+
     with transaction.atomic():
         qs = PurchaseRequest.objects.select_for_update().filter(id=req_id)
         if user_id is not None:
@@ -392,33 +489,59 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
             raise GameError("این سفارش دیگه قابل پرداخت نیست.")
         if req.price_toman <= 0:
             raise GameError("مبلغ سفارش نامعتبر است.")
+        # Lock the user before summing so two concurrent starts cannot both pass.
+        User.objects.select_for_update().filter(id=req.user_id).first()
+        assert_zibal_daily_room(
+            req.user_id, int(req.price_toman), exclude_req_id=req.id,
+        )
         price_toman = int(req.price_toman)
-        summary = request_summary(req)[:200]
         pid = req.id
 
     merchant = botconfig.get_zibal_merchant()
-    callback = f"{public_base_url()}/pay/zibal/callback/?pid={pid}"
+    callback = zibal_relay_callback_url(pid)
+    order_id = zibal_api.game_order_id(pid)
     amount_rial = zibal_api.toman_to_rial(price_toman)
     track_id = zibal_api.request_payment(
         merchant=merchant,
         amount_rial=amount_rial,
         callback_url=callback,
-        order_id=str(pid),
-        description=f"order-{pid}",
+        order_id=order_id,
+        description=f"Game #{pid}"[:200],
     )
+    expires = timezone.now() + timedelta(minutes=ZIBAL_CHECKOUT_MINUTES)
     with transaction.atomic():
         locked = PurchaseRequest.objects.select_for_update().filter(id=pid).first()
         if locked is None or locked.status not in ("awaiting_receipt", "awaiting_payment"):
             raise GameError("این سفارش دیگه قابل پرداخت نیست.")
         locked.zibal_track_id = track_id
+        locked.zibal_expires_at = expires
         locked.payment_method = "zibal"
         locked.status = "awaiting_payment"
-        locked.save(update_fields=["zibal_track_id", "payment_method", "status"])
+        locked.save(update_fields=[
+            "zibal_track_id", "zibal_expires_at", "payment_method", "status",
+        ])
     return {
         "url": zibal_api.gateway_start_url(track_id),
         "track_id": track_id,
         "req_id": pid,
     }
+
+
+def _notify_zibal_paid(req: PurchaseRequest, *, ref: str = "") -> None:
+    try:
+        from game import tg_notify
+
+        parts = [
+            "✅ <b>پرداخت موفق</b>",
+            f"سفارش <code>#{req.id}</code>",
+            request_summary(req),
+        ]
+        if ref:
+            parts.append(f"کد پیگیری: <code>{ref}</code>")
+        parts.append("موجودی واریز شد — به ربات برگرد.")
+        tg_notify.send_html(int(req.user_id), "\n".join(parts))
+    except Exception:
+        log.exception("zibal success notify failed pid=%s", req.id)
 
 
 def handle_zibal_callback(
@@ -428,12 +551,28 @@ def handle_zibal_callback(
     track_id: int | None,
     order_id: str | None = None,
 ) -> dict:
-    """Process Zibal's browser redirect. Idempotent.
+    """Process Zibal's browser redirect (via starsino relay). Idempotent.
 
     Returns a dict for the result page:
-      ok, status (approved/failed/mismatch/retry), req, message, retry
+      ok, status (approved/failed/mismatch/retry/expired), req, message, retry
     """
     from game import zibal as zibal_api
+
+    # Foreign / non-GAME order ids never touch verify.
+    if order_id is not None and str(order_id).strip():
+        parsed = zibal_api.parse_game_order_id(order_id)
+        if parsed is None:
+            log.warning("zibal reject non-GAME orderId=%s pid=%s", order_id, pid)
+            return {
+                "ok": False, "status": "mismatch", "req": None, "retry": False,
+                "message": "این پرداخت متعلق به این بازی نیست.",
+            }
+        if parsed != int(pid):
+            log.warning("zibal orderId/pid mismatch orderId=%s pid=%s", order_id, pid)
+            return {
+                "ok": False, "status": "mismatch", "req": None, "retry": False,
+                "message": "شماره سفارش با پرداخت هم‌خوانی ندارد.",
+            }
 
     req = PurchaseRequest.objects.filter(id=pid).first()
     if req is None:
@@ -442,7 +581,6 @@ def handle_zibal_callback(
             "message": "سفارش پیدا نشد.",
         }
 
-    # Already fulfilled — never charge again
     if req.status == "approved":
         return {
             "ok": True, "status": "approved", "req": req, "retry": False,
@@ -459,13 +597,6 @@ def handle_zibal_callback(
             "message": "شناسه پرداخت با سفارش هم‌خوانی ندارد.",
         }
 
-    if order_id is not None and str(order_id).strip() and str(order_id).strip() != str(req.id):
-        log.warning("zibal orderId mismatch pid=%s got=%s", pid, order_id)
-        return {
-            "ok": False, "status": "mismatch", "req": req, "retry": False,
-            "message": "شماره سفارش با پرداخت هم‌خوانی ندارد.",
-        }
-
     if int(success) != 1:
         if req.status not in ("approved", "pending", "rejected"):
             PurchaseRequest.objects.filter(id=req.id).exclude(
@@ -480,15 +611,31 @@ def handle_zibal_callback(
             ),
         }
 
-    # Paid according to redirect — verify with Zibal before crediting
+    # Only pending (awaiting_payment) may verify; and not too long after expires_at.
+    if req.status != "awaiting_payment":
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "این سفارش دیگر در انتظار پرداخت نیست.",
+        }
+
+    now = timezone.now()
+    if req.zibal_expires_at is not None and now > req.zibal_expires_at + ZIBAL_VERIFY_GRACE:
+        return {
+            "ok": False, "status": "expired", "req": req, "retry": False,
+            "message": (
+                "مهلت تأیید این پرداخت تمام شده. "
+                "اگر مبلغ کسر شده، زیبال آن را خودکار برمی‌گرداند."
+            ),
+        }
+
     try:
         merchant = botconfig.get_zibal_merchant()
         verified = zibal_api.verify_payment(merchant=merchant, track_id=int(track_id))
-    except GameError as exc:
-        # Network / gateway blip — do NOT mark failed; player can reload
+    except GameError:
+        # Network blip — do NOT mark failed; player reloads the same page.
         return {
             "ok": False, "status": "retry", "req": req, "retry": True,
-            "message": str(exc) or "چند لحظه بعد صفحه را دوباره باز کنید.",
+            "message": "چند لحظه بعد دوباره همین صفحه را باز کنید.",
         }
 
     if not zibal_api.verify_ok(verified):
@@ -518,8 +665,9 @@ def handle_zibal_callback(
             "message": "مبلغ پرداخت با سفارش هم‌خوانی ندارد. با پشتیبانی تماس بگیر.",
         }
 
-    verified_order = verified.get("orderId")
-    if verified_order is not None and str(verified_order).strip() and str(verified_order).strip() != str(req.id):
+    expected_order = zibal_api.game_order_id(req.id)
+    verified_order = str(verified.get("orderId") or "").strip()
+    if verified_order and verified_order != expected_order:
         log.error("zibal verify orderId mismatch pid=%s got=%s", pid, verified_order)
         return {
             "ok": False, "status": "mismatch", "req": req, "retry": False,
@@ -528,6 +676,7 @@ def handle_zibal_callback(
 
     ref = str(verified.get("refNumber") or "")
     card = str(verified.get("cardNumber") or verified.get("cardMasked") or "")
+    newly_approved = False
     with transaction.atomic():
         locked = PurchaseRequest.objects.select_for_update().filter(id=req.id).first()
         if locked is None:
@@ -540,6 +689,11 @@ def handle_zibal_callback(
                 "ok": True, "status": "approved", "req": locked, "retry": False,
                 "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
             }
+        if locked.status != "awaiting_payment":
+            return {
+                "ok": False, "status": "mismatch", "req": locked, "retry": False,
+                "message": "این سفارش دیگر در انتظار پرداخت نیست.",
+            }
         locked.zibal_ref_number = ref[:64]
         locked.zibal_card_masked = card[:32]
         locked.payment_method = "zibal"
@@ -550,7 +704,6 @@ def handle_zibal_callback(
         try:
             approve(locked.id)
         except GameError as exc:
-            # Already handled / race — if approved now, treat as success
             locked.refresh_from_db()
             if locked.status == "approved":
                 return {
@@ -560,9 +713,13 @@ def handle_zibal_callback(
             log.exception("zibal approve failed pid=%s: %s", pid, exc)
             return {
                 "ok": False, "status": "retry", "req": locked, "retry": True,
-                "message": "پرداخت تأیید شد ولی شارژ کامل نشد. چند لحظه بعد صفحه را دوباره باز کنید.",
+                "message": "چند لحظه بعد دوباره همین صفحه را باز کنید.",
             }
         locked.refresh_from_db()
+        newly_approved = locked.status == "approved"
+
+    if newly_approved:
+        _notify_zibal_paid(locked, ref=ref)
 
     return {
         "ok": True, "status": "approved", "req": locked, "retry": False,

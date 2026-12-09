@@ -443,7 +443,7 @@ def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
     rows = []
     if zibal_on:
         rows.append([btn(
-            "💳 درگاه بانکی آنلاین (پیشنهادی)",
+            "💳 پرداخت با درگاه بانکی آنلاین",
             emoji_key="btn_buy", style=PRIMARY,
             callback_data=f"buy_zibal:{req.id}",
         )])
@@ -463,7 +463,7 @@ def _card_screen(req) -> tuple[str, InlineKeyboardMarkup]:
     rows = []
     if botconfig.zibal_ready():
         rows.append([btn(
-            "💳 درگاه بانکی آنلاین",
+            "💳 پرداخت با درگاه بانکی آنلاین",
             emoji_key="btn_buy", style=PRIMARY,
             callback_data=f"buy_zibal:{req.id}",
         )])
@@ -539,7 +539,7 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         f"شماره سفارش: <code>{result['req_id']}</code>"
     )
     rows = [
-        [btn("ورود به درگاه پرداخت", emoji_key="btn_buy", style=PRIMARY, url=url)],
+        [btn("💳 پرداخت با درگاه بانکی آنلاین", emoji_key="btn_buy", style=PRIMARY, url=url)],
     ]
     if botconfig.get_buy_card()[0]:
         rows.append([btn(

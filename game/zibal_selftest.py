@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import urllib.error
+from datetime import timedelta
 
 import django
 
@@ -16,8 +18,12 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "telgame_site.settings")
 # Stable secret so Fernet round-trips in this process
 os.environ.setdefault("DJANGO_SECRET_KEY", "zibal-selftest-secret-key-not-for-prod")
 os.environ["PUBLIC_BASE_URL"] = "https://example.test"
+os.environ["ZIBAL_RELAY_URL"] = "https://starsino.ir/api/payments/relay/game"
+os.environ["DAILY_LIMIT_TOMAN"] = "700000"
 os.environ.pop("ZIBAL_MERCHANT", None)
 django.setup()
+
+from django.utils import timezone  # noqa: E402
 
 from bio_lab.models import BotConfig, PurchaseRequest, User  # noqa: E402
 from game import botconfig, purchase, zibal  # noqa: E402
@@ -44,6 +50,9 @@ class _FakeResp:
 
 def _fake_urlopen(req, timeout=None):
     url = req.full_url if hasattr(req, "full_url") else req.get_full_url()
+    # Success notify hits Telegram — ignore (not part of Zibal contract).
+    if "api.telegram.org" in url:
+        return _FakeResp({"ok": True})
     body = json.loads(req.data.decode("utf-8")) if req.data else {}
     _CALLS.append((url, body))
     if not _RESPONSES:
@@ -90,7 +99,7 @@ def _order(user, *, price=10_000, coins=10_000):
 
 
 def check_request_payload():
-    """1) request: amount is toman*10 and callbackUrl includes pid=."""
+    """1) request: amount is toman*10, GAME- orderId, relay callbackUrl with pid."""
     _wipe()
     user = _user()
     _enable_zibal(test=True)
@@ -105,13 +114,17 @@ def check_request_payload():
     assert url.endswith("/v1/request")
     assert body["amount"] == 12_345 * 10
     assert body["merchant"] == "zibal"
-    assert body["orderId"] == str(req.id)
+    assert body["orderId"] == f"GAME-{req.id}"
+    assert body["callbackUrl"].startswith("https://starsino.ir/api/payments/relay/game")
     assert f"pid={req.id}" in body["callbackUrl"]
+    assert "Game #" in body["description"]
     req.refresh_from_db()
     assert req.status == "awaiting_payment"
     assert req.payment_method == "zibal"
     assert req.zibal_track_id == 4242
-    print("ok request payload")
+    assert req.zibal_expires_at is not None
+    assert req.zibal_expires_at > timezone.now()
+    print("ok request payload (rial + GAME- + relay)")
 
 
 def check_success_zero_no_verify():
@@ -123,10 +136,13 @@ def check_success_zero_no_verify():
     req.zibal_track_id = 99
     req.payment_method = "zibal"
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _CALLS.clear()
     _RESPONSES[:] = []
-    out = purchase.handle_zibal_callback(pid=req.id, success=0, track_id=99, order_id=str(req.id))
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=0, track_id=99, order_id=f"GAME-{req.id}",
+    )
     assert out["ok"] is False
     assert out["status"] == "failed"
     assert _CALLS == []
@@ -143,15 +159,37 @@ def check_track_mismatch():
     req = _order(user)
     req.zibal_track_id = 111
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _CALLS.clear()
-    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=999, order_id=str(req.id))
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=999, order_id=f"GAME-{req.id}",
+    )
     assert out["ok"] is False
     assert out["status"] == "mismatch"
     assert _CALLS == []
     req.refresh_from_db()
-    assert req.status == "awaiting_payment"  # untouched
+    assert req.status == "awaiting_payment"
     print("ok track mismatch")
+
+
+def check_non_game_order_id():
+    """3b) orderId without GAME- prefix → reject, no verify."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user)
+    req.zibal_track_id = 111
+    req.status = "awaiting_payment"
+    req.save()
+    _CALLS.clear()
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=111, order_id=str(req.id),
+    )
+    assert out["ok"] is False
+    assert out["status"] == "mismatch"
+    assert _CALLS == []
+    print("ok non-GAME orderId rejected")
 
 
 def check_amount_mismatch():
@@ -162,15 +200,18 @@ def check_amount_mismatch():
     req = _order(user, price=5_000, coins=5_000)
     req.zibal_track_id = 55
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _CALLS.clear()
     _RESPONSES[:] = [{
         "result": 100,
-        "amount": 1,  # wrong rial
-        "orderId": str(req.id),
+        "amount": 1,
+        "orderId": f"GAME-{req.id}",
         "refNumber": "R1",
     }]
-    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=55, order_id=str(req.id))
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=55, order_id=f"GAME-{req.id}",
+    )
     assert out["ok"] is False
     assert out["status"] == "mismatch"
     assert any("/v1/verify" in u for u, _ in _CALLS)
@@ -189,15 +230,18 @@ def check_verify_success_credits():
     req = _order(user, price=7_000, coins=7_000)
     req.zibal_track_id = 77
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _RESPONSES[:] = [{
         "result": 100,
         "amount": 7_000 * 10,
-        "orderId": str(req.id),
+        "orderId": f"GAME-{req.id}",
         "refNumber": "REF-77",
         "cardNumber": "6037-****-1234",
     }]
-    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=77, order_id=str(req.id))
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=77, order_id=f"GAME-{req.id}",
+    )
     assert out["ok"] is True
     assert out["status"] == "approved"
     req.refresh_from_db()
@@ -216,26 +260,142 @@ def check_idempotent_callback():
     req = _order(user, price=3_000, coins=3_000)
     req.zibal_track_id = 33
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     payload = {
         "result": 100,
         "amount": 3_000 * 10,
-        "orderId": str(req.id),
+        "orderId": f"GAME-{req.id}",
         "refNumber": "REF-33",
     }
     _RESPONSES[:] = [dict(payload)]
-    purchase.handle_zibal_callback(pid=req.id, success=1, track_id=33, order_id=str(req.id))
+    purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=33, order_id=f"GAME-{req.id}",
+    )
     user.refresh_from_db()
     assert user.coins == 3_000
     _CALLS.clear()
-    _RESPONSES[:] = []  # must not call verify again on approved short-circuit
-    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=33, order_id=str(req.id))
+    _RESPONSES[:] = []
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=33, order_id=f"GAME-{req.id}",
+    )
     assert out["ok"] is True
     assert out["status"] == "approved"
     assert _CALLS == []
     user.refresh_from_db()
     assert user.coins == 3_000
     print("ok idempotent callback")
+
+
+def check_expired_no_verify():
+    """7) more than 2h past expires_at → no verify."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user)
+    req.zibal_track_id = 44
+    req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() - timedelta(hours=3)
+    req.save()
+    _CALLS.clear()
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=44, order_id=f"GAME-{req.id}",
+    )
+    assert out["ok"] is False
+    assert out["status"] == "expired"
+    assert _CALLS == []
+    req.refresh_from_db()
+    assert req.status == "awaiting_payment"
+    print("ok expired old payment → no verify")
+
+
+def check_daily_limit():
+    """8) rolling 24h cap blocks a new start when used+amount exceeds limit."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    os.environ["DAILY_LIMIT_TOMAN"] = "50000"
+    try:
+        # Existing pending zibal payment eats the budget
+        prior = _order(user, price=40_000, coins=40_000)
+        prior.payment_method = "zibal"
+        prior.status = "awaiting_payment"
+        prior.zibal_expires_at = timezone.now() + timedelta(minutes=10)
+        prior.save()
+        nxt = _order(user, price=20_000, coins=20_000)
+        _CALLS.clear()
+        _RESPONSES[:] = []
+        try:
+            purchase.start_zibal(nxt.id, user_id=user.id)
+            raise AssertionError("expected daily limit GameError")
+        except GameError as exc:
+            assert "سقف" in str(exc)
+            assert "باقی‌مانده" in str(exc)
+        assert _CALLS == []
+        print("ok daily limit blocks start")
+    finally:
+        os.environ["DAILY_LIMIT_TOMAN"] = "700000"
+
+
+def check_concurrent_daily_limit():
+    """9) concurrent starts under a tight cap — Postgres FOR UPDATE serializes;
+    on SQLite we still assert final awaiting total cannot exceed the cap when
+    the second start runs after the first has committed."""
+    from django.db import connection
+
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    os.environ["DAILY_LIMIT_TOMAN"] = "100000"
+    try:
+        if connection.vendor == "sqlite":
+            # Sequential under the same rules the lock protects: first commits,
+            # second must see it. Concurrent threads are not reliable on SQLite.
+            a = _order(user, price=60_000, coins=60_000)
+            b = _order(user, price=60_000, coins=60_000)
+            _RESPONSES[:] = [{"result": 100, "trackId": 1001}]
+            purchase.start_zibal(a.id, user_id=user.id)
+            _CALLS.clear()
+            _RESPONSES[:] = [{"result": 100, "trackId": 1002}]
+            try:
+                purchase.start_zibal(b.id, user_id=user.id)
+                raise AssertionError("second start should hit daily limit")
+            except GameError as exc:
+                assert "سقف" in str(exc)
+            assert _CALLS == []
+            print("ok concurrent daily limit (sqlite sequential)")
+            return
+
+        a = _order(user, price=60_000, coins=60_000)
+        b = _order(user, price=60_000, coins=60_000)
+        _RESPONSES[:] = [
+            {"result": 100, "trackId": 1001},
+            {"result": 100, "trackId": 1002},
+        ]
+        errors: list[str] = []
+        ok_count = {"n": 0}
+        lock = threading.Lock()
+
+        def _run(req_id: int):
+            try:
+                purchase.start_zibal(req_id, user_id=user.id)
+                with lock:
+                    ok_count["n"] += 1
+            except GameError as exc:
+                with lock:
+                    errors.append(str(exc))
+
+        t1 = threading.Thread(target=_run, args=(a.id,))
+        t2 = threading.Thread(target=_run, args=(b.id,))
+        t1.start()
+        t2.start()
+        t1.join()
+        t2.join()
+        assert ok_count["n"] == 1, f"ok={ok_count['n']} errors={errors}"
+        assert any("سقف" in e for e in errors)
+        print(f"ok concurrent daily limit (ok={ok_count['n']}, blocked={len(errors)})")
+    finally:
+        os.environ["DAILY_LIMIT_TOMAN"] = "700000"
 
 
 def check_encrypt_roundtrip():
@@ -253,10 +413,14 @@ def check_network_blip_no_failed():
     req = _order(user)
     req.zibal_track_id = 12
     req.status = "awaiting_payment"
+    req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _RESPONSES[:] = [urllib.error.URLError("boom")]
-    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=12, order_id=str(req.id))
+    out = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=12, order_id=f"GAME-{req.id}",
+    )
     assert out["retry"] is True
+    assert "چند لحظه" in out["message"]
     req.refresh_from_db()
     assert req.status == "awaiting_payment"
     print("ok network blip → retry")
@@ -267,7 +431,6 @@ def main():
 
     original = ur.urlopen
     ur.urlopen = _fake_urlopen
-    # also patch the name bound inside game.zibal
     import game.zibal as zmod
 
     zmod.urllib.request.urlopen = _fake_urlopen
@@ -276,9 +439,13 @@ def main():
         check_request_payload()
         check_success_zero_no_verify()
         check_track_mismatch()
+        check_non_game_order_id()
         check_amount_mismatch()
         check_verify_success_credits()
         check_idempotent_callback()
+        check_expired_no_verify()
+        check_daily_limit()
+        check_concurrent_daily_limit()
         check_network_blip_no_failed()
         print("\nALL ZIBAL CHECKS PASSED")
     finally:

@@ -2086,6 +2086,8 @@ class PurchaseRequest(models.Model):
     zibal_track_id = models.BigIntegerField(null=True, blank=True)
     zibal_ref_number = models.CharField(max_length=64, default="", blank=True)
     zibal_card_masked = models.CharField(max_length=32, default="", blank=True)
+    # Gateway checkout deadline (start_zibal sets now+15m). Verify refused >2h after this.
+    zibal_expires_at = models.DateTimeField(null=True, blank=True)
     # the report message posted to the purchase-report channel, so approve/reject can
     # edit it to reflect the new status
     channel_chat_id = models.BigIntegerField(null=True, blank=True)
