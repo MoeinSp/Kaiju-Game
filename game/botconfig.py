@@ -38,6 +38,7 @@ _cache: dict[str, object] = {
     "zibal_enabled": False,
     "zibal_test_mode": False,
     "zibal_merchant_set": False,  # encrypted/env present — never cache plaintext merchant
+    "zibal_callback_base": "",
 }
 
 
@@ -50,6 +51,7 @@ def _row_to_cache(row) -> dict:
             "buy_card_number": "", "buy_card_holder": "", "buy_min_toman": 0,
             "buy_channel_id": None,
             "zibal_enabled": False, "zibal_test_mode": False, "zibal_merchant_set": False,
+            "zibal_callback_base": "",
         }
     return {
         "group_game_url": row.group_game_url or "",
@@ -69,6 +71,7 @@ def _row_to_cache(row) -> dict:
         "zibal_merchant_set": bool((row.zibal_merchant_enc or "").strip()) or bool(
             (os.environ.get("ZIBAL_MERCHANT") or "").strip()
         ),
+        "zibal_callback_base": (row.zibal_callback_base or "").strip().rstrip("/"),
     }
 
 
@@ -201,6 +204,19 @@ def set_zibal_merchant(merchant: str) -> None:
     raw = (merchant or "").strip()
     enc = zibal_api.encrypt_merchant(raw) if raw else ""
     BotConfig.objects.update_or_create(id=1, defaults={"zibal_merchant_enc": enc})
+    refresh_cache()
+
+
+def get_zibal_callback_base() -> str:
+    """Configured callback origin (may be empty — purchase.public_base_url resolves fallback)."""
+    return str(_cache.get("zibal_callback_base") or "")
+
+
+def set_zibal_callback_base(url: str) -> None:
+    raw = (url or "").strip().rstrip("/")
+    if raw and not (raw.startswith("http://") or raw.startswith("https://")):
+        raw = "https://" + raw
+    BotConfig.objects.update_or_create(id=1, defaults={"zibal_callback_base": raw[:256]})
     refresh_cache()
 
 

@@ -91,6 +91,34 @@ def _post_json(url: str, payload: dict) -> dict:
     return data
 
 
+# Player/admin-facing hints for common /v1/request result codes
+_REQUEST_ERRORS = {
+    102: "مرچنت زیبال پیدا نشد.",
+    103: "مرچنت زیبال غیرفعال است.",
+    104: "مرچنت زیبال نامعتبر است.",
+    105: "مبلغ کمتر از حد مجاز درگاه است.",
+    106: (
+        "آدرس بازگشت (callback) با دامنه‌ی ثبت‌شده در پنل زیبال یکی نیست. "
+        "یا دامنهٔ درگاه را در زیبال به همین سرور عوض کن، "
+        "یا «آدرس callback زیبال» را در تنظیمات خرید روی همان دامنه بگذار."
+    ),
+    113: "مبلغ از سقف مجاز درگاه بیشتر است.",
+    115: "IP سرور در پنل زیبال ثبت نشده (IP whitelist).",
+    117: "آدرس callback خیلی بلند است.",
+    140: "آدرس callback خالی است.",
+}
+
+
+def request_error_message(result: int, api_message: str = "") -> str:
+    mapped = _REQUEST_ERRORS.get(int(result or 0))
+    if mapped:
+        return mapped
+    detail = (api_message or "").strip()
+    if detail:
+        return f"درگاه بانکی درخواست را نپذیرفت ({result}): {detail}"
+    return f"درگاه بانکی درخواست را نپذیرفت (کد {result})."
+
+
 def request_payment(
     *,
     merchant: str,
@@ -106,13 +134,21 @@ def request_payment(
         "callbackUrl": callback_url,
         "orderId": str(order_id),
     }
-    if description:
-        payload["description"] = description[:255]
+    # Keep description plain ASCII/digits — fancy emoji summaries have caused rejects.
+    clean_desc = "".join(
+        ch for ch in (description or f"order-{order_id}")
+        if ch.isascii() and (ch.isalnum() or ch in " -_#.")
+    )[:200].strip() or f"order-{order_id}"
+    payload["description"] = clean_desc
     data = _post_json(REQUEST_URL, payload)
     result = data.get("result")
     if result != 100:
-        log.warning("zibal request failed result=%s message=%s", result, data.get("message"))
-        raise GameError("درگاه بانکی درخواست رو نپذیرفت. چند لحظه بعد دوباره امتحان کن.")
+        api_msg = str(data.get("message") or "")
+        log.warning(
+            "zibal request failed result=%s message=%s callback=%s amount=%s",
+            result, api_msg, callback_url, amount_rial,
+        )
+        raise GameError(request_error_message(int(result or 0), api_msg))
     track_id = data.get("trackId")
     if track_id is None:
         log.error("zibal request missing trackId: %s", data)

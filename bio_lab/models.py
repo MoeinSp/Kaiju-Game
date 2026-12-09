@@ -1923,6 +1923,9 @@ class BotConfig(models.Model):
     zibal_enabled = models.BooleanField(default=False)
     zibal_test_mode = models.BooleanField(default=False)  # forces merchant="zibal"
     zibal_merchant_enc = models.TextField(default="", blank=True)
+    # Must match the website domain registered on the Zibal merchant (e.g. https://starsino.ir).
+    # Empty → PUBLIC_BASE_URL / WEBHOOK_URL.
+    zibal_callback_base = models.CharField(max_length=256, default="", blank=True)
     # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land
     # instead of the owner's DM. Receipt photos with approve buttons stay in PV.
     ops_chat_id = models.BigIntegerField(null=True, blank=True)

@@ -345,11 +345,30 @@ def attach_receipt(req_id: int, user_id: int, file_id: str) -> PurchaseRequest |
 
 
 def public_base_url() -> str:
-    """HTTPS origin for Zibal callback pages. Prefer PUBLIC_BASE_URL, else WEBHOOK_URL."""
-    base = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+    """HTTPS origin for Zibal callback pages.
+
+    Order: BotConfig.zibal_callback_base → env ZIBAL_CALLBACK_BASE / PUBLIC_BASE_URL → WEBHOOK_URL.
+    Must match the website domain registered on the Zibal merchant.
+    """
+    from bio_lab.models import BotConfig
+
+    row = BotConfig.objects.filter(id=1).only("zibal_callback_base").first()
+    configured = ((row.zibal_callback_base if row else "") or "").strip().rstrip("/")
+    base = (
+        configured
+        or (os.environ.get("ZIBAL_CALLBACK_BASE") or "").strip().rstrip("/")
+        or (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+        or (os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+    )
     if not base:
-        raise GameError("آدرس عمومی سرور تنظیم نشده (PUBLIC_BASE_URL یا WEBHOOK_URL).")
-    return base
+        raise GameError(
+            "آدرس بازگشت درگاه تنظیم نشده. "
+            "در تنظیمات خرید «آدرس callback زیبال» را بگذار "
+            "(همان دامنه‌ای که در پنل زیبال ثبت شده)."
+        )
+    if not base.startswith("http://") and not base.startswith("https://"):
+        base = "https://" + base
+    return base.rstrip("/")
 
 
 def start_zibal(req_id: int, user_id: int | None = None) -> dict:
@@ -385,7 +404,7 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
         amount_rial=amount_rial,
         callback_url=callback,
         order_id=str(pid),
-        description=summary,
+        description=f"order-{pid}",
     )
     with transaction.atomic():
         locked = PurchaseRequest.objects.select_for_update().filter(id=pid).first()

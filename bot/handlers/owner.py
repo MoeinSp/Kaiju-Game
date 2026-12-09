@@ -4674,6 +4674,7 @@ def _buy_cfg_sync() -> dict:
         "zibal_test": botconfig.zibal_test_mode(),
         "zibal_ready": botconfig.zibal_ready(),
         "zibal_hint": botconfig.zibal_merchant_hint(),
+        "zibal_callback_base": botconfig.get_zibal_callback_base(),
     }
 
 
@@ -4693,6 +4694,7 @@ def _buy_link_panel_keyboard(has_link: bool, *, zibal_on: bool = False, zibal_te
             callback_data="admin_menu:buy_zibal_test",
         )],
         [btn("🔑 مرچنت زیبال", style=PRIMARY, callback_data="admin_menu:buy_zibal_merchant")],
+        [btn("🌐 آدرس callback زیبال", style=PRIMARY, callback_data="admin_menu:buy_zibal_callback")],
         [btn("🎚 تنظیم حداقل خرید", style=PRIMARY, callback_data="admin_menu:buy_min_set")],
         [btn(f"{get_emoji('broadcast')} کانال گزارش خرید", style=ADMIN, callback_data="admin_menu:buy_channel_set")],
         [btn("🔗 لینک خرید بیرونی", style=NAV, callback_data="admin_menu:buy_link_set")],
@@ -4707,11 +4709,13 @@ def _buy_panel_text(cfg: dict) -> str:
     p = cfg["prices"]
     card_num, card_holder = cfg["card"]
     status = f"{get_emoji('confirm')} فعال (درون‌ربات)" if cfg["inbot_ready"] else f"{get_emoji('banned')} غیرفعال (کارت/درگاه یا قیمت ثبت نشده)"
+    cb = cfg.get("zibal_callback_base") or "(از WEBHOOK_URL)"
     zibal_line = (
         f"{'✅' if cfg['zibal_ready'] else '❌'} زیبال: "
         f"{'روشن' if cfg['zibal_enabled'] else 'خاموش'}"
         f"{' · تست' if cfg['zibal_test'] else ''}"
-        f" · مرچنت: <code>{cfg['zibal_hint']}</code>"
+        f" · مرچنت: <code>{cfg['zibal_hint']}</code>\n"
+        f"🌐 callback: <code>{cb}</code>"
     )
     body_lines = [
         "🛒 <b>خرید درون‌بازی</b>",
@@ -4772,6 +4776,23 @@ async def buy_zibal_merchant_start(update: Update, context: ContextTypes.DEFAULT
         "برای پاک کردن مقدار ذخیره‌شده <code>-</code> بفرست "
         "(در این صورت از env <code>ZIBAL_MERCHANT</code> استفاده می‌شه).\n"
         "<i>مرچنت رمزنگاری‌شده ذخیره می‌شه و توی پنل کامل نشون داده نمی‌شه.</i>",
+        parse_mode="HTML",
+    )
+
+
+async def buy_zibal_callback_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data[AWAITING_ADMIN_KEY] = {"action": "set_zibal_callback"}
+    cur = botconfig.get_zibal_callback_base() or "(خالی → WEBHOOK_URL)"
+    await update.effective_message.reply_text(
+        "🌐 آدرس پایهٔ callback زیبال رو بفرست — باید <b>همان دامنه‌ای</b> باشه "
+        "که توی پنل زیبال برای درگاه ثبت شده.\n\n"
+        f"الان: <code>{cur}</code>\n"
+        "مثال: <code>https://starsino.ir</code>\n"
+        "برای پاک کردن و برگشت به WEBHOOK_URL بفرست: <code>-</code>\n\n"
+        "<i>الان زیبال برای مرچنتت دامنهٔ starsino.ir می‌خواد؛ "
+        "اگه همون دامنه به این سرور وصل نیست، یا DNS رو بیار اینجا "
+        "یا توی پنل زیبال وبسایت درگاه رو به "
+        "<code>https://hero.spayerx.ir</code> عوض کن.</i>",
         parse_mode="HTML",
     )
 
@@ -6391,6 +6412,23 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         await _show_buy_panel(update, f"{get_emoji('confirm')} مرچنت زیبال ذخیره شد.")
         return
 
+    if action == "set_zibal_callback":
+        raw = (text or "").strip()
+        if raw in ("-", "—", "حذف", "clear", "0"):
+            await run_db(botconfig.set_zibal_callback_base, "")
+            await _show_buy_panel(update, f"{get_emoji('confirm')} callback پاک شد (از WEBHOOK_URL استفاده می‌شه).")
+            return
+        if not (raw.startswith("http://") or raw.startswith("https://") or "." in raw):
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(
+                f"{get_emoji('warning')} یه آدرس معتبر بفرست مثل <code>https://starsino.ir</code>.",
+                parse_mode="HTML",
+            )
+            return
+        await run_db(botconfig.set_zibal_callback_base, raw)
+        await _show_buy_panel(update, f"{get_emoji('confirm')} آدرس callback زیبال ذخیره شد.")
+        return
+
     if action == "set_buy_link":
         raw = text
         url_part, title_part = (raw.split("|", 1) + [""])[:2] if "|" in raw else (raw, "")
@@ -7117,6 +7155,7 @@ _ADMIN_MENU_ACTIONS.update(
         "buy_zibal_toggle": buy_zibal_toggle,
         "buy_zibal_test": buy_zibal_test_toggle,
         "buy_zibal_merchant": buy_zibal_merchant_start,
+        "buy_zibal_callback": buy_zibal_callback_start,
         "buy_min_set": buy_min_set_start,
         "buy_channel_set": buy_channel_set_start,
         "users": users_browse_callback,
