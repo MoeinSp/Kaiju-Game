@@ -199,9 +199,10 @@ async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     query = update.callback_query
     buy_link = botconfig.get_buy_link()
     card_ok = bool(botconfig.get_buy_card()[0])
+    pay_ok = card_ok or botconfig.zibal_ready()
     # packs/custom are cache-only; daily/weekly deals need a sync check — allow through
-    # whenever a card is set so we can see them even before any PurchasePack exists
-    if not botconfig.store_ready() and not card_ok:
+    # whenever payment is configured so we can see them even before any PurchasePack exists
+    if not botconfig.store_ready() and not pay_ok:
         if buy_link is not None:
             burl, btitle = buy_link
             await query.answer()
@@ -429,11 +430,64 @@ def _create_pending_sync(tg_user, coins, dna, diamonds):
 def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
     """The «pay & send receipt» screen for a pending purchase — shared by the custom
     stepper flow and the one-tap pack flow."""
-    text = purchase.receipt_instructions_html(req)
-    kb = InlineKeyboardMarkup([[
-        btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel"),
-    ]])
-    return text, kb
+    card, _holder = botconfig.get_buy_card()
+    zibal_on = botconfig.zibal_ready()
+    if card:
+        text = purchase.receipt_instructions_html(req)
+    else:
+        # Zibal-only: no card number to paste — still show the order summary.
+        import html as _html
+        summary = _html.escape(purchase.request_summary(req))
+        text = "\n".join([
+            "🧾 <b>پرداخت سفارش</b>",
+            "",
+            f"سفارش تو: {summary}",
+            f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
+            "",
+            "از دکمهٔ درگاه بانکی آنلاین استفاده کن؛ بعد از پرداخت موجودی خودکار واریز می‌شه.",
+        ])
+    rows = []
+    if zibal_on:
+        rows.append([btn(
+            "💳 درگاه بانکی آنلاین (همه‌ی کارت‌های شتاب)",
+            emoji_key="btn_buy", style=PRIMARY,
+            callback_data=f"buy_zibal:{req.id}",
+        )])
+    rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
+    return text, InlineKeyboardMarkup(rows)
+
+
+def _start_zibal_sync(tg_user, req_id: int):
+    user, _ = get_or_create_user(tg_user)
+    return purchase.start_zibal(req_id, user_id=user.id)
+
+
+async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Start Zibal payment for an open order and show the gateway URL button."""
+    query = update.callback_query
+    try:
+        req_id = int(query.data.split(":", 1)[1])
+    except (IndexError, ValueError):
+        await query.answer("سفارش نامعتبر.", show_alert=True)
+        return
+    try:
+        result = await run_db(_start_zibal_sync, update.effective_user, req_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    url = result["url"]
+    text = (
+        "💳 <b>درگاه بانکی آنلاین</b>\n\n"
+        "روی دکمهٔ زیر بزن، پرداخت رو انجام بده، و بعد از بازگشت به سایت "
+        "موجودی خودکار شارژ می‌شه.\n"
+        f"شماره سفارش: <code>{result['req_id']}</code>"
+    )
+    kb = InlineKeyboardMarkup([
+        [btn("ورود به درگاه پرداخت", emoji_key="btn_buy", style=PRIMARY, url=url)],
+        [btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")],
+    ])
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 def _cancel_awaiting_sync(tg_user):
@@ -1007,6 +1061,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(buy_custom_callback, pattern=r"^buy_custom:(coins|dna|diamonds)$"))
     application.add_handler(CallbackQueryHandler(buy_reset_callback, pattern=r"^buy_reset$"))
     application.add_handler(CallbackQueryHandler(buy_submit_callback, pattern=r"^buy_submit$"))
+    application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_cancel_callback, pattern=r"^buy_cancel$"))
     application.add_handler(CallbackQueryHandler(buy_approve_callback, pattern=r"^buyok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_reject_callback, pattern=r"^buyno:\d+$"))

@@ -3,11 +3,16 @@
 The player picks amounts (stepper buttons), the bot quotes a Toman price from the
 owner-set per-unit prices (game.botconfig) and shows the owner's card, the player
 uploads a receipt photo, and the owner approves or rejects. Approval credits the
-resources. All money handling is manual (card-to-card) — the bot only brokers the
-request and the owner's decision; it never touches a payment API.
+resources.
+
+Online gateway (Zibal) uses the same PurchaseRequest row: start_zibal → pay on
+Zibal → handle_zibal_callback verifies and calls approve(). Card-to-card stays.
 """
 
 from __future__ import annotations
+
+import logging
+import os
 
 from django.db import transaction
 from django.utils import timezone
@@ -16,11 +21,15 @@ from bio_lab.models import PurchaseRequest, User
 from game import botconfig
 from game.creature import GameError
 
+log = logging.getLogger(__name__)
+
 # stepper increments per tap, and a sane ceiling so a mis-tap can't request millions
 STEP = {"coins": 10_000, "dna": 1_000, "diamonds": 50}
 MAX_UNITS = {"coins": 50_000_000, "dna": 500_000, "diamonds": 1_000_000}
 RES_LABEL = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
 RES_EMOJI = {"coins": "🪙", "dna": "🧬", "diamonds": "💎"}
+# Drafts the player can still cancel / replace before review or gateway settle
+_OPEN_DRAFT = ("awaiting_receipt", "awaiting_payment")
 
 
 def price_for(coins: int, dna: int, diamonds: int, *, apply_sale: bool = True) -> int:
@@ -55,7 +64,7 @@ def create_pending(user: User, coins: int, dna: int, diamonds: int) -> PurchaseR
             f"مقدارِ بیشتری انتخاب کن."
         )
     # keep only one live draft per user — drop any older unfinished ones
-    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").delete()
+    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user, coins=coins, dna=dna, diamonds=diamonds, price_toman=price, status="awaiting_receipt"
     )
@@ -72,7 +81,7 @@ def create_subscription_pending(user: User, tier: str) -> PurchaseRequest:
     from game.subscription import effective_price
 
     price, _list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
-    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").delete()
+    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user,
         coins=0,
@@ -243,7 +252,7 @@ def create_pack_pending(user: User, pack_id: int) -> PurchaseRequest:
     if p is None:
         raise GameError("این پک دیگه در دسترس نیست.")
     sale = globalsale.active_sync()
-    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").delete()
+    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user, coins=p.coins, dna=p.dna, diamonds=p.diamonds,
         price_toman=globalsale.apply(p.price_toman, sale), status="awaiting_receipt",
@@ -270,7 +279,7 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
     # already started paying (paid at 23:50, photo at 00:30). Never delete before the
     # live-check — that used to erase the draft and then fail with «افر تموم شده».
     existing = (
-        PurchaseRequest.objects.filter(user=user, shop_item=item, status="awaiting_receipt")
+        PurchaseRequest.objects.filter(user=user, shop_item=item, status__in=_OPEN_DRAFT)
         .order_by("-id")
         .first()
     )
@@ -292,7 +301,7 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
                             + (" (یکی هم در انتظار تأییده)." if waiting else "."))
 
     # Drop drafts for OTHER items only — same-item draft already returned above.
-    PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").exclude(shop_item=item).delete()
+    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).exclude(shop_item=item).delete()
 
     sale = globalsale.active_sync()
     snapshot = {"id": item.id, "title": item.title, "contents": json.loads(item.contents_json)}
@@ -316,9 +325,9 @@ def item_snapshot(req: PurchaseRequest) -> dict | None:
 
 
 def cancel_awaiting(user: User) -> bool:
-    """Drop the player's open «awaiting receipt» draft (Mini App / bot انصراف).
+    """Drop the player's open draft (awaiting receipt or awaiting gateway payment).
     Returns True if something was cancelled. Pending-under-review orders are left alone."""
-    deleted, _ = PurchaseRequest.objects.filter(user=user, status="awaiting_receipt").delete()
+    deleted, _ = PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return deleted > 0
 
 
@@ -330,8 +339,218 @@ def attach_receipt(req_id: int, user_id: int, file_id: str) -> PurchaseRequest |
         return None
     req.receipt_file_id = file_id
     req.status = "pending"
-    req.save(update_fields=["receipt_file_id", "status"])
+    req.payment_method = req.payment_method or "card"
+    req.save(update_fields=["receipt_file_id", "status", "payment_method"])
     return req
+
+
+def public_base_url() -> str:
+    """HTTPS origin for Zibal callback pages. Prefer PUBLIC_BASE_URL, else WEBHOOK_URL."""
+    base = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
+    if not base:
+        raise GameError("آدرس عمومی سرور تنظیم نشده (PUBLIC_BASE_URL یا WEBHOOK_URL).")
+    return base
+
+
+def start_zibal(req_id: int, user_id: int | None = None) -> dict:
+    """Ask Zibal for a payment track and mark the order awaiting_payment.
+    Returns ``{"url": gateway_url, "track_id": ..., "req_id": ...}``.
+
+    HTTP to Zibal is outside the DB lock so a slow gateway never holds a row lock.
+    """
+    from game import zibal as zibal_api
+
+    if not botconfig.zibal_ready():
+        raise GameError("درگاه بانکی آنلاین الان فعال نیست.")
+    with transaction.atomic():
+        qs = PurchaseRequest.objects.select_for_update().filter(id=req_id)
+        if user_id is not None:
+            qs = qs.filter(user_id=user_id)
+        req = qs.first()
+        if req is None:
+            raise GameError("این سفارش پیدا نشد.")
+        if req.status not in ("awaiting_receipt", "awaiting_payment"):
+            raise GameError("این سفارش دیگه قابل پرداخت نیست.")
+        if req.price_toman <= 0:
+            raise GameError("مبلغ سفارش نامعتبر است.")
+        price_toman = int(req.price_toman)
+        summary = request_summary(req)[:200]
+        pid = req.id
+
+    merchant = botconfig.get_zibal_merchant()
+    callback = f"{public_base_url()}/pay/zibal/callback/?pid={pid}"
+    amount_rial = zibal_api.toman_to_rial(price_toman)
+    track_id = zibal_api.request_payment(
+        merchant=merchant,
+        amount_rial=amount_rial,
+        callback_url=callback,
+        order_id=str(pid),
+        description=summary,
+    )
+    with transaction.atomic():
+        locked = PurchaseRequest.objects.select_for_update().filter(id=pid).first()
+        if locked is None or locked.status not in ("awaiting_receipt", "awaiting_payment"):
+            raise GameError("این سفارش دیگه قابل پرداخت نیست.")
+        locked.zibal_track_id = track_id
+        locked.payment_method = "zibal"
+        locked.status = "awaiting_payment"
+        locked.save(update_fields=["zibal_track_id", "payment_method", "status"])
+    return {
+        "url": zibal_api.gateway_start_url(track_id),
+        "track_id": track_id,
+        "req_id": pid,
+    }
+
+
+def handle_zibal_callback(
+    *,
+    pid: int,
+    success: int,
+    track_id: int | None,
+    order_id: str | None = None,
+) -> dict:
+    """Process Zibal's browser redirect. Idempotent.
+
+    Returns a dict for the result page:
+      ok, status (approved/failed/mismatch/retry), req, message, retry
+    """
+    from game import zibal as zibal_api
+
+    req = PurchaseRequest.objects.filter(id=pid).first()
+    if req is None:
+        return {
+            "ok": False, "status": "mismatch", "req": None, "retry": False,
+            "message": "سفارش پیدا نشد.",
+        }
+
+    # Already fulfilled — never charge again
+    if req.status == "approved":
+        return {
+            "ok": True, "status": "approved", "req": req, "retry": False,
+            "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
+        }
+
+    if track_id is None or req.zibal_track_id is None or int(track_id) != int(req.zibal_track_id):
+        log.warning(
+            "zibal track mismatch pid=%s got=%s expected=%s",
+            pid, track_id, req.zibal_track_id,
+        )
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شناسه پرداخت با سفارش هم‌خوانی ندارد.",
+        }
+
+    if order_id is not None and str(order_id).strip() and str(order_id).strip() != str(req.id):
+        log.warning("zibal orderId mismatch pid=%s got=%s", pid, order_id)
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شماره سفارش با پرداخت هم‌خوانی ندارد.",
+        }
+
+    if int(success) != 1:
+        if req.status not in ("approved", "pending", "rejected"):
+            PurchaseRequest.objects.filter(id=req.id).exclude(
+                status__in=("approved", "pending", "rejected"),
+            ).update(status="failed")
+            req.status = "failed"
+        return {
+            "ok": False, "status": "failed", "req": req, "retry": False,
+            "message": (
+                "پرداخت انجام نشد یا توسط شما لغو شد. "
+                "اگر مبلغ از حسابتان کسر شده، تا ۷۲ ساعت آینده به حسابتان برمی‌گردد."
+            ),
+        }
+
+    # Paid according to redirect — verify with Zibal before crediting
+    try:
+        merchant = botconfig.get_zibal_merchant()
+        verified = zibal_api.verify_payment(merchant=merchant, track_id=int(track_id))
+    except GameError as exc:
+        # Network / gateway blip — do NOT mark failed; player can reload
+        return {
+            "ok": False, "status": "retry", "req": req, "retry": True,
+            "message": str(exc) or "چند لحظه بعد صفحه را دوباره باز کنید.",
+        }
+
+    if not zibal_api.verify_ok(verified):
+        log.warning("zibal verify rejected pid=%s result=%s", pid, verified.get("result"))
+        if req.status not in ("approved", "pending", "rejected"):
+            PurchaseRequest.objects.filter(id=req.id).exclude(
+                status__in=("approved", "pending", "rejected"),
+            ).update(status="failed")
+            req.status = "failed"
+        return {
+            "ok": False, "status": "failed", "req": req, "retry": False,
+            "message": (
+                "تأیید پرداخت ناموفق بود. "
+                "اگر مبلغ کسر شده، تا ۷۲ ساعت آینده به حسابتان برمی‌گردد."
+            ),
+        }
+
+    expected_rial = zibal_api.toman_to_rial(req.price_toman)
+    paid_rial = int(verified.get("amount") or 0)
+    if paid_rial != expected_rial:
+        log.error(
+            "zibal amount mismatch pid=%s paid=%s expected=%s",
+            pid, paid_rial, expected_rial,
+        )
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "مبلغ پرداخت با سفارش هم‌خوانی ندارد. با پشتیبانی تماس بگیر.",
+        }
+
+    verified_order = verified.get("orderId")
+    if verified_order is not None and str(verified_order).strip() and str(verified_order).strip() != str(req.id):
+        log.error("zibal verify orderId mismatch pid=%s got=%s", pid, verified_order)
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شماره سفارش با پرداخت هم‌خوانی ندارد.",
+        }
+
+    ref = str(verified.get("refNumber") or "")
+    card = str(verified.get("cardNumber") or verified.get("cardMasked") or "")
+    with transaction.atomic():
+        locked = PurchaseRequest.objects.select_for_update().filter(id=req.id).first()
+        if locked is None:
+            return {
+                "ok": False, "status": "mismatch", "req": None, "retry": False,
+                "message": "سفارش پیدا نشد.",
+            }
+        if locked.status == "approved":
+            return {
+                "ok": True, "status": "approved", "req": locked, "retry": False,
+                "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
+            }
+        locked.zibal_ref_number = ref[:64]
+        locked.zibal_card_masked = card[:32]
+        locked.payment_method = "zibal"
+        locked.status = "pending"
+        locked.save(update_fields=[
+            "zibal_ref_number", "zibal_card_masked", "payment_method", "status",
+        ])
+        try:
+            approve(locked.id)
+        except GameError as exc:
+            # Already handled / race — if approved now, treat as success
+            locked.refresh_from_db()
+            if locked.status == "approved":
+                return {
+                    "ok": True, "status": "approved", "req": locked, "retry": False,
+                    "message": "پرداخت با موفقیت انجام شد و موجودی واریز شد.",
+                }
+            log.exception("zibal approve failed pid=%s: %s", pid, exc)
+            return {
+                "ok": False, "status": "retry", "req": locked, "retry": True,
+                "message": "پرداخت تأیید شد ولی شارژ کامل نشد. چند لحظه بعد صفحه را دوباره باز کنید.",
+            }
+        locked.refresh_from_db()
+
+    return {
+        "ok": True, "status": "approved", "req": locked, "retry": False,
+        "message": "پرداخت با موفقیت انجام شد و موجودی واریز شد.",
+        "ref": ref,
+        "card": card,
+    }
 
 
 @transaction.atomic

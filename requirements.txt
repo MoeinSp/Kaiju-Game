@@ -13,4 +13,6 @@ psycopg[binary]>=3.1
 Pillow>=10.0
 arabic-reshaper>=3.0.0
 python-bidi>=0.4.2
+# Zibal merchant encryption (Fernet) in game.zibal
+cryptography>=42.0
 

@@ -637,7 +637,17 @@ def _pending(user):
     from bio_lab.models import PurchaseRequest
 
     since = timezone.now() - datetime.timedelta(hours=RECEIPT_WINDOW_H)
-    return PurchaseRequest.objects.filter(user=user, status="awaiting_receipt", created_at__gte=since).order_by("-id").first()
+    # awaiting_payment = open Zibal checkout; treat as an open order so returning
+    # from the gateway doesn't look like "no order"
+    return (
+        PurchaseRequest.objects.filter(
+            user=user,
+            status__in=("awaiting_receipt", "awaiting_payment"),
+            created_at__gte=since,
+        )
+        .order_by("-id")
+        .first()
+    )
 
 
 def _pay_info(req) -> dict:
@@ -645,8 +655,16 @@ def _pay_info(req) -> dict:
     from game import botconfig, purchase
 
     card, holder = botconfig.get_buy_card()
-    return {"id": req.id, "summary": clean(purchase.request_summary(req)), "price": req.price_toman,
-            "card": card, "holder": holder, "bot": get_bot_username() or None, "hours": RECEIPT_WINDOW_H}
+    return {
+        "id": req.id,
+        "summary": clean(purchase.request_summary(req)),
+        "price": req.price_toman,
+        "card": card,
+        "holder": holder,
+        "zibal": botconfig.zibal_ready(),
+        "bot": get_bot_username() or None,
+        "hours": RECEIPT_WINDOW_H,
+    }
 
 
 @endpoint()
@@ -683,7 +701,8 @@ def paid(request, user):
             d["gets"] = clean(d.get("gets") or "")
             d["title"] = clean(d["title"])
     pending = _pending(user)
-    ready = botconfig.store_ready() or (bool(botconfig.get_buy_card()[0]) and paid_offers.any_live())
+    pay_ok = bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()
+    ready = botconfig.store_ready() or (pay_ok and paid_offers.any_live())
     sale_info = None
     if sale is not None:
         sale_info = {
@@ -706,14 +725,14 @@ def paid(request, user):
 
 @endpoint("POST")
 def paid_order(request, user, data):
-    """Place an order (pack / ready-made package / VIP / custom amount) and get the card to pay;
-    the bot also sends the card and the receipt instructions to the player's chat."""
+    """Place an order (pack / ready-made package / VIP / custom amount) and get pay info;
+    the bot also DMs card/receipt instructions when a card is configured."""
     from game import botconfig, purchase
 
     botconfig.refresh_cache()
     card, _holder = botconfig.get_buy_card()
-    if not card:
-        raise GameError("پرداخت کارت‌به‌کارت فعلاً فعال نیست — کارت بانکی ثبت نشده.")
+    if not card and not botconfig.zibal_ready():
+        raise GameError("پرداخت فعلاً فعال نیست — کارت یا درگاه بانکی ثبت نشده.")
     kind = need_str(data, "kind", ("pack", "preset", "vip", "custom", "item"))
     if kind == "vip":
         req = purchase.create_subscription_pending(user, need_str(data, "tier"))
@@ -735,8 +754,28 @@ def paid_order(request, user, data):
             req = purchase.create_pending(user, **amt)
     # Immediate DM from this web process (don't wait for the bot outbox tick),
     # plus an outbox backup so the bot can re-send with its keyboard.
-    purchase.deliver_receipt_card(user.id, req)
+    if card:
+        purchase.deliver_receipt_card(user.id, req)
     return _pay_info(req)
+
+
+@endpoint("POST")
+def paid_zibal(request, user, data):
+    """Start Zibal checkout for the player's open order; returns ``{url}``."""
+    from game import botconfig, purchase
+
+    botconfig.refresh_cache()
+    req = _pending(user)
+    if req is None:
+        # allow explicit pid from the pay sheet
+        pid = data.get("id") or data.get("pid")
+        if pid:
+            from bio_lab.models import PurchaseRequest
+            req = PurchaseRequest.objects.filter(id=int(pid), user=user).first()
+    if req is None:
+        raise GameError("سفارش بازی نداری؛ اول سفارش رو ثبت کن.")
+    result = purchase.start_zibal(req.id, user_id=user.id)
+    return {"url": result["url"], "id": result["req_id"], "track_id": result["track_id"]}
 
 
 @endpoint()
@@ -783,5 +822,6 @@ routes = [
     ("paid/", paid),                # GET  the real-money store
     ("paid/order/", paid_order),    # POST place an order → card to pay (+ the bot DMs it)
     ("paid/card/", paid_card),      # GET  the card again for the open order
-    ("paid/cancel/", paid_cancel),  # POST cancel awaiting-receipt draft
+    ("paid/zibal/", paid_zibal),    # POST start Zibal gateway → {url}
+    ("paid/cancel/", paid_cancel),  # POST cancel awaiting-receipt / awaiting-payment draft
 ]

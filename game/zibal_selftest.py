@@ -1,0 +1,295 @@
+"""Zibal gateway checks with mocked HTTP (no real network).
+
+Run: python -m game.zibal_selftest
+Creates/deletes a throwaway user.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+
+import django
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "telgame_site.settings")
+# Stable secret so Fernet round-trips in this process
+os.environ.setdefault("DJANGO_SECRET_KEY", "zibal-selftest-secret-key-not-for-prod")
+os.environ["PUBLIC_BASE_URL"] = "https://example.test"
+os.environ.pop("ZIBAL_MERCHANT", None)
+django.setup()
+
+from bio_lab.models import BotConfig, PurchaseRequest, User  # noqa: E402
+from game import botconfig, purchase, zibal  # noqa: E402
+from game.creature import GameError  # noqa: E402
+
+UID = 9100000888
+_CALLS: list[tuple[str, dict]] = []
+_RESPONSES: list[dict | Exception] = []
+
+
+class _FakeResp:
+    def __init__(self, payload: dict):
+        self._raw = json.dumps(payload).encode("utf-8")
+
+    def read(self):
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _fake_urlopen(req, timeout=None):
+    url = req.full_url if hasattr(req, "full_url") else req.get_full_url()
+    body = json.loads(req.data.decode("utf-8")) if req.data else {}
+    _CALLS.append((url, body))
+    if not _RESPONSES:
+        raise AssertionError(f"unexpected HTTP call to {url}")
+    nxt = _RESPONSES.pop(0)
+    if isinstance(nxt, Exception):
+        raise nxt
+    return _FakeResp(nxt)
+
+
+def _wipe():
+    PurchaseRequest.objects.filter(user_id=UID).delete()
+    User.objects.filter(id=UID).delete()
+
+
+def _user():
+    return User.objects.create(id=UID, first_name="zibal", coins=0, dna_fragments=0, diamonds=0)
+
+
+def _enable_zibal(*, test=True, merchant="live-merchant-xyz"):
+    BotConfig.objects.update_or_create(
+        id=1,
+        defaults={
+            "zibal_enabled": True,
+            "zibal_test_mode": test,
+            "zibal_merchant_enc": "" if test else zibal.encrypt_merchant(merchant),
+            "buy_price_per_gold": 1.0,
+            "buy_price_per_dna": 1.0,
+            "buy_price_per_diamond": 1.0,
+        },
+    )
+    botconfig.refresh_cache()
+
+
+def _order(user, *, price=10_000, coins=10_000):
+    return PurchaseRequest.objects.create(
+        user=user,
+        coins=coins,
+        dna=0,
+        diamonds=0,
+        price_toman=price,
+        status="awaiting_receipt",
+    )
+
+
+def check_request_payload():
+    """1) request: amount is toman*10 and callbackUrl includes pid=."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=12_345)
+    _CALLS.clear()
+    _RESPONSES[:] = [{"result": 100, "trackId": 4242}]
+    result = purchase.start_zibal(req.id, user_id=user.id)
+    assert result["track_id"] == 4242
+    assert "4242" in result["url"]
+    assert len(_CALLS) == 1
+    url, body = _CALLS[0]
+    assert url.endswith("/v1/request")
+    assert body["amount"] == 12_345 * 10
+    assert body["merchant"] == "zibal"
+    assert body["orderId"] == str(req.id)
+    assert f"pid={req.id}" in body["callbackUrl"]
+    req.refresh_from_db()
+    assert req.status == "awaiting_payment"
+    assert req.payment_method == "zibal"
+    assert req.zibal_track_id == 4242
+    print("ok request payload")
+
+
+def check_success_zero_no_verify():
+    """2) success=0 → failed, verify not called."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user)
+    req.zibal_track_id = 99
+    req.payment_method = "zibal"
+    req.status = "awaiting_payment"
+    req.save()
+    _CALLS.clear()
+    _RESPONSES[:] = []
+    out = purchase.handle_zibal_callback(pid=req.id, success=0, track_id=99, order_id=str(req.id))
+    assert out["ok"] is False
+    assert out["status"] == "failed"
+    assert _CALLS == []
+    req.refresh_from_db()
+    assert req.status == "failed"
+    print("ok success=0 → failed, no verify")
+
+
+def check_track_mismatch():
+    """3) unrelated trackId → reject, no verify."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user)
+    req.zibal_track_id = 111
+    req.status = "awaiting_payment"
+    req.save()
+    _CALLS.clear()
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=999, order_id=str(req.id))
+    assert out["ok"] is False
+    assert out["status"] == "mismatch"
+    assert _CALLS == []
+    req.refresh_from_db()
+    assert req.status == "awaiting_payment"  # untouched
+    print("ok track mismatch")
+
+
+def check_amount_mismatch():
+    """4) verify with wrong amount → not approved."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=5_000, coins=5_000)
+    req.zibal_track_id = 55
+    req.status = "awaiting_payment"
+    req.save()
+    _CALLS.clear()
+    _RESPONSES[:] = [{
+        "result": 100,
+        "amount": 1,  # wrong rial
+        "orderId": str(req.id),
+        "refNumber": "R1",
+    }]
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=55, order_id=str(req.id))
+    assert out["ok"] is False
+    assert out["status"] == "mismatch"
+    assert any("/v1/verify" in u for u, _ in _CALLS)
+    req.refresh_from_db()
+    assert req.status != "approved"
+    user.refresh_from_db()
+    assert user.coins == 0
+    print("ok amount mismatch")
+
+
+def check_verify_success_credits():
+    """5) verify OK → approved and balance credited."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=7_000, coins=7_000)
+    req.zibal_track_id = 77
+    req.status = "awaiting_payment"
+    req.save()
+    _RESPONSES[:] = [{
+        "result": 100,
+        "amount": 7_000 * 10,
+        "orderId": str(req.id),
+        "refNumber": "REF-77",
+        "cardNumber": "6037-****-1234",
+    }]
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=77, order_id=str(req.id))
+    assert out["ok"] is True
+    assert out["status"] == "approved"
+    req.refresh_from_db()
+    assert req.status == "approved"
+    assert req.zibal_ref_number == "REF-77"
+    user.refresh_from_db()
+    assert user.coins == 7_000
+    print("ok verify success credits")
+
+
+def check_idempotent_callback():
+    """6) second callback → no double credit."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=3_000, coins=3_000)
+    req.zibal_track_id = 33
+    req.status = "awaiting_payment"
+    req.save()
+    payload = {
+        "result": 100,
+        "amount": 3_000 * 10,
+        "orderId": str(req.id),
+        "refNumber": "REF-33",
+    }
+    _RESPONSES[:] = [dict(payload)]
+    purchase.handle_zibal_callback(pid=req.id, success=1, track_id=33, order_id=str(req.id))
+    user.refresh_from_db()
+    assert user.coins == 3_000
+    _CALLS.clear()
+    _RESPONSES[:] = []  # must not call verify again on approved short-circuit
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=33, order_id=str(req.id))
+    assert out["ok"] is True
+    assert out["status"] == "approved"
+    assert _CALLS == []
+    user.refresh_from_db()
+    assert user.coins == 3_000
+    print("ok idempotent callback")
+
+
+def check_encrypt_roundtrip():
+    token = zibal.encrypt_merchant("merchant-abc")
+    assert token and token != "merchant-abc"
+    assert zibal.decrypt_merchant(token) == "merchant-abc"
+    print("ok encrypt roundtrip")
+
+
+def check_network_blip_no_failed():
+    """Verify network error → retry, status not failed."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user)
+    req.zibal_track_id = 12
+    req.status = "awaiting_payment"
+    req.save()
+    _RESPONSES[:] = [urllib.error.URLError("boom")]
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=12, order_id=str(req.id))
+    assert out["retry"] is True
+    req.refresh_from_db()
+    assert req.status == "awaiting_payment"
+    print("ok network blip → retry")
+
+
+def main():
+    import urllib.request as ur
+
+    original = ur.urlopen
+    ur.urlopen = _fake_urlopen
+    # also patch the name bound inside game.zibal
+    import game.zibal as zmod
+
+    zmod.urllib.request.urlopen = _fake_urlopen
+    try:
+        check_encrypt_roundtrip()
+        check_request_payload()
+        check_success_zero_no_verify()
+        check_track_mismatch()
+        check_amount_mismatch()
+        check_verify_success_credits()
+        check_idempotent_callback()
+        check_network_blip_no_failed()
+        print("\nALL ZIBAL CHECKS PASSED")
+    finally:
+        ur.urlopen = original
+        zmod.urllib.request.urlopen = original
+        _wipe()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        _wipe()
+        raise

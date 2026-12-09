@@ -1918,6 +1918,11 @@ class BotConfig(models.Model):
     # channel where every in-bot purchase report is posted (0/None = only the owner's DM).
     # The bot must be an admin of this channel to post there.
     buy_channel_id = models.BigIntegerField(null=True, blank=True)
+    # Zibal online gateway (alongside card-to-card). Merchant is Fernet-encrypted;
+    # empty + zibal_test_mode=False falls back to env ZIBAL_MERCHANT.
+    zibal_enabled = models.BooleanField(default=False)
+    zibal_test_mode = models.BooleanField(default=False)  # forces merchant="zibal"
+    zibal_merchant_enc = models.TextField(default="", blank=True)
     # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land
     # instead of the owner's DM. Receipt photos with approve buttons stay in PV.
     ops_chat_id = models.BigIntegerField(null=True, blank=True)
@@ -2052,13 +2057,18 @@ class DailyForgeMatGain(models.Model):
 class PurchaseRequest(models.Model):
     """One in-bot purchase: the player picks how much gold/DNA/diamonds to buy, the bot
     quotes a Toman price and shows the owner's card, the player uploads a receipt photo,
-    and the owner approves/rejects it. Approval grants the resources."""
+    and the owner approves/rejects it. Approval grants the resources.
+
+    Online gateway (Zibal) uses the same row: awaiting_receipt → awaiting_payment →
+    pending → approved, or failed when the gateway reports unpaid."""
 
     STATUS_CHOICES = [
         ("awaiting_receipt", "awaiting_receipt"),
+        ("awaiting_payment", "awaiting_payment"),
         ("pending", "pending"),
         ("approved", "approved"),
         ("rejected", "rejected"),
+        ("failed", "failed"),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="purchases")
@@ -2068,6 +2078,11 @@ class PurchaseRequest(models.Model):
     price_toman = models.BigIntegerField(default=0)
     status = models.CharField(max_length=20, default="awaiting_receipt")
     receipt_file_id = models.CharField(max_length=256, default="", blank=True)
+    # "" / "card" = card-to-card receipt; "zibal" = online gateway
+    payment_method = models.CharField(max_length=16, default="", blank=True)
+    zibal_track_id = models.BigIntegerField(null=True, blank=True)
+    zibal_ref_number = models.CharField(max_length=64, default="", blank=True)
+    zibal_card_masked = models.CharField(max_length=32, default="", blank=True)
     # the report message posted to the purchase-report channel, so approve/reject can
     # edit it to reflect the new status
     channel_chat_id = models.BigIntegerField(null=True, blank=True)
@@ -2081,7 +2096,10 @@ class PurchaseRequest(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["user", "status"])]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+            models.Index(fields=["zibal_track_id"], name="bio_lab_pr_zibal_track_idx"),
+        ]
 
 
 class ArenaChest(models.Model):

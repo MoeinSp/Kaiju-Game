@@ -4559,14 +4559,29 @@ def _buy_cfg_sync() -> dict:
         "card": botconfig.get_buy_card(),
         "min": botconfig.get_buy_min(),
         "inbot_ready": botconfig.inbot_purchase_ready(),
+        "zibal_enabled": botconfig.zibal_enabled(),
+        "zibal_test": botconfig.zibal_test_mode(),
+        "zibal_ready": botconfig.zibal_ready(),
+        "zibal_hint": botconfig.zibal_merchant_hint(),
     }
 
 
-def _buy_link_panel_keyboard(has_link: bool) -> InlineKeyboardMarkup:
+def _buy_link_panel_keyboard(has_link: bool, *, zibal_on: bool = False, zibal_test: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [btn(f"{get_emoji('gift')} مدیریت پک‌ها", style=CONFIRM, callback_data="admin_menu:packs")],
         [btn("💵 تنظیم قیمت‌ها", style=PRIMARY, callback_data="admin_menu:buy_prices_set")],
         [btn("💳 تنظیم کارت پرداخت", style=PRIMARY, callback_data="admin_menu:buy_card_set")],
+        [btn(
+            ("🟢 درگاه زیبال: روشن" if zibal_on else "⚪ درگاه زیبال: خاموش"),
+            style=CONFIRM if zibal_on else NAV,
+            callback_data="admin_menu:buy_zibal_toggle",
+        )],
+        [btn(
+            ("🧪 حالت تست زیبال: روشن" if zibal_test else "🧪 حالت تست زیبال: خاموش"),
+            style=PRIMARY if zibal_test else NAV,
+            callback_data="admin_menu:buy_zibal_test",
+        )],
+        [btn("🔑 مرچنت زیبال", style=PRIMARY, callback_data="admin_menu:buy_zibal_merchant")],
         [btn("🎚 تنظیم حداقل خرید", style=PRIMARY, callback_data="admin_menu:buy_min_set")],
         [btn(f"{get_emoji('broadcast')} کانال گزارش خرید", style=ADMIN, callback_data="admin_menu:buy_channel_set")],
         [btn("🔗 لینک خرید بیرونی", style=NAV, callback_data="admin_menu:buy_link_set")],
@@ -4580,7 +4595,13 @@ def _buy_link_panel_keyboard(has_link: bool) -> InlineKeyboardMarkup:
 def _buy_panel_text(cfg: dict) -> str:
     p = cfg["prices"]
     card_num, card_holder = cfg["card"]
-    status = f"{get_emoji('confirm')} فعال (درون‌ربات)" if cfg["inbot_ready"] else f"{get_emoji('banned')} غیرفعال (کارت یا قیمت ثبت نشده)"
+    status = f"{get_emoji('confirm')} فعال (درون‌ربات)" if cfg["inbot_ready"] else f"{get_emoji('banned')} غیرفعال (کارت/درگاه یا قیمت ثبت نشده)"
+    zibal_line = (
+        f"{'✅' if cfg['zibal_ready'] else '❌'} زیبال: "
+        f"{'روشن' if cfg['zibal_enabled'] else 'خاموش'}"
+        f"{' · تست' if cfg['zibal_test'] else ''}"
+        f" · مرچنت: <code>{cfg['zibal_hint']}</code>"
+    )
     body_lines = [
         "🛒 <b>خرید درون‌بازی</b>",
         f"وضعیت خرید درون‌ربات: <b>{status}</b>",
@@ -4589,9 +4610,10 @@ def _buy_panel_text(cfg: dict) -> str:
         f"🪙 طلا: <b>{p['coins']:g}</b> · 🧬 دی‌ان‌ای: <b>{p['dna']:g}</b> · 💎 الماس: <b>{p['diamonds']:g}</b>",
         f"🎚 حداقل خرید: <b>{cfg['min']:,}</b> تومان" + ("" if cfg["min"] else " (بدون حداقل)"),
         f"💳 کارت: <code>{card_num or '—'}</code>" + (f" — {card_holder}" if card_holder else ""),
+        zibal_line,
         "",
-        "<i>وقتی حداقل یک قیمت و یک کارت ثبت بشه، دکمه‌ی خرید توی منو کاربر رو می‌بره به فرایند "
-        "انتخاب مقدار → پرداخت کارت‌به‌کارت → ارسال عکس رسید → تأیید تو.</i>",
+        "<i>کارت‌به‌کارت و درگاه زیبال می‌تونن همزمان فعال باشن. "
+        "با کارت یا زیبال + حداقل یک قیمت، فروشگاه باز می‌شه.</i>",
     ]
     if cfg["url"]:
         body_lines += ["", f"🔗 لینک خرید بیرونی (فقط وقتی خرید درون‌ربات غیرفعاله): <code>{cfg['url']}</code>"]
@@ -4603,13 +4625,44 @@ async def _show_buy_panel(update, prefix: str = "") -> None:
     so the owner always sees the complete config and never thinks a field was wiped."""
     cfg = await run_db(_buy_cfg_sync)
     text = (prefix + "\n\n" if prefix else "") + _buy_panel_text(cfg)
-    kb = _buy_link_panel_keyboard(bool(cfg["url"]))
+    kb = _buy_link_panel_keyboard(
+        bool(cfg["url"]),
+        zibal_on=bool(cfg["zibal_enabled"]),
+        zibal_test=bool(cfg["zibal_test"]),
+    )
     if getattr(update, "callback_query", None):
         await safe_edit_message_text(update.callback_query, text, parse_mode="HTML", reply_markup=kb)
     else:
         await update.effective_message.reply_text(
             text, parse_mode="HTML", reply_markup=kb
         )
+
+
+async def buy_zibal_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    cfg = await run_db(_buy_cfg_sync)
+    new_val = not cfg["zibal_enabled"]
+    await run_db(botconfig.set_zibal_enabled, new_val)
+    note = "درگاه زیبال روشن شد." if new_val else "درگاه زیبال خاموش شد."
+    await _show_buy_panel(update, f"{get_emoji('confirm')} {note}")
+
+
+async def buy_zibal_test_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    cfg = await run_db(_buy_cfg_sync)
+    new_val = not cfg["zibal_test"]
+    await run_db(botconfig.set_zibal_test_mode, new_val)
+    note = "حالت تست زیبال روشن شد (مرچنت = zibal)." if new_val else "حالت تست زیبال خاموش شد."
+    await _show_buy_panel(update, f"{get_emoji('confirm')} {note}")
+
+
+async def buy_zibal_merchant_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data[AWAITING_ADMIN_KEY] = {"action": "set_zibal_merchant"}
+    await update.effective_message.reply_text(
+        "🔑 کد مرچنت زیبال رو بفرست (متن خام).\n"
+        "برای پاک کردن مقدار ذخیره‌شده <code>-</code> بفرست "
+        "(در این صورت از env <code>ZIBAL_MERCHANT</code> استفاده می‌شه).\n"
+        "<i>مرچنت رمزنگاری‌شده ذخیره می‌شه و توی پنل کامل نشون داده نمی‌شه.</i>",
+        parse_mode="HTML",
+    )
 
 
 async def buy_link_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -6210,6 +6263,23 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         await _show_buy_panel(update, f"{get_emoji('confirm')} کارت ثبت شد.")
         return
 
+    if action == "set_zibal_merchant":
+        raw = (text or "").strip()
+        if raw in ("-", "—", "حذف", "clear", "0"):
+            await run_db(botconfig.set_zibal_merchant, "")
+            await _show_buy_panel(update, f"{get_emoji('confirm')} مرچنت ذخیره‌شده پاک شد.")
+            return
+        if len(raw) < 3:
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(
+                f"{get_emoji('warning')} مرچنت خیلی کوتاهه. دوباره بفرست یا <code>-</code> برای پاک کردن.",
+                parse_mode="HTML",
+            )
+            return
+        await run_db(botconfig.set_zibal_merchant, raw)
+        await _show_buy_panel(update, f"{get_emoji('confirm')} مرچنت زیبال ذخیره شد.")
+        return
+
     if action == "set_buy_link":
         raw = text
         url_part, title_part = (raw.split("|", 1) + [""])[:2] if "|" in raw else (raw, "")
@@ -6927,6 +6997,9 @@ _ADMIN_MENU_ACTIONS.update(
         "buy_link_clear": buy_link_clear,
         "buy_prices_set": buy_prices_set_start,
         "buy_card_set": buy_card_set_start,
+        "buy_zibal_toggle": buy_zibal_toggle,
+        "buy_zibal_test": buy_zibal_test_toggle,
+        "buy_zibal_merchant": buy_zibal_merchant_start,
         "buy_min_set": buy_min_set_start,
         "buy_channel_set": buy_channel_set_start,
         "users": users_browse_callback,

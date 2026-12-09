@@ -18,28 +18,55 @@
     window.open(url, "_blank");
   }
 
-  /* the «pay & send the receipt» sheet for an open order */
+  /* the «pay & send the receipt» sheet for an open order (card and/or Zibal) */
   function paySheet(p, onCancel) {
-    if (!p || !p.card) {
-      K.toast((p && p.error) || "کارت بانکی آماده نیست — دوباره امتحان کن", "bad");
+    if (!p || (!p.card && !p.zibal)) {
+      K.toast((p && p.error) || "پرداخت آماده نیست — دوباره امتحان کن", "bad");
       return;
     }
+    var steps = "";
+    var n = 1;
+    if (p.zibal) {
+      steps += '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">' +
+        'پرداخت آنلاین با درگاه بانکی (همه‌ی کارت‌های شتاب):' +
+        '<button class="btn primary block mt" data-zibal style="margin-top:8px">' + K.ic("gem") +
+        "درگاه بانکی آنلاین</button>" +
+        '<div class="sm muted">بعد از پرداخت، موجودی خودکار شارژ می‌شه.</div></div></div>';
+    }
+    if (p.card) {
+      steps += '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">مبلغ رو به این کارت واریز کن:' +
+        '<button class="st-card" data-copy="' + K.esc(p.card) + '"><span class="num">' + K.esc(p.card) + '</span><span class="st-copy">' + K.ic("doc") + "کپی</span></button>" +
+        (p.holder ? '<div class="sm muted">به نام: <b>' + K.esc(p.holder) + "</b></div>" : "") + "</div></div>" +
+        '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">عکس رسید رو توی <b>چت همین ربات</b> بفرست.' +
+        (p.zibal ? "" : " کارت و راهنما همین الان اونجا هم برات فرستاده شد.") +
+        '<div class="sm muted">رسید رو تا ' + K.n(p.hours) + " ساعت بفرست؛ بعدش سفارش رو دوباره ثبت کن.</div></div></div>" +
+        '<div class="st-step"><span class="st-no">' + (n++) + '</span><div class="grow">بعد از تأیید پشتیبانی، موجودی خودش به حسابت اضافه می‌شه.</div></div>';
+    }
     var box = K.sheet('<div class="grab"></div><div class="pad st-pay">' +
-      '<div class="ttl" style="font-size:20px">پرداخت و ارسال رسید</div>' +
+      '<div class="ttl" style="font-size:20px">پرداخت' + (p.card ? " و ارسال رسید" : "") + "</div>" +
       '<div class="panel pad st-order"><span class="muted sm">سفارش تو</span><b>' + K.esc(p.summary) + '</b><span class="st-sum">' + toman(p.price) + "</span></div>" +
-      '<div class="st-step"><span class="st-no">۱</span><div class="grow">مبلغ رو به این کارت واریز کن:' +
-      '<button class="st-card" data-copy="' + K.esc(p.card) + '"><span class="num">' + K.esc(p.card) + '</span><span class="st-copy">' + K.ic("doc") + "کپی</span></button>" +
-      (p.holder ? '<div class="sm muted">به نام: <b>' + K.esc(p.holder) + "</b></div>" : "") + "</div></div>" +
-      '<div class="st-step"><span class="st-no">۲</span><div class="grow">عکس رسید رو توی <b>چت همین ربات</b> بفرست. کارت و راهنما همین الان اونجا هم برات فرستاده شد.' +
-      '<div class="sm muted">رسید رو تا ' + K.n(p.hours) + " ساعت بفرست؛ بعدش سفارش رو دوباره ثبت کن.</div></div></div>" +
-      '<div class="st-step"><span class="st-no">۳</span><div class="grow">بعد از تأیید پشتیبانی، موجودی خودش به حسابت اضافه می‌شه.</div></div>' +
-      (p.bot ? '<button class="btn primary block lg mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
+      steps +
+      (p.bot && p.card ? '<button class="btn primary block lg mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
       '<button class="btn ghost block mt t-bad" data-cancel>' + K.ic("close") + "لغو سفارش</button></div>");
     box.addEventListener("click", function (ev) {
       var c = ev.target.closest("[data-copy]");
       if (c) {
         var done = function () { K.toast("شماره کارت کپی شد", "ok"); };
         try { navigator.clipboard.writeText(c.dataset.copy).then(done, done); } catch (e) { done(); }
+        return;
+      }
+      if (ev.target.closest("[data-zibal]")) {
+        var zb = ev.target.closest("[data-zibal]");
+        if (zb.disabled) return;
+        zb.disabled = true;
+        K.api.post("shop/paid/zibal/", { id: p.id }, box).then(function (r) {
+          zb.disabled = false;
+          if (!r || !r.url) { K.toast("لینک درگاه نیومد", "bad"); return; }
+          try {
+            if (K.tg && K.tg.openLink) { K.tg.openLink(r.url); return; }
+          } catch (e) {}
+          window.open(r.url, "_blank");
+        }, function () { zb.disabled = false; });
         return;
       }
       if (ev.target.closest("[data-bot]")) { openBot(p.bot); return; }

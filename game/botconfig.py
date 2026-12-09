@@ -9,7 +9,12 @@ write refreshes it, so reads are always pure in-memory and handler-safe.
 
 from __future__ import annotations
 
+import logging
+import os
+
 from bio_lab.models import BotConfig
+
+log = logging.getLogger(__name__)
 
 DEFAULT_GROUP_TITLE = "🎮 ورود به گروه بازی"
 DEFAULT_BUY_TITLE = "🛒 خرید درون‌بازی"
@@ -30,6 +35,9 @@ _cache: dict[str, object] = {
     "buy_min_toman": 0,
     "buy_channel_id": None,
     "active_pack_count": 0,
+    "zibal_enabled": False,
+    "zibal_test_mode": False,
+    "zibal_merchant_set": False,  # encrypted/env present — never cache plaintext merchant
 }
 
 
@@ -41,6 +49,7 @@ def _row_to_cache(row) -> dict:
             "buy_price_per_gold": 0.0, "buy_price_per_dna": 0.0, "buy_price_per_diamond": 0.0,
             "buy_card_number": "", "buy_card_holder": "", "buy_min_toman": 0,
             "buy_channel_id": None,
+            "zibal_enabled": False, "zibal_test_mode": False, "zibal_merchant_set": False,
         }
     return {
         "group_game_url": row.group_game_url or "",
@@ -55,6 +64,11 @@ def _row_to_cache(row) -> dict:
         "buy_card_holder": row.buy_card_holder or "",
         "buy_min_toman": row.buy_min_toman or 0,
         "buy_channel_id": row.buy_channel_id,
+        "zibal_enabled": bool(row.zibal_enabled),
+        "zibal_test_mode": bool(row.zibal_test_mode),
+        "zibal_merchant_set": bool((row.zibal_merchant_enc or "").strip()) or bool(
+            (os.environ.get("ZIBAL_MERCHANT") or "").strip()
+        ),
     }
 
 
@@ -102,17 +116,64 @@ def get_buy_card() -> tuple[str, str]:
     return (str(_cache.get("buy_card_number") or ""), str(_cache.get("buy_card_holder") or ""))
 
 
+def zibal_enabled() -> bool:
+    return bool(_cache.get("zibal_enabled"))
+
+
+def zibal_test_mode() -> bool:
+    return bool(_cache.get("zibal_test_mode"))
+
+
+def zibal_merchant_set() -> bool:
+    """True if a merchant is available (encrypted DB, env, or test mode)."""
+    return bool(_cache.get("zibal_test_mode")) or bool(_cache.get("zibal_merchant_set"))
+
+
+def get_zibal_merchant() -> str:
+    """Resolve the Zibal merchant code. Sync — may decrypt from DB.
+    Test mode always returns the sandbox merchant ``zibal``."""
+    from game.creature import GameError
+
+    if zibal_test_mode():
+        return "zibal"
+    from game import zibal as zibal_api
+
+    row = BotConfig.objects.filter(id=1).first()
+    enc = (row.zibal_merchant_enc if row else "") or ""
+    enc = enc.strip()
+    if enc:
+        try:
+            return zibal_api.decrypt_merchant(enc)
+        except Exception:
+            log.exception("zibal merchant decrypt failed")
+            raise GameError("تنظیمات درگاه بانکی ناقص است. به پشتیبانی پیام بده.")
+    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
+    if env:
+        return env
+    raise GameError("درگاه بانکی هنوز پیکربندی نشده.")
+
+
+def zibal_ready() -> bool:
+    """Gateway is turned on and a merchant is resolvable (test/env/DB)."""
+    return zibal_enabled() and zibal_merchant_set()
+
+
+def _payment_available() -> bool:
+    """Card-to-card or Zibal — either is enough to open the store."""
+    return bool(_cache.get("buy_card_number")) or zibal_ready()
+
+
 def inbot_purchase_ready() -> bool:
-    """True when the CUSTOM-amount in-bot flow is configured — a card is set and at
-    least one resource has a per-unit price."""
+    """True when the CUSTOM-amount in-bot flow is configured — payment (card or
+    Zibal) is set and at least one resource has a per-unit price."""
     prices = get_buy_prices()
-    return bool(_cache.get("buy_card_number")) and any(p > 0 for p in prices.values())
+    return _payment_available() and any(p > 0 for p in prices.values())
 
 
 def packs_ready() -> bool:
-    """True when at least one active purchase pack exists and a card is set (packs carry
-    their own price, so per-unit prices aren't required for them)."""
-    return bool(_cache.get("buy_card_number")) and int(_cache.get("active_pack_count") or 0) > 0
+    """True when at least one active purchase pack exists and payment is configured
+    (packs carry their own price, so per-unit prices aren't required for them)."""
+    return _payment_available() and int(_cache.get("active_pack_count") or 0) > 0
 
 
 def store_ready() -> bool:
@@ -120,6 +181,51 @@ def store_ready() -> bool:
     or at least one pack. Pure in-memory read (safe from async handlers). Daily/weekly
     paid deals are gated separately in the buy handler via a sync DB check."""
     return inbot_purchase_ready() or packs_ready()
+
+
+def set_zibal_enabled(enabled: bool) -> None:
+    BotConfig.objects.update_or_create(id=1, defaults={"zibal_enabled": bool(enabled)})
+    refresh_cache()
+
+
+def set_zibal_test_mode(enabled: bool) -> None:
+    BotConfig.objects.update_or_create(id=1, defaults={"zibal_test_mode": bool(enabled)})
+    refresh_cache()
+
+
+def set_zibal_merchant(merchant: str) -> None:
+    """Encrypt and store the live merchant code. Empty string clears the DB value
+    (env ZIBAL_MERCHANT still applies if set)."""
+    from game import zibal as zibal_api
+
+    raw = (merchant or "").strip()
+    enc = zibal_api.encrypt_merchant(raw) if raw else ""
+    BotConfig.objects.update_or_create(id=1, defaults={"zibal_merchant_enc": enc})
+    refresh_cache()
+
+
+def zibal_merchant_hint() -> str:
+    """Masked hint for admin UI — never the full merchant."""
+    if zibal_test_mode():
+        return "zibal (تست)"
+    row = BotConfig.objects.filter(id=1).first()
+    enc = ((row.zibal_merchant_enc if row else "") or "").strip()
+    if enc:
+        try:
+            from game import zibal as zibal_api
+
+            m = zibal_api.decrypt_merchant(enc)
+            if len(m) <= 4:
+                return "****"
+            return m[:2] + "…" + m[-2:]
+        except Exception:
+            return "(ذخیره‌شده)"
+    env = (os.environ.get("ZIBAL_MERCHANT") or "").strip()
+    if env:
+        if len(env) <= 4:
+            return "env:****"
+        return f"env:{env[:2]}…{env[-2:]}"
+    return "—"
 
 
 def set_buy_prices(coins: float, dna: float, diamonds: float) -> None:
