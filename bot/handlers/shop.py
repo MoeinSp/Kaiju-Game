@@ -664,8 +664,8 @@ def _item_pay_sync(tg_user, item_id):
 
 
 async def item_pay_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A real-money pack: open the order and show the card (the receipt photo goes here)."""
-    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _receipt_screen
+    """A real-money pack: open the order and show the payment buttons (gateway URL ready)."""
+    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _open_receipt_screen
 
     query = update.callback_query
     try:
@@ -675,7 +675,7 @@ async def item_pay_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     await query.answer()
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 

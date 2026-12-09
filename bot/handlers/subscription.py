@@ -163,14 +163,13 @@ async def send_subscription_invoice(target, tg_user, tier: str, context: Context
             await target.reply_text(alert_text(exc, 3500))
         return
 
-    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _receipt_screen
+    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _open_receipt_screen
 
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     if hasattr(target, "answer"):
         await target.answer()
 
-    # _receipt_screen is pure cache/HTML — safe from async after the order is created.
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     if hasattr(target, "edit_message_text"):
         await safe_edit_message_text(target, text, parse_mode="HTML", reply_markup=kb)
     else:

@@ -271,7 +271,7 @@ async def buy_deal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     await query.answer()
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -355,7 +355,7 @@ async def buy_pack_go_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     await query.answer()
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -427,13 +427,32 @@ def _create_pending_sync(tg_user, coins, dna, diamonds):
     return purchase.create_pending(user, coins, dna, diamonds)
 
 
-def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
+def _zibal_pay_btn(req_id: int, *, url: str | None = None):
+    """Gateway button: live URL when we already have a track, else callback fallback."""
+    label = "💳 پرداخت با درگاه بانکی آنلاین"
+    if url:
+        return btn(label, emoji_key="btn_buy", style=PRIMARY, url=url)
+    return btn(
+        label, emoji_key="btn_buy", style=PRIMARY,
+        callback_data=f"buy_zibal:{req_id}",
+    )
+
+
+def _existing_zibal_url(req) -> str | None:
+    if not req.zibal_track_id or not botconfig.zibal_ready():
+        return None
+    from game import zibal as zibal_api
+
+    return zibal_api.gateway_start_url(int(req.zibal_track_id))
+
+
+def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     """Method picker for an open order: gateway first (default), card-to-card second.
 
     Shared by custom amount, packs, deals, shop items, subscription, and notify outbox.
     Card-only installs skip the picker and open the card instructions directly.
 
-    Async-safe: only reads the in-process botconfig cache (no ORM).
+    Prefer ``_open_receipt_screen`` so the gateway button is a real URL from the first paint.
     """
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
@@ -442,11 +461,7 @@ def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
     text = purchase.payment_choice_html(req)
     rows = []
     if zibal_on:
-        rows.append([btn(
-            "💳 پرداخت با درگاه بانکی آنلاین",
-            emoji_key="btn_buy", style=PRIMARY,
-            callback_data=f"buy_zibal:{req.id}",
-        )])
+        rows.append([_zibal_pay_btn(req.id, url=zibal_url or _existing_zibal_url(req))])
     if card_on:
         rows.append([btn(
             "🏦 کارت‌به‌کارت",
@@ -457,18 +472,37 @@ def _receipt_screen(req) -> tuple[str, InlineKeyboardMarkup]:
     return text, InlineKeyboardMarkup(rows)
 
 
-def _card_screen(req) -> tuple[str, InlineKeyboardMarkup]:
+def _card_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     """Card-to-card details after the player picks that method."""
     text = purchase.receipt_instructions_html(req)
     rows = []
     if botconfig.zibal_ready():
-        rows.append([btn(
-            "💳 پرداخت با درگاه بانکی آنلاین",
-            emoji_key="btn_buy", style=PRIMARY,
-            callback_data=f"buy_zibal:{req.id}",
-        )])
+        rows.append([_zibal_pay_btn(req.id, url=zibal_url or _existing_zibal_url(req))])
     rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
     return text, InlineKeyboardMarkup(rows)
+
+
+def _open_receipt_screen(req_id: int) -> tuple[str, InlineKeyboardMarkup]:
+    """Start Zibal (if enabled) and return the payment keyboard with a live URL button.
+
+    Sync — call via ``run_db``. On gateway failure, falls back to the callback button.
+    """
+    from bio_lab.models import PurchaseRequest
+
+    req = PurchaseRequest.objects.filter(id=req_id).first()
+    if req is None:
+        raise GameError("این سفارش پیدا نشد.")
+    zibal_on = botconfig.zibal_ready()
+    card_on = bool(botconfig.get_buy_card()[0])
+    if card_on and not zibal_on:
+        return _card_screen(req)
+    zibal_url = None
+    if zibal_on:
+        try:
+            zibal_url = purchase.start_zibal(req.id, user_id=req.user_id)["url"]
+        except GameError:
+            zibal_url = _existing_zibal_url(req)
+    return _receipt_screen(req, zibal_url=zibal_url)
 
 
 def _start_zibal_sync(tg_user, req_id: int):
@@ -518,7 +552,7 @@ async def buy_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Start Zibal payment for an open order and show the gateway URL button."""
+    """Fallback: older messages still use callback_data; refresh into a live URL button."""
     query = update.callback_query
     try:
         req_id = int(query.data.split(":", 1)[1])
@@ -526,28 +560,12 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.answer("سفارش نامعتبر.", show_alert=True)
         return
     try:
-        result = await run_db(_start_zibal_sync, update.effective_user, req_id)
+        text, kb = await run_db(_open_receipt_screen, req_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer()
-    url = result["url"]
-    text = (
-        "💳 <b>درگاه بانکی آنلاین</b>\n\n"
-        "روی دکمهٔ زیر بزن، پرداخت رو انجام بده؛ بعد از بازگشت به سایت "
-        "موجودی خودکار شارژ می‌شه.\n"
-        f"شماره سفارش: <code>{result['req_id']}</code>"
-    )
-    rows = [
-        [btn("💳 پرداخت با درگاه بانکی آنلاین", emoji_key="btn_buy", style=PRIMARY, url=url)],
-    ]
-    if botconfig.get_buy_card()[0]:
-        rows.append([btn(
-            "🏦 کارت‌به‌کارت", emoji_key="btn_confirm", style=NAV,
-            callback_data=f"buy_card:{result['req_id']}",
-        )])
-    rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 def _cancel_awaiting_sync(tg_user):
@@ -582,7 +600,7 @@ async def buy_submit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     context.user_data[_AWAIT_RECEIPT_KEY] = req.id
     await query.answer()
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 

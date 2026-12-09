@@ -138,14 +138,14 @@ def _purchase_req_sync(req_id: int):
 async def _send_purchase_card(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> None:
     import logging
 
-    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _receipt_screen
+    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _open_receipt_screen
     from game import botconfig
 
     req = await run_db(_purchase_req_sync, int(payload.get("req_id") or 0))
     if req is None or req.user_id != int(payload.get("user_id") or 0):
         return
     await run_db(botconfig.refresh_cache)
-    text, kb = _receipt_screen(req)
+    text, kb = await run_db(_open_receipt_screen, req.id)
     try:
         await context.bot.send_message(chat_id=req.user_id, text=text, parse_mode="HTML", reply_markup=kb)
         # so the next photo is bound even if the bot restarts before the 2h DB fallback
