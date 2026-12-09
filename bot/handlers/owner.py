@@ -390,81 +390,192 @@ async def list_emoji_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.effective_message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
+# Admin home is hubbed (same idea as the player menu) so ~25 actions don't land
+# on one wall of buttons. Each hub opens a short list; tools still use the same
+# admin_menu:* callbacks they always had.
+_ADMIN_HUBS = {
+    "hub_stats": {
+        "title": "آمار و گزارش",
+        "blurb": "داشبورد، گزارش‌ها، خطا و چیت‌یاب",
+        "emoji_key": "btn_stats",
+        "rows": [
+            [
+                ("آمار کلی", "btn_stats", "admin_menu:global_stats"),
+                ("گزارش پیشرفت", "btn_report", "admin_menu:report"),
+            ],
+            [("گزارش خرید", "btn_report", "admin_menu:buy_report")],
+            [("خطاهای مینی‌اپ", "btn_report", "admin_menu:app_errors")],
+            [("چیت‌یاب", "btn_cancel", "admin_menu:cheat", DANGER)],
+        ],
+    },
+    "hub_players": {
+        "title": "بازیکنان",
+        "blurb": "جستجو، لیست، حذف موجود، ریست استارت",
+        "emoji_key": "btn_members",
+        "rows": [
+            [
+                ("لیست کاربران", "btn_members", "admin_menu:users"),
+                ("جستجوی کاربر", "btn_profile", "admin_menu:user_manage"),
+            ],
+            [("حذف موجود", "btn_delete", "admin_menu:del_creature_start", DANGER)],
+            [("ریست استارت ربات", "btn_reset", "admin_menu:gate_reset")],
+        ],
+        "owner_rows": [
+            [("مدیریت ادمین‌ها", "btn_admin", "admin_menu:admin_manage")],
+        ],
+    },
+    "hub_shop": {
+        "title": "فروشگاه و پرداخت",
+        "blurb": "پک‌ها، شاپ، بازار سیاه، تخفیف، کارت و درگاه زیبال",
+        "emoji_key": "btn_shop",
+        "rows": [
+            [("مدیریت فروشگاه", "btn_shop", "admin_menu:itemshop")],
+            [
+                ("شاپ روزانه", "btn_shop", "admin_menu:dailyshop"),
+                ("بازار سیاه", "btn_blackmarket", "admin_menu:blackmarket"),
+            ],
+            [
+                ("تخفیف همگانی", "btn_gift", "admin_menu:global_sale"),
+                ("تخفیف اشتراک", "btn_vip", "admin_menu:sub_discount"),
+            ],
+            [("خرید درون‌بازی / زیبال", "btn_shop", "admin_menu:buy_link")],
+        ],
+    },
+    "hub_comms": {
+        "title": "پیام و هدیه",
+        "blurb": "برودکست، هدیه و شارژ همگانی",
+        "emoji_key": "btn_broadcast",
+        "rows": [
+            [
+                ("هدیه به همه", "btn_gift", "admin_menu:gift_all"),
+                ("ارسال همگانی", "btn_broadcast", "admin_menu:broadcast_start"),
+            ],
+            [("شارژ همگانی خودکار", "btn_gift", "admin_menu:autogift")],
+        ],
+    },
+    "hub_game": {
+        "title": "بازی و رویداد",
+        "blurb": "غول، جوین اجباری، گروه و آموزش",
+        "emoji_key": "btn_worldboss",
+        "rows": [
+            [("ساعت غول سرگردان", "btn_worldboss", "admin_menu:wboss_times")],
+            [
+                ("جوین اجباری", "btn_alliance", "admin_menu:force_join"),
+                ("گروه بازی", "btn_chat", "admin_menu:group_link"),
+            ],
+            [("آموزش‌ها (ویدیو)", "btn_tutorial", "tutadm:home")],
+        ],
+    },
+    "hub_system": {
+        "title": "ظاهر و سیستم",
+        "blurb": "ایموجی‌ها، بکاپ و پنل وب",
+        "emoji_key": "btn_settings",
+        "rows": None,  # built dynamically (emoji counts + owner backup)
+    },
+}
+
+
+def _hub_rows_to_keyboard(rows_spec: list, *, owner: bool = False, owner_rows: list | None = None) -> list:
+    out = []
+    for row in rows_spec or []:
+        built = []
+        for item in row:
+            label, ek, cb = item[0], item[1], item[2]
+            style = item[3] if len(item) > 3 else ADMIN
+            built.append(btn(label, emoji_key=ek, style=style, callback_data=cb))
+        out.append(built)
+    if owner and owner_rows:
+        for row in owner_rows:
+            out.append([
+                btn(item[0], emoji_key=item[1], style=ADMIN, callback_data=item[2])
+                for item in row
+            ])
+    return out
+
+
+def _admin_home_keyboard() -> InlineKeyboardMarkup:
+    hub_order = ("hub_stats", "hub_players", "hub_shop", "hub_comms", "hub_game", "hub_system")
+    rows = []
+    # two hubs per row for a compact home
+    pair = []
+    for key in hub_order:
+        hub = _ADMIN_HUBS[key]
+        pair.append(btn(
+            hub["title"], emoji_key=hub["emoji_key"], style=ADMIN,
+            callback_data=f"admin_menu:{key}",
+        ))
+        if len(pair) == 2:
+            rows.append(pair)
+            pair = []
+    if pair:
+        rows.append(pair)
+    rows.append([btn("پنل تحت وب", emoji_key="btn_settings", style=PRIMARY, url=ADMIN_PANEL_URL)])
+    rows.append([back_btn("menu:me", "بازگشت به منوی اصلی")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _admin_hub_keyboard(hub_key: str, *, is_owner: bool) -> InlineKeyboardMarkup:
+    hub = _ADMIN_HUBS[hub_key]
+    if hub_key == "hub_system":
+        txt_set, txt_tot = text_category_stats()
+        btn_set, btn_tot = button_category_stats()
+        rows = [
+            [
+                btn(f"ایموجی متن‌ها ({txt_set}/{txt_tot})", emoji_key="btn_settings", style=ADMIN,
+                    callback_data="admin_menu:set_emoji_start"),
+                btn(f"ایموجی دکمه‌ها ({btn_set}/{btn_tot})", emoji_key="btn_settings", style=ADMIN,
+                    callback_data="admin_menu:button_emoji"),
+            ],
+            [btn("پیش‌نمایش ایموجی‌ها", emoji_key="btn_profile", style=ADMIN,
+                 callback_data="admin_menu:preview_emoji")],
+            [
+                btn("همه در یک پیام", emoji_key="btn_broadcast", style=ADMIN,
+                    callback_data="admin_menu:all_emojis"),
+                btn("در چند پیام", emoji_key="btn_broadcast", style=ADMIN,
+                    callback_data="admin_menu:all_emojis_multi"),
+            ],
+        ]
+        if is_owner:
+            rows.append([btn("بکاپ خودکار", emoji_key="btn_confirm", style=ADMIN,
+                             callback_data="admin_menu:autobackup")])
+        rows.append([btn("پنل تحت وب", emoji_key="btn_settings", style=PRIMARY, url=ADMIN_PANEL_URL)])
+    else:
+        rows = _hub_rows_to_keyboard(
+            hub["rows"], owner=is_owner, owner_rows=hub.get("owner_rows"),
+        )
+    rows.append([back_btn("admin_menu:admin_home", "بازگشت به پنل ادمین")])
+    return InlineKeyboardMarkup(rows)
+
+
 async def admin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update):
         if update.callback_query:
             await update.callback_query.answer("فقط ادمین‌ها به این بخش دسترسی دارند.", show_alert=True)
         return
     stats = await run_db(dashboard_stats)
-    txt_set, txt_tot = text_category_stats()
-    btn_set, btn_tot = button_category_stats()
     text = (
         "🛠 <b>پنل مدیریت</b>\n\n"
         f"{get_emoji('users')} کاربران: {stats['users']}   {get_emoji('creature')} موجودات: {stats['creatures']}\n"
         f"{get_emoji('alliance')} اتحادها: {stats['alliances']}   "
         f"{get_emoji('raid_boss')} رید فعال: {stats['active_raids']}\n\n"
-        "یکی رو از پایین انتخاب کن:"
+        "یه دسته انتخاب کن:"
     )
-    keyboard = InlineKeyboardMarkup(
-        [
-            [
-                btn("آمار کلی", emoji_key="btn_stats", style=ADMIN, callback_data="admin_menu:global_stats"),
-                btn("گزارش پیشرفت", emoji_key="btn_report", style=ADMIN, callback_data="admin_menu:report"),
-            ],
-            [btn("گزارش خرید", emoji_key="btn_report", style=ADMIN, callback_data="admin_menu:buy_report")],
-            [
-                btn("لیست کاربران", emoji_key="btn_members", style=ADMIN, callback_data="admin_menu:users"),
-                btn("جستجوی کاربر", emoji_key="btn_profile", style=ADMIN, callback_data="admin_menu:user_manage"),
-            ],
-            [btn("چیت‌یاب", emoji_key="btn_cancel", style=DANGER, callback_data="admin_menu:cheat")],
-            [btn("مدیریت فروشگاه", emoji_key="btn_shop", style=ADMIN, callback_data="admin_menu:itemshop")],
-            [
-                btn("شاپ روزانه", emoji_key="btn_shop", style=ADMIN, callback_data="admin_menu:dailyshop"),
-                btn("بازار سیاه", emoji_key="btn_blackmarket", style=ADMIN, callback_data="admin_menu:blackmarket"),
-            ],
-            [
-                btn("هدیه به همه", emoji_key="btn_gift", style=ADMIN, callback_data="admin_menu:gift_all"),
-                btn("ارسال همگانی", emoji_key="btn_broadcast", style=ADMIN, callback_data="admin_menu:broadcast_start"),
-            ],
-            [btn("شارژ همگانی خودکار", emoji_key="btn_gift", style=ADMIN, callback_data="admin_menu:autogift")],
-            [btn("خطاهای مینی‌اپ", emoji_key="btn_report", style=ADMIN, callback_data="admin_menu:app_errors")],
-            [btn("ساعت غول سرگردان", emoji_key="btn_worldboss", style=ADMIN, callback_data="admin_menu:wboss_times")],
-            [
-                btn("تخفیف همگانی", emoji_key="btn_gift", style=ADMIN, callback_data="admin_menu:global_sale"),
-                btn("تخفیف اشتراک", emoji_key="btn_vip", style=ADMIN, callback_data="admin_menu:sub_discount"),
-            ],
-            [btn("ریست استارت ربات", emoji_key="btn_reset", style=ADMIN, callback_data="admin_menu:gate_reset")],
-            [btn("حذف موجود", emoji_key="btn_delete", style=DANGER, callback_data="admin_menu:del_creature_start")],
-            [
-                btn(f"ایموجی متن‌ها ({txt_set}/{txt_tot})", emoji_key="btn_settings", style=ADMIN, callback_data="admin_menu:set_emoji_start"),
-                btn(f"ایموجی دکمه‌ها ({btn_set}/{btn_tot})", emoji_key="btn_settings", style=ADMIN, callback_data="admin_menu:button_emoji"),
-            ],
-            [btn("پیش‌نمایش ایموجی‌ها", emoji_key="btn_profile", style=ADMIN, callback_data="admin_menu:preview_emoji")],
-            [
-                btn("همه در یک پیام", emoji_key="btn_broadcast", style=ADMIN, callback_data="admin_menu:all_emojis"),
-                btn("در چند پیام", emoji_key="btn_broadcast", style=ADMIN, callback_data="admin_menu:all_emojis_multi"),
-            ],
-            [
-                btn("جوین اجباری", emoji_key="btn_alliance", style=ADMIN, callback_data="admin_menu:force_join"),
-                btn("گروه بازی", emoji_key="btn_chat", style=ADMIN, callback_data="admin_menu:group_link"),
-                btn("لینک خرید درون‌بازی", emoji_key="btn_shop", style=ADMIN, callback_data="admin_menu:buy_link"),
-            ],
-            [btn("آموزش‌ها (ویدیو)", emoji_key="btn_tutorial", style=ADMIN, callback_data="tutadm:home")],
-            [btn("پنل تحت وب", emoji_key="btn_settings", style=PRIMARY, url=ADMIN_PANEL_URL)],
-            [back_btn("menu:me", "بازگشت به منوی اصلی")],
-        ]
-    )
-    if _is_owner(update):
-        # admin management + auto-backup are the owner's alone
-        rows = list(keyboard.inline_keyboard)
-        rows.insert(-2, [
-            btn("مدیریت ادمین‌ها", emoji_key="btn_admin", style=ADMIN, callback_data="admin_menu:admin_manage"),
-            btn("بکاپ خودکار", emoji_key="btn_confirm", style=ADMIN, callback_data="admin_menu:autobackup"),
-        ])
-        keyboard = InlineKeyboardMarkup(rows)
+    keyboard = _admin_home_keyboard()
     from game.media import get_feature_image_path
     photo = get_feature_image_path("admin") or get_feature_image_path("settings")
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+
+
+async def admin_hub_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Open one admin category hub (stats / players / shop / …)."""
+    query = update.callback_query
+    hub_key = query.data.split(":", 1)[1]
+    hub = _ADMIN_HUBS.get(hub_key)
+    if hub is None:
+        return
+    text = f"🛠 <b>{hub['title']}</b>\n\n<i>{hub['blurb']}</i>"
+    kb = _admin_hub_keyboard(hub_key, is_owner=_is_owner(update))
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 # ── admin management (owner-only) ─────────────────────────────────────────────
@@ -6983,6 +7094,12 @@ _ADMIN_MENU_ACTIONS.update(
         "all_emojis_multi": all_emojis_multi_cmd,
         "force_join": force_join_panel,
         "admin_home": admin_cmd,
+        "hub_stats": admin_hub_panel,
+        "hub_players": admin_hub_panel,
+        "hub_shop": admin_hub_panel,
+        "hub_comms": admin_hub_panel,
+        "hub_game": admin_hub_panel,
+        "hub_system": admin_hub_panel,
         "user_manage": user_manage_start,
         "del_creature_start": delete_creature_start,
         "broadcast_start": broadcast_start,
