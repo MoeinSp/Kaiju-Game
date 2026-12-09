@@ -257,7 +257,7 @@ async def _send_purchase_approved(context: ContextTypes.DEFAULT_TYPE, payload: d
             log.exception("purchase_approved ops hub failed")
 
     if payload.get("need_channel") and ops_text:
-        channel_id = botconfig.get_buy_channel_id()
+        channel_id = await run_db(botconfig.get_buy_channel_id)
         if channel_id:
             try:
                 await context.bot.send_message(
