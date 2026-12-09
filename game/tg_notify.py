@@ -15,7 +15,13 @@ import urllib.request
 log = logging.getLogger(__name__)
 
 
-def send_html(chat_id: int, text: str, reply_markup: dict | None = None) -> bool:
+def send_html(
+    chat_id: int,
+    text: str,
+    reply_markup: dict | None = None,
+    *,
+    message_thread_id: int | None = None,
+) -> bool:
     """Send an HTML message. Returns True on HTTP success."""
     from config import BOT_TOKEN
 
@@ -24,6 +30,8 @@ def send_html(chat_id: int, text: str, reply_markup: dict | None = None) -> bool
     body: dict = {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML"}
     if reply_markup is not None:
         body["reply_markup"] = reply_markup
+    if message_thread_id is not None:
+        body["message_thread_id"] = int(message_thread_id)
     raw = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",

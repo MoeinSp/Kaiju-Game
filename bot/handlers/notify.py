@@ -201,6 +201,72 @@ async def _send_receipt_review(context: ContextTypes.DEFAULT_TYPE, payload: dict
         )
 
 
+async def _send_purchase_approved(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> None:
+    """Zibal (web) approve notices: player DM + owner + ops purchases + buy channel."""
+    import logging
+
+    from telegram import InlineKeyboardMarkup
+
+    from bot.buttons import CONFIRM, PRIMARY, SHOP, btn
+    from config import OWNER_TELEGRAM_ID
+    from game import botconfig, ops_hub
+
+    log = logging.getLogger(__name__)
+    player_text = payload.get("player_text") or ""
+    ops_text = payload.get("ops_text") or ""
+    user_id = int(payload.get("user_id") or 0)
+
+    if payload.get("need_user") and user_id and player_text:
+        rows = []
+        if payload.get("chests"):
+            rows.append([btn(
+                "باز کردن جعبه‌ها", emoji_key="btn_chest_open", style=CONFIRM,
+                callback_data="rc:open:offer",
+            )])
+        if int(payload.get("picks") or 0) > 0:
+            from game import constants as _c
+
+            nxt = payload.get("pick_rarity") or "mythic"
+            rar_key = f"btn_rarity_{nxt}" if nxt in _c.RARITY_ORDER else "btn_rarity_mythic"
+            rows.append([btn(
+                payload.get("pick_label") or f"انتخاب هیولای دلخواه ({payload['picks']})",
+                emoji_key=rar_key, style=PRIMARY, callback_data="cpick:open",
+            )])
+        if rows or payload.get("item"):
+            rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home")])
+        markup = InlineKeyboardMarkup(rows) if rows else None
+        try:
+            await context.bot.send_message(
+                chat_id=user_id, text=player_text, parse_mode="HTML", reply_markup=markup,
+            )
+        except TelegramError as exc:
+            log.warning("purchase_approved player DM failed user=%s: %s", user_id, exc)
+
+    if payload.get("need_owner") and OWNER_TELEGRAM_ID and ops_text:
+        try:
+            await context.bot.send_message(
+                chat_id=int(OWNER_TELEGRAM_ID), text=ops_text, parse_mode="HTML",
+            )
+        except TelegramError as exc:
+            log.warning("purchase_approved owner DM failed: %s", exc)
+
+    if payload.get("need_ops") and ops_text:
+        try:
+            await ops_hub.send_text(context.bot, "purchases", ops_text)
+        except Exception:  # noqa: BLE001
+            log.exception("purchase_approved ops hub failed")
+
+    if payload.get("need_channel") and ops_text:
+        channel_id = botconfig.get_buy_channel_id()
+        if channel_id:
+            try:
+                await context.bot.send_message(
+                    chat_id=int(channel_id), text=ops_text, parse_mode="HTML",
+                )
+            except TelegramError as exc:
+                log.warning("purchase_approved buy channel failed: %s", exc)
+
+
 async def outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Deliver what the web process (Mini App) queued for the bot to send — game/outbox.py."""
     from game import outbox
@@ -219,6 +285,8 @@ async def outbox_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             await _send_purchase_card(context, payload)
         elif kind == "receipt_review":  # owner forward failed after attach — retry approve/reject DM
             await _send_receipt_review(context, payload)
+        elif kind == "purchase_approved":  # Zibal auto-approve: player + owner + ops + buy channel
+            await _send_purchase_approved(context, payload)
         elif kind == "group_post":   # e.g. the «ارباب سایه» announcement (game/shadow.py)
             try:
                 await context.bot.send_message(chat_id=payload["chat_id"], text=payload["text"], parse_mode="HTML")

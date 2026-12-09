@@ -450,21 +450,151 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
     }
 
 
-def _notify_zibal_paid(req: PurchaseRequest, *, ref: str = "") -> None:
-    try:
-        from game import tg_notify
+def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> str:
+    """Player-facing HTML after an auto/manual approve (escaped)."""
+    import html as _html
 
-        parts = [
-            "✅ <b>پرداخت موفق</b>",
-            f"سفارش <code>#{req.id}</code>",
-            request_summary(req),
-        ]
-        if ref:
-            parts.append(f"کد پیگیری: <code>{ref}</code>")
-        parts.append("موجودی واریز شد — به ربات برگرد.")
-        tg_notify.send_html(int(req.user_id), "\n".join(parts))
+    from game.emoji import get_emoji
+
+    bits = []
+    if res.get("subscription_tier"):
+        from game.subscription import SUBSCRIPTION_TIERS
+
+        sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"])
+        name = sub["name"] if sub else res["subscription_tier"]
+        badge = sub["badge"] if sub else get_emoji("star")
+        bits.append(f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
+    if res.get("coins"):
+        bits.append(f"{int(res['coins']):,} {get_emoji('coin')}")
+    if res.get("dna"):
+        bits.append(f"{int(res['dna']):,} {get_emoji('dna')}")
+    if res.get("diamonds"):
+        bits.append(f"{int(res['diamonds']):,} {get_emoji('diamond')}")
+
+    if res.get("item"):
+        stash = []
+        if res.get("chests"):
+            stash.append("جعبه‌ها")
+        if res.get("picks"):
+            stash.append("بلیت انتخاب هیولا")
+        note = (
+            f"\n\n<i>{' و '.join(stash)} توی «انبار»ت ذخیره شدن — همین الان باز کن یا بعداً از انبار.</i>"
+            if stash else ""
+        )
+        notes = res.get("notes") or []
+        body = (
+            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+            f"{get_emoji('gift')} <b>{_html.escape(str(res['item']))}</b>\n"
+            + "\n".join(f"• {_html.escape(str(n))}" for n in notes)
+            + note
+        )
+    elif res.get("subscription_tier"):
+        body = (
+            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+            f"{get_emoji('gift')} " + "\n".join(bits)
+        )
+    else:
+        body = (
+            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+            f"{get_emoji('gift')} به حسابت اضافه شد: " + (" · ".join(bits) if bits else "—")
+        )
+
+    extras = [f"سفارش <code>#{int(res.get('req_id') or 0)}</code>"]
+    if ref:
+        extras.append(f"پیگیری: <code>{_html.escape(str(ref))}</code>")
+    if method == "zibal":
+        extras.append("پرداخت از درگاه بانکی")
+    return body + "\n" + " · ".join(extras)
+
+
+def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_masked: str = "") -> str:
+    """Ops / buy-channel status line after approve (escaped)."""
+    import html as _html
+
+    method_label = "درگاه زیبال" if method == "zibal" else "کارت‌به‌کارت"
+    lines = [
+        f"🛍️ <b>خرید تأیید شد</b> — {method_label}",
+        f"👤 کاربر: <code>{int(res.get('user_id') or 0)}</code>",
+        f"🛒 {_html.escape(str(res.get('summary') or '—'))}",
+        f"💰 مبلغ: <b>{int(res.get('price') or 0):,}</b> تومان",
+    ]
+    if res.get("req_id"):
+        lines.append(f"🧾 سفارش: <code>#{int(res['req_id'])}</code>")
+    if ref:
+        lines.append(f"🔖 پیگیری: <code>{_html.escape(str(ref))}</code>")
+    if card_masked:
+        lines.append(f"💳 کارت: <code>{_html.escape(str(card_masked))}</code>")
+    lines.append("✅ وضعیت: واریز شد")
+    return "\n".join(lines)
+
+
+def announce_purchase_approved(
+    res: dict,
+    *,
+    ref: str = "",
+    method: str = "zibal",
+    card_masked: str = "",
+) -> None:
+    """Notify player + owner + ops purchases topic + buy channel.
+
+    Immediate best-effort via ``tg_notify`` (web process), then a durable
+    ``purchase_approved`` outbox row so the bot retries anything that failed
+    (and always delivers the keyboard-bearing player DM).
+    """
+    from config import OWNER_TELEGRAM_ID
+    from game import outbox, ops_hub, tg_notify
+
+    try:
+        botconfig.refresh_cache()
     except Exception:
-        log.exception("zibal success notify failed pid=%s", req.id)
+        pass
+
+    player_text = player_approved_html(res, ref=ref, method=method)
+    ops_text = ops_approved_html(res, ref=ref, method=method, card_masked=card_masked)
+    user_id = int(res.get("user_id") or 0)
+
+    # Player DM always goes through the bot outbox (inline keyboard for chests/picks).
+    # Owner / ops / buy-channel: try immediately from web, bot retries whatever fails.
+    owner_ok = False
+    ops_ok = False
+    channel_ok = False
+    try:
+        if OWNER_TELEGRAM_ID:
+            owner_ok = tg_notify.send_html(int(OWNER_TELEGRAM_ID), ops_text)
+    except Exception:
+        log.exception("purchase approved owner notify failed")
+    try:
+        target = ops_hub.dest("purchases")
+        if target:
+            chat_id, thread_id = target
+            ops_ok = tg_notify.send_html(chat_id, ops_text, message_thread_id=thread_id)
+    except Exception:
+        log.exception("purchase approved ops notify failed")
+    try:
+        channel_id = botconfig.get_buy_channel_id()
+        if channel_id:
+            channel_ok = tg_notify.send_html(int(channel_id), ops_text)
+    except Exception:
+        log.exception("purchase approved buy-channel notify failed")
+
+    try:
+        outbox.push("purchase_approved", {
+            "user_id": user_id,
+            "req_id": int(res.get("req_id") or 0),
+            "player_text": player_text,
+            "ops_text": ops_text,
+            "chests": bool(res.get("chests")),
+            "picks": int(res.get("picks") or 0),
+            "pick_label": res.get("pick_label") or "",
+            "pick_rarity": res.get("pick_rarity") or "mythic",
+            "item": bool(res.get("item")),
+            "need_user": True,
+            "need_owner": not owner_ok,
+            "need_ops": not ops_ok,
+            "need_channel": not channel_ok,
+        })
+    except Exception:
+        log.exception("purchase approved outbox push failed req=%s", res.get("req_id"))
 
 
 def handle_zibal_callback(
@@ -599,7 +729,7 @@ def handle_zibal_callback(
 
     ref = str(verified.get("refNumber") or "")
     card = str(verified.get("cardNumber") or verified.get("cardMasked") or "")
-    newly_approved = False
+    approve_res = None
     with transaction.atomic():
         locked = PurchaseRequest.objects.select_for_update().filter(id=req.id).first()
         if locked is None:
@@ -625,7 +755,7 @@ def handle_zibal_callback(
             "zibal_ref_number", "zibal_card_masked", "payment_method", "status",
         ])
         try:
-            approve(locked.id)
+            approve_res = approve(locked.id)
         except GameError as exc:
             locked.refresh_from_db()
             if locked.status == "approved":
@@ -639,10 +769,15 @@ def handle_zibal_callback(
                 "message": "چند لحظه بعد دوباره همین صفحه را باز کنید.",
             }
         locked.refresh_from_db()
-        newly_approved = locked.status == "approved"
 
-    if newly_approved:
-        _notify_zibal_paid(locked, ref=ref)
+    if approve_res and locked.status == "approved":
+        # Outside the DB txn: Telegram / outbox must not roll back the credit.
+        try:
+            announce_purchase_approved(
+                approve_res, ref=ref, method="zibal", card_masked=card,
+            )
+        except Exception:
+            log.exception("zibal announce failed pid=%s", pid)
 
     return {
         "ok": True, "status": "approved", "req": locked, "retry": False,
@@ -721,6 +856,7 @@ def approve(req_id: int) -> dict:
                 pick_rarity = c.get("rarity") or "mythic"
                 break
     return {
+        "req_id": req.id,
         "user_id": user.id,
         "coins": req.coins,
         "dna": req.dna,
