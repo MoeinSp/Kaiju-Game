@@ -387,10 +387,16 @@ def public_base_url() -> str:
     return base.rstrip("/")
 
 
+def checkout_url(pid: int) -> str:
+    """Our pre-gateway page (VPN/Iran check) — what Telegram URL buttons open."""
+    return f"{public_base_url()}/pay/zibal/go/{int(pid)}/"
+
+
 def start_zibal(req_id: int, user_id: int | None = None) -> dict:
     """Ask Zibal for a payment track and mark the order awaiting_payment.
-    Returns ``{"url": gateway_url, "track_id": ..., "req_id": ...}``.
+    Returns ``{"url": checkout_url, "gateway_url": ..., "track_id": ..., "req_id": ...}``.
 
+    ``url`` is our /pay/zibal/go/ page (VPN check), not the raw Zibal start link.
     HTTP to Zibal is outside the DB lock so a slow gateway never holds a row lock.
     """
     from game import zibal as zibal_api
@@ -435,8 +441,10 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
         locked.save(update_fields=[
             "zibal_track_id", "zibal_expires_at", "payment_method", "status",
         ])
+    gateway = zibal_api.gateway_start_url(track_id)
     return {
-        "url": zibal_api.gateway_start_url(track_id),
+        "url": checkout_url(pid),
+        "gateway_url": gateway,
         "track_id": track_id,
         "req_id": pid,
     }

@@ -107,7 +107,8 @@ def check_request_payload():
     _RESPONSES[:] = [{"result": 100, "trackId": 4242}]
     result = purchase.start_zibal(req.id, user_id=user.id)
     assert result["track_id"] == 4242
-    assert "4242" in result["url"]
+    assert f"/pay/zibal/go/{req.id}/" in result["url"]
+    assert "4242" in result["gateway_url"]
     assert len(_CALLS) == 1
     url, body = _CALLS[0]
     assert url.endswith("/v1/request")
@@ -123,7 +124,7 @@ def check_request_payload():
     assert req.zibal_track_id == 4242
     assert req.zibal_expires_at is not None
     assert req.zibal_expires_at > timezone.now()
-    print("ok request payload (rial + GAME- + relay)")
+    print("ok request payload (rial + GAME- + relay + checkout url)")
 
 
 def check_success_zero_no_verify():

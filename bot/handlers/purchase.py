@@ -441,9 +441,10 @@ def _zibal_pay_btn(req_id: int, *, url: str | None = None):
 def _existing_zibal_url(req) -> str | None:
     if not req.zibal_track_id or not botconfig.zibal_ready():
         return None
-    from game import zibal as zibal_api
-
-    return zibal_api.gateway_start_url(int(req.zibal_track_id))
+    try:
+        return purchase.checkout_url(req.id)
+    except GameError:
+        return None
 
 
 def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:

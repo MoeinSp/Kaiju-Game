@@ -13,6 +13,57 @@ log = logging.getLogger(__name__)
 
 
 @require_GET
+def zibal_go(request: HttpRequest, pid: int) -> HttpResponse:
+    """Pre-gateway hop: warn if the browser IP is outside Iran (VPN), else redirect.
+
+    Telegram URL buttons open here so we can see the player's real IP — the bot
+    itself never receives it. ``?continue=1`` skips the block after the warning.
+    """
+    from bio_lab.models import PurchaseRequest
+    from config import get_bot_username
+    from game import geoip, zibal as zibal_api
+
+    req = PurchaseRequest.objects.filter(id=pid).first()
+    if req is None or not req.zibal_track_id:
+        return HttpResponse(
+            "سفارش پرداخت پیدا نشد یا منقضی شده. به ربات برگرد و دوباره سفارش بده.",
+            status=404,
+            content_type="text/plain; charset=utf-8",
+        )
+    if req.status not in ("awaiting_payment", "awaiting_receipt"):
+        # Already paid / cancelled — send them to the result page
+        return HttpResponseRedirect(reverse("pay_zibal_result", kwargs={"pid": pid}))
+
+    gateway = zibal_api.gateway_start_url(int(req.zibal_track_id))
+    force = (request.GET.get("continue") or "") in ("1", "yes", "true")
+    check = geoip.iran_check(request)
+    iran = check.get("iran")
+
+    if force or iran is True or iran is None:
+        # Unknown geo → fail open so a dead lookup never blocks checkout
+        if force:
+            log.info(
+                "zibal go forced pid=%s ip=%s country=%s",
+                pid, check.get("ip"), check.get("country"),
+            )
+        return HttpResponseRedirect(gateway)
+
+    # Clearly outside Iran — ask to turn VPN off
+    bot = get_bot_username() or ""
+    bot_url = f"https://t.me/{bot}" if bot else ""
+    go_path = reverse("pay_zibal_go", kwargs={"pid": pid})
+    ctx = {
+        "pid": pid,
+        "price": int(req.price_toman or 0),
+        "country": check.get("country") or "—",
+        "recheck_url": go_path,
+        "continue_url": go_path + "?continue=1",
+        "bot_url": bot_url,
+    }
+    return render(request, "pay/zibal_vpn.html", ctx)
+
+
+@require_GET
 def zibal_callback(request: HttpRequest) -> HttpResponse:
     """Zibal redirects the payer here after the gateway step.
 

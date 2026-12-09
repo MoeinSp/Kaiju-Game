@@ -13,7 +13,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     # public advertiser API: GET /api/started/?key=...&user=<id or @username>
     path("api/started/", user_started, name="api_user_started"),
-    # Zibal payment callback + result (no auth — Zibal redirects the payer here)
+    # Zibal: pre-gateway VPN check → callback (via starsino relay) → result
+    path("pay/zibal/go/<int:pid>/", pay_views.zibal_go, name="pay_zibal_go"),
     path("pay/zibal/callback/", pay_views.zibal_callback, name="pay_zibal_callback"),
     path("pay/zibal/result/<int:pid>/", pay_views.zibal_result, name="pay_zibal_result"),
     # Mini App — step 1: can players open one at all? (telgame_site/miniapp_views.py)
