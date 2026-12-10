@@ -56,15 +56,27 @@ def refill_cost_for_amount(needed: int) -> int:
 
 
 def refill_quote(user: User) -> dict:
-    """Sync energy and quote a refill using the player's real max (sub/boost/relic)."""
+    """Sync energy and quote a refill using the player's real max (sub/boost/relic).
+
+    Also quotes a «half tank» option (gold sub only): fill up to half of max_energy
+    (capped by what's missing).
+    """
+    from game.subscription import get_subscription_tier
+
     sync_energy(user)
     max_en = get_max_energy(user)
     needed = max(0, max_en - user.energy)
+    half_chunk = max(1, (max_en + 1) // 2)
+    half_amount = min(needed, half_chunk) if needed else 0
+    gold = get_subscription_tier(user) == "gold"
     return {
         "energy": user.energy,
         "max_energy": max_en,
         "needed": needed,
         "cost": refill_cost_for_amount(needed) if needed else 0,
+        "half_amount": half_amount if gold else 0,
+        "half_cost": refill_cost_for_amount(half_amount) if (gold and half_amount) else 0,
+        "gold": gold,
     }
 
 
@@ -137,9 +149,11 @@ def spend_energy(user: User, amount: int, action_label: str) -> None:
     user.energy -= amount
 
 
-def refill_energy(user: User) -> dict:
-    """Pay diamonds to top energy back up to full. Returns {"cost", "energy", "needed"}."""
+def refill_energy(user: User, *, half: bool = False) -> dict:
+    """Pay diamonds to restore energy. ``half=True`` (gold sub only) fills up to
+    half of max_energy (capped by the deficit). Returns cost/energy/needed/filled."""
     from django.db import transaction
+    from game.subscription import get_subscription_tier
 
     with transaction.atomic():
         user = User.objects.select_for_update().get(id=user.id)
@@ -148,17 +162,29 @@ def refill_energy(user: User) -> dict:
         needed = max_en - user.energy
         if needed <= 0:
             raise GameError("انرژیت پره، نیازی به شارژ نیست.")
-        cost = refill_cost_for_amount(needed)
+        if half:
+            if get_subscription_tier(user) != "gold":
+                raise GameError("شارژ نصف انرژی فقط برای اشتراک طلایی فعاله.")
+            filled = min(needed, max(1, (max_en + 1) // 2))
+        else:
+            filled = needed
+        cost = refill_cost_for_amount(filled)
         if user.diamonds < cost:
             raise GameError(
-                f"الماس کافی نداری! پر کردن {needed} انرژی {cost} الماس می‌خواد."
+                f"الماس کافی نداری! شارژ {filled} انرژی {cost} الماس می‌خواد."
             )
         user.diamonds -= cost
-        user.energy = max_en
+        user.energy = min(max_en, user.energy + filled)
         user.energy_updated_at = timezone.now()
         user.save(update_fields=["diamonds", "energy", "energy_updated_at"])
         from game.daily import record_action
 
         record_action(user, "energy_refill")   # read by game/report.find_suspicious_activity
-    return {"cost": cost, "energy": user.energy, "needed": needed}
+    return {
+        "cost": cost,
+        "energy": user.energy,
+        "needed": needed,
+        "filled": filled,
+        "half": half,
+    }
 

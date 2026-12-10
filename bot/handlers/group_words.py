@@ -605,12 +605,14 @@ def _feedcap_group_card(user, creature, caps: dict, maxed: bool) -> tuple[str, I
 
 
 def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
-    from bot.buttons import PRIMARY, SHOP, btn
+    from bot.buttons import SHOP, btn
+    from bot.handlers.energy import charge_button_rows
     from config import BOT_USERNAME
-    from game.energy import get_max_energy, refill_cost_for_amount
+    from game.energy import get_max_energy, refill_cost_for_amount, refill_quote
     from game.subscription import get_subscription_info
 
     max_energy = get_max_energy(user)
+    quote = refill_quote(user)
     needed = max(0, max_energy - int(energy))
     cost = refill_cost_for_amount(needed if needed > 0 else max_energy)
     div = "━━━━━━━━━━━━━━━━━━━━"
@@ -626,16 +628,9 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
             status_text = (
                 f"{badge} <b>{sub_name}</b> برای شما فعال است\n"
                 f"⏳ زمان باقی‌مانده: <code>{days_left}</code> روز و <code>{hours_left}</code> ساعت\n\n"
-                f"<blockquote>💡 سقف انرژی شما {max_energy} است. شارژ کامل ≈ {cost} الماس:</blockquote>"
+                f"<blockquote>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</blockquote>"
             )
-            rows.append([
-                btn(
-                    f"شارژ · {cost} الماس",
-                    emoji_key="btn_charge",
-                    style=PRIMARY,
-                    callback_data=f"enr:ask:{user.id}:ghunt",
-                )
-            ])
+            rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
         else:
             status_text = (
                 f"<blockquote>"
@@ -647,14 +642,7 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                 f"💰 قیمت: ۱۰۰ هزار تومان"
                 f"</blockquote>"
             )
-            rows.append([
-                btn(
-                    f"شارژ · {cost} الماس",
-                    emoji_key="btn_charge",
-                    style=PRIMARY,
-                    callback_data=f"enr:ask:{user.id}:ghunt",
-                )
-            ])
+            rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
             rows.append([
                 btn(
                     "اشتراک نقره‌ای",
@@ -2638,7 +2626,8 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         return
     if action == "autohunt":
         # a whole-energy batch — the player spent all energy; attach quick refill / subscription options
-        from bot.buttons import PRIMARY, SHOP, btn
+        from bot.buttons import SHOP, btn
+        from bot.handlers.energy import charge_button_rows
         from config import BOT_USERNAME
         from game.energy import refill_cost_for_amount, refill_quote
         from game.subscription import get_subscription_info
@@ -2652,10 +2641,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         sub_info = get_subscription_info(u_obj)
         quote = refill_quote(u_obj)
         cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
-        kb_rows = []
-        kb_rows.append([
-            btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=f"enr:ask:{owner_id}:ghunt")
-        ])
+        kb_rows = charge_button_rows(int(owner_id), quote, origin="ghunt", full_cost=cost)
         if not sub_info["is_active"]:
             kb_rows.append([
                 btn("اشتراک نقره‌ای", emoji_key="btn_sub_silver", style=SHOP, url=f"https://t.me/{BOT_USERNAME}?start=sub_silver"),

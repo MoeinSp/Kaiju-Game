@@ -233,7 +233,7 @@ def _find_sync(tg_user, exclude_ids=None):
 
     cname = creature.name if creature is not None else "—"
     _with_serum(user)
-    return (user, opponent, attack_power(user), loot, my_element,
+    return (user, opponent, attack_power(user, vs_cup=opponent.get("cup")), loot, my_element,
             dna_win, cname, sync_energy(user))
 
 
@@ -356,7 +356,8 @@ def _swap_rerender_sync(tg_user, creature_id, pending):
     from game import serums
 
     account_power(user)   # counted again: the card's «کاپ در صورت باخت» depends on it
-    my_power = round(active_power_of(creature) * serums.peek(user, "rage"))   # «سرم خشم» armed
+    vs_cup = pending.get("cup")
+    my_power = round(active_power_of(creature) * serums.peek(user, "rage", vs_cup=vs_cup))   # «سرم خشم» armed
     # keep the loot fixed to what was rolled when this opponent was found (swapping your
     # fighter must not re-roll the prize)
     if pending.get("loot_gold") is None:
@@ -406,11 +407,18 @@ def repick_defender(user, creature, my_power: int, pending: dict) -> str:
     return ""
 
 
-def _serum_toggle_sync(tg_user):
+def _serum_toggle_sync(tg_user, vs_cup=None):
     from game import serums
 
     user, _ = get_or_create_user(tg_user)
-    return serums.toggle(user, "rage")
+    return serums.toggle(user, "rage", vs_cup=vs_cup)
+
+
+async def arena_serum_lock_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Locked serum button on a 4000+ cup target — explain, don't arm."""
+    from game import serums
+
+    await update.callback_query.answer(serums.TARGET_NO_SERUM_TEXT, show_alert=True)
 
 
 async def arena_serum_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -423,7 +431,7 @@ async def arena_serum_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.answer("این حریف دیگه در دسترس نیست.", show_alert=True)
         return
     try:
-        m = await run_db(_serum_toggle_sync, update.effective_user)
+        m = await run_db(_serum_toggle_sync, update.effective_user, pending.get("cup"))
         args = await run_db(_swap_rerender_sync, update.effective_user, None, pending)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
@@ -525,10 +533,14 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
     else:
         verdict = "❌ <b>این حریف از موجودت قوی‌تره</b>\n<i>«تعویض» یا «حریف بعدی» رو بزن.</i>"
     lines.append(verdict)
-    from bot.handlers.serums import moment_btn, moment_lines
+    from bot.handlers.serums import moment_btn, moment_lines, moment_locked_btn, moment_locked_lines
+    from game import serums as _serums
 
     serum = getattr(user, "_serum_rage", None)
-    if serum:
+    serum_locked = _serums.arena_target_blocks_rage(opponent.get("cup"))
+    if serum_locked and serum:
+        lines += [""] + moment_locked_lines("rage")
+    elif serum:
         lines += [""] + moment_lines(serum)
     lines += [
         dividers.line(),
@@ -542,9 +554,12 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
         f"{get_emoji('energy')} انرژی شما: <code>{energy}</code>/<code>{max_en}</code>",
     ]
     rows = [[btn(f"حمله · {cost} انرژی", emoji_key="btn_attack", style=BATTLE, callback_data=f"arena_attack:{_opp_ref(opponent)}")]]
-    sbtn = moment_btn(serum, "arena_srm")
-    if sbtn:
-        rows.append([sbtn])
+    if serum_locked and serum:
+        rows.append([moment_locked_btn("rage")])
+    else:
+        sbtn = moment_btn(serum, "arena_srm")
+        if sbtn:
+            rows.append([sbtn])
     rows += [
         [
             details_btn("arena_opp_details", "جزئیات"),
@@ -730,7 +745,7 @@ def _opponent_reshow_sync(tg_user, pending):
 
     cname = creature.name if creature is not None else "—"
     _with_serum(user)
-    return (user, attack_power(user), pending["loot_gold"], my_element, pending["loot_dna"],
+    return (user, attack_power(user, vs_cup=pending.get("cup")), pending["loot_gold"], my_element, pending["loot_dna"],
             cname, sync_energy(user))
 
 
@@ -1169,7 +1184,8 @@ def _revenge_find_sync(tg_user, log_id: int):
     from bio_lab.models import Creature
     from game.defense import pick_defender
 
-    my_power = attack_power(user)
+    vs_cup = log.attacker.cup if log.attacker is not None else 0
+    my_power = attack_power(user, vs_cup=vs_cup)
     mine = Creature.objects.filter(owner=user, is_active=True).first()
     opponent_power = pick_defender(log.attacker, mine, active_power(user))[1] if log.attacker else 0
     attacker_name = log.attacker_label or lab_display(log.attacker)
@@ -1180,14 +1196,17 @@ def _revenge_find_sync(tg_user, log_id: int):
 def _revenge_serum_sync(tg_user, log_id: int):
     from game import serums
 
-    user, _ = get_or_create_user(tg_user)
-    m = serums.toggle(user, "rage")
-    return m, _revenge_find_sync(tg_user, log_id)
+    user, log, my_power, opp_power, attacker_name = _revenge_find_sync(tg_user, log_id)
+    vs_cup = log.attacker.cup if log.attacker is not None else 0
+    m = serums.toggle(user, "rage", vs_cup=vs_cup)
+    user, log, my_power, opp_power, attacker_name = _revenge_find_sync(tg_user, log_id)
+    return m, (user, log, my_power, opp_power, attacker_name)
 
 
 async def arena_revenge_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """The revenge screen; «arena_rsrm:<id>» first toggles «سرم خشم» for this revenge."""
-    from bot.handlers.serums import moment_btn, moment_lines, moment_toast
+    from bot.handlers.serums import moment_btn, moment_lines, moment_locked_btn, moment_locked_lines, moment_toast
+    from game import serums as _serums
 
     query = update.callback_query
     log_id = int(query.data.split(":")[1])
@@ -1202,11 +1221,13 @@ async def arena_revenge_callback(update: Update, context: ContextTypes.DEFAULT_T
             user, log, my_power, opp_power, attacker_name = await run_db(
                 _revenge_find_sync, update.effective_user, log_id
             )
+            m = None
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer(moment_toast(m, "rage") if toggling else None)
 
+    vs_cup = log.attacker.cup if log.attacker is not None else 0
     lines = [
         f"{get_emoji('battle')} <b>انتقام از {attacker_name}</b>",
         _ARENA_DIV,
@@ -1221,8 +1242,13 @@ async def arena_revenge_callback(update: Update, context: ContextTypes.DEFAULT_T
         lines.append(f"{get_emoji('dna')} دی‌ان‌ای: <code>{log.loot_dna:,}</code>")
     lines.append("</blockquote>")
     serum = getattr(user, "_serum_rage", None)
-    lines += moment_lines(serum)
-    sbtn = moment_btn(serum, f"arena_rsrm:{log_id}")
+    serum_locked = _serums.arena_target_blocks_rage(vs_cup)
+    if serum_locked and serum:
+        lines += moment_locked_lines("rage")
+        sbtn = moment_locked_btn("rage")
+    else:
+        lines += moment_lines(serum)
+        sbtn = moment_btn(serum, f"arena_rsrm:{log_id}")
     keyboard = InlineKeyboardMarkup([
         [revenge_btn(f"arena_revenge_atk:{log_id}", "شروع انتقام")],
         *([[sbtn]] if sbtn else []),
@@ -1418,10 +1444,12 @@ def _chests_panel_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
     chests = get_user_chests(user)
     has_sub = is_subscription_active(user)
-    return user, chests, has_sub
+    # rem must be computed in sync — seconds_until_ready may touch user/sub ORM.
+    rem = {c.id: seconds_until_ready(c, user=user) for c in chests}
+    return user, chests, has_sub, rem
 
 
-def _render_chests_text(user, chests: list, has_sub: bool) -> str:
+def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = None) -> str:
     lines = [
         f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
         _ARENA_DIV,
@@ -1458,8 +1486,8 @@ def _render_chests_text(user, chests: list, has_sub: bool) -> str:
             if c.status == "ready":
                 st_text = f"{get_emoji('gift')} <b>آماده باز کردن!</b>"
             elif c.status == "unlocking":
-                rem = seconds_until_ready(c)
-                st_text = f"⏳ در حال باز شدن (<code>{_format_remaining(rem)}</code> باقی‌مانده)"
+                left = (rem or {}).get(c.id, 0)
+                st_text = f"⏳ در حال باز شدن (<code>{_format_remaining(left)}</code> باقی‌مانده)"
             elif c.status == "queued":
                 st_text = "📋 <b>در صف</b> (بعد از جعبه فعلی خودکار باز می‌شود)"
             else:
@@ -1478,7 +1506,7 @@ def _render_chests_text(user, chests: list, has_sub: bool) -> str:
     return "\n".join(lines)
 
 
-def _render_chests_keyboard(chests: list, back: tuple[str, str] = ("menu:arena", "آرنا")) -> InlineKeyboardMarkup:
+def _render_chests_keyboard(chests: list, rem: dict | None = None, back: tuple[str, str] = ("menu:arena", "آرنا")) -> InlineKeyboardMarkup:
     rows = []
     slots_map = {c.slot: c for c in chests}
     for slot in range(1, 5):
@@ -1492,8 +1520,7 @@ def _render_chests_keyboard(chests: list, back: tuple[str, str] = ("menu:arena",
                 rows.append([btn(label, emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{c.id}")])
             else:
                 if c.status == "unlocking":
-                    rem = seconds_until_ready(c)
-                    st = f"⏳ {_format_remaining(rem)}"
+                    st = f"⏳ {_format_remaining((rem or {}).get(c.id, 0))}"
                 elif c.status == "queued":
                     st = "📋 در صف"
                 else:
@@ -1515,9 +1542,9 @@ async def arena_chests_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
         # the plain «arena_chests» from the chest screens keeps the last one (bot/nav.py)
         q = update.callback_query
         nav.remember(context, "arena_chests", nav.origin_of(q.data if q else None, "arena_chests", "arena_chests", "bt"))
-    user, chests, has_sub = await run_db(_chests_panel_sync, update.effective_user)
-    text = _render_chests_text(user, chests, has_sub)
-    keyboard = _render_chests_keyboard(chests, nav.back_of(context, "arena_chests", "ar"))
+    user, chests, has_sub, rem = await run_db(_chests_panel_sync, update.effective_user)
+    text = _render_chests_text(user, chests, has_sub, rem)
+    keyboard = _render_chests_keyboard(chests, rem, nav.back_of(context, "arena_chests", "ar"))
 
     from game.media import get_feature_image_path
     photo = get_feature_image_path("arena_chests")
@@ -1526,20 +1553,32 @@ async def arena_chests_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 def _chest_detail_sync(tg_user, chest_id: int):
     from bio_lab.models import ArenaChest
-    from game.arena_chests import advance_user_chests
+    from game.arena_chests import advance_user_chests, speedup_diamond_cost as _speedup_cost
     user, _ = get_or_create_user(tg_user)
     advance_user_chests(user)
-    chest = ArenaChest.objects.filter(id=chest_id, user=user).first()
+    chest = (
+        ArenaChest.objects.select_related("user")
+        .filter(id=chest_id, user=user)
+        .first()
+    )
     has_sub = is_subscription_active(user)
-    active_unlocking = ArenaChest.objects.filter(user=user, status="unlocking").exclude(id=chest_id).first()
-    return user, chest, has_sub, active_unlocking
+    active_unlocking = (
+        ArenaChest.objects.filter(user=user, status="unlocking")
+        .exclude(id=chest_id)
+        .first()
+    )
+    cost = _speedup_cost(chest, user=user) if chest else 0
+    rem = seconds_until_ready(chest, user=user) if chest else 0
+    return user, chest, has_sub, active_unlocking, cost, rem
 
 
 async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     chest_id = int(query.data.split(":")[1])
 
-    user, chest, has_sub, active_unlocking = await run_db(_chest_detail_sync, update.effective_user, chest_id)
+    user, chest, has_sub, active_unlocking, cost, rem = await run_db(
+        _chest_detail_sync, update.effective_user, chest_id,
+    )
     if not chest:
         await query.answer("این جعبه پیدا نشد.", show_alert=True)
         return
@@ -1548,7 +1587,6 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
     cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
     from game.arena_chests import contents as chest_contents
     box = chest_contents(chest.chest_type, chest.cup_at_drop)
-    cost = speedup_diamond_cost(chest)
     lg = constants.league_for_cup(chest.cup_at_drop)
     lines = [
         f"{get_emoji(f'chest_{chest.chest_type}', cfg['emoji'])} <b>{cfg['name']}</b> · جایگاه <code>{chest.slot}</code>",
@@ -1569,7 +1607,6 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
         lines.append(f"وضعیت: {get_emoji('gift')} <b>آماده باز کردن است!</b>")
         rows.append([btn("باز کردن جعبه", emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{chest.id}")])
     elif chest.status == "unlocking":
-        rem = seconds_until_ready(chest)
         lines.append(f"وضعیت: ⏳ در حال باز شدن (<code>{_format_remaining(rem)}</code> باقی‌مانده)")
         lines.append(f"<blockquote>⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}</blockquote>")
         rows.append([btn("بازگشایی فوری", emoji_key="btn_chest_speedup", style=SHOP, callback_data=f"arena_chest_speedup:{chest.id}")])
@@ -1634,10 +1671,14 @@ def _chest_speedup_info_sync(tg_user, chest_id: int):
     from game.arena_chests import advance_user_chests, speedup_diamond_cost, ARENA_CHEST_TIERS
     user, _ = get_or_create_user(tg_user)
     advance_user_chests(user)
-    chest = ArenaChest.objects.filter(id=chest_id, user=user).first()
+    chest = (
+        ArenaChest.objects.select_related("user")
+        .filter(id=chest_id, user=user)
+        .first()
+    )
     if not chest:
         raise GameError("این جعبه پیدا نشد.")
-    cost = speedup_diamond_cost(chest)
+    cost = speedup_diamond_cost(chest, user=user)
     cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
     return user, chest, cfg, cost
 
@@ -1843,6 +1884,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(arena_swap_pick_callback, pattern=r"^arena_swap_pick:\d+$"))
     application.add_handler(CallbackQueryHandler(arena_swap_back_callback, pattern=r"^arena_swap_back$"))
     application.add_handler(CallbackQueryHandler(arena_serum_callback, pattern=r"^arena_srm$"))
+    application.add_handler(CallbackQueryHandler(arena_serum_lock_callback, pattern=r"^arena_srm_lock$"))
     application.add_handler(CallbackQueryHandler(arena_detail_callback, pattern=r"^arena_detail$"))
     application.add_handler(CallbackQueryHandler(arena_top_callback, pattern=r"^arena_top$"))
     application.add_handler(

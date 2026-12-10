@@ -208,7 +208,13 @@ def get_user_chests(user: User) -> list[ArenaChest]:
     """Return all chests belonging to user, sorted by slot number (1..4).
     Also refreshes any chest whose unlock timer has elapsed."""
     advance_user_chests(user)
-    return list(ArenaChest.objects.filter(user=user, slot__lte=ARENA_CHEST_MAX_SLOTS).order_by("slot"))
+    # select_related: seconds_until_ready / speedup cost may read chest.user from
+    # async handlers after run_db — a lazy FK fetch would SynchronousOnlyOperation.
+    return list(
+        ArenaChest.objects.select_related("user")
+        .filter(user=user, slot__lte=ARENA_CHEST_MAX_SLOTS)
+        .order_by("slot")
+    )
 
 
 def get_free_slot(user: User) -> int | None:
@@ -369,12 +375,18 @@ def queue_chest(user: User, chest_id: int) -> ArenaChest:
     return chest
 
 
-def seconds_until_ready(chest: ArenaChest) -> int:
+def seconds_until_ready(chest: ArenaChest, user: User | None = None) -> int:
     if chest.status == "ready":
         return 0
     if chest.status != "unlocking" or not chest.unlock_finishes_at:
         cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
-        return int(_unlock_duration(chest.user, cfg).total_seconds())
+        owner = user
+        if owner is None:
+            # Cached by select_related — safe even after run_db hands the row to async.
+            owner = getattr(chest, "user", None)
+        if owner is None:
+            return int(datetime.timedelta(hours=cfg["unlock_hours"]).total_seconds())
+        return int(_unlock_duration(owner, cfg).total_seconds())
     now = timezone.now()
     rem = (chest.unlock_finishes_at - now).total_seconds()
     return max(0, int(rem))
@@ -392,8 +404,8 @@ def _format_remaining(seconds: float | int) -> str:
     return f"{s}ث"
 
 
-def speedup_diamond_cost(chest: ArenaChest) -> int:
-    secs = seconds_until_ready(chest)
+def speedup_diamond_cost(chest: ArenaChest, user: User | None = None) -> int:
+    secs = seconds_until_ready(chest, user=user)
     if secs <= 0:
         return 0
     # 1 diamond per 15 minutes remaining, minimum 1 diamond

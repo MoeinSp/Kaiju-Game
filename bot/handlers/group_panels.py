@@ -375,17 +375,27 @@ def _energy_sync(tg_user):
     return now, cap, (seconds_until_next_point(user) if now < cap else 0)
 
 
+def _energy_quote_sync(tg_user):
+    from game.energy import refill_quote, seconds_until_next_point, sync_energy, get_max_energy
+
+    user, _ = get_or_create_user(tg_user)
+    quote = refill_quote(user)
+    now, cap = quote["energy"], quote["max_energy"]
+    nxt = seconds_until_next_point(user) if now < cap else 0
+    return now, cap, nxt, quote
+
+
 async def _energy(update, context, _arg):
+    from bot.handlers.energy import charge_button_rows
     from game.blackmarket import format_time_remaining
     from game.emoji import get_emoji
 
-    now, cap, nxt = await run_db(_energy_sync, update.effective_user)
+    now, cap, nxt, quote = await run_db(_energy_quote_sync, update.effective_user)
     lines = [f"{get_emoji('energy')} <b>انرژی:</b> <code>{now}/{cap}</code>"]
     rows = []
     if now < cap:
         lines.append(f"⏳ یه واحد دیگه تا {format_time_remaining(nxt)}")
-        rows.append([btn("شارژ با الماس", emoji_key="btn_charge", style=CONFIRM,
-                         callback_data=f"enr:ask:{update.effective_user.id}")])
+        rows.extend(charge_button_rows(update.effective_user.id, quote))
     else:
         lines.append("✅ انرژیت پره — برو شکار!")
     return await update.effective_message.reply_text("\n".join(lines), parse_mode="HTML",
@@ -399,7 +409,7 @@ async def _campaign(update, context, _arg):
 
 
 _ANON_ADMIN_ID = 1087968824   # @GroupAnonymousBot — an anonymous admin's messages come from it
-_SCOPED_ID = re.compile(r"^(?:grp|grpa):[a-z_]+:(\d+)(?::|$)|^enr:ask:(\d+)$")
+_SCOPED_ID = re.compile(r"^(?:grp|grpa):[a-z_]+:(\d+)(?::|$)|^enr:askh?:(\d+)$")
 
 
 def _owner_of_bot_message(chat_id: int, rep) -> int | None:

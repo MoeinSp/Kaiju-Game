@@ -3669,8 +3669,8 @@ def _autohunt_confirm_kb(amount: int):
 
 async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
     """Out-of-energy → show the diamond refill screen plus a way back to the hunt."""
-    from bot.buttons import NAV, btn
-    from bot.handlers.energy import _user_refill_quote_sync, _user_sub_info_sync
+    from bot.buttons import NAV, SHOP, btn
+    from bot.handlers.energy import _user_refill_quote_sync, _user_sub_info_sync, charge_button_rows
     from game.energy import refill_cost_for_amount
 
     await query.answer()
@@ -3685,11 +3685,11 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"⚡ <b>انرژی کافی نداری</b> (<code>{energy}/{max_energy}</code>).\n\n"
             f"✨ <b>اشتراک {info['badge']} {info['tier_name']} برای شما فعال است</b> "
             f"(<code>{info['days_left']}</code> روز و <code>{info['hours_left']}</code> ساعت باقی‌مانده).\n\n"
-            f"<i>💡 سقف انرژی شما {max_energy} است. شارژ کامل ≈ {cost} الماس:</i>"
+            f"<i>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</i>"
         )
-        row1 = [btn(f"شارژ فوری · {cost} الماس", emoji_key="btn_charge", style=SHOP, callback_data=f"enr:ask:{query.from_user.id}")]
-        row2 = [btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")]
-        markup = InlineKeyboardMarkup([row1, row2])
+        rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
+        rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])
+        markup = InlineKeyboardMarkup(rows)
     else:
         caption = (
             f"⚡ <b>انرژی کافی نداری</b> (<code>{energy}/{max_energy}</code>).\n\n"
@@ -3700,10 +3700,10 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"  🥈 نشان پرمیوم نقره‌ای کنار اسمت قرار می‌گیره\n\n"
             f"<i>💡 با اشتراک نقره‌ای ۳۰ روزه، سقف انرژیت دو برابر می‌شه و سریع‌تر شارژ می‌شی!</i>"
         )
-        row1 = [btn(f"شارژ فوری · {cost} الماس", emoji_key="btn_charge", style=SHOP, callback_data=f"enr:ask:{query.from_user.id}")]
-        row2 = [btn("اشتراک نقره‌ای", emoji_key="btn_vip", style=SHOP, callback_data="sub_pick:silver:hunt")]
-        row3 = [btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")]
-        markup = InlineKeyboardMarkup([row1, row2, row3])
+        rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
+        rows.append([btn("اشتراک نقره‌ای", emoji_key="btn_vip", style=SHOP, callback_data="sub_pick:silver:hunt")])
+        rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])
+        markup = InlineKeyboardMarkup(rows)
 
     await safe_edit_message_text(
         query,

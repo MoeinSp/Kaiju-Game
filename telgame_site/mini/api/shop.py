@@ -564,6 +564,9 @@ def _energy_payload(user) -> dict:
         "regen_seconds": round(get_energy_regen_interval_seconds(user)),
         "cost": cost, "diamonds": user.diamonds,
         "subscriber": is_subscription_active(user),
+        "gold": bool(quote.get("gold")),
+        "half_amount": int(quote.get("half_amount") or 0),
+        "half_cost": int(quote.get("half_cost") or 0),
         "base_max": constants.MAX_ENERGY, "sub_max": constants.MAX_ENERGY_SUBSCRIBER,
     }
 
@@ -577,9 +580,11 @@ def energy_panel(request, user):
 def energy_refill(request, user, data):
     from game.energy import refill_energy
 
-    result = refill_energy(user)
+    half = bool(data.get("half"))
+    result = refill_energy(user, half=half)
     return {"cost": result["cost"], "energy": result["energy"],
-            "needed": result.get("needed", 0), "panel": _energy_payload(_fresh(user))}
+            "needed": result.get("needed", 0), "filled": result.get("filled", 0),
+            "half": half, "panel": _energy_payload(_fresh(user))}
 
 
 # ── real-money store: packs, preset packages, VIP, custom amount (game/purchase.py) ──

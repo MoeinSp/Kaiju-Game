@@ -751,27 +751,36 @@
             '<div class="tiles mt"><div class="panel info"><span class="ic t-energy">' + K.ic("clock") + "</span><div><small>هر یک انرژی</small><b>" + K.dur(d.regen_seconds) + "</b></div></div>" +
             '<div class="panel info"><span class="ic t-diamond">' + K.ic("diamond") + "</span><div><small>الماس تو</small><b>" + K.n(d.diamonds) + "</b></div></div></div>" +
             '<div class="panel pad mt"><div class="b">شارژ کامل انرژی</div><div class="sm muted" style="margin:2px 0 12px">انرژیت یک‌جا به ' + K.n(d.max_energy) + " می‌رسه.</div>" +
-            '<button class="btn gold block lg" data-act="refill"' + (full ? " disabled" : "") + ">" + K.ic("bolt", "f") + "<span>" + (full ? "نیازی به شارژ نیست" : "شارژ کن") + '</span><span class="cost">' + K.ic("diamond") + " " + K.n(d.cost) + "</span></button>" +
+            '<button class="btn gold block lg" data-act="refill"' + (full ? " disabled" : "") + ">" + K.ic("bolt", "f") + "<span>" + (full ? "نیازی به شارژ نیست" : "شارژ کامل") + '</span><span class="cost">' + K.ic("diamond") + " " + K.n(d.cost) + "</span></button>" +
+            (!full && d.gold && d.half_amount > 0
+              ? '<button class="btn primary block lg" style="margin-top:8px" data-act="refill_half">' + K.ic("bolt") + "<span>شارژ نصف (+" + K.n(d.half_amount) + "⚡)</span><span class=\"cost\">" + K.ic("diamond") + " " + K.n(d.half_cost) + "</span></button>"
+              : "") +
             (!full && d.diamonds < d.cost ? '<div class="t-bad sm center" style="margin-top:8px">' + K.ic("warn") + " الماس کافی نداری.</div>" : "") + "</div>" +
-            (d.subscriber ? '<div class="callout good mt">' + K.ic("crown") + "<div>اشتراک VIP داری: سقف انرژیت " + K.n(d.max_energy) + " هست و سریع‌تر پر می‌شه.</div></div>"
+            (d.subscriber ? '<div class="callout good mt">' + K.ic("crown") + "<div>اشتراک VIP داری: سقف انرژیت " + K.n(d.max_energy) + " هست و سریع‌تر پر می‌شه." + (d.gold ? " با طلایی می‌تونی نصف هم شارژ کنی." : "") + "</div></div>"
               : '<button class="callout mt she-vip" data-act="vip">' + K.ic("crown") + '<div class="grow" style="text-align:right">با اشتراک VIP سقف انرژی ' + K.n(d.sub_max) + " می‌شه (به جای " + K.n(d.base_max) + ") و سریع‌تر پر می‌شه.</div>" + K.ic("chevron") + "</button>");
           if (tick) tick();
         }
         draw();
         tick = ticker(root, function () { if (fired) return; fired = true; K.after(800, ctx.reload); });
         K.on(root, "vip", function () { K.go("sh_vip"); });
-        K.on(root, "refill", function (el) {
-          K.confirm({ title: "شارژ کامل انرژی", icon: "bolt", ok: "بله، شارژ کن", cancel: "بی‌خیال",
-            html: "<p>انرژیت به " + K.n(d.max_energy) + " پر می‌شه و " + K.n(d.cost) + " الماس ازت کم می‌شه.</p>" })
+        function doRefill(el, half) {
+          var title = half ? "شارژ نصف انرژی" : "شارژ کامل انرژی";
+          var html = half
+            ? "<p>+" + K.n(d.half_amount) + " انرژی اضافه می‌شه و " + K.n(d.half_cost) + " الماس ازت کم می‌شه.</p>"
+            : "<p>انرژیت به " + K.n(d.max_energy) + " پر می‌شه و " + K.n(d.cost) + " الماس ازت کم می‌شه.</p>";
+          K.confirm({ title: title, icon: "bolt", ok: "بله، شارژ کن", cancel: "بی‌خیال", html: html })
             .then(function (yes) {
               if (!yes || busy) return;
               busy = true;
-              K.api.post("shop/energy/refill/", {}, el).then(function (r) {
-                busy = false; K.haptic("ok"); K.toast("انرژی پر شد (" + r.cost + " الماس کم شد). برگرد و ادامه بده.", "ok");
+              K.api.post("shop/energy/refill/", { half: !!half }, el).then(function (r) {
+                busy = false; K.haptic("ok");
+                K.toast((half ? "نصف شارژ شد" : "انرژی پر شد") + " (" + r.cost + " الماس کم شد).", "ok");
                 if (r.panel) { d = r.panel; if (ctx.alive()) draw(); } else ctx.reload();
               }, function () { busy = false; ctx.reload(); });
             });
-        });
+        }
+        K.on(root, "refill", function (el) { doRefill(el, false); });
+        K.on(root, "refill_half", function (el) { doRefill(el, true); });
       });
     }
   });

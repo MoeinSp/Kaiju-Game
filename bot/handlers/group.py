@@ -91,6 +91,15 @@ async def _reply_error(message, exc, owner_id: int) -> None:
     if isinstance(exc, EnergyError):
         info = await run_db(_subscription_info_sync, owner_id)
         cost = await run_db(_refill_cost_for_owner_sync, owner_id)
+        from bot.handlers.energy import charge_button_rows
+        from bio_lab.models import User as BioUser
+
+        def _quote_for_owner(oid: int):
+            from game.energy import refill_quote
+            u = BioUser.objects.filter(id=oid).first()
+            return refill_quote(u) if u else {"needed": 1, "max_energy": 30, "cost": cost, "gold": False, "half_amount": 0, "half_cost": 0}
+
+        quote = await run_db(_quote_for_owner, owner_id)
 
         if info["is_active"]:
             caption = (
@@ -98,9 +107,7 @@ async def _reply_error(message, exc, owner_id: int) -> None:
                 f"✨ <b>اشتراک {info['badge']} {info['tier_name']} برای شما فعال است</b> "
                 f"(<b>{info['days_left']} روز و {info['hours_left']} ساعت</b> باقی‌مانده)."
             )
-            from bot.buttons import PRIMARY, btn
-            row1 = [btn(f"شارژ · {cost} الماس", emoji_key="btn_charge", style=PRIMARY, callback_data=f"enr:ask:{owner_id}:ghunt")]
-            markup = InlineKeyboardMarkup([row1])
+            markup = InlineKeyboardMarkup(charge_button_rows(owner_id, quote, origin="ghunt", full_cost=cost))
         else:
             caption = (
                 f"{str(exc)}\n\n"
@@ -113,7 +120,7 @@ async def _reply_error(message, exc, owner_id: int) -> None:
                 f"💰 قیمت: ۱۰۰ هزار تومان"
                 f"</blockquote>"
             )
-            markup = energy_refill_markup(owner_id, is_group=True, origin="ghunt", cost=cost)
+            markup = energy_refill_markup(owner_id, is_group=True, origin="ghunt", cost=cost, quote=quote)
         await message.reply_text(caption, parse_mode="HTML", reply_markup=markup)
     else:
         await message.reply_text(str(exc), parse_mode="HTML")
