@@ -122,8 +122,9 @@
   function seen(key) {
     var me = K.me;
     if (!me || !me.coach) return true;
-    if (me.coach.indexOf(key) >= 0) return true;
-    try { return localStorage.getItem("kcoach:" + key) === "1"; } catch (e) { return false; }
+    // the server list only (owner 2026-12-11): this device's copy outlived an account reset and
+    // hid every lesson from the fresh player; markSeen() adds to me.coach at once anyway
+    return me.coach.indexOf(key) >= 0;
   }
   function markSeen(key) {   // one key or a list — a list goes in ONE request
     var keys = [].concat(key);
@@ -140,7 +141,7 @@
   K.coach = function (target, text, key) {
     if (!target || !target.isConnected || seen(key) || coachEl || K.sheetOpen()) return false;
     var r = target.getBoundingClientRect(), H = window.innerHeight, W = window.innerWidth;
-    if (!r.width || r.bottom < 60 || r.top > H - 90) return false;   // only for something on screen
+    if (!r.width || r.bottom < 60 || (r.top > H - 90 && !target.closest("nav.tabs"))) return false;   // only for something on screen (the tab bar counts)
     markSeen(key);
     var el = coachEl = document.createElement("div"), pad = 6;
     var below = r.top + r.height / 2 < H * 0.5, x = r.left + r.width / 2;

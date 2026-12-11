@@ -214,9 +214,10 @@ def record_error(kind: str, user_id: int | None, where: str, message: str, detai
         logger.exception("could not record a mini app error")
 
 
-def endpoint(method: str = "GET", track: bool = True):
+def endpoint(method: str = "GET", track: bool = True, new_ok: bool = False):
     """Decorator for a feature view — see the module docstring. `track=False` keeps a view that
-    is called every few seconds out of the click statistics (the player still counts as active)."""
+    is called every few seconds out of the click statistics (the player still counts as active).
+    `new_ok`: also open to a player with no kaiju yet (the first egg is broken in the app)."""
     method = method.upper()
 
     def deco(view):
@@ -230,7 +231,7 @@ def endpoint(method: str = "GET", track: bool = True):
             started = getattr(user, "_started", None)
             if started is None:  # a `player()` that did not annotate it
                 started = Creature.objects.filter(owner=user).exists()
-            if not started:
+            if not started and not new_ok:
                 return _json({"error": "not_started"}, 404)
             data = {}
             if method == "POST":

@@ -347,13 +347,17 @@
   }
 
   /* three taps on a big egg → resolves when it bursts (the reveal sheet follows) */
-  function crack(r) {
+  function crack(r) { return K.crackEgg({ cls: r.child.rarity, word: GLOW_WORD[r.child.rarity] || "" }); }
+  /* shared with the Mini App's «اولین تخم» (10_home.js): o = {cls: rarity class, color: css colour
+     (overrides the class), word: the light's colour in words, wordCls: its text class, intro: first line} */
+  K.crackEgg = function (o) {
     return new Promise(function (resolve) {
-      var rc = r.child.rarity, taps = 0, done = false;
+      var rc = o.cls || "", taps = 0, done = false;
       var ov = document.createElement("div");
       ov.className = "cv-hatch " + rc;
+      if (o.color) ov.style.setProperty("--rc", o.color);
       ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
-        '<div class="cv-htxt">سه بار بزن تا بشکنه!</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big") + '<span class="cv-leak"></span></button>' +
+        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big") + '<span class="cv-leak"></span></button>' +
         '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
       document.body.appendChild(ov);
       requestAnimationFrame(function () { ov.classList.add("on"); });
@@ -372,7 +376,7 @@
         if (dots[taps - 1]) dots[taps - 1].classList.add("on");
         K.haptic("hit"); K.sfx("hit");
         if (taps === 1) txt.textContent = "ترک برداشت! یه چیزی داره تکون می‌خوره…";
-        else if (taps === 2) txt.innerHTML = 'یه نور <b class="c-' + rc + '">' + (GLOW_WORD[rc] || "") + "</b> از ترک‌ها بیرون می‌زنه…";
+        else if (taps === 2) txt.innerHTML = 'یه نور <b class="' + (o.wordCls || "c-" + rc) + '"' + (o.color ? ' style="color:' + o.color + '"' : "") + ">" + K.esc(o.word || "") + "</b> از ترک‌ها بیرون می‌زنه…";
         else setTimeout(finish, 120);
       };
       ov.querySelector(".cv-skip").onclick = finish;

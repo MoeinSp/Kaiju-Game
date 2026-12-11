@@ -1567,6 +1567,13 @@ CAVE_PITY_MISSES = 3
 # «پوسته‌ی تخم»: metal dust from every cave egg, by the newborn's rarity
 CAVE_SHELL_DUST = {"common": 30, "rare": 60, "epic": 120, "legendary": 200, "mythic": 350}
 
+# ── «حالت تازه‌کار» of the Mini App (owner 2026-12-11) ──
+# A player who started on/after GUIDED_SINCE sees only the basics; each part of the app shows up
+# when the story («قدم بعدی») reaches the step that needs it (telgame_site/mini/static/core.js
+# K.GUIDE). From GUIDED_UNTIL_STEP completed steps on, everything is shown. Older players never.
+GUIDED_SINCE = (2026, 12, 11)
+GUIDED_UNTIL_STEP = 16
+
 # ── Daily prize wheel: one free spin/day (capped via ENERGY_CAPS below), a
 # weighted table of small prizes across every resource plus speed-up cards. ─────
 WHEEL_DAILY_LIMIT = 1

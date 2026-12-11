@@ -55,12 +55,52 @@ def me(request, user):
         "active": creature_dict(active) if active else None,
         "badges": hub_badges(user),
         "coach": list(user.coach_seen or []),   # coach marks already shown (05_fx.js K.coach)
+        "guided": guided_step(user),            # «حالت تازه‌کار»: story steps done, or None = show everything
     }
     # the label tables are written into the shell page; the app asks for `?meta=0`. They stay
     # the default so a copy of the app that was opened before a deploy keeps working.
     if request.GET.get("meta") != "0":
         out["meta"] = meta()
     return out
+
+
+def guided_step(user) -> int | None:
+    """Completed story steps for a player in «حالت تازه‌کار», else None (see GUIDED_SINCE)."""
+    import datetime
+
+    from django.utils import timezone
+
+    step = int(getattr(user, "story_step", 0) or 0)
+    if step >= constants.GUIDED_UNTIL_STEP or not user.created_at:
+        return None
+    since = timezone.make_aware(datetime.datetime(*constants.GUIDED_SINCE))
+    return step if user.created_at >= since else None
+
+
+@endpoint("POST", new_ok=True)
+def first_egg(request, user, data):
+    """«اولین تخم» in the app (owner 2026-12-11): the player chose the Mini App right after /start,
+    so the starter kaiju hatches here — the same grant as the bot's «شکستن اولین تخم». A second
+    call (double tap, a reload) gets the same kaiju back."""
+    from django.db import transaction
+
+    from bio_lab.repository import get_active_creature
+    from game.buildings import get_or_create_buildings, grant_speedup_card
+    from game.creature import create_starter_creature
+
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(id=user.id)
+        creature = get_active_creature(user)
+        fresh = creature is None
+        if fresh:
+            creature = create_starter_creature(user)
+            for minutes, count in constants.STARTING_SPEEDUP_CARDS.items():
+                grant_speedup_card(user, minutes, count=count)
+        get_or_create_buildings(user)
+        if not user.onboarding_completed:
+            user.onboarding_completed = True
+            user.save(update_fields=["onboarding_completed"])
+    return {"creature": creature_dict(creature), "fresh": fresh}
 
 
 @endpoint()
@@ -185,6 +225,7 @@ def coach_seen(request, user, data):
 
 routes = [
     ("me/", me),
+    ("first_egg/", first_egg),
     ("coach/", coach_seen),
     ("client_error/", client_error),
     ("creatures/", creatures),

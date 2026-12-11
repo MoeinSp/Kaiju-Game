@@ -736,7 +736,19 @@ window.K = (function () {
   function showError(err) {
     var st = err && err.status, expired = st === 401 && !!initData, s;
     if (st === 401) s = expired ? ["clock", "نشستت تموم شده", "مینی‌اپ رو ببند و دوباره از ربات بازش کن."] : ["lock", "از داخل تلگرام بازش کن", "این صفحه فقط از دکمه‌ی ربات باز می‌شه."];
-    else if (st === 404 && err.data && err.data.error === "not_started") s = ["flask", "هنوز بازی رو شروع نکردی", "اول توی ربات /start بزن و اولین هیولات رو بگیر."];
+    else if (st === 404 && err.data && err.data.error === "not_started") {
+      // «اولین تخم» (owner 2026-12-11): a player who chose the Mini App right after /start breaks
+      // their first egg here (10_home.js); afterwards the app starts as usual
+      if (K.firstEgg) {
+        view.innerHTML = "";
+        K.firstEgg().then(function () { K.refreshMe(true).then(function () { paint(); }, function () { paint(); }); }, function () {
+          view.innerHTML = K.state("wifi", "اتصال برقرار نشد", "اینترنتت رو چک کن و دوباره امتحان کن.", '<button class="btn primary" id="retry" style="margin-top:16px">' + K.ic("refresh") + "تلاش دوباره</button>");
+          document.getElementById("retry").onclick = function () { paint(); };
+        });
+        return;
+      }
+      s = ["flask", "هنوز بازی رو شروع نکردی", "اول توی ربات /start بزن و اولین هیولات رو بگیر."];
+    }
     else if (st === 400) s = ["lock", "الان در دسترس نیست", err.message];
     else if (err && err.network) s = ["wifi", err.timeout ? "اتصال خیلی کنده" : "اتصال برقرار نشد", "اینترنتت رو چک کن و دوباره امتحان کن."];
     else if (st >= 500) s = ["warn", "سرور جواب نداد", "کمی بعد دوباره امتحان کن."];
@@ -1039,8 +1051,34 @@ window.K = (function () {
   var meAt = 0, meStale = false, meFlight = null, meFlightSeq = -1, meReq = 0;
   function applyMe(me) {
     K.me = me; if (me.meta) K.meta = me.meta;
-    K.badges = me.badges || {}; meAt = Date.now(); paintDots();
+    K.badges = me.badges || {}; meAt = Date.now(); paintGuide(); paintDots();
     return me;
+  }
+  /* «حالت تازه‌کار» (owner 2026-12-11): a new player (me.guided = story steps done, null = everyone
+     else) sees only the basics; a tab / lobby tile / the fight modes show up once the story reaches
+     the step that needs them (index into game/story.py STORY_QUESTS). 10_home.js points at each
+     newly opened one with a «باز شد!» hint. */
+  K.GUIDE = {
+    creatures: [2, "هیولاها", "اینجا کایجوت رو غذا می‌دی، ارتقا می‌دی و تجهیزات می‌پوشونی."],
+    base: [4, "پایگاه", "ساختمون‌هات اینجان؛ حتی وقتی نیستی برات طلا و دی‌ان‌ای می‌سازن."],
+    today: [5, "پاداش امروز", "هر چی آماده‌ست (معدن‌ها، گردونه، جعبه‌ها) رو اینجا با یه لمس می‌گیری."],
+    more: [8, "بیشتر", "فروشگاه، مأموریت‌ها، لیگ، راهنما و تنظیمات اینجان."],
+    wheel: [8, "گردونه", "هر روز یه چرخش رایگان داری!"],
+    shop: [8, "فروشگاه", "باکس‌ها و پیشنهادهای روزانه."],
+    missions: [9, "مأموریت‌ها", "هر روز چند کار ساده که جایزه می‌دن."],
+    battle: [12, "نبرد", "همه‌ی میدان‌ها: شکار، آرنا، برج موگن و بقیه."],
+    modes: [12, "آرنا", "حالا می‌تونی بین شکار و آرنا انتخاب کنی؛ توی آرنا با بازیکن‌های واقعی می‌جنگی."],
+    chests: [13, "جعبه‌ها", "با هر برد توی آرنا یه جعبه می‌گیری؛ اینجا بازشون کن."],
+    week: [16, "رویدادها", ""], festival: [16, "رویدادها", ""], dungeon: [16, "سیاه‌چال", ""], alliance: [16, "اتحاد", ""]
+  };
+  K.unlocked = function (id) {
+    var g = K.me && K.me.guided, need = K.GUIDE[id];
+    return g == null || !need || g >= need[0];
+  };
+  K.guided = function () { return !!(K.me && K.me.guided != null); };
+  function paintGuide() {
+    Array.prototype.forEach.call(tabsEl.children, function (b) { b.hidden = !K.unlocked(b.dataset.tab); });
+    document.body.classList.toggle("guided", K.guided());
   }
   /* Fetch the profile from the server → Promise<me>. Calls made at the same moment share one
      request, and an answer that is less than 1.5 s old is reused (K.refreshMe(true) always asks). */
@@ -1124,6 +1162,7 @@ window.K = (function () {
       return '<button data-tab="' + t[0] + '"><i class="ti">' + (TAB_SOLID[t[0]] ? '<svg viewBox="0 0 32 32" aria-hidden="true">' + TAB_SOLID[t[0]] + "</svg>" : K.ic(t[1])) + "</i><span>" + t[2] + "</span></button>";
     }).join("");
     tabsEl.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-tab]"); if (!b) return; K.haptic(); K.tab(b.dataset.tab); });
+    paintGuide();
     // back from another app / a locked phone: numbers may be old
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden && K.me && Date.now() - meAt > 60000) K.refreshMe(true).then(K.hubRefresh).catch(function () {});

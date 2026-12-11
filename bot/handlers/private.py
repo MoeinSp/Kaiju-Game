@@ -1699,14 +1699,27 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     if not user.onboarding_completed and creature is None:
+        from bot.handlers import tour
+
+        # owner 2026-12-11: choose where to play first — in the Mini App the first egg is broken
+        # there (telgame_site/mini: profile/first_egg/), here it's the chat onboarding
+        app_btn = tour.app_button("ادامه در مینی‌اپ (پیشنهادی)", style=CONFIRM)
         text = (
             f"{get_emoji('egg')} <b>به Kaiju Legends خوش اومدی فرمانده!</b>\n\n"
             "<blockquote>یه تخم هیولا توی آزمایشگاهت منتظره. بشکنش تا اولین کایجوت به دنیا بیاد!</blockquote>\n"
-            f"<i>اسم آزمایشگاهت فعلاً «{lab_display(user)}»ـه؛ هر وقت خواستی از «شهر ← پروفایل» رایگان عوضش کن.</i>"
+            + (
+                "\n📱 <b>کجا بازی کنی؟</b>\n"
+                "<blockquote><b>مینی‌اپ:</b> تصویری و راحت؛ تخم رو همون‌جا با دستت می‌شکنی و قدم‌به‌قدم بازی رو یادت می‌ده.\n"
+                "<b>همین‌جا:</b> بازی با دکمه‌ها توی همین چت.</blockquote>\n"
+                "<i>هر دو یه حسابن؛ هر وقت خواستی می‌تونی جات رو عوض کنی.</i>\n\n"
+                if app_btn else "\n"
+            )
+            + f"<i>اسم آزمایشگاهت فعلاً «{lab_display(user)}»ـه؛ هر وقت خواستی از «شهر ← پروفایل» رایگان عوضش کن.</i>"
         )
-        keyboard = InlineKeyboardMarkup([
-            [btn("شکستن اولین تخم", emoji_key="btn_hatch", style=CONFIRM, callback_data="onboarding:hatch")]
-        ])
+        rows = [[app_btn]] if app_btn else []
+        rows.append([btn("بدون مینی‌اپ، همین‌جا" if app_btn else "شکستن اولین تخم", emoji_key="btn_hatch",
+                         style=NAV if app_btn else CONFIRM, callback_data="onboarding:hatch")])
+        keyboard = InlineKeyboardMarkup(rows)
         await send_screen(update, text, parse_mode="HTML", reply_markup=keyboard)
         return
 

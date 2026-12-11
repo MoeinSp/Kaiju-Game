@@ -151,18 +151,21 @@
   function modes(me, d) {
     var cur = modeNow(), m = MODES.filter(function (x) { return x[0] === cur; })[0];
     var t = K.hubTile(cur), need = t ? K.hallNeed(t, me) : 0;
-    if (need || !t) { cur = "hunt"; m = MODES[0]; }
-    return '<div class="lb-modes fm-' + cur + '">' + MODES.map(function (x) {
+    if (need || !t || !K.unlocked("modes")) { cur = "hunt"; m = MODES[0]; }
+    return (!K.unlocked("modes") ? "" : '<div class="lb-modes fm-' + cur + '">' + MODES.map(function (x) {
       var tt = K.hubTile(x[0]), lk = tt ? K.hallNeed(tt, me) : 0;
       return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '"><span class="cut">' + x[1] + "</span>" + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
-    }).join("") + "</div>" +
+    }).join("") + "</div>") +
       '<button class="lb-fight fm-' + cur + '" data-act="fight" data-mode="' + cur + '" aria-label="نبرد · ' + m[1] + '">' +
         '<span class="lb-med"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FIGHT_IC[cur] + "</svg></span>" +
         '<span class="lb-ft"><b class="cut">نبرد</b><small class="cut">' + m[2] + "</small></span>" + fightChip(cur, me, d) + "</button>";
   }
 
+  /* «حالت تازه‌کار»: a tile not reached yet is left out (K.GUIDE in core.js) */
+  function only(list) { return list.filter(function (h) { var m = /data-tile="([^"]+)"/.exec(h); return !m || K.unlocked(m[1]); }); }
   function lobby(me, d) {
     d = d || {};
+    var guided = K.guided();
     var right = [
       tile("missions", "مأموریت‌ها", badgeOf("missions"), tileGo("missions")),
       tile("today", "پاداش امروز", d.collectable ? d.collectable : (d.waiting ? "live" : 0), "", "today"),
@@ -175,14 +178,15 @@
       tile("dungeon", "سیاه‌چال", badgeOf("dungeon"), tileGo("dungeon")),
       tile("alliance", "اتحاد", badgeOf("alliance"), tileGo("alliance")),
     ];
-    return '<div class="lobby">' +
+    right = only(right); left = only(left);
+    return '<div class="lobby' + (guided ? " guided" : "") + '">' +
       '<div class="lb-bg" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')">' + (K.seasonFx ? K.seasonFx() : "") + "</div>" +
       card(me) +
-      '<div class="lb-stage"><div class="lb-side">' + right.join("") + '</div><div class="lb-mid' + (d.pass ? " has-pass" : "") + '">' + passStrip(d.pass) + liveStrip(d) + stage(me.active) +
+      '<div class="lb-stage"><div class="lb-side">' + right.join("") + '</div><div class="lb-mid' + (d.pass ? " has-pass" : "") + '">' + (guided ? "" : passStrip(d.pass) + liveStrip(d)) + stage(me.active) +
       // the «پیشنهاد ویژه» bubble (08_offers.js) floats at the corner of the stage
-      '<div class="lb-tl">' + (K.offers ? K.offers.bubble() : "") + "</div></div>" +
+      '<div class="lb-tl">' + (K.offers && K.unlocked("shop") ? K.offers.bubble() : "") + "</div></div>" +
       '<div class="lb-side">' + left.join("") + "</div></div>" +
-      '<div class="lb-bottom">' + goal(d.quest, me) + infoRow(d) + modes(me, d) + "</div>" +
+      '<div class="lb-bottom">' + goal(d.quest, me) + (K.unlocked("today") ? infoRow(d) : "") + modes(me, d) + "</div>" +
       "</div>";
   }
 
@@ -193,7 +197,7 @@
      kaiju waits as a dark shape in a glass capsule; one tap and light bursts in its element colour,
      the colours flood in, the name appears and three lines say why the app is the better way to play.
      «بزن بریم» hands over to the lobby tour. Shown while the tour is unseen (it saves the seen key). */
-  function welcome(a) {
+  function welcome(a, awake) {
     return new Promise(function (resolve) {
       var ov = document.createElement("div"), woke = false;
       ov.className = "hello " + (a.rarity || "") + "";
@@ -211,6 +215,7 @@
         '<button class="btn gold lg block hl-go">' + K.ic("play") + "بزن بریم!</button><small class=\"hl-same\">همون حساب ربات؛ هر کاری اینجا بکنی اونجا هم هست.</small></div>";
       document.body.appendChild(ov);
       requestAnimationFrame(function () { ov.classList.add("on"); });
+      if (awake) { woke = true; ov.classList.add("woke"); ov.querySelector(".hl-q").textContent = "اولین کایجوت به دنیا اومد!"; }
       function wake() {
         if (woke) return; woke = true;
         K.haptic("ok"); K.sfx("levelup");
@@ -227,8 +232,47 @@
   }
   /* «آموزش قدم‌به‌قدم» of the lobby (owner 2026-12-04) — once per player, on the server. */
   var welcomed = false;   // once per app load: a re-draw of the lobby must not bring it back
+  var EL_WORD = { fire: "آتشین", water: "آبی", earth: "خاکی", electric: "زرد برقی", crystal: "بنفش کریستالی", plasma: "سرخابی" };
+  /* «اولین تخم» (owner 2026-12-11): core.js calls this when the player has no kaiju yet (they chose
+     the Mini App right after /start). The kaiju is hatched on the server first, then the egg is
+     cracked in three taps in its element's light, then the «اولین ورود» card shows it awake. */
+  K.firstEgg = function () {
+    return K.api.post("profile/first_egg/", {}).then(function (r) {
+      var c = r.creature;
+      return (K.crackEgg ? K.crackEgg({ color: "var(--" + c.element + ")", word: EL_WORD[c.element] || "", wordCls: "b",
+        intro: "یه تخم کایجو توی آزمایشگاهت منتظره! سه بار بزن تا بشکنه" }) : Promise.resolve()).then(function () {
+        K.justHatched = true;
+        return welcome(c, true);
+      });
+    });
+  };
+  /* «باز شد!»: a part of the app the beginner just reached is pointed at, once each */
+  function unlockHint(root) {
+    if (!K.guided() || !K.coach) return false;
+    var me = K.me || {}, coach = me.coach || [];
+    return Object.keys(K.GUIDE).some(function (id) {
+      var g = K.GUIDE[id];
+      if (!g[2] || !g[0] || !K.unlocked(id) || coach.indexOf("ul_" + id) >= 0) return false;
+      var el = id === "modes" ? root.querySelector(".lb-modes") : root.querySelector('.lb-tile[data-tile="' + id + '"]') || document.querySelector('nav.tabs button[data-tab="' + id + '"]');
+      if (!el) return false;
+      el.classList.add("lb-new");
+      return K.coach(el, "باز شد: «" + g[1] + "»! " + g[2], "ul_" + id);
+    });
+  }
   function homeTour(root, again) {
     var q = function (s) { return root.querySelector(s) || document.querySelector(s); };
+    if (K.guided()) {
+      var short = [
+        { title: "خوش اومدی فرمانده!", text: "اول فقط چیزهای اصلی رو می‌بینی تا گیج نشی. هر بخش تازه‌ی بازی وقتش که برسه همین‌جا باز می‌شه و نشونت می‌دم." },
+        { el: q(".hud"), title: "منابع تو", text: "طلا، دی‌ان‌ای، الماس و انرژی. هر نبرد انرژی می‌خواد و انرژی کم‌کم خودش پر می‌شه." },
+        { el: q(".lb-hero"), title: "کایجوی تو", text: "این هیولای توئه. هر چی قوی‌ترش کنی، نبردهای سخت‌تری رو می‌بره." },
+        { el: q(".lb-goal"), title: "هدف بعدی", text: "مهم‌ترین دکمه! همیشه می‌گه الان چیکار کنی. انجامش بدی جایزه می‌گیری و یه بخش تازه از بازی باز می‌شه." },
+        { el: q(".lb-fight"), title: "نبرد!", text: "با این دکمه می‌ری شکار: هیولای وحشی رو شکست می‌دی و طلا و دی‌ان‌ای می‌گیری." },
+        { title: "شروع کنیم!", text: "اول هدف بعدی رو بزن. هر وقت چیزی رو نفهمیدی، «راهنما» هم همیشه هست." },
+      ];
+      short.alsoSeen = ["lb_goal", "lb_collect"];
+      return K.tour(short, again ? null : "tour_home");
+    }
     var sides = root.querySelectorAll(".lb-side");
     var steps = [
       { title: "خوش اومدی فرمانده!", text: "اینجا هیولات رو قوی می‌کنی، می‌جنگی و آزمایشگاهت رو بزرگ می‌کنی. چند قدم کوتاه نشونت می‌دم هر چیزی کجاست." },
@@ -349,10 +393,12 @@
           var again = K.tourAgain; K.tourAgain = false;
           if (K.tour && !K.tourSeen("tour_home") && me0.active && me0.active.img && !welcomed) {
             welcomed = true;
+            if (K.justHatched) { K.justHatched = false; homeTour(root, again); return; }
             welcome(me0.active).then(function () { if (ctx.alive()) setTimeout(function () { homeTour(root, again); }, 250); });
             return;
           }
           if (K.tour && (again || !K.tourSeen("tour_home")) && homeTour(root, again)) return;
+          if (unlockHint(root)) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);

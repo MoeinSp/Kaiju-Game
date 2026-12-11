@@ -277,3 +277,9 @@
 @keyframes hl-mist { 50% { opacity: .7; } }
 .hello.woke .hl-cap::after { opacity: 0; animation: none; }
 .hl-cap { overflow: visible; } .hl-cap img { clip-path: circle(50%); }
+
+/* «حالت تازه‌کار»: a part that just opened glows twice (owner 2026-12-11) */
+.lb-new, nav.tabs button.lb-new { animation: lb-newpop 1.3s ease-out 3; }
+@keyframes lb-newpop { 0% { transform: scale(1); filter: none; } 30% { transform: scale(1.12); filter: drop-shadow(0 0 12px var(--gold)) brightness(1.25); } 100% { transform: scale(1); filter: none; } }
+.lobby.guided .lb-side:empty { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .lb-new, nav.tabs button.lb-new { animation: none; } }
