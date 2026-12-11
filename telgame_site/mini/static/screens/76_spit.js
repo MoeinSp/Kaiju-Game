@@ -1158,8 +1158,8 @@
           (!watch && S.newbie && (S.newbie.side !== i || S.newbie.host !== false) ? '<div class="sp-prize newbie">' + K.ic("users") + "<b>" + (S.newbie.side === i ? "با یه عضو جدید بازی کردی!" : "اولین تف‌بازیت! خوش اومدی") + "</b><span>" + K.amounts({ diamonds: S.newbie.n }) + "</span></div>" : "") +
           (S.prize && won ? '<div class="sp-prize">' + K.ic("gift") + "<b>جایزه‌ی " + (["", "اولین", "دومین", "سومین", "چهارمین", "پنجمین", "ششمین", "هفتمین", "هشتمین", "نهمین", "دهمین"][S.prize.nth || 1] || K.n(S.prize.nth) + "مین") + " برد امروز</b>" + prizeHtml(S.prize) + "</div>" : "") +
           (!watch && S.rival_cap ? '<div class="sp-prize" style="color:#ffb4a2;background:rgba(255,100,80,.12);border-color:rgba(255,100,80,.45)">' + K.ic("users") + "<b>" + (S.rival_cap.last
-            ? ("این آخرین جایزه با این حریف بود (" + K.n(S.rival_cap.n || 10) + " تا). از حالا باهاش جایزه نداره — یکی دیگه پیدا کن.")
-            : ("با این شخص دیگه جایزه نمی‌گیری؛ فقط " + K.n(S.rival_cap.n || 10) + " تا می‌تونی. یکی دیگه پیدا کن.")) + "</b></div>" : "") +
+            ? ("این آخرین جایزه‌ی امروز با این حریف بود (" + K.n(S.rival_cap.n || 10) + " تا در روز). تا فردا باهاش جایزه نداره — یکی دیگه پیدا کن.")
+            : ("امروز با این شخص دیگه جایزه نمی‌گیری؛ روزی " + K.n(S.rival_cap.n || 10) + " تا می‌تونی. فردا دوباره، یا الان یکی دیگه پیدا کن.")) + "</b></div>" : "") +
           '<div class="sp-go">' + (!watch && S.can_again && S.why !== "asleep" ? '<button class="btn primary lg" data-act="again"' + (again[i] ? " disabled" : "") + ">" + K.ic("refresh") + (again[i] ? "منتظر حریف" : "دوباره") + "</button>" : "") +
           (!watch && !S.solo ? '<button class="btn sp-talk" data-act="talk" aria-label="حرف زدن">' + K.ic("bubble") + "</button>" : "") + '<button class="btn lg" data-act="home">بازی دیگه</button></div>' +
           (!watch && again[f] && !again[i] ? '<p class="sp-why hot">حریفت می‌خواد دوباره بازی کنه!</p>' : "") +

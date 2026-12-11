@@ -60,14 +60,14 @@ FIRST_COINS, FIRST_DNA = (20_000 * PRIZE_X, 50_000 * PRIZE_X), (600 * PRIZE_X, 1
 SMALL_COINS, SMALL_DNA = (5_000 * PRIZE_X, 12_000 * PRIZE_X), (150 * PRIZE_X, 400 * PRIZE_X)
 # The 4th win of the day onwards (owner 2026-12-05): a small random prize, no daily limit except
 # per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, or the main hall's level
-# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most RIVAL_PRIZE_MAX prizes ever (lifetime);
-# after that every end screen tells the winner to find someone else.
+# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most RIVAL_PRIZE_MAX prizes a day (resets at
+# midnight); after that every end screen that day tells the winner to find someone else.
 EXTRA_PRIZES = (("diamonds", 10), ("energy", 20), ("dust", 20), ("coins", 25), ("dna", 25))
 EXTRA_DIAMOND, EXTRA_ENERGY = "spit_extra_diamond", "spit_extra_energy"   # DailyActionLog keys (caps in ENERGY_CAPS)
 EXTRA_DIAMONDS, EXTRA_ENERGY_N = 1, 2
 EXTRA_DUST = (200, 500)
 EXTRA_COINS_PER_HALL, EXTRA_DNA_PER_HALL = 1000, 100
-RIVAL_PRIZE_MAX = 10          # owner 2026-12-07: lifetime prize-paying wins vs one rival (was 3/day)
+RIVAL_PRIZE_MAX = 10          # prize-paying wins vs one rival per DAY (owner 2026-12-11; was lifetime since 2026-12-07)
 DAY_WINS = 50                 # owner 2026-12-05: after this many real wins in a day, wins pay no prize (the newcomer bonus has its own cap)
 WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
 WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
@@ -635,10 +635,10 @@ def _day_start() -> datetime.datetime:
 
 
 def _rival_prizes(user: User, rival_id: int | None) -> int:
-    """How many prize-paying wins `user` already took from this rival (lifetime)."""
+    """How many prize-paying wins `user` already took from this rival today."""
     if rival_id is None:
         return 0
-    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user)
+    rows = (SpitMatch.objects.filter(status=SpitMatch.DONE, solo=False, winner=user, ended_at__gte=_day_start())
             .filter(Q(a_id=rival_id) | Q(b_id=rival_id)).values_list("state", flat=True))
     return sum(1 for s in rows if isinstance(s, dict) and s.get("prize"))
 
@@ -651,7 +651,7 @@ def wins_today(user: User) -> int:
 
 def _extra_prize(user: User, rival_id: int | None) -> dict | None:
     """A 4th+ win of the day: one small random prize (EXTRA_PRIZES). `user` is locked.
-    Rival lifetime cap is checked in `_finish` before this runs."""
+    The rival's daily cap is checked in `_finish` before this runs."""
     from game.buildings import main_hall_level
     from game.daily import consume_daily, get_daily_count
     from game.energy import get_max_energy, sync_energy
@@ -703,7 +703,7 @@ def extra_paid(user: User) -> int:
 
 def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     """Every real win pays: the day's first three (good / small / small), then a small random
-    extra. Rival lifetime cap is gated in `_finish`. Never diamonds on the first three
+    extra. The rival's daily cap is gated in `_finish`. Never diamonds on the first three
     (owner 2026-12-04)."""
     from game.daily import consume_daily
     from game.energy import get_max_energy, sync_energy

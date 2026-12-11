@@ -110,10 +110,10 @@ def _rival_cap_line(snap: dict) -> str | None:
         return None
     n = int(cap.get("n") or spitgame.RIVAL_PRIZE_MAX)
     if cap.get("last"):
-        return (f"⚠️ این آخرین جایزه با این حریف بود (<b>{n}</b> تا). "
-                f"از حالا باهاش جایزه نداره — یکی دیگه پیدا کن.")
-    return (f"⚠️ با این شخص دیگه جایزه نمی‌گیری؛ فقط <b>{n}</b> تا می‌تونی. "
-            f"یکی دیگه پیدا کن.")
+        return (f"⚠️ این آخرین جایزه‌ی امروز با این حریف بود (<b>{n}</b> تا در روز). "
+                f"تا فردا باهاش جایزه نداره — یکی دیگه پیدا کن.")
+    return (f"⚠️ امروز با این شخص دیگه جایزه نمی‌گیری؛ روزی <b>{n}</b> تا می‌تونی. "
+            f"فردا دوباره، یا الان یکی دیگه پیدا کن.")
 
 
 def _crowd_line(n: int) -> str:
@@ -401,7 +401,7 @@ def _how_text() -> str:
         f"({spitgame.EXTRA_DIAMONDS} الماس تا {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار در روز، "
         f"{spitgame.EXTRA_ENERGY_N} انرژی تا {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار، خاکه‌ی فلز، "
         f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای).\n"
-        f"{get_emoji('gift')} با هر حریف حداکثر <b>{spitgame.RIVAL_PRIZE_MAX}</b> جایزه می‌گیری؛ بعدش باید یکی دیگه پیدا کنی. "
+        f"{get_emoji('gift')} با هر حریف روزی حداکثر <b>{spitgame.RIVAL_PRIZE_MAX}</b> جایزه می‌گیری؛ بعدش تا فردا باید یکی دیگه پیدا کنی. "
         f"بعد از {spitgame.DAY_WINS} برد در روز هم دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
         f"{get_emoji('diamond')} با یه عضو جدید بازی کنی (اولین تف‌بازیش)، برد یا باخت، هر دوتون <b>{spitgame.NEWBIE_DIAMONDS}</b> الماس می‌گیرین.\n"

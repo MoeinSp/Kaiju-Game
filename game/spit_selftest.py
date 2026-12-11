@@ -587,7 +587,7 @@ def check_extra() -> None:
     with mock.patch.object(sg.random, "choices", side_effect=lambda pop, weights: ["energy"] if "energy" in pop else ["coins"]):
         y = _user("سیمرغ")
         assert _play_out(sg.accept(sg.invite_in_group(z, -BASE - 16, y.id).id, y, "far"), 0).state["prize"]["kind"] != "energy"
-    # one rival: at most RIVAL_PRIZE_MAX prizes ever; then every end shows rival_cap
+    # one rival: at most RIVAL_PRIZE_MAX prizes a day; then every end that day shows rival_cap
     w, r = _user(), _user("سیمرغ")
     got, caps = [], []
     for _ in range(sg.RIVAL_PRIZE_MAX + 2):
@@ -598,6 +598,9 @@ def check_extra() -> None:
     assert caps[sg.RIVAL_PRIZE_MAX - 1].get("last") is True and caps[sg.RIVAL_PRIZE_MAX - 1]["n"] == sg.RIVAL_PRIZE_MAX
     assert caps[sg.RIVAL_PRIZE_MAX] == {"n": sg.RIVAL_PRIZE_MAX, "side": 0}
     assert caps[sg.RIVAL_PRIZE_MAX + 1] == {"n": sg.RIVAL_PRIZE_MAX, "side": 0}
+    # the cap is per day (owner 2026-12-11): yesterday's wins over the same rival don't count
+    SpitMatch.objects.filter(winner=w).update(ended_at=timezone.now() - datetime.timedelta(days=1, hours=1))
+    assert sg._rival_prizes(w, r.id) == 0
     # after DAY_WINS real wins in a day, wins pay nothing; losses don't count
     v = _user()
     rival = _user("سیمرغ")
@@ -615,7 +618,7 @@ def check_extra() -> None:
     assert p is None              # the 51st doesn't
     from django.db.models import F
     SpitMatch.objects.filter(chat_id=-BASE - 16).update(shown=F("rev"))   # drawn: tick()'s 30 are for the next checks
-    print("ok the 4th+ win prize: kinds, daily caps, the main hall, rival lifetime cap, 50 wins a day")
+    print("ok the 4th+ win prize: kinds, daily caps, the main hall, rival daily cap, 50 wins a day")
 
 
 def check_week() -> None:
