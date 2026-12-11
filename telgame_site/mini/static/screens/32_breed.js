@@ -38,6 +38,8 @@
       });
       bars.forEach(function (el) {
         var total = Number(el.dataset.brTotal), left = Number(el.dataset.brLeft) - gone;
+        var rf = el.querySelector(".rf");
+        if (rf && total > 0) { rf.style.strokeDashoffset = (RING_C * Math.max(0, Math.min(1, left / total))).toFixed(1); return; }
         if (total > 0 && el.firstChild) el.firstChild.style.width = (Math.max(0, Math.min(1, 1 - left / total)) * 100).toFixed(1) + "%";
       });
     }
@@ -250,8 +252,131 @@
       '<div class="h2">' + K.ic("dna") + 'هزینه‌ی دی‌ان‌ای</div><div class="panel kv">' + r.dna.map(function (x) {
         return "<div><span>" + rar(x.a) + " + " + rar(x.b) + '</span><span class="t-dna">' + K.n(x.dna) + "</span></div>"; }).join("") + "</div>" +
       sec("gem", "فوری‌کردن", ["حدود " + K.n(r.gems_per_hour) + " الماس به ازای هر ساعتِ باقی‌مونده؛ هرچی زمان کمتری مونده باشه ارزون‌تره."]) +
+      sec("flame", "گرم کردن غار", ["هر بار " + K.n(r.warm_minutes / 60) + " ساعت از زمان جفت‌گیری کم می‌کنه و رایگانه.",
+        "روزی " + K.n(r.warm_daily) + " بار، و بین هر دو بار " + K.n(r.warm_gap / 60) + " ساعت فاصله."]) +
+      sec("star", "شمارنده‌ی شانس", ["فقط برای والدین هم‌رده: هر بار تخم رده‌ی بالا درنیاد، شمارنده‌ی همون رده یکی پر می‌شه.",
+        "وقتی " + K.n(r.pity_misses) + " بار پشت‌هم درنیومد، تخم بعدیِ همون رده حتماً رده‌ی بالا درمیاد.",
+        "هر رده شمارنده‌ی خودش رو داره."]) +
+      sec("mdust", "پوسته‌ی تخم", ["هر تخمی که بشکنه خاکه‌ی فلز هم می‌ده: " + r.shell.map(function (x) { return K.esc(K.rarLabel(x.rarity)) + " " + K.n(x.dust); }).join("، ") + "."]) +
       sec("hatch", "نوزاد", ["سطح 1 و 1 ستاره به دنیا میاد و هیچ‌چیزی از تمرین والدین به ارث نمی‌بره.", "لغو جفت‌گیری دی‌ان‌ای رو برنمی‌گردونه."]) +
       '<div style="height:8px"></div></div>');
+  }
+
+  /* ── the living cave (owner 2026-12-11: «خیلی زنده و جذاب») ──
+     Each pair is a scene: the cave art, embers drifting up, a glow that breathes, both parents
+     bobbing at the sides and a ring in the middle that fills while they mate. Below it: the
+     «شمارنده‌ی شانس» pips and «گرم کن». Eggs sit in nests; hatching is three taps on a big egg
+     (cracks, then light in the newborn's colour leaks out, then it bursts) before the reveal. */
+  var RING_C = 2 * Math.PI * 52;
+  var GLOW_WORD = { common: "سفید", rare: "آبی", epic: "بنفش", legendary: "طلایی", mythic: "سرخ" };
+
+  function embers(n) {
+    var h = "";
+    for (var i = 0; i < (n || 14); i++) {
+      h += '<i style="--x:' + (4 + Math.random() * 92).toFixed(1) + "%;--d:" + (4.5 + Math.random() * 5).toFixed(1) + "s;--w:-" + (Math.random() * 9).toFixed(1) +
+        "s;--s:" + (2 + Math.random() * 3).toFixed(1) + "px;--dx:" + (Math.random() * 40 - 20).toFixed(0) + 'px"></i>';
+    }
+    return '<div class="cv-embers" aria-hidden="true">' + h + "</div>";
+  }
+  function eggSvg(cls) {
+    return '<svg class="cv-eggsvg ' + (cls || "") + '" viewBox="0 0 100 124" aria-hidden="true">' +
+      '<defs><radialGradient id="cvEg" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#f0dcb8"/><stop offset="1" stop-color="#b08a5e"/></radialGradient></defs>' +
+      '<path d="M50 4C76 4 94 46 94 76c0 26-19 44-44 44S6 102 6 76C6 46 24 4 50 4z" fill="url(#cvEg)"/>' +
+      '<g fill="#9c7a52" opacity=".5"><circle cx="34" cy="42" r="4"/><circle cx="63" cy="30" r="2.6"/><circle cx="71" cy="63" r="5"/><circle cx="29" cy="80" r="3.2"/><circle cx="57" cy="94" r="2.4"/><circle cx="47" cy="60" r="2"/></g>' +
+      '<ellipse cx="35" cy="34" rx="8" ry="15" fill="#fff" opacity=".4" transform="rotate(-22 35 34)"/>' +
+      '<g class="cks" fill="none" stroke="#3a2714" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">' +
+      '<path class="ck ck1" d="M52 26l-7 11 8 7-7 10"/><path class="ck ck2" d="M46 54l-15 5 5 9-14 6M53 44l14 5-3 10 15 3"/>' +
+      '<path class="ck ck3" d="M7 80l13-5 7 8 10-7 8 9 9-8 9 8 10-8 8 6 13-5"/></g></svg>';
+  }
+  function ring(left, total, inner) {
+    var ratio = total > 0 ? Math.max(0, Math.min(1, 1 - left / total)) : 1;
+    return '<div class="cv-ring" data-br-left="' + Number(left) + '" data-br-total="' + Number(total) + '"><svg viewBox="0 0 120 120" aria-hidden="true">' +
+      '<circle class="rb" cx="60" cy="60" r="52"/><circle class="rf" cx="60" cy="60" r="52" stroke-dasharray="' + RING_C.toFixed(1) + '" stroke-dashoffset="' + (RING_C * (1 - ratio)).toFixed(1) + '"/></svg>' +
+      '<div class="in">' + inner + "</div></div>";
+  }
+  function pityHtml(p) {
+    if (!p) return "";
+    var pips = "";
+    for (var i = 0; i < p.need; i++) pips += '<i class="' + (i < p.count ? "on" : "") + '"></i>';
+    return '<div class="cv-pity' + (p.sure ? " sure" : "") + '"><span class="cv-pico">' + K.ic("star") + "</span><span class=\"grow\"><b>شمارنده‌ی شانس " + rar(p.rarity) + "</b><small>" +
+      (p.sure ? "تخم بعدیِ " + K.esc(K.rarLabel(p.rarity)) + " حتماً " + K.esc(K.rarLabel(p.rarity)) + " درمیاد!"
+        : "هر بار " + K.esc(K.rarLabel(p.rarity)) + " درنیاد یکی پر می‌شه؛ پر که بشه، بعدی تضمینیه") +
+      '</small></span><span class="cv-pips">' + pips + "</span></div>";
+  }
+  function warmBtn(j, w) {
+    var dots = "";
+    for (var i = 0; i < w.daily; i++) dots += '<i class="' + (i < w.left ? "on" : "") + '"></i>';
+    var dotsHtml = '<span class="cv-dots">' + dots + "</span>";
+    if (w.left <= 0) return '<button class="btn block cv-warm off" disabled>' + K.ic("flame") + "<span class=\"grow\">امروز سه بار گرمش کردی<small>فردا دوباره</small></span>" + dotsHtml + "</button>";
+    if (w.wait > 0) return '<button class="btn block cv-warm off" disabled>' + K.ic("flame") + '<span class="grow">غار هنوز گرمه<small>دوباره: <span class="timer cv-wt" data-left="' + (w.wait + 1) + '" data-done="الان"></span></small></span>' + dotsHtml + "</button>";
+    return '<button class="btn block cv-warm" data-act="warm" data-id="' + j.id + '">' + K.ic("flame") + '<span class="grow">گرم کن<small>' + K.n(w.minutes / 60) + " ساعت زودتر تخم بذارن · رایگان</small></span>" + dotsHtml + "</button>";
+  }
+  function parentImg(c, side) {
+    return '<div class="cv-par ' + side + " " + c.rarity + '"><img src="' + c.img + '" alt=""></div>';
+  }
+  function jobCard(d, j, i) {
+    var num = d.max_jobs > 1 || d.jobs.length > 1 ? " " + K.n(i + 1) : "";
+    var sure = j.pity && j.pity.sure;
+    var mid = j.ready
+      ? '<div class="cv-nest big">' + eggSvg("wob") + '<span class="cv-spk"></span></div>'
+      : ring(j.left, j.total, K.ic("heart") + '<span class="timer" data-left="' + (j.left + 1) + '" data-done="تموم شد"></span><small>تا تخم</small>');
+    var html = '<div class="panel cv-job" data-job="' + j.id + '"><div class="cv-scene' + (j.ready ? " ready" : "") + (sure ? " sure" : "") + '"' + (d.img ? ' style="background-image:url(\'' + d.img + '&s=l\')"' : "") + ">" +
+      '<div class="cv-glow"></div>' + embers() + parentImg(j.a, "a") + parentImg(j.b, "b") + mid +
+      '<span class="cv-tag">' + K.ic(j.ready ? "check" : "heart") + (j.ready ? "تخم آماده‌ست" : "جفت‌گیری" + num) + "</span></div>" +
+      '<div class="cv-body"><div class="cv-names"><b class="cut c-' + j.a.rarity + '">' + K.esc(j.a.name) + "</b>" + K.ic("heart") + '<b class="cut c-' + j.b.rarity + '">' + K.esc(j.b.name) + "</b></div>" +
+      pityHtml(j.pity);
+    if (j.ready) html += '<button class="btn good lg block mt" data-act="lay" data-id="' + j.id + '">' + K.ic("egg") + "تخم رو بردار و آزادشون کن</button>";
+    else html += warmBtn(j, d.warm) + '<div class="cv-acts"><button class="btn" data-act="rush" data-id="' + j.id + '" data-price="' + j.finish_price + '">' + K.ic("bolt") + 'فوری‌کن<span class="cost t-diamond">' + K.ic("diamond") + K.n(j.finish_price) + "</span></button>" +
+      '<button class="btn ghost t-bad" data-act="cancel" data-id="' + j.id + '">' + K.ic("close") + "لغو</button></div>";
+    return html + "</div></div>";
+  }
+  function emptyCard(d) {
+    var can = d.free_count >= 2;
+    return '<button class="panel cv-job cv-empty"' + (can ? ' data-act="new"' : " disabled") + '><div class="cv-scene"' + (d.img ? ' style="background-image:url(\'' + d.img + '&s=l\')"' : "") + ">" +
+      '<div class="cv-glow"></div>' + embers(10) + '<div class="cv-nest">' + '<span class="cv-plus">' + K.ic(can ? "plus" : "lock") + "</span></div></div>" +
+      '<div class="cv-body center"><b>' + (can ? (d.jobs.length ? "جفت بعدی رو بفرست غار" : "یه جفت بفرست غار") : "دو هیولای آزاد لازم داری") + "</b><small class=\"muted\">" +
+      (can ? K.n(d.free_count) + " هیولای آزاد داری · تخم اسرارآمیز بگیر" : "هیولای فعال و هیولاهایی که سر کارن حساب نمی‌شن") + "</small></div></button>";
+  }
+  function nestTile(e, i) {
+    return '<div class="cv-nt' + (e.ready ? " ready" : "") + (e.sure ? " sure" : "") + '">' + (e.sure ? '<span class="cv-sure">' + K.ic("star") + "تضمینی</span>" : "") +
+      '<div class="cv-eggbox">' + eggSvg(e.ready ? "wob" : "") + (e.ready ? '<span class="cv-spk"></span>' : "") + "</div>" +
+      '<b>تخم <span class="num">' + K.n(i + 1) + "</span></b>" +
+      (e.ready ? '<span class="sm t-good">آماده‌ی شکستن!</span><button class="btn good sm" data-act="hatch" data-id="' + e.id + '">' + K.ic("hatch") + "بشکنش</button>"
+        : '<span class="sm"><span class="timer" data-left="' + (e.left + 1) + '"></span></span>' + bar(e.left, e.total, "gold") +
+          '<button class="btn sm" data-act="egg-rush" data-id="' + e.id + '" data-price="' + e.finish_price + '">' + K.ic("bolt") + '<span class="cost t-diamond">' + K.ic("diamond") + K.n(e.finish_price) + "</span></button>") + "</div>";
+  }
+
+  /* three taps on a big egg → resolves when it bursts (the reveal sheet follows) */
+  function crack(r) {
+    return new Promise(function (resolve) {
+      var rc = r.child.rarity, taps = 0, done = false;
+      var ov = document.createElement("div");
+      ov.className = "cv-hatch " + rc;
+      ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
+        '<div class="cv-htxt">سه بار بزن تا بشکنه!</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big") + '<span class="cv-leak"></span></button>' +
+        '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
+      document.body.appendChild(ov);
+      requestAnimationFrame(function () { ov.classList.add("on"); });
+      var egg = ov.querySelector(".cv-bigegg"), txt = ov.querySelector(".cv-htxt"), dots = ov.querySelectorAll(".cv-hdots i");
+      function finish() {
+        if (done) return;
+        done = true; ov.classList.add("c1", "c2", "c3", "burst");
+        K.sfx("win"); K.haptic("ok");
+        setTimeout(function () { ov.remove(); resolve(); }, 620);
+      }
+      egg.onclick = function () {
+        if (done) return;
+        taps++;
+        ov.classList.add("c" + taps);
+        egg.classList.remove("hit"); void egg.offsetWidth; egg.classList.add("hit");
+        if (dots[taps - 1]) dots[taps - 1].classList.add("on");
+        K.haptic("hit"); K.sfx("hit");
+        if (taps === 1) txt.textContent = "ترک برداشت! یه چیزی داره تکون می‌خوره…";
+        else if (taps === 2) txt.innerHTML = 'یه نور <b class="c-' + rc + '">' + (GLOW_WORD[rc] || "") + "</b> از ترک‌ها بیرون می‌زنه…";
+        else setTimeout(finish, 120);
+      };
+      ov.querySelector(".cv-skip").onclick = finish;
+    });
   }
 
   K.screen("br_cave", {
@@ -264,52 +389,35 @@
         ctx.actions('<button class="iconbtn" id="br-guide" aria-label="راهنما">' + K.ic("info") + "</button>");
         var gb = document.getElementById("br-guide"); if (gb) gb.onclick = function () { guideSheet(d.rules); };
 
+        function refresh() {
+          if (refreshing) return;
+          refreshing = true;
+          K.after(1200, function () {
+            K.api.get("breed/cave/").then(function (f) { refreshing = false; if (ctx.alive()) apply(f); }, function () { refreshing = false; });
+          });
+        }
         function draw() {
           setBadge(countReady(d));
-          var html = '<div class="banner"' + (d.img ? ' style="background-image:url(\'' + d.img + '&s=l\')"' : "") + '><div class="grow"><div class="ttl">غار هیولا</div>' +
-            '<div class="sm" style="color:#cfd8ee">دو هیولا بفرست، یه تخمِ اسرارآمیز بگیر.</div></div>' +
-            '<span class="tag" style="color:var(--dna)">' + K.ic("heart") + '<span class="num">' + d.jobs.length + " / " + d.max_jobs + "</span> جفت</span></div>";
-          if (d.rules.luck_pct > 0) html += '<div class="callout good mt">' + K.ic("spark") + "<span><b>هفته‌ی غار خوش‌شانس:</b> تخم‌هایی که این هفته باز می‌شن " + pct(d.rules.luck_pct) + " شانسِ بیشتر برای رده‌ی بالا دارن.</span></div>";
-
-          html += '<div class="h2">' + K.ic("heart") + "جفت‌گیری</div>";
-          d.jobs.forEach(function (j, i) {
-            var num = d.max_jobs > 1 || d.jobs.length > 1 ? " " + (i + 1) : "";
-            html += '<div class="panel pad br-job' + (j.ready ? " ready" : "") + '"><div class="flex between"><b>جفت' + num + "</b>" +
-              (j.ready ? '<span class="timer done">' + K.ic("check") + "تموم شد</span>" : '<span class="timer" data-left="' + (j.left + 1) + '" data-done="تموم شد"></span>') + "</div>" +
-              pair(j.a, j.b, "heart", "", "", "", "") +
-              (j.ready ? '<button class="btn good block" data-act="lay" data-id="' + j.id + '">' + K.ic("egg") + "تخم بذار و آزادشون کن</button>"
-                : bar(j.left, j.total, "") + '<div class="btns mt"><button class="btn" data-act="rush" data-id="' + j.id + '" data-price="' + j.finish_price + '">' + K.ic("bolt") + 'فوری‌کن<span class="cost t-diamond">' + K.ic("diamond") + K.n(j.finish_price) + "</span></button>" +
-                  '<button class="btn ghost t-bad" data-act="cancel" data-id="' + j.id + '">' + K.ic("close") + "لغو</button></div>") + "</div>";
-          });
-          if (d.jobs.length < d.max_jobs) {
-            html += d.free_count >= 2
-              ? '<button class="panel br-new" data-act="new"><span class="br-plus">' + K.ic("plus") + "</span><b>" + (d.jobs.length ? "جفت بعدی رو بفرست غار" : "جفت بفرست غار") + '</b><small class="muted">غار ' + (d.jobs.length ? "یه جای خالی داره" : "خالیه") + " · " + K.n(d.free_count) + " هیولای آزاد داری</small></button>"
-              : '<div class="callout warn">' + K.ic("warn") + "<span>برای جفت‌گیری حداقل <b>دو</b> هیولای آزاد لازم داری. هیولای فعال و هیولاهایی که سر کارن حساب نمی‌شن.</span></div>";
-          } else if (d.max_jobs === 1) {
-            html += '<p class="note" style="margin-top:10px">ظرفیت غار پره. با اشتراک طلایی می‌تونی 2 جفت همزمان بفرستی.</p>';
-          }
+          var html = "";
+          if (d.rules.luck_pct > 0) html += '<div class="callout good">' + K.ic("spark") + "<span><b>هفته‌ی غار خوش‌شانس:</b> تخم‌هایی که این هفته باز می‌شن " + pct(d.rules.luck_pct) + " شانسِ بیشتر برای رده‌ی بالا دارن.</span></div>";
+          html += '<div class="cv-head"><span>' + K.ic("cave") + "غار <span class=\"num\">" + K.n(d.jobs.length) + " / " + K.n(d.max_jobs) + "</span></span>" +
+            '<span class="cv-wh">' + K.ic("flame") + "گرم کردن امروز <span class=\"num\">" + K.n(d.warm.left) + " / " + K.n(d.warm.daily) + "</span></span></div>";
+          d.jobs.forEach(function (j, i) { html += jobCard(d, j, i); });
+          if (d.jobs.length < d.max_jobs) html += emptyCard(d);
+          else if (d.max_jobs === 1) html += '<p class="note">با اشتراک طلایی می‌تونی 2 جفت همزمان توی غار داشته باشی.</p>';
 
           if (d.eggs.length) {
-            // the count is a badge: «(3)» in an RTL heading came out as «( 3 )»
-            html += '<div class="h2">' + K.ic("egg") + 'تخم‌های در حال رشد<span class="br-count num">' + K.n(d.eggs.length) + '</span></div><div class="panel br-eggs">' + d.eggs.map(function (e, i) {
-              return '<div class="br-egg' + (e.ready ? " ready" : "") + '"><span class="br-eggic">' + K.ic(e.ready ? "hatch" : "egg") + '</span><div class="br-eggmid"><b>تخم <span class="num">' + K.n(i + 1) + "</span></b>" +
-                (e.ready ? '<span class="sm t-good">آماده‌ی سر باز کردنه!</span>' : '<span class="sm"><span class="timer" data-left="' + (e.left + 1) + '"></span></span>' + bar(e.left, e.total, "gold")) + "</div>" +
-                (e.ready ? '<button class="btn good sm" data-act="hatch" data-id="' + e.id + '">' + K.ic("hatch") + "سر باز کن</button>"
-                  : '<button class="btn sm" data-act="egg-rush" data-id="' + e.id + '" data-price="' + e.finish_price + '">' + K.ic("bolt") + 'فوری<span class="cost t-diamond">' + K.ic("diamond") + K.n(e.finish_price) + "</span></button>") + "</div>";
-            }).join("") + '</div><p class="note">چی توی تخم‌هاست؟ تا سر باز نکنن هیچ‌کس نمی‌دونه.</p>';
+            html += '<div class="h2">' + K.ic("egg") + 'لونه‌ها<span class="br-count num">' + K.n(d.eggs.length) + '</span></div><div class="cv-nests">' +
+              d.eggs.map(nestTile).join("") + '</div><p class="note">چی توی تخم‌هاست؟ تا نشکنیشون هیچ‌کس نمی‌دونه. هر تخم یه کم خاکه‌ی فلز هم از پوسته‌اش می‌ده.</p>';
           }
           html += '<button class="btn ghost block mt" data-act="guide">' + K.ic("doc") + "راهنمای کامل غار</button>";
           root.innerHTML = html;
-          // a countdown reached zero: the buttons that speed it up are gone at once (nothing left to pay for)
-          // and the server is asked what is ready now
           live(root, "cave", function (el) {
-            var card = el.closest(".br-job, .br-egg");
-            if (card) Array.prototype.forEach.call(card.querySelectorAll('[data-act="rush"],[data-act="egg-rush"],[data-act="cancel"]'), function (b) { b.disabled = true; });
-            if (refreshing) return;
-            refreshing = true;
-            K.after(1200, function () {
-              K.api.get("breed/cave/").then(function (f) { refreshing = false; if (ctx.alive()) apply(f); }, function () { refreshing = false; });
-            });
+            if (!el.closest(".cv-warm")) {
+              var card = el.closest(".cv-job, .cv-nt");
+              if (card) Array.prototype.forEach.call(card.querySelectorAll('[data-act="rush"],[data-act="egg-rush"],[data-act="cancel"],[data-act="warm"]'), function (b) { b.disabled = true; });
+            }
+            refresh();
           });
         }
         function apply(f) { d = f; draw(); }
@@ -317,17 +425,37 @@
 
         K.on(root, "guide", function () { guideSheet(d.rules); });
         K.on(root, "new", function () { K.go("br_pair", { cave: d, at: Date.now() }); });
+        K.on(root, "warm", function (el) {
+          var id = el.dataset.id;
+          K.api.post("breed/cave/warm/", { job: +id }, el).then(function (r) {
+            K.haptic("ok"); K.sfx("collect");
+            if (!ctx.alive()) return;
+            apply(r);
+            var sc = root.querySelector('.cv-job[data-job="' + id + '"] .cv-scene');
+            if (sc) { sc.classList.add("warmed"); setTimeout(function () { sc.classList.remove("warmed"); }, 1700); }
+            K.toast("غار گرم شد! " + (r.rules.warm_minutes / 60) + " ساعت زودتر تخم می‌ذارن.");
+          }).catch(noop);
+        });
         K.on(root, "lay", function (el) {
           K.api.post("breed/cave/lay/", { job: +el.dataset.id }, el).then(function (r) {
-            K.invalidate("profile/creatures/"); K.haptic("ok"); K.toast("تخم گذاشته شد! والدها آزاد شدن."); if (ctx.alive()) apply(r);
+            K.invalidate("profile/creatures/"); K.haptic("ok"); K.sfx("collect"); K.toast("تخم رفت توی لونه! والدها آزاد شدن."); if (ctx.alive()) apply(r);
           }).catch(noop);
         });
         K.on(root, "hatch", function (el) {
           K.api.post("breed/cave/hatch/", { egg: +el.dataset.id }, el).then(function (r) {
             K.invalidate("profile/creatures/");
             if (ctx.alive() && r.cave) apply(r.cave);
-            return reveal({ title: "تخم سر باز کرد!", creature: r.child, button: "عالیه",
-              text: (r.top_reached ? "به بالاترین رده‌ی ممکنِ این جفت رسید!" : "این‌بار نایابیِ پایین‌تری دراومد.") + " والدین: " + r.parents.join(" و ") });
+            return crack(r).then(function () {
+              var lines = [];
+              if (r.pity_used) lines.push("شمارنده‌ی شانس پر بود و این تخم حتماً " + K.rarLabel(r.top) + " درومد!");
+              else lines.push(r.top_reached ? "به بالاترین رده‌ی ممکنِ این جفت رسید!" : "این‌بار نایابیِ پایین‌تری دراومد.");
+              if (r.pity_left === 0 && !r.top_reached) lines.push("شمارنده‌ی شانس پر شد: تخم بعدیِ " + K.rarLabel(r.top) + " حتماً " + K.rarLabel(r.top) + " درمیاد.");
+              else if (r.pity_left != null && !r.top_reached) lines.push("شمارنده‌ی شانس: " + r.pity_left + " بار دیگه تا " + K.rarLabel(r.top) + "ِ تضمینی.");
+              lines.push("والدین: " + r.parents.join(" و "));
+              return reveal({ title: r.pity_used ? "شانس تضمینی!" : r.top_reached ? "شانس آوردی!" : "تخم شکست!", creature: r.child, button: "عالیه",
+                text: lines.join(" "),
+                chips: r.shell_dust ? [K.ic("mdust") + '<span style="color:var(--text)">' + K.n(r.shell_dust) + " خاکه‌ی فلز</span>"] : [] });
+            });
           }).catch(noop);
         });
         function rush(el, path, body, what, done) {
@@ -342,7 +470,7 @@
           });
         }
         K.on(root, "rush", function (el) { rush(el, "breed/cave/finish/", { job: +el.dataset.id }, "فوری‌کردن جفت‌گیری", "همین الان تخم گذاشته می‌شه و والدها آزاد می‌شن."); });
-        K.on(root, "egg-rush", function (el) { rush(el, "breed/cave/egg_finish/", { egg: +el.dataset.id }, "فوری‌کردن تخم", "همین الان آماده‌ی سر باز کردن می‌شه."); });
+        K.on(root, "egg-rush", function (el) { rush(el, "breed/cave/egg_finish/", { egg: +el.dataset.id }, "فوری‌کردن تخم", "همین الان آماده‌ی شکستن می‌شه."); });
         K.on(root, "cancel", function (el) {
           K.confirm({ title: "لغو جفت‌گیری", danger: true, ok: "آره، لغو کن", cancel: "انصراف", text: "هر دو هیولا آزاد می‌شن ولی دی‌ان‌ایای که خرج کردی برنمی‌گرده. مطمئنی؟" }).then(function (yes) {
             if (!yes) return;
@@ -375,9 +503,10 @@
           if (!info.certain) info.children.forEach(function (ch) {
             if (ch.halved) notes.push("اگه نوزاد «" + K.esc(ch.name) + "» (" + K.esc(K.elLabel(ch.element)) + ") باشه، شانس " + K.esc(K.rarLabel(info.top)) + " می‌شه " + pct(ch.top_pct) + ".");
           });
+          if (info.pity && info.pity.sure) notes.push("شمارنده‌ی شانس پره: تخم بعدیِ " + K.esc(K.rarLabel(info.pity.rarity)) + " حتماً " + K.esc(K.rarLabel(info.pity.rarity)) + " درمیاد!");
           if (info.luck_pct > 0 && !info.certain) notes.push("هفته‌ی غار خوش‌شانس: اگه تخم همین هفته باز بشه " + pct(info.luck_pct) + " شانسِ بیشتر برای رده‌ی بالا داره.");
           notes.push("نژاد نوزاد تصادفیه: یکی از دو والد. رده هیچ‌وقت از والدین بالاتر نمی‌ره.");
-          h += '<div class="br-notes">' + notes.map(function (n) { return "<p>" + n + "</p>"; }).join("") + "</div></div>";
+          h += '<div class="br-notes">' + notes.map(function (n) { return "<p>" + n + "</p>"; }).join("") + "</div></div>" + pityHtml(info.pity);
           h += '<div class="panel kv mt"><div><span>' + K.ic("heart") + " زمان جفت‌گیری</span><span>" + K.dur(info.mating_seconds) + "</span></div>" +
             "<div><span>" + K.ic("egg") + " زمان رشد تخم</span><span>" + K.dur(info.hatch_seconds) + "</span></div>" +
             "<div><span>" + K.ic("dna") + ' هزینه</span><span class="' + (info.enough ? "t-dna" : "t-bad") + '">' + K.n(info.dna) + " دی‌ان‌ای</span></div>" +

@@ -201,6 +201,8 @@ def _lay_egg_from(user: User, job: BreedingJob) -> Egg:
     r = offspring_rarities(parent_a, parent_b)
     egg = Egg.objects.create(
         owner=user,
+        from_cave=True,
+        same_rarity=parent_a.rarity == parent_b.rarity and r["top"] != r["fallback"],
         base_rarity=r["top"],           # the TOP attainable rarity (never exceeded)
         upgrade_chance=r["p_top"],      # P(hit the top); otherwise → fallback_rarity
         fallback_rarity=r["fallback"],  # what it becomes on a miss (the lower parent, or one tier down)
@@ -269,10 +271,24 @@ def hatch(user: User, egg_id: int) -> tuple[Creature, dict]:
         name, element = egg.parent_b_name, egg.parent_b_element
     from game import events
 
+    # «شمارنده‌ی شانس»: per rarity, same-rarity eggs only (see CAVE_PITY_MISSES)
+    user = User.objects.select_for_update().get(id=user.id)
+    pity = dict(user.cave_pity or {})
+    key = egg.base_rarity
+    pity_used = egg.same_rarity and int(pity.get(key, 0)) >= constants.CAVE_PITY_MISSES
     top_chance = constants.cave_top_chance_for_element(egg.upgrade_chance, element)
-    hit_top = random.random() < min(0.95, top_chance + events.cave_top_bonus())  # «هفته‌ی غار خوش‌شانس»
+    hit_top = pity_used or random.random() < min(0.95, top_chance + events.cave_top_bonus())  # «هفته‌ی غار خوش‌شانس»
     fallback = egg.fallback_rarity or constants.prev_rarity(egg.base_rarity)
     rarity = egg.base_rarity if hit_top else fallback
+    if egg.same_rarity:
+        pity[key] = 0 if hit_top else int(pity.get(key, 0)) + 1
+        user.cave_pity = pity
+        user.save(update_fields=["cave_pity"])
+    shell = constants.CAVE_SHELL_DUST.get(rarity, 0) if egg.from_cave else 0
+    if shell:
+        from game import forge_mats
+
+        forge_mats.add(user, metal_dust=shell, source="cave")
     level = egg.inherit_level
     # canonical base stats keyed on rarity+level, so a hatchling matches every other
     # creature of the same rarity and level (no lineage-based divergence)
@@ -302,7 +318,72 @@ def hatch(user: User, egg_id: int) -> tuple[Creature, dict]:
         "hit_top": hit_top,
         "level": level,
         "parents": parents,
+        "pity_used": bool(pity_used),
+        # misses still needed before a sure hit at this rarity (None: the egg doesn't count)
+        "pity_left": (constants.CAVE_PITY_MISSES - pity[key]) if egg.same_rarity else None,
+        "shell_dust": shell,
     }
+
+
+# ══════════════════ «گرم کن» and «شمارنده‌ی شانس» ══════════════════
+def warm_status(user: User) -> dict:
+    """{used, left, wait, minutes}: today's «گرم کن» taps and seconds until the next one."""
+    from game.daily import get_daily_count
+
+    used = get_daily_count(user, "cave_warm")
+    wait = 0
+    if user.cave_warm_at is not None:
+        nxt = user.cave_warm_at + datetime.timedelta(minutes=constants.CAVE_WARM_COOLDOWN_MINUTES)
+        wait = max(0, int((nxt - timezone.now()).total_seconds()))
+    return {"used": used, "left": max(0, constants.CAVE_WARM_DAILY - used), "daily": constants.CAVE_WARM_DAILY,
+            "wait": wait, "minutes": constants.CAVE_WARM_MINUTES}
+
+
+@transaction.atomic
+def warm(user: User, job_id: int) -> BreedingJob:
+    """«گرم کن»: take CAVE_WARM_MINUTES off a running mating — free, CAVE_WARM_DAILY a day,
+    one every CAVE_WARM_COOLDOWN_MINUTES (per player, whichever pair)."""
+    from game.daily import record_action
+
+    user = User.objects.select_for_update().get(id=user.id)
+    job = BreedingJob.objects.select_for_update().filter(id=job_id, owner=user).first()
+    if job is None:
+        raise GameError("این جفت توی غار نیست.")
+    if ready(job):
+        raise GameError("جفت‌گیری تموم شده؛ تخم رو بردار.")
+    st = warm_status(user)
+    if st["left"] <= 0:
+        raise GameError(f"امروز {constants.CAVE_WARM_DAILY} بار غار رو گرم کردی. فردا دوباره!")
+    if st["wait"] > 0:
+        mins = (st["wait"] + 59) // 60
+        h, m = divmod(mins, 60)
+        when = f"{h} ساعت و {m} دقیقه" if h and m else f"{h} ساعت" if h else f"{m} دقیقه"
+        raise GameError(f"غار هنوز گرمه! {when} دیگه دوباره گرمش کن.")
+    now = timezone.now()
+    job.finishes_at = max(now, job.finishes_at - datetime.timedelta(minutes=constants.CAVE_WARM_MINUTES))
+    job.save(update_fields=["finishes_at"])
+    user.cave_warm_at = now
+    user.save(update_fields=["cave_warm_at"])
+    record_action(user, "cave_warm")
+    return job
+
+
+def pity_count(user: User, rarity: str) -> int:
+    """Same-rarity misses in a row at `rarity` (0..CAVE_PITY_MISSES)."""
+    return min(constants.CAVE_PITY_MISSES, int((user.cave_pity or {}).get(rarity, 0)))
+
+
+def pair_pity(user: User, parent_a: Creature, parent_b: Creature) -> dict | None:
+    """The pity meter for a pair, or None when the pair doesn't count (mixed rarities,
+    or a pair that can't miss)."""
+    if parent_a.rarity != parent_b.rarity:
+        return None
+    r = offspring_rarities(parent_a, parent_b)
+    if r["top"] == r["fallback"]:
+        return None
+    n = pity_count(user, r["top"])
+    return {"rarity": r["top"], "count": n, "need": constants.CAVE_PITY_MISSES,
+            "sure": n >= constants.CAVE_PITY_MISSES}
 
 
 def cave_finish_price(job: BreedingJob) -> int:

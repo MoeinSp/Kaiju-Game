@@ -1554,6 +1554,19 @@ def diamond_finish_cost(remaining_seconds: float) -> int:
 # building upgrade. Applies ONLY to the cave/egg finish, never building upgrades.
 CAVE_FINISH_MULTIPLIER = 4
 
+# ── cave extras (owner 2026-12-11) ──
+# «گرم کن»: a free tap that takes an hour off a running mating; one tap every 2 hours,
+# 3 a day per player (across all of their pairs).
+CAVE_WARM_MINUTES = 60
+CAVE_WARM_COOLDOWN_MINUTES = 120
+CAVE_WARM_DAILY = 3
+# «شمارنده‌ی شانس»: same-rarity parents that miss the top rarity this many times in a row
+# get the next egg of THAT rarity at the top for sure. Counted per rarity and only for
+# same-rarity pairs, so cheap pairs can never charge a mythic guarantee.
+CAVE_PITY_MISSES = 3
+# «پوسته‌ی تخم»: metal dust from every cave egg, by the newborn's rarity
+CAVE_SHELL_DUST = {"common": 30, "rare": 60, "epic": 120, "legendary": 200, "mythic": 350}
+
 # ── Daily prize wheel: one free spin/day (capped via ENERGY_CAPS below), a
 # weighted table of small prizes across every resource plus speed-up cards. ─────
 WHEEL_DAILY_LIMIT = 1

@@ -217,6 +217,10 @@ def _cave_rules(user=None) -> dict:
         "dna": [{"a": a, "b": b, "dna": constants.cave_dna_cost(a, b, hall)} for a, b in combos],
         "gems_per_hour": constants.DIAMOND_FINISH_PER_HOUR * constants.CAVE_FINISH_MULTIPLIER,
         "luck_pct": _pct(events.cave_top_bonus()),
+        "warm_minutes": constants.CAVE_WARM_MINUTES, "warm_daily": constants.CAVE_WARM_DAILY,
+        "warm_gap": constants.CAVE_WARM_COOLDOWN_MINUTES,
+        "pity_misses": constants.CAVE_PITY_MISSES,
+        "shell": [{"rarity": r, "dust": constants.CAVE_SHELL_DUST[r]} for r in ro],
     }
 
 
@@ -227,7 +231,7 @@ def _cave_state(user) -> dict:
     jobs = breeding.active_jobs(user)
     eggs = breeding.active_eggs(user)
     free = breeding.parent_candidates(user)
-    user.refresh_from_db(fields=["diamonds", "dna_fragments"])
+    user.refresh_from_db(fields=["diamonds", "dna_fragments", "cave_pity", "cave_warm_at"])
     return {
         "built": is_built(user, breeding.BREEDING_BUILDING),
         "lab_label": clean(constants.BUILDING_LABELS[breeding.BREEDING_BUILDING]),
@@ -237,12 +241,16 @@ def _cave_state(user) -> dict:
             "ready": breeding.ready(j), "left": breeding.seconds_left(j),
             "total": max(1, int((j.finishes_at - j.started_at).total_seconds())),
             "finish_price": breeding.cave_finish_price(j),
+            "pity": breeding.pair_pity(user, j.parent_a, j.parent_b),
         } for j in jobs],
         "eggs": [{
             "id": e.id, "ready": breeding.egg_ready(e), "left": breeding.egg_seconds_left(e),
             "total": max(1, int((e.finishes_at - e.started_at).total_seconds())),
             "finish_price": breeding.egg_finish_price(e),
+            # a same-rarity egg whose rarity has used up its misses: this one is a sure hit
+            "sure": e.same_rarity and breeding.pity_count(user, e.base_rarity) >= constants.CAVE_PITY_MISSES,
         } for e in eggs],
+        "warm": breeding.warm_status(user),
         "free_ids": [c.id for c in free], "free_count": len(free),
         "diamonds": user.diamonds, "dna": user.dna_fragments,
         "img": asset_img(_cave_image()),
@@ -329,6 +337,7 @@ def cave_preview(request, user):
         "mating_seconds": info["mating_minutes"] * 60, "hatch_seconds": info["hatch_minutes"] * 60,
         "dna": info["dna"], "have_dna": user.dna_fragments, "enough": user.dna_fragments >= info["dna"],
         "problem": problem,
+        "pity": breeding.pair_pity(user, parent_a, parent_b),
     }
 
 
@@ -357,7 +366,15 @@ def cave_hatch(request, user, data):
         "child": creature_list(user, [child])[0],
         "hit_top": bool(info["hit_top"]), "top": info["base_rarity"], "top_reached": info["rarity"] == info["base_rarity"],
         "parents": list(info["parents"]),
+        "pity_used": info["pity_used"], "pity_left": info["pity_left"], "shell_dust": info["shell_dust"],
     }
+
+
+@endpoint("POST")
+def cave_warm(request, user, data):
+    _gate(user, "breeding")
+    breeding.warm(user, need_int(data, "job"))
+    return _cave_state(user)
 
 
 @endpoint("POST")
@@ -393,5 +410,6 @@ routes = [
     ("cave/finish/", cave_finish),
     ("cave/egg_finish/", egg_finish),
     ("cave/cancel/", cave_cancel),
+    ("cave/warm/", cave_warm),
     ("badge/", badge),
 ]

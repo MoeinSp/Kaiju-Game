@@ -130,6 +130,7 @@ MAT_SOURCE_LABELS = {
     "alliance_war": "جعبه جنگ اتحاد",
     "daily": "جایزه‌ی روزانه",
     "fortune": "فال هیولا",
+    "cave": "پوسته‌ی تخم غار",
     "other": "سایر",
 }
 

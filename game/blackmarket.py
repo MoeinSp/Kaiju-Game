@@ -526,6 +526,7 @@ def _deliver_auction_item(user: User, auction: BlackMarketAuction) -> None:
         mins = max(0, p.get("minutes", 0))
         Egg.objects.create(
             owner=user,
+            from_cave=False,
             base_rarity=rarity,
             upgrade_chance=1.0,
             fallback_rarity=rarity,

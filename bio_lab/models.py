@@ -189,6 +189,10 @@ class User(models.Model):
     onboarding_completed = models.BooleanField(default=False)
     # diamond-box guarantee (game/lootbox.py): opens in a row WITHOUT the box's target rarity, per tier
     box_pity = models.JSONField(default=dict, blank=True)
+    # cave «شمارنده‌ی شانس» (game/breeding.py): same-rarity eggs in a row that missed the top
+    # rarity, per rarity — the CAVE_PITY_MISSES+1-th one is a sure hit
+    cave_pity = models.JSONField(default=dict, blank=True)
+    cave_warm_at = models.DateTimeField(null=True, blank=True)  # last «گرم کن» (cooldown)
     # Mini App coach marks («راهنما») already shown — server-side, so a Telegram client that
     # wipes the web view's localStorage on every launch doesn't show them again
     coach_seen = models.JSONField(default=list, blank=True)
@@ -1396,6 +1400,10 @@ class Egg(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
     finishes_at = models.DateTimeField()
     notified = models.BooleanField(default=False)  # "egg ready to hatch" DM sent
+    # laid in the cave (black-market eggs are not): gives the hatch «پوسته‌ی تخم» dust
+    from_cave = models.BooleanField(default=True)
+    # both parents had the same rarity (and the egg can miss): counts for the cave pity
+    same_rarity = models.BooleanField(default=False)
 
     class Meta:
         ordering = ("finishes_at",)

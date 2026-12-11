@@ -12,6 +12,8 @@ re-renders into whichever state applies, so a player can leave and come back
 without the bot needing to remember where they were.
 """
 
+import asyncio
+
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
@@ -20,7 +22,7 @@ from bot.utils import alert_text
 from bio_lab.models import Creature
 from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, back_btn, back_only_keyboard, btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import _lock_group_personal_panel, run_db, safe_edit_message_text, send_screen
 from game import breeding, constants
 from game.buildings import is_built
 from game.creature import GameError
@@ -28,6 +30,8 @@ from game.emoji import get_emoji
 from game.media import get_cave_image_path, get_creature_image_path
 
 _AWAIT_KEY = "breeding_parent_a"
+# the colour of the light leaking from a cracking egg — the newborn's rarity, one beat early
+_GLOW = {"common": "⚪ سفید", "rare": "🔵 آبی", "epic": "🟣 بنفش", "legendary": "🟡 طلایی", "mythic": "🔴 سرخ"}
 
 
 def _format_remaining(seconds: float) -> str:
@@ -54,6 +58,7 @@ def _panel_sync(tg_user):
             "ready": breeding.ready(j),
             "seconds_left": breeding.seconds_left(j),
             "finish_price": breeding.cave_finish_price(j),
+            "pity": breeding.pair_pity(user, j.parent_a, j.parent_b),
         }
         for j in jobs
     ]
@@ -69,10 +74,12 @@ def _panel_sync(tg_user):
                 "ready": breeding.egg_ready(e),
                 "seconds_left": breeding.egg_seconds_left(e),
                 "finish_price": breeding.egg_finish_price(e),
+                "sure": e.same_rarity and breeding.pity_count(user, e.base_rarity) >= constants.CAVE_PITY_MISSES,
             }
             for e in eggs
         ],
         "free_count": len(breeding.parent_candidates(user)),
+        "warm": breeding.warm_status(user),
     }
 
 
@@ -176,6 +183,15 @@ def _parent_b_render(parent_a, candidates: list, filt: str = "all", page: int = 
     return text, InlineKeyboardMarkup(rows)
 
 
+def _pity_line(p: dict) -> str:
+    """«شمارنده‌ی شانس» of a same-rarity pair: ●●○ and what it means."""
+    label = constants.RARITY_LABELS[p["rarity"]]
+    pips = "●" * p["count"] + "○" * (p["need"] - p["count"])
+    if p["sure"]:
+        return f"🌟 <b>شمارنده‌ی شانس پره:</b> تخم بعدیِ {label} تضمینیه!"
+    return f"🎯 شمارنده‌ی شانس {label}: {pips} <i>(پر که بشه، بعدی تضمینیه)</i>"
+
+
 def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
     hall = constants.BUILDING_LABELS[breeding.BREEDING_BUILDING]
 
@@ -203,11 +219,24 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
             job_num = f" #{idx}" if max_jobs > 1 or len(jobs) > 1 else ""
             lines.append(f"💞 <b>جفت‌گیری در غار{job_num}</b>")
             lines.append(f"<blockquote>والد اول: <b>{j['parent_a_name']}</b>\nوالد دوم: <b>{j['parent_b_name']}</b></blockquote>")
+            if j.get("pity"):
+                lines.append(_pity_line(j["pity"]))
             if j["ready"]:
                 lines.append("✅ <b>جفت‌گیری تموم شد!</b> بزن تا تخم بذارن و آزاد شن.\n")
                 rows.append([btn(f"تخم بذار{job_num}", emoji_key="btn_hatch", style=CONFIRM, callback_data=f"brd_lay:{j['id']}")])
             else:
-                lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(j['seconds_left'])}</code>\n")
+                lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(j['seconds_left'])}</code>")
+                w = view["warm"]
+                if w["left"] <= 0:
+                    lines.append(f"🔥 گرم کردن امروز تموم شد (<code>{w['daily']}</code> از <code>{w['daily']}</code>)\n")
+                elif w["wait"] > 0:
+                    lines.append(f"🔥 غار هنوز گرمه؛ <code>{_format_remaining(w['wait'])}</code> دیگه دوباره گرمش کن "
+                                 f"(امروز <code>{w['left']}</code> بار دیگه)\n")
+                else:
+                    lines.append(f"🔥 گرمش کن تا <code>{w['minutes'] // 60}</code> ساعت زودتر تخم بذارن · رایگان "
+                                 f"(امروز <code>{w['left']}</code> بار دیگه)\n")
+                    rows.append([btn(f"گرم کن{job_num} · {w['minutes'] // 60} ساعت کمتر", emoji_key="btn_cave_warm",
+                                     style=CONFIRM, callback_data=f"brd_warm:{j['id']}")])
                 rows.append(
                     [
                         btn(f"فوری‌کن{job_num} ({j['finish_price']} الماس)", emoji_key="btn_instant", style=PRIMARY, callback_data=f"brd_cave_finish_ask:{j['id']}"),
@@ -235,14 +264,15 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
         lines.append(f"{get_emoji('egg')} <b>تخم‌های در حال رشد (<code>{len(eggs)}</code>):</b>")
         for i, e in enumerate(eggs, 1):
             if e["ready"]:
-                lines.append(f"🐣 تخم <code>#{i}</code> — <b>آماده‌ی سر باز کردنه!</b>")
-                rows.append([btn(f"سر باز کن تخم #{i}", emoji_key="btn_hatch", style=CONFIRM, callback_data=f"brd_hatch:{e['id']}")])
+                sure = " · 🌟 <b>تضمینی!</b>" if e.get("sure") else ""
+                lines.append(f"🐣 تخم <code>#{i}</code> — <b>آماده‌ی شکستنه!</b>{sure}")
+                rows.append([btn(f"بشکن تخم #{i}", emoji_key="btn_hatch", style=CONFIRM, callback_data=f"brd_hatch:{e['id']}")])
             else:
                 lines.append(f"🥚 تخم <code>#{i}</code> — ⏱ <code>{_format_remaining(e['seconds_left'])}</code>")
                 rows.append(
                     [btn(f"فوری {i} · {e['finish_price']} الماس", emoji_key="btn_instant", style=PRIMARY, callback_data=f"brd_egg_finish_ask:{e['id']}")]
                 )
-        lines.append("\n<i>چی توی تخم‌هاست؟ تا سر باز نکنن هیچ‌کس نمی‌دونه.</i>")
+        lines.append("\n<i>چی توی تخم‌هاست؟ تا نشکنیشون هیچ‌کس نمی‌دونه. هر تخم یه کم خاکه‌ی فلز هم از پوسته‌اش می‌ده.</i>")
 
     lines.append(f"\n{get_emoji('diamond')} موجودی الماس: <code>{view['user'].diamonds:,}</code>")
     rows.append([btn("راهنمای کامل غار", emoji_key="btn_help", style=NAV, callback_data="brd_guide")])
@@ -252,53 +282,62 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
 
 def _cave_guide_text() -> str:
     """A short, formatted rundown of the cave — shown from the «راهنمای کامل غار»
-    button on the cave home screen. Numbers stay Latin (Western) digits throughout."""
-    ro = constants.RARITY_ORDER
+    button on the cave home screen. Every number comes from constants (English digits)."""
     lo = constants.CAVE_MATING_HOURS_BY_RARITY_SUM[0]
     hi = constants.CAVE_MATING_HOURS_BY_RARITY_SUM[8]
     gem_rate = constants.DIAMOND_FINISH_PER_HOUR * constants.CAVE_FINISH_MULTIPLIER
+    lab = constants.RARITY_LABELS
     div = "━━━━━━━━━━━━━━━━━━━━"
-    dna_lines = "\n".join([
-        f"▫️ اساطیری + اساطیری: <code>5,000</code> دی‌ان‌ای",
-        f"▫️ اساطیری + افسانه‌ای: <code>3,000</code> دی‌ان‌ای",
-        f"▫️ افسانه‌ای + افسانه‌ای: <code>2,000</code> دی‌ان‌ای",
-        f"▫️ افسانه‌ای + حماسی: <code>1,400</code> دی‌ان‌ای",
-        f"▫️ حماسی + حماسی: <code>800</code> دی‌ان‌ای",
-        f"▫️ حماسی + کمیاب: <code>500</code> دی‌ان‌ای",
-        f"▫️ کمیاب + کمیاب: <code>300</code> دی‌ان‌ای",
-        f"▫️ کمیاب + عادی: <code>200</code> دی‌ان‌ای",
-        f"▫️ عادی + عادی: <code>100</code> دی‌ان‌ای",
-    ])
+    pairs = sorted(constants.BREEDING_DNA_COST_BY_PAIR.items(), key=lambda kv: -kv[1])
+    dna_lines = "\n".join(
+        f"▫️ {lab[a]} + {lab[b]}: <code>{cost:,}</code> دی‌ان‌ای" for (a, b), cost in pairs
+    )
+    shell = "، ".join(f"{lab[r]} <code>{d}</code>" for r, d in constants.CAVE_SHELL_DUST.items())
+    warm_h = constants.CAVE_WARM_MINUTES // 60
+    gap_h = constants.CAVE_WARM_COOLDOWN_MINUTES // 60
     return "\n".join([
         "📖 <b>راهنمای غار هیولا</b>",
         div,
         "🥚 <b>فرایند جفت‌گیری</b>",
-        "<blockquote>دو هیولای آزاد رو انتخاب می‌کنی؛ جفت‌گیری انجام می‌شه (والدین بعد از تخم‌گذاری آزاد می‌شن) و یک تخم جدید به دست می‌آد که پس از رشد مشخص، باز خواهد شد.</blockquote>",
+        "<blockquote>دو هیولای آزاد رو انتخاب می‌کنی؛ جفت‌گیری انجام می‌شه (والدین بعد از تخم‌گذاری آزاد می‌شن) و یک تخم جدید به دست میاد که بعد از رشد، می‌شکنیش.</blockquote>",
         "",
         "🎲 <b>فرمول رده‌ی تخم</b>",
-        "<blockquote>رده‌ی نوزاد هرگز بالاتر از والدین نخواهد رفت:\n"
-        "▫️ والدین هم‌رده: <code>۶۰٪</code> همان رده / <code>۴۰٪</code> یک رده پایین‌تر\n"
+        "<blockquote>رده‌ی نوزاد هیچ‌وقت بالاتر از والدین نمی‌ره:\n"
+        "▫️ والدین هم‌رده: <code>60%</code> همان رده / <code>40%</code> یک رده پایین‌تر\n"
         "▫️ والدین متفاوت‌رده: شانس رده‌ی بالاتر به فاصله‌ی دو والد بستگی داره — "
-        "۱ رده فاصله <code>۲۵٪</code>، ۲ رده <code>۱۵٪</code>، ۳ رده <code>۱۰٪</code>، ۴ رده <code>۶٪</code>؛ "
-        "در غیر این صورت رده‌ی پایین‌تر.\n"
-        "▫️ نوزاد کریستال یا پلاسما: شانس رده‌ی بالاتر <b>نصف</b> می‌شه (مثلاً <code>۶۰٪</code> ← <code>۳۰٪</code>).\n"
-        "▫️ نژاد نوزاد: ۵۰/۵۰ به صورت تصادفی نژاد یکی از والدین منتقل می‌شود.</blockquote>",
+        "1 رده فاصله <code>25%</code>، 2 رده <code>15%</code>، 3 رده <code>10%</code>، 4 رده <code>6%</code>؛ "
+        "وگرنه رده‌ی پایین‌تر.\n"
+        "▫️ نوزاد کریستال یا پلاسما: شانس رده‌ی بالاتر <b>نصف</b> می‌شه (مثلاً <code>60%</code> ← <code>30%</code>).\n"
+        "▫️ نژاد نوزاد: 50/50 نژاد یکی از والدین.</blockquote>",
+        "",
+        "🎯 <b>شمارنده‌ی شانس</b>",
+        "<blockquote>▫️ فقط برای والدین هم‌رده: هر بار تخم رده‌ی بالا درنیاد، شمارنده‌ی همون رده یکی پر می‌شه.\n"
+        f"▫️ وقتی <code>{constants.CAVE_PITY_MISSES}</code> بار پشت‌هم درنیومد، تخم بعدیِ همون رده <b>حتماً</b> رده‌ی بالا درمیاد.\n"
+        "▫️ هر رده شمارنده‌ی خودش رو داره.</blockquote>",
         "",
         "⏱ <b>زمان‌بندی و محدودیت‌ها</b>",
         f"<blockquote>▫️ مدت جفت‌گیری: <code>{lo}</code> تا <code>{hi}</code> ساعت (بسته به نایابی)\n"
-        "▫️ ظرفیت: ۱ جفت همزمان (با اشتراک طلایی ۲ جفت همزمان)\n"
-        "▫️ مدت رشد تخم: <code>۱۰ دقیقه</code> تا <code>۱ ساعت</code></blockquote>",
+        "▫️ ظرفیت: 1 جفت همزمان (با اشتراک طلایی 2 جفت)\n"
+        "▫️ مدت رشد تخم: <code>10 دقیقه</code> تا <code>1 ساعت</code></blockquote>",
+        "",
+        "🔥 <b>گرم کردن غار</b>",
+        f"<blockquote>▫️ هر بار <code>{warm_h}</code> ساعت از زمان جفت‌گیری کم می‌کنه و رایگانه.\n"
+        f"▫️ روزی <code>{constants.CAVE_WARM_DAILY}</code> بار، با <code>{gap_h}</code> ساعت فاصله بین هر دو بار.</blockquote>",
         "",
         "🧬 <b>هزینه دی‌ان‌ای</b> <i>(بر اساس ترکیب نایابی والدین)</i>",
         f"<blockquote>{dna_lines}</blockquote>",
         "",
-        "💎 <b>تسریع زمان (فوری‌سازی)</b>",
-        f"<blockquote>▫️ نرخ پایه: حدود <code>{gem_rate} الماس</code> به ازای هر ساعت.\n"
-        "هرچه زمان باقی‌مانده کمتر باشد، هزینه‌ی الماس کاهش می‌یابد.</blockquote>",
+        "💎 <b>فوری‌کردن</b>",
+        f"<blockquote>▫️ نرخ پایه: حدود <code>{gem_rate}</code> الماس برای هر ساعت.\n"
+        "هرچی زمان کمتری مونده باشه، ارزون‌تر حساب می‌شه.</blockquote>",
+        "",
+        "⚙️ <b>پوسته‌ی تخم</b>",
+        f"<blockquote>هر تخمی که بشکنه خاکه‌ی فلز هم می‌ده: {shell}</blockquote>",
         "",
         "🐣 <b>مشخصات نوزاد</b>",
         "<blockquote>▫️ سطح اولیه: <code>سطح 1</code> و <code>1⭐</code>\n"
-        "▫️ نوزاد هیچ قابلیتی را به ارث نمی‌برد و رشد آن از صفر خواهد بود.</blockquote>",
+        "▫️ نوزاد هیچ قابلیتی به ارث نمی‌بره و رشدش از صفره.\n"
+        "▫️ لغو جفت‌گیری دی‌ان‌ای رو برنمی‌گردونه.</blockquote>",
         div,
     ])
 
@@ -307,6 +346,17 @@ async def breeding_guide_callback(update: Update, context: ContextTypes.DEFAULT_
     query = update.callback_query
     await query.answer()
     keyboard = InlineKeyboardMarkup([[back_btn("menu:breeding", "بازگشت به غار")]])
+    msg = query.message
+    if msg is not None and getattr(msg, "photo", None):
+        # the cave panel is a photo and a caption stops at 1024 chars — the guide is ~2K, so it
+        # goes out as a plain text message instead (the back button brings the photo panel back)
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        sent = await msg.chat.send_message(_cave_guide_text(), parse_mode="HTML", reply_markup=keyboard)
+        _lock_group_personal_panel(update, sent, reply_markup=keyboard, callback_data=query.data)
+        return
     await safe_edit_message_text(query, _cave_guide_text(), parse_mode="HTML", reply_markup=keyboard)
 
 
@@ -575,27 +625,66 @@ async def breeding_hatch_callback(update: Update, context: ContextTypes.DEFAULT_
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    await query.answer("🐣 تخم سر باز کرد!")
-    upgrade_note = (
-        "\n✨ <b>به سقف رده رسید!</b>" if info["hit_top"]
-        else "\n<i>این‌بار نایابیِ پایین‌تری دراومد.</i>"
-    )
+    await query.answer("🥚 تخم داره تکون می‌خوره…")
+    # «لحظه‌ی شکستن تخم»: the creature is already rolled and saved; the caption cracks the egg in
+    # three beats (no buttons meanwhile, so nothing can be double-tapped), then the reveal
+    label = constants.RARITY_LABELS[child.rarity]
+    for beat in (
+        "🥚 <b>تخم داره تکون می‌خوره…</b>",
+        "🐣 <b>ترک برداشت!</b>\n<i>یه چیزی داره از توش بیرون میاد…</i>",
+        f"🐣💥 <b>داره می‌شکنه!</b>\nیه نور {_GLOW.get(child.rarity, '✨')} از ترک‌ها بیرون می‌زنه…",
+    ):
+        await safe_edit_message_text(query, beat, parse_mode="HTML")
+        await asyncio.sleep(1.1)
+
+    if info.get("pity_used"):
+        head, note = "🌟 <b>شانس تضمینی!</b>", f"\n🎯 شمارنده‌ی شانس پر بود و این تخم حتماً {label} درومد!"
+    elif info["rarity"] == info["base_rarity"]:
+        head, note = "✨ <b>شانس آوردی!</b>", "\n✨ <b>به بالاترین رده‌ی ممکنِ این جفت رسید!</b>"
+    else:
+        head, note = "🐣 <b>تخم شکست!</b>", "\n<i>این‌بار نایابیِ پایین‌تری دراومد.</i>"
+        top = constants.RARITY_LABELS[info["base_rarity"]]
+        if info.get("pity_left") == 0:
+            note += f"\n🌟 شمارنده‌ی شانس پر شد: تخم بعدیِ {top} تضمینیه!"
+        elif info.get("pity_left") is not None:
+            note += f"\n🎯 شمارنده‌ی شانس: <code>{info['pity_left']}</code> بار دیگه تا {top}ِ تضمینی."
+    shell = f"\n⚙️ پوسته‌ی تخم: <code>{info['shell_dust']}</code> خاکه‌ی فلز" if info.get("shell_dust") else ""
     text, keyboard = _panel_render(view)
     photo = get_creature_image_path(child)
     await safe_edit_message_text(
         query,
-        f"🐣 <b>تخم سر باز کرد!</b>\n"
+        f"{head}\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"🦖 نام: <b>{child.name}</b>\n"
-        f"✨ نایابی: <b>{constants.RARITY_LABELS[child.rarity]}</b>\n"
+        f"✨ نایابی: <b>{label}</b>\n"
         f"📦 سطح: <code>{child.level}</code>"
-        f"{upgrade_note}\n\n"
+        f"{note}{shell}\n\n"
         f"<i>والدین: {info['parents'][0]} و {info['parents'][1]}</i>\n\n"
         "━━━━━━━━━━━━━━━━━━━━\n" + text,
         photo=photo,
         parse_mode="HTML",
         reply_markup=keyboard,
     )
+
+
+def _warm_sync(tg_user, job_id):
+    user, _ = get_or_create_user(tg_user)
+    breeding.warm(user, job_id)
+    return _panel_sync(tg_user)
+
+
+async def breeding_warm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«گرم کن»: an hour off the running mating (free, 3 a day, 2 h apart)."""
+    query = update.callback_query
+    job_id = int(query.data.split(":")[1])
+    try:
+        view = await run_db(_warm_sync, update.effective_user, job_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer(f"🔥 غار گرم شد! {constants.CAVE_WARM_MINUTES // 60} ساعت زودتر تخم می‌ذارن.")
+    text, keyboard = _panel_render(view)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 async def breeding_cave_finish_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -761,6 +850,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(breeding_start_callback, pattern=r"^brd_go:"))
     application.add_handler(CallbackQueryHandler(breeding_lay_callback, pattern=r"^brd_lay(:.*)?$"))
     application.add_handler(CallbackQueryHandler(breeding_hatch_callback, pattern=r"^brd_hatch:"))
+    application.add_handler(CallbackQueryHandler(breeding_warm_callback, pattern=r"^brd_warm:\d+$"))
     application.add_handler(CallbackQueryHandler(breeding_cave_finish_ask_callback, pattern=r"^brd_cave_finish_ask(:.*)?$"))
     application.add_handler(CallbackQueryHandler(breeding_cave_finish_callback, pattern=r"^brd_cave_finish(:.*)?$"))
     application.add_handler(CallbackQueryHandler(breeding_egg_finish_ask_callback, pattern=r"^brd_egg_finish_ask:"))
