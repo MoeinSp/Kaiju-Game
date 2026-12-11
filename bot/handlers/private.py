@@ -6683,25 +6683,47 @@ def _story_claim_sync(tg_user):
     return user, res
 
 
+# the light leaking from the first egg's cracks — the newborn's element, one beat early
+_FIRST_GLOW = {"fire": "🔥 آتشین", "water": "💧 آبی", "earth": "🪨 قهوه‌ای", "electric": "⚡ زرد", "crystal": "🔮 بنفش", "plasma": "⚛️ سرخابی"}
+
+
 async def onboarding_hatch_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    import asyncio
+
+    from bot.handlers import tour
+
     query = update.callback_query
-    await query.answer("🥚 تخم کایجو در حال باز شدن...")
+    await query.answer("🥚 تخم داره تکون می‌خوره…")
     user, creature, equipped_items = await run_db(_onboarding_hatch_sync, update.effective_user)
+    # «اولین تخم» (owner 2026-12-11): the same three-beat crack as the cave, in the newborn's
+    # element colour; no buttons meanwhile, so a second tap has nothing to press
+    for beat in (
+        "🥚 <b>تخم داره تکون می‌خوره…</b>\n<i>یه چیزی اون تو بیدار شده!</i>",
+        "🐣 <b>ترک برداشت!</b>\n<i>صدای خِرخِر از توی تخم میاد…</i>",
+        f"🐣💥 <b>داره می‌شکنه!</b>\nیه نور {_FIRST_GLOW.get(creature.element, '✨ درخشان')} از ترک‌ها بیرون می‌زنه…",
+    ):
+        await safe_edit_message_text(query, beat, parse_mode="HTML")
+        await asyncio.sleep(1.1)
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)
     stats = effective_stats(creature, equipped_items)
+    app_btn = tour.app_button("ادامه توی مینی‌اپ (تصویری‌تر)", style=CONFIRM)
     text = (
-        f"🎉 <b>کایجوی شما با موفقیت متولد شد!</b>\n\n"
+        f"🎉 <b>اولین کایجوت به دنیا اومد!</b>\n\n"
         f"<blockquote>نام: <b>{creature.name}</b> | عنصر: {constants.element_label(creature.element)}\n"
         f"❤️ سلامت: <code>{stats['hp']:,}</code> | ⚔️ قدرت: <code>{stats['atk']:,}</code>\n"
         f"🛡 دفاع: <code>{stats['def']:,}</code> | ⚡ سرعت: <code>{stats['spd']:,}</code></blockquote>\n\n"
-        f"<blockquote>این موجود برای رشد به تغذیه و تجربه نبرد نیاز دارد.\n"
-        f"یک هیولای وحشی ضعیف در جنگل تاریک شناسایی شده است! برای اولین نبرد آماده‌ای؟ 👇</blockquote>"
+        f"<blockquote>یه هیولای وحشی ضعیف توی جنگل تاریک پیدا شده! برای اولین نبرد آماده‌ای؟ 👇</blockquote>"
+        + (
+            "\n\n📱 <b>پیشنهاد:</b> بازی توی <b>مینی‌اپ</b> خیلی قشنگ‌تر و راحت‌تره؛ نبردها رو زنده می‌بینی، "
+            "همه‌ی جایزه‌ها با یه لمس جمع می‌شن و یه مسیر یادگیری قدم‌به‌قدم داره. همون حساب، همون کایجو."
+            if app_btn else ""
+        )
     )
-    keyboard = InlineKeyboardMarkup([
-        [btn("اولین شکار", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]
-    ])
-    await send_screen(update, text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
+    rows = [[btn("اولین شکار", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]]
+    if app_btn:
+        rows.append([app_btn])
+    await send_screen(update, text, photo=photo_path, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 
 
 @transaction.atomic

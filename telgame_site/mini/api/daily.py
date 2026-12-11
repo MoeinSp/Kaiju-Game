@@ -303,6 +303,30 @@ def story_state(request, user):
     return {"quest": quest_dict(story.get_active_quest(user))}
 
 
+@endpoint()
+def story_path(request, user):
+    """«مسیر یادگیری» of the guide (owner 2026-12-11): every story step by chapter — done,
+    the current one (with its live progress) or still ahead — so a newcomer sees the whole road."""
+    from game import story
+
+    step = getattr(user, "story_step", 0)
+    current = story.get_active_quest(user)
+    en = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")   # the owner's rule: English digits on screen
+    chapters: list[dict] = []
+    for i, q in enumerate(story.STORY_QUESTS):
+        if not chapters or chapters[-1]["n"] != q["chapter"]:
+            name = clean(q["chapter_name"])
+            chapters.append({"n": q["chapter"], "name": name.split(":", 1)[-1].strip().translate(en), "steps": []})
+        cb = q["cta_callback"]
+        row = {"title": clean(q["title"]).translate(en), "desc": clean(q["desc"]).translate(en),
+               "state": "done" if i < step else "now" if i == step else "next",
+               "cta": cb[5:] if cb.startswith("menu:") else None, "reward": _story_reward(q["reward"])}
+        if i == step and current:
+            row.update({"cur": min(current["cur"], current["target"]), "target": current["target"], "ready": bool(current["is_done"])})
+        chapters[-1]["steps"].append(row)
+    return {"chapters": chapters, "step": min(step, len(story.STORY_QUESTS)), "total": len(story.STORY_QUESTS)}
+
+
 @endpoint("POST")
 def story_claim(request, user, data):
     from game import story
@@ -365,6 +389,7 @@ routes = [
     ("missions/", missions),
     ("missions/box/", mission_box),
     ("story/", story_state),
+    ("story/path/", story_path),
     ("story/claim/", story_claim),
     ("wheel/", wheel_state),
     ("wheel/spin/", wheel_spin),

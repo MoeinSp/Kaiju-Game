@@ -189,7 +189,44 @@
   /* opened from the bot's «آموزش در مینی‌اپ» (?go=tour): links run right after the app opened on
      the home tab, before the lobby's first draw — the flag alone makes that draw replay the tour */
   K.onLink.push(function (go) { if (go === "tour") K.tourAgain = true; });
+  /* «اولین ورود» (owner 2026-12-11): a newcomer's first Mini App visit starts with a moment — their
+     kaiju waits as a dark shape in a glass capsule; one tap and light bursts in its element colour,
+     the colours flood in, the name appears and three lines say why the app is the better way to play.
+     «بزن بریم» hands over to the lobby tour. Shown while the tour is unseen (it saves the seen key). */
+  function welcome(a) {
+    return new Promise(function (resolve) {
+      var ov = document.createElement("div"), woke = false;
+      ov.className = "hello " + (a.rarity || "") + "";
+      ov.style.setProperty("--elc", "var(--" + (a.element || "accent") + ")");
+      var sparks = ""; for (var i = 0; i < 16; i++) sparks += '<i style="--x:' + (Math.random() * 100).toFixed(0) + "%;--d:" + (4 + Math.random() * 4).toFixed(1) + "s;--w:-" + (Math.random() * 6).toFixed(1) + 's"></i>';
+      ov.innerHTML = '<div class="hl-bg" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')"></div><div class="hl-rays"></div><div class="hl-sparks">' + sparks + "</div>" +
+        '<div class="hl-top"><small>به مینی‌اپ Kaiju Legends خوش اومدی</small><b class="hl-q">یه چیزی توی کپسول منتظرته…</b></div>' +
+        '<button class="hl-cap" aria-label="بیدارش کن"><span class="hl-glass"></span><img src="' + K.esc(K.sized(a.img, "m")) + '" alt=""><span class="hl-flash"></span></button>' +
+        '<div class="hl-tap">' + K.ic("spark") + "بزن تا بیدارش کنی</div>" +
+        '<div class="hl-after"><div class="hl-name">' + K.esc(a.name) + "</div>" +
+        '<div class="hl-tags">' + (K.rarTag ? K.rarTag(a.rarity) : "") + (K.elTag ? K.elTag(a.element) : "") + "</div>" +
+        '<div class="hl-lines"><p>' + K.ic("swords") + "<span><b>نبردها رو زنده ببین</b>ضربه‌ها، قدرت‌ها و جایزه‌ها جلوی چشمت</span></p>" +
+        "<p>" + K.ic("gift") + "<span><b>همه‌ی جایزه‌ها با یه لمس</b>معدن‌ها، گردونه و جعبه‌ها همه یه‌جا</span></p>" +
+        "<p>" + K.ic("target") + "<span><b>همیشه بدونی چیکار کنی</b>هدف بعدی و مسیر یادگیری همیشه جلوته</span></p></div>" +
+        '<button class="btn gold lg block hl-go">' + K.ic("play") + "بزن بریم!</button><small class=\"hl-same\">همون حساب ربات؛ هر کاری اینجا بکنی اونجا هم هست.</small></div>";
+      document.body.appendChild(ov);
+      requestAnimationFrame(function () { ov.classList.add("on"); });
+      function wake() {
+        if (woke) return; woke = true;
+        K.haptic("ok"); K.sfx("levelup");
+        ov.classList.add("woke");
+        ov.querySelector(".hl-q").textContent = "اولین کایجوت بیدار شد!";
+      }
+      ov.querySelector(".hl-cap").onclick = wake;
+      ov.querySelector(".hl-tap").onclick = wake;
+      ov.querySelector(".hl-go").onclick = function () {
+        K.haptic(); ov.classList.add("out");
+        setTimeout(function () { ov.remove(); resolve(); }, 320);
+      };
+    });
+  }
   /* «آموزش قدم‌به‌قدم» of the lobby (owner 2026-12-04) — once per player, on the server. */
+  var welcomed = false;   // once per app load: a re-draw of the lobby must not bring it back
   function homeTour(root, again) {
     var q = function (s) { return root.querySelector(s) || document.querySelector(s); };
     var sides = root.querySelectorAll(".lb-side");
@@ -203,7 +240,7 @@
       { el: q(".lb-modes"), title: "نوع نبرد", text: "شکار برای طلا و دی‌ان‌ای و تجربه، آرنا برای کاپ و جنگ با بازیکن‌ها، سیاه‌چال برای غنیمت‌های بزرگ." },
       { el: q(".lb-fight"), title: "نبرد!", text: "با این دکمه نبرد حالتی که انتخاب کردی شروع می‌شه. بیشترین طلا و تجربه‌ی اول بازی از شکاره." },
       { el: document.querySelector("nav.tabs"), title: "بقیه‌ی بازی", text: "هیولاها: ارتقا، تجهیزات و کلکسیون. نبرد: همه‌ی میدان‌ها. پایگاه: ساختمان‌ها و معدن‌ها. بیشتر: فروشگاه، مأموریت‌ها، لیگ و تنظیمات." },
-      { title: "آماده‌ای!", text: "هدف بعدی رو دنبال کن و هر روز جایزه‌هات رو بگیر. هر وقت خواستی از «بیشتر ← تنظیمات ← آموزش» دوباره این آموزش رو ببین." },
+      { title: "آماده‌ای!", text: "هدف بعدی رو دنبال کن و هر روز جایزه‌هات رو بگیر. توی «بیشتر ← راهنما» یه «مسیر یادگیری» هست که قدم‌به‌قدم کل بازی رو نشونت می‌ده و سر هر قدم جایزه می‌ده." },
     ];
     steps.alsoSeen = ["lb_goal", "lb_collect"];   // the tour already showed what these hints say
     return K.tour(steps, again ? null : "tour_home");
@@ -310,6 +347,11 @@
           if (!ctx.alive()) return;
           // first visit (or «آموزش» in settings): the step-by-step tour; afterwards the single hints
           var again = K.tourAgain; K.tourAgain = false;
+          if (K.tour && !K.tourSeen("tour_home") && me0.active && me0.active.img && !welcomed) {
+            welcomed = true;
+            welcome(me0.active).then(function () { if (ctx.alive()) setTimeout(function () { homeTour(root, again); }, 250); });
+            return;
+          }
           if (K.tour && (again || !K.tourSeen("tour_home")) && homeTour(root, again)) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");

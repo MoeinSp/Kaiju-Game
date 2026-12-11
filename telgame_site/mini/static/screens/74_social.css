@@ -50,3 +50,43 @@
 .so-switch.on i { inset-inline-start: 25px; background: var(--good); box-shadow: 0 0 10px rgba(53,212,138,.5); }
 .so-off { opacity: .5; }
 .so-labname { font-size: 18px; font-weight: 700; margin: 0 0 12px; overflow-wrap: anywhere; }
+
+/* «مسیر یادگیری» (owner 2026-12-11) */
+.lp { margin-top: 12px; padding: 14px; border-radius: 18px; background: radial-gradient(120% 70% at 100% 0, rgba(255,200,87,.12), transparent 60%), var(--surface); border: 1px solid rgba(255,200,87,.25); }
+.lp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lp-head b { display: block; font-size: 16px; } .lp-head small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.lp-hic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; color: #2a1a00; background: linear-gradient(135deg, #ffd87a, #ffb43b); box-shadow: 0 6px 16px rgba(255,180,59,.3); }
+.lp-hic svg { width: 22px; height: 22px; }
+.lp-n { font-size: 15px; font-weight: 800; color: var(--gold); }
+.lp-road { position: relative; margin-top: 12px; }
+.lp-road::before { content: ""; position: absolute; top: 18px; bottom: 18px; right: 21px; width: 2px; background: linear-gradient(var(--gold), rgba(255,200,87,.15)); }
+.lp-ch { position: relative; }
+.lp-chh { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 2px; border: 0; background: none; color: inherit; text-align: right; }
+.lp-chh small { display: block; font-size: 11px; color: var(--muted); } .lp-chh b { display: block; font-size: 14.5px; }
+.lp-node { position: relative; z-index: 1; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface-2); border: 2px solid var(--line-2); color: var(--muted); }
+.lp-node svg { width: 20px; height: 20px; }
+.lp-ch.done .lp-node { background: rgba(53,212,138,.15); border-color: var(--good); color: var(--good); }
+.lp-ch.now .lp-node { background: linear-gradient(135deg, #ffd87a, #ffb43b); border-color: #ffe3a1; color: #2a1a00; box-shadow: 0 0 0 5px rgba(255,200,87,.15), 0 0 18px rgba(255,200,87,.45); animation: lp-pulse 2s ease-in-out infinite; }
+@keyframes lp-pulse { 50% { box-shadow: 0 0 0 9px rgba(255,200,87,.05), 0 0 24px rgba(255,200,87,.6); } }
+.lp-ch.next .lp-chh { opacity: .55; }
+.lp-pips { display: flex; gap: 3px; } .lp-pips i { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); }
+.lp-pips i.done { background: var(--good); } .lp-pips i.now { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+.lp-chh .chev { color: var(--faint, var(--muted)); transition: transform .2s; } .lp-chh .chev svg { width: 16px; height: 16px; }
+.lp-ch.open .lp-chh .chev { transform: rotate(-90deg); }
+.lp-steps { display: none; padding: 2px 54px 8px 0; }
+.lp-ch.open .lp-steps { display: block; animation: lp-in .25s ease-out; }
+@keyframes lp-in { from { opacity: 0; transform: translateY(-4px); } }
+.lp-st { position: relative; display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; margin-bottom: 6px; border-radius: 12px; background: var(--bg-2); }
+.lp-st b { display: block; font-size: 13.5px; } .lp-st small { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.65; }
+.lp-dot { width: 18px; height: 18px; flex: none; margin-top: 2px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--line-2); }
+.lp-dot svg { width: 11px; height: 11px; }
+.lp-st.done { opacity: .7; } .lp-st.done .lp-dot { background: var(--good); border-color: var(--good); color: #062; }
+.lp-st.done b { text-decoration: line-through; text-decoration-color: rgba(255,255,255,.3); }
+.lp-st.now { background: linear-gradient(135deg, rgba(255,200,87,.14), rgba(255,200,87,.04)); border: 1px solid rgba(255,200,87,.45); }
+.lp-st.now .lp-dot { border-color: var(--gold); background: radial-gradient(circle, var(--gold) 0 4px, transparent 5px); }
+.lp-st.next b { color: var(--muted); }
+.lp-st > .btn { flex: none; align-self: center; }
+.lp-prog { display: flex; align-items: center; gap: 8px; margin-top: 6px; } .lp-prog .progress { flex: 1; height: 6px; } .lp-prog .num { font-size: 11.5px; font-weight: 700; }
+.lp-rw { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: 11.5px; } .lp-rw > svg { width: 13px; height: 13px; color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .lp-ch.now .lp-node { animation: none; } }

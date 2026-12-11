@@ -72,7 +72,8 @@ def _steps() -> list[tuple[str, str, str]]:
         ("collection", "📱 مینی‌اپ",
          "دکمه‌ی <b>«مینی‌اپ بازی»</b> همه‌ی بازی رو با صفحه‌های تصویری باز می‌کنه — همون حساب، همون هیولاها. "
          "هر جا راحت‌تری بازی کن؛ هر کاری اینجا بکنی اونجا هم هست.\n\n"
-         "<blockquote>اعلان‌ها (پر شدن انرژی، حمله به پایگاهت، آماده شدن جایزه‌ها) هم توی همین چت میان.</blockquote>"),
+         "<blockquote>توی «راهنما»ی مینی‌اپ یه <b>مسیر یادگیری</b> تصویری هست: قدم‌به‌قدم کل بازی رو نشونت می‌ده و "
+         "سر هر قدم جایزه می‌گیری. اعلان‌ها هم توی همین چت میان.</blockquote>"),
         ("guide", "🚀 آماده‌ای!",
          "خلاصه‌ش این شد:\n"
          "<blockquote>1️⃣ دکمه‌ی <b>«قدم بعدی»</b> رو دنبال کن\n"
@@ -94,6 +95,19 @@ def app_tour_button(label: str = "آموزش در مینی‌اپ"):
     if not origin:
         return None
     return btn(label, emoji_key="btn_collection", style=PRIMARY, web_app=WebAppInfo(url=f"{origin}/app/?go=tour"))
+
+
+def app_button(label: str = "ادامه توی مینی‌اپ", style=PRIMARY):
+    """A plain «open the Mini App» button (its home: a newcomer gets the «اولین ورود» moment and the
+    lobby tour there). Private chats only; None without a Mini App host."""
+    from telegram import WebAppInfo
+
+    from bot.handlers.miniapp import base_url
+
+    origin = base_url()
+    if not origin:
+        return None
+    return btn(label, emoji_key="btn_collection", style=style, web_app=WebAppInfo(url=f"{origin}/app/"))
 
 
 def _has_creature_sync(tg_user) -> bool:
@@ -156,6 +170,10 @@ def step_screen(i: int, header: str = "") -> tuple[str, str | None, InlineKeyboa
         if i > 0:
             nav.append(btn("قبلی", emoji_key="btn_back", style=BACK, callback_data=f"tour:{i - 1}"))
         rows.append(nav)
+        if i == 0:
+            app_btn = app_button("آموزش تصویری توی مینی‌اپ (پیشنهادی)")
+            if app_btn:
+                rows.append([app_btn])
         rows.append([btn("رد کردن آموزش", emoji_key="btn_cancel", style=NAV, callback_data="tour:skip")])
     else:
         rows.append([btn("شروع بازی", emoji_key="btn_hunt", style=PRIMARY, callback_data="tour:done")])

@@ -446,15 +446,62 @@
   function topicTint(t) { return TOPIC_TINT[t.kind] || "var(--accent)"; }
   function norm(s) { return String(s || "").toLowerCase().replace(/[‌ً-ْ]/g, "").replace(/ي/g, "ی").replace(/ك/g, "ک"); }
 
+  /* «مسیر یادگیری» (owner 2026-12-11): the story steps as a road, chapter by chapter — done ones ticked,
+     the current one glowing with its progress and «برو», the rest waiting. The chapter in play is open;
+     the others open on a tap. Learning the game = walking this road. */
+  var CH_ICON = { 1: "egg", 2: "building", 3: "calcheck", 4: "swords", 5: "shield", 6: "bolt", 7: "map", 8: "crown" };
+  function pathHtml(p) {
+    var done = Math.min(p.step, p.total), pct = p.total ? done / p.total : 1;
+    var h = '<div class="lp"><div class="lp-head"><span class="lp-hic">' + K.ic("map") + '</span><span class="grow"><b>مسیر یادگیری</b>' +
+      "<small>" + (done >= p.total ? "همه‌ی قدم‌ها رو رفتی؛ حالا یه فرمانده‌ی کاملی!" : "قدم‌به‌قدم کل بازی رو یاد بگیر و سر هر قدم جایزه بگیر") + "</small></span>" +
+      '<span class="lp-n num">' + K.n(done) + "/" + K.n(p.total) + "</span></div>" + K.bar(pct, "gold", "thick") + '<div class="lp-road">';
+    p.chapters.forEach(function (ch) {
+      var n = ch.steps.length, d = ch.steps.filter(function (x) { return x.state === "done"; }).length;
+      var now = ch.steps.some(function (x) { return x.state === "now"; }), all = d === n;
+      var cls = all ? "done" : now ? "now open" : d ? "" : "next";
+      h += '<div class="lp-ch ' + cls + '"><button class="lp-chh" data-act="lp-ch"><span class="lp-node">' + K.ic(all ? "check" : CH_ICON[ch.n] || "flag") + "</span>" +
+        '<span class="grow"><small>فصل ' + K.n(ch.n) + "</small><b>" + K.esc(ch.name) + "</b></span>" +
+        '<span class="lp-pips">' + ch.steps.map(function (x) { return '<i class="' + x.state + '"></i>'; }).join("") + "</span>" +
+        '<span class="chev">' + K.ic("chevron") + '</span></button><div class="lp-steps">' +
+        ch.steps.map(function (x) {
+          var body = '<span class="lp-dot">' + (x.state === "done" ? K.ic("check") : "") + '</span><span class="grow"><b>' + K.esc(x.title) + "</b><small>" + K.esc(x.desc) + "</small>";
+          if (x.state === "now") {
+            if (x.target > 1) body += '<span class="lp-prog">' + K.bar(x.cur / x.target, "gold") + '<span class="num">' + K.n(x.cur) + "/" + K.n(x.target) + "</span></span>";
+            body += '<span class="lp-rw">' + K.ic("gift") + (K.dy ? K.dy.rewardLine(x.reward) : K.amounts(x.reward)) + "</span>";
+          }
+          body += "</span>";
+          if (x.state === "now") body += x.ready ? '<button class="btn gold sm" data-act="lp-claim">' + K.ic("gift") + "جایزه</button>"
+            : x.cta ? '<button class="btn primary sm" data-act="lp-go" data-go="' + K.esc(x.cta) + '">برو' + K.ic("chevron") + "</button>" : "";
+          return '<div class="lp-st ' + x.state + '">' + body + "</div>";
+        }).join("") + "</div></div>";
+    });
+    return h + "</div></div>";
+  }
+
   K.screen("so_guide", {
     title: "راهنما", tab: "more",
     render: function (root, params, ctx) {
       return K.api.cached("social/guide/").then(function (d) {
         root.innerHTML = banner(d.banner, "راهنمای بازی", '<span class="sm" style="color:#c5cee2">' + K.n(d.topics.length) + " موضوع</span>") +
-          (K.tour ? '<button class="btn primary block mt" data-act="tour">' + K.ic("info") + "آموزش قدم‌به‌قدم</button>" : "") +
+          '<div id="so-path"></div>' +
+          (K.tour ? '<button class="btn block mt" data-act="tour">' + K.ic("info") + "آموزش صفحه‌ی اصلی (نور روی هر بخش)</button>" : "") +
           '<div class="search mt">' + K.ic("search") + '<input id="so-q" placeholder="جستجو توی راهنما" value="' + K.esc(guideQ) + '" autocomplete="off"></div><div id="so-glist"></div>';
         var list = root.querySelector("#so-glist"), q = root.querySelector("#so-q"), seq = 0, timer = null;
         K.on(root, "tour", function () { K.tourAgain = true; K.go("home"); });
+        var pathBox = root.querySelector("#so-path");
+        function loadPath() {
+          return K.api.get("daily/story/path/").then(function (p) { if (ctx.alive()) pathBox.innerHTML = pathHtml(p); }, function () {});
+        }
+        loadPath();
+        K.on(root, "lp-ch", function (el) { K.haptic(); el.parentNode.classList.toggle("open"); });
+        K.on(root, "lp-go", function (el) { if (K.dy) K.dy.go(el.dataset.go); });
+        K.on(root, "lp-claim", function (el) {
+          K.api.post("daily/story/claim/", {}, el).then(function (r) {
+            K.haptic("ok"); K.sfx("levelup"); K.invalidate("profile/creatures/");
+            K.toast("«" + r.title + "» تموم شد! جایزه‌ت رسید.");
+            loadPath();
+          }).catch(function () {});
+        });
         function row(t, hit) {
           return '<button data-topic="' + K.esc(t.id) + '"><span class="ic" style="color:' + topicTint(t) + '">' + K.ic(topicIcon(t)) + '</span><span class="t">' + K.esc(t.title) + "<small>" + K.esc(hit || t.blurb) + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
         }
