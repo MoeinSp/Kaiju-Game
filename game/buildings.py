@@ -164,7 +164,10 @@ def production_rate(building: Building, bonus: float | None = None) -> float:
         return 0.0
     if bonus is None:
         bonus = _worker_bonus(building)
-    return cfg["rate_per_hour"] * building.level * (1 + bonus)
+    rate = cfg["rate_per_hour"] * building.level * (1 + bonus)
+    from game import alchemy_buffs
+
+    return rate * alchemy_buffs.mult(building.owner, "mine_prod")
 
 
 def storage_cap(building: Building, bonus: float | None = None) -> int:

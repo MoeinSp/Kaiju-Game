@@ -141,6 +141,7 @@ MAT_SOURCE_LABELS = {
     "spit_win": "تف‌بازی",
     "offer": "افر خرید",
     "blackmarket": "بازار سیاه",
+    "alchemy": "کیمیاگری",
     "other": "سایر",
 }
 

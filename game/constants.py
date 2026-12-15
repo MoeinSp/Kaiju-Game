@@ -804,7 +804,8 @@ BIOCRATE_TIERS = {
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
         "equip_chance": 0.50,
-        "side_prizes": {"coins": 62, "dna": 30, "dust": 5, "ticket": 3},
+        # alchemy_t*: «کیمیاگری» tickets (game/alchemy.py) — ~2% overall t3 on basic
+        "side_prizes": {"coins": 60, "dna": 28, "dust": 5, "ticket": 3, "alchemy_t3": 4},
         "dust": (1, 3),   # per gold the cheap box must not out-dust the big ones
     },
     "rare": {
@@ -815,7 +816,10 @@ BIOCRATE_TIERS = {
         # gear skews NAYAB: common is rare here, rare dominates
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
         "equip_chance": 0.45,
-        "side_prizes": {"coins": 62, "dna": 28.5, "dust": 6, "ticket": 3, "shards": 0.5},
+        "side_prizes": {
+            "coins": 58, "dna": 26, "dust": 6, "ticket": 3, "shards": 0.5,
+            "alchemy_t3": 7, "alchemy_t6": 2,
+        },
         "dust": (5, 15),
     },
     "epic": {
@@ -826,7 +830,10 @@ BIOCRATE_TIERS = {
         # gear skews HAMASI: common almost never, epic dominates
         "equip_weights": {"common": 3, "rare": 20, "epic": 50, "legendary": 20, "mythic": 7},
         "equip_chance": 0.40,
-        "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
+        "side_prizes": {
+            "coins": 55, "dna": 24, "dust": 7, "ticket": 3, "shards": 1,
+            "alchemy_t3": 7, "alchemy_t6": 3.5, "alchemy_t10": 1,
+        },
         "dust": (10, 25),
     },
     # owner 2026-12-04: 5x the epic box, and its prizes 10-20% better ON TOP of the price:
@@ -838,7 +845,10 @@ BIOCRATE_TIERS = {
         "weights": {"common": 36, "rare": 46.8, "epic": 10.4, "legendary": 4.8, "mythic": 2.0},
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
         "equip_chance": 0.38,
-        "side_prizes": {"coins": 62, "dna": 27, "dust": 7, "ticket": 3, "shards": 1},
+        "side_prizes": {
+            "coins": 52, "dna": 22, "dust": 7, "ticket": 3, "shards": 1,
+            "alchemy_t3": 6, "alchemy_t6": 5, "alchemy_t10": 2.5,
+        },
         "gold_range": (0.8, 2.6),
         "dna_range": (0.25, 0.65),
         "dust": (60, 150),

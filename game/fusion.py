@@ -189,14 +189,20 @@ def fuse(user: User, parent_a: Creature, parent_b: Creature) -> tuple[Creature, 
     # random tier upgrade) — that's what makes the same-name+same-rarity pyramid work
     rarity = parent_a.rarity
     cost = constants.fusion_cost(parent_a.star_level, rarity)
+    from game import alchemy_buffs
+
+    free_fuse = alchemy_buffs.consume_charge(user, "fusion_free")
+    if free_fuse:
+        cost = 0
     if user.coins < cost:
         raise InsufficientGoldError(
             f"طلا کافی نداری! فیوژن این جفت <b>{cost:,}</b> طلا می‌خواد (الان {user.coins:,} داری).",
             need=cost, have=user.coins,
         )
 
-    user.coins -= cost
-    user.save(update_fields=["coins"])
+    if cost:
+        user.coins -= cost
+        user.save(update_fields=["coins"])
 
     star_level = parent_a.star_level + 1  # both parents share a star, verified above
 

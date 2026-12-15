@@ -1,0 +1,327 @@
+"""«کیمیاگری» — player UI replacing the black-market hub slot."""
+
+from __future__ import annotations
+
+from telegram import InlineKeyboardMarkup, Update
+from telegram.ext import CallbackQueryHandler, ContextTypes
+
+from bio_lab.repository import get_or_create_user
+from bot.buttons import CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, btn
+from bot.utils import run_db, safe_edit_message_text, send_screen
+from game import alchemy as alch
+from game.creature import GameError
+from game.emoji import get_emoji
+
+_SIZE_KEY = "alchemy_size"
+_PICKS_KEY = "alchemy_picks"  # list[{"kind","id"}]
+_TAB_KEY = "alchemy_tab"  # creature | equipment
+_PAGE_KEY = "alchemy_page"
+_PAGE = 8
+
+BAND_LABEL = {
+    "D": "D · معمولی",
+    "C": "C · خوب",
+    "B": "B · کمیاب",
+    "A": "A · ارزشمند",
+    "S": "S · ویژه",
+    "SS": "SS · افسانه‌ای",
+}
+
+
+def _picks(context) -> list[dict]:
+    raw = context.user_data.get(_PICKS_KEY)
+    if not isinstance(raw, list):
+        raw = []
+        context.user_data[_PICKS_KEY] = raw
+    return raw
+
+
+def _pick_set(context) -> set[tuple[str, int]]:
+    return {(p["kind"], int(p["id"])) for p in _picks(context)}
+
+
+def _home_sync(tg_user):
+    user, _ = get_or_create_user(tg_user)
+    from game import alchemy_buffs
+
+    return {
+        "tickets": alch.ticket_balance(user),
+        "dna": int(user.dna_fragments or 0),
+        "buffs": alchemy_buffs.snapshot(user),
+    }
+
+
+def _home_text(data: dict) -> str:
+    t = data["tickets"]
+    lines = [
+        f"⚗ <b>کیمیاگری</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "هیولا و تجهیز آزاد رو قربانی کن؛ امتیاز می‌گیری و جایزه‌ی شانسی می‌بری.",
+        f"🧬 دی‌ان‌ای: <code>{data['dna']:,}</code>",
+        "",
+        f"🎟 ۳تایی: <code>{t[3]}</code> / <code>{alch.TICKET_CAP[3]}</code>",
+        f"🎟 ۶تایی: <code>{t[6]}</code> / <code>{alch.TICKET_CAP[6]}</code>",
+        f"🎟 ۱۰تایی: <code>{t[10]}</code> / <code>{alch.TICKET_CAP[10]}</code>",
+        "",
+        "<i>بلیط از جعبه‌های ژنتیکی می‌آد. سقف امتیاز: ۳→۵۵ · ۶→۸۰ · ۱۰→۱۰۰</i>",
+    ]
+    if data["buffs"]:
+        lines.append("")
+        lines.append("<b>بوست‌های فعال:</b>")
+        for b in data["buffs"]:
+            extra = f" · {b['charges']} بار" if b["charges"] else ""
+            lines.append(f"• {b['label']}{extra}")
+    return "\n".join(lines)
+
+
+def _home_kb(data: dict) -> InlineKeyboardMarkup:
+    t = data["tickets"]
+    rows = []
+    for size in alch.TICKET_SIZES:
+        label = f"{alch.TICKET_LABEL[size]} ({t[size]})"
+        style = PRIMARY if t[size] > 0 else NAV
+        rows.append([btn(label, emoji_key="btn_alchemy", style=style, callback_data=f"alch:start:{size}")])
+    rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def alchemy_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop(_PICKS_KEY, None)
+    context.user_data.pop(_SIZE_KEY, None)
+    data = await run_db(_home_sync, update.effective_user)
+    await send_screen(update, _home_text(data), parse_mode="HTML", reply_markup=_home_kb(data))
+
+
+def _picker_sync(tg_user, tab: str):
+    user, _ = get_or_create_user(tg_user)
+    if tab == "equipment":
+        items = alch.candidates_equipment(user)
+    else:
+        items = alch.candidates_creatures(user)
+    return user, items, alch.ticket_balance(user), int(user.dna_fragments or 0)
+
+
+def _picker_text(size: int, tab: str, items, picks: list[dict], page: int, dna: int) -> str:
+    selected = _pick_set_from(picks)
+    need = size
+    have = len(picks)
+    raw = sum(
+        next((i.raw_score for i in items if i.kind == k and i.obj_id == oid), 0.0)
+        for k, oid in selected
+    )
+    # Also score picks not on this page/tab via stored detail — recompute roughly from picks only
+    # Prefer live scores from full candidate lists when available.
+    score_est = alch.normalize_score(raw, size) if have else 0.0
+    cost_est = alch.dna_cost(score_est, size) if have else alch.dna_cost(0, size)
+    lines = [
+        f"⚗ <b>کیمیاگری — {alch.TICKET_LABEL[size]}</b>",
+        f"انتخاب: <code>{have}</code> / <code>{need}</code>",
+        f"امتیاز تقریبی این تب: <code>{score_est:.2f}</code> / <code>{alch.TICKET_SCORE_CAP[size]:.0f}</code>",
+        f"🧬 هزینه تقریبی: <code>{cost_est:,}</code> (موجودی <code>{dna:,}</code>)",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "<i>روی هر آیتم بزن تا انتخاب بشه. امتیاز کنار اسمش نوشته شده.</i>",
+    ]
+    if not items:
+        lines.append("")
+        lines.append("<i>چیزی برای قربانی توی این تب نیست (فعال/مشغول/پوشیده رد می‌شن).</i>")
+    return "\n".join(lines)
+
+
+def _pick_set_from(picks: list[dict]) -> set[tuple[str, int]]:
+    return {(p["kind"], int(p["id"])) for p in picks}
+
+
+def _picker_kb(size: int, tab: str, items, picks: list[dict], page: int) -> InlineKeyboardMarkup:
+    selected = _pick_set_from(picks)
+    pages = max(1, (len(items) + _PAGE - 1) // _PAGE)
+    page = max(0, min(page, pages - 1))
+    chunk = items[page * _PAGE:(page + 1) * _PAGE]
+    rows = [[
+        btn("هیولا", emoji_key="btn_collection", style=PRIMARY if tab == "creature" else NAV,
+            callback_data=f"alch:tab:creature:0"),
+        btn("تجهیزات", emoji_key="btn_inventory", style=PRIMARY if tab == "equipment" else NAV,
+            callback_data=f"alch:tab:equipment:0"),
+    ]]
+    for it in chunk:
+        mark = "✅" if (it.kind, it.obj_id) in selected else "☐"
+        label = f"{mark} +{it.raw_score:.2f} {it.label}"[:64]
+        rows.append([btn(
+            label, emoji_key="btn_alchemy", style=CONFIRM if (it.kind, it.obj_id) in selected else LIST,
+            callback_data=f"alch:tog:{it.kind}:{it.obj_id}",
+        )])
+    nav = []
+    if page > 0:
+        nav.append(btn("قبلی", emoji_key="btn_prev", style=NAV, callback_data=f"alch:tab:{tab}:{page - 1}"))
+    if page + 1 < pages:
+        nav.append(btn("بعدی", emoji_key="btn_next", style=NAV, callback_data=f"alch:tab:{tab}:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    if len(picks) == size:
+        rows.append([btn("پیش‌نمایش و اجرا", emoji_key="btn_confirm", style=SHOP, callback_data="alch:preview")])
+    rows.append([btn("پاک کردن انتخاب", emoji_key="btn_cancel", style=DANGER, callback_data="alch:clear")])
+    rows.append([back_btn("menu:blackmarket", "بازگشت به کیمیاگری")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def _show_picker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    size = int(context.user_data.get(_SIZE_KEY) or 0)
+    if size not in alch.TICKET_SIZES:
+        await alchemy_panel(update, context)
+        return
+    tab = context.user_data.get(_TAB_KEY) or "creature"
+    page = int(context.user_data.get(_PAGE_KEY) or 0)
+    _user, items, _tickets, dna = await run_db(_picker_sync, update.effective_user, tab)
+    picks = _picks(context)
+    text = _picker_text(size, tab, items, picks, page, dna)
+    kb = _picker_kb(size, tab, items, picks, page)
+    q = update.callback_query
+    if q:
+        await safe_edit_message_text(q, text, parse_mode="HTML", reply_markup=kb)
+    else:
+        await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+
+
+async def alchemy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    data = query.data or ""
+    parts = data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+
+    if action == "home":
+        await query.answer()
+        await alchemy_panel(update, context)
+        return
+
+    if action == "start":
+        size = int(parts[2])
+
+        def _bal(tg_user):
+            user, _ = get_or_create_user(tg_user)
+            return alch.ticket_balance(user)
+
+        bal = await run_db(_bal, update.effective_user)
+        if bal.get(size, 0) < 1:
+            await query.answer(f"{alch.TICKET_LABEL[size]} نداری", show_alert=True)
+            return
+        context.user_data[_SIZE_KEY] = size
+        context.user_data[_PICKS_KEY] = []
+        context.user_data[_TAB_KEY] = "creature"
+        context.user_data[_PAGE_KEY] = 0
+        await query.answer()
+        await _show_picker(update, context)
+        return
+
+    if action == "tab":
+        context.user_data[_TAB_KEY] = parts[2]
+        context.user_data[_PAGE_KEY] = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+        await query.answer()
+        await _show_picker(update, context)
+        return
+
+    if action == "clear":
+        context.user_data[_PICKS_KEY] = []
+        await query.answer("انتخاب‌ها پاک شد")
+        await _show_picker(update, context)
+        return
+
+    if action == "tog":
+        kind, oid = parts[2], int(parts[3])
+        size = int(context.user_data.get(_SIZE_KEY) or 0)
+        picks = _picks(context)
+        key = (kind, oid)
+        existing = _pick_set_from(picks)
+        if key in existing:
+            context.user_data[_PICKS_KEY] = [p for p in picks if not (p["kind"] == kind and int(p["id"]) == oid)]
+            await query.answer("برداشته شد")
+        else:
+            if len(picks) >= size:
+                await query.answer(f"حداکثر {size} ورودی", show_alert=True)
+                return
+            picks.append({"kind": kind, "id": oid})
+            context.user_data[_PICKS_KEY] = picks
+            await query.answer(f"+1 ({len(picks)}/{size})")
+        await _show_picker(update, context)
+        return
+
+    if action == "preview":
+        await query.answer()
+        await _show_preview(update, context)
+        return
+
+    if action == "go":
+        await _do_perform(update, context)
+        return
+
+    await query.answer()
+
+
+def _preview_sync(tg_user, size: int, picks: list[dict]):
+    user, _ = get_or_create_user(tg_user)
+    return alch.preview(user, size, picks)
+
+
+async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    size = int(context.user_data.get(_SIZE_KEY) or 0)
+    picks = list(_picks(context))
+    try:
+        prev = await run_db(_preview_sync, update.effective_user, size, picks)
+    except GameError as exc:
+        await update.callback_query.answer(str(exc)[:180], show_alert=True)
+        return
+    lines = [
+        f"⚗ <b>تأیید کیمیاگری</b>",
+        f"بلیط: {alch.TICKET_LABEL[size]}",
+        f"امتیاز: <code>{prev['score']:.2f}</code> / <code>{prev['score_cap']:.0f}</code>",
+        f"باند جایزه: <b>{BAND_LABEL.get(prev['band'], prev['band'])}</b>",
+        f"🧬 هزینه: <code>{prev['dna_cost']:,}</code> دی‌ان‌ای "
+        f"(موجودی <code>{prev['dna_have']:,}</code>)",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "<b>ورودی‌ها (می‌سوزند):</b>",
+    ]
+    for inp in prev["inputs"]:
+        lines.append(f"• +{inp.raw_score:.2f} {inp.label} <i>({inp.detail})</i>")
+    lines.append("")
+    lines.append("<blockquote>⚠️ این کار برگشت‌ناپذیره. هیولا/تجهیزات انتخابی حذف می‌شن.</blockquote>")
+    kb = InlineKeyboardMarkup([
+        [btn("🔥 اجرا کن", emoji_key="btn_confirm", style=DANGER, callback_data="alch:go")],
+        [btn("بازگشت به انتخاب", emoji_key="btn_back", style=NAV, callback_data=f"alch:tab:{context.user_data.get(_TAB_KEY) or 'creature'}:0")],
+        [back_btn("menu:blackmarket", "انصراف")],
+    ])
+    await safe_edit_message_text(update.callback_query, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
+
+
+def _perform_sync(tg_user, size: int, picks: list[dict]):
+    user, _ = get_or_create_user(tg_user)
+    return alch.perform(user, size, picks)
+
+
+async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    size = int(context.user_data.get(_SIZE_KEY) or 0)
+    picks = list(_picks(context))
+    try:
+        result = await run_db(_perform_sync, update.effective_user, size, picks)
+    except GameError as exc:
+        await query.answer(str(exc)[:180], show_alert=True)
+        return
+    context.user_data.pop(_PICKS_KEY, None)
+    context.user_data.pop(_SIZE_KEY, None)
+    reward = result["reward"]
+    lines = [
+        f"⚗ <b>کیمیاگری انجام شد!</b>",
+        f"امتیاز: <code>{result['score']:.2f}</code> · باند <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
+        f"🧬 مصرف‌شده: <code>{result['dna_cost']:,}</code> دی‌ان‌ای",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"🎁 جایزه:",
+        f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",
+    ]
+    kb = InlineKeyboardMarkup([
+        [btn("دوباره", emoji_key="btn_alchemy", style=PRIMARY, callback_data="alch:home")],
+        [back_btn("menu:hub_shop", "فروشگاه")],
+    ])
+    await query.answer("انجام شد!")
+    await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
+
+
+def register(application) -> None:
+    application.add_handler(CallbackQueryHandler(alchemy_callback, pattern=r"^alch:"))

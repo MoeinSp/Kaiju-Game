@@ -475,7 +475,10 @@ def main() -> None:
     festival.register(application)
     today.register(application)
     miniapp.register(application)
-    blackmarket.register(application)
+    blackmarket.register(application)  # admin settle / leftover auctions only
+    from bot.handlers import alchemy as alchemy_handlers
+
+    alchemy_handlers.register(application)
     groupdrops.register(application)  # flash reward drops in groups (JobQueue)
     notify.register(application)  # periodic re-engagement DMs (JobQueue)
     wheel.register(application)

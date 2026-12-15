@@ -96,8 +96,12 @@ def _user_tickets_sync(tg_user):
     return user.biocrate_tickets
 
 
-_SIDE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
-                "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان"}
+_SIDE_LABELS = {
+    "coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
+    "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان",
+    "alchemy_t3": "بلیط کیمیا ۳تایی", "alchemy_t6": "بلیط کیمیا ۶تایی",
+    "alchemy_t10": "بلیط کیمیا ۱۰تایی",
+}
 
 
 def _side_prize_lines(cfg: dict) -> list[str]:
@@ -114,10 +118,14 @@ def _side_prize_lines(cfg: dict) -> list[str]:
         "dna": f"{int(cfg['dna'] * dlo):,} تا {int(cfg['dna'] * dhi):,}",
         "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))),
         "shards": f"{slo} تا {shi}" if shi > slo else str(slo), "ticket": "1",
+        "alchemy_t3": "1", "alchemy_t6": "1", "alchemy_t10": "1",
     }
     lines = ["", f"{get_emoji('gift')} <b>جایزه‌ی فرعی</b> (مجموعاً <code>{share * 100:g}٪</code>):"]
     for key, weight in side.items():
-        lines.append(f"  • {_SIDE_LABELS[key]} ({amounts[key]}): <code>{share * weight / total * 100:.2g}٪</code>")
+        lines.append(
+            f"  • {_SIDE_LABELS.get(key, key)} ({amounts.get(key, '1')}): "
+            f"<code>{share * weight / total * 100:.2g}٪</code>"
+        )
     return lines
 
 

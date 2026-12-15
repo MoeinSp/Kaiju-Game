@@ -273,6 +273,10 @@ def spend_shield_on_attack(user: User) -> int:
     include 'shield_until' in its own save() when this changes anything."""
     if not is_shielded(user):
         return 0
+    from game import alchemy_buffs
+
+    if alchemy_buffs.consume_charge(user, "arena_no_shield_cost"):
+        return int((user.shield_until - timezone.now()).total_seconds()) if user.shield_until > timezone.now() else 0
     reduced = user.shield_until - datetime.timedelta(hours=constants.SHIELD_ATTACK_COST_HOURS)
     now = timezone.now()
     # Keep a past-or-equal timestamp so is_arena_guarded can see the window start.

@@ -50,7 +50,7 @@ from bot.handlers.inventory import blacksmith_panel, inventory_cmd
 from bot.handlers.lootbox import biocrate_cmd, diamond_box_panel
 from bot.handlers.owner import admin_cmd
 from bot.handlers.mugen_tower import mugen_panel
-from bot.handlers.blackmarket import blackmarket_panel
+from bot.handlers.alchemy import alchemy_panel
 from bot.handlers.purchase import buy_open_callback
 from bot.handlers.wheel import wheel_cmd
 from bot.buttons import (ADMIN, BACK, BATTLE, BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY,
@@ -1242,7 +1242,7 @@ _HUBS = {
     "hub_shop": ("🛒 <b>فروشگاه</b>", [
         # buy_open is pulled onto its own full-width first row in `_hub_keyboard`
         [("خرید طلا و الماس", "buy_open", "s", "btn_buy")],
-        [("فروشگاه", "shop", "s", "btn_shop"), ("بازار سیاه", "blackmarket", "s", "btn_blackmarket")],
+        [("فروشگاه", "shop", "s", "btn_shop"), ("کیمیاگری", "blackmarket", "s", "btn_alchemy")],
         [("باکس ژنتیکی", "biocrate", "s", "btn_biocrate"), ("باکس الماسی", "diamond_box", "s", "btn_diamond_box")],
         [("حفاظ", "shield_shop", "s", "btn_shield"), ("اشتراک VIP", "subscription", "s", "btn_vip")],
     ]),
@@ -3719,8 +3719,11 @@ def _hunt_go_sync(tg_user, tier, seed):
         if creature is None:
             raise GameError("اول /start رو بزن تا موجودت رو بگیری.")
 
-        spend_energy(user, constants.HUNT_ENERGY_COST, "شکار")
-        user.save(update_fields=["energy", "energy_updated_at"])
+        from game import alchemy_buffs
+
+        if not alchemy_buffs.consume_charge(user, "free_hunt"):
+            spend_energy(user, constants.HUNT_ENERGY_COST, "شکار")
+            user.save(update_fields=["energy", "energy_updated_at"])
 
         result = resolve_hunt(user, creature, tier, seed)
         record_action(user, "hunt")
@@ -6613,7 +6616,7 @@ _MENU_ACTIONS = {
     "tournament": tournament_panel,
     "festival": festival_panel,
     "today": today_panel,
-    "blackmarket": blackmarket_panel,
+    "blackmarket": alchemy_panel,  # hub key kept for hall gate; UI is «کیمیاگری»
     "buy_open": buy_open_callback,
     "expedition": expedition_panel,
     "alliance_war": alliance_war_panel,

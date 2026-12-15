@@ -29,6 +29,10 @@ class User(models.Model):
     dna_fragments = models.IntegerField(default=100)
     diamonds = models.IntegerField(default=100)  # premium currency: diamond collector, daily wheel, diamond boxes
     biocrate_tickets = models.IntegerField(default=0)  # earned by exchanging gear; opens genetic boxes free
+    # «کیمیاگری» tickets (game/alchemy.py) — size = how many inputs one rite burns
+    alchemy_ticket_3 = models.IntegerField(default=0)
+    alchemy_ticket_6 = models.IntegerField(default=0)
+    alchemy_ticket_10 = models.IntegerField(default=0)
     gem_kaiju_claimed_on = models.DateField(null=True, blank=True)  # last day the daily gem-kaiju was bought
     # crystal/plasma twin of gem_kaiju — separate daily claim so the harder elements get a lane
     ancient_kaiju_claimed_on = models.DateField(null=True, blank=True)
@@ -344,6 +348,22 @@ class AllianceBoost(models.Model):
             models.UniqueConstraint(fields=["alliance", "key"], name="uq_alliance_boost"),
         ]
         indexes = [models.Index(fields=["alliance", "expires_at"], name="allyboost_ally_exp_idx")]
+
+
+class AlchemyBuff(models.Model):
+    """Short personal buffs from «کیمیاگری» (game/alchemy_buffs.py). One row per (user, key)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="alchemy_buffs")
+    key = models.CharField(max_length=32)
+    expires_at = models.DateTimeField(null=True, blank=True)  # null = charge-based only
+    charges = models.IntegerField(default=0)  # 0 = timed-only; >0 = consume on use
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key"], name="uq_alchemy_buff"),
+        ]
+        indexes = [models.Index(fields=["user", "expires_at"], name="alchemy_buff_user_exp_idx")]
 
 
 class Mail(models.Model):

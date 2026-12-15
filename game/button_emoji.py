@@ -187,6 +187,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     # mugen, black market, expeditions
     "btn_mugen": ("برج موگن", "🏰", "features"),
     "btn_blackmarket": ("بازار سیاه", "🏛", "features"),
+    "btn_alchemy": ("کیمیاگری", "⚗", "features"),
     "btn_expedition": ("اعزام کاروان", "⛵", "features"),
     "btn_dispatch": ("مأموریت اعزامی", "🧭", "features"),
     "btn_worldboss": ("غول سرگردان", "👹", "features"),

@@ -463,6 +463,9 @@ def resolve_hunt(user: User, player_creature: Creature, tier: str = "normal",
     from game import alliance_boosts
 
     loot_mult = loot_mult * alliance_boosts.mult(user, "loot")  # بوست اتحاد «غنیمت»
+    from game import alchemy_buffs
+
+    loot_mult = loot_mult * alchemy_buffs.mult(user, "hunt_loot")
     research.attach_research(user, player_creature)
     wild = spawn_wild_creature(bench_for(user, seed, bench), tier, seed)   # the same wild the card showed
     fight = resolve_battle(player_creature, wild)      # = resolve_duel, plus the sides for the app's scene

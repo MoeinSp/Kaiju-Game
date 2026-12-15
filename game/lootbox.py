@@ -58,6 +58,9 @@ def _biocrate_roll_once(user: User, cfg: dict, tier: str) -> dict:
     return {"kind": "equipment", "rarity": rarity, "item": item, "tier": tier}
 
 
+_ALCHEMY_PRIZE_KEYS = {"alchemy_t3": 3, "alchemy_t6": 6, "alchemy_t10": 10}
+
+
 def _side_prize(cfg: dict, tier: str) -> dict:
     """One side prize (NOT granted yet — `_grant_side_prizes` pays a whole batch at once)."""
     prizes = cfg["side_prizes"]
@@ -72,13 +75,18 @@ def _side_prize(cfg: dict, tier: str) -> dict:
         amount = random.randint(*cfg.get("dust", (2, 6)))
     elif key == "shards":
         amount = random.randint(*cfg.get("shards", (1, 1)))
-    else:  # ticket
+    elif key in _ALCHEMY_PRIZE_KEYS:
+        amount = 1
+    else:  # ticket (biocrate)
         amount = 1
     return {"kind": "prize", "prize": key, "amount": amount, "rarity": "common", "tier": tier}
 
 
 def prize_totals(rolls: list[dict]) -> dict:
-    out = {"coins": 0, "dna": 0, "dust": 0, "shards": 0, "ticket": 0}
+    out = {
+        "coins": 0, "dna": 0, "dust": 0, "shards": 0, "ticket": 0,
+        "alchemy_t3": 0, "alchemy_t6": 0, "alchemy_t10": 0,
+    }
     for r in rolls:
         if r.get("kind") == "prize":
             out[r["prize"]] = out.get(r["prize"], 0) + int(r["amount"])
@@ -103,6 +111,12 @@ def _grant_side_prizes(user: User, rolls: list[dict]) -> dict:
         from game import forge_mats
 
         forge_mats.add(user, metal_dust=tot["dust"], star_shards=tot["shards"], source="biocrate")
+    from game import alchemy as alchemy_mod
+
+    for prize_key, size in _ALCHEMY_PRIZE_KEYS.items():
+        n = int(tot.get(prize_key, 0) or 0)
+        if n:
+            alchemy_mod.grant_tickets(user, size, n)
     return tot
 
 

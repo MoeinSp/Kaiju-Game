@@ -42,7 +42,7 @@ _TOPIC_BTN = {
     "energy": "btn_recheck", "cup": "btn_rank", "economy": "btn_biocrate", "elements": "btn_attack",
     "missions": "btn_missions", "dispatch": "btn_dispatch", "worldboss": "btn_worldboss",
     "tournament": "btn_tournament", "festival": "btn_festival", "league": "btn_league",
-    "events": "btn_events", "mugen": "btn_mugen", "blackmarket": "btn_blackmarket",
+    "events": "btn_events", "mugen": "btn_mugen", "blackmarket": "btn_alchemy",
     "blacksmith": "btn_forge", "expeditions": "btn_expedition", "alliance": "btn_alliance", "vip": "btn_vip",
 }
 # SHORT button labels for the concept chips (their full titles are too long for a button).
@@ -51,7 +51,7 @@ _TOPIC_SHORT = {
     "energy": "انرژی", "cup": "کاپ", "economy": "اقتصاد", "elements": "عناصر",
     "missions": "مأموریت‌ها", "dispatch": "مأموریت اعزامی", "worldboss": "غول سرگردان",
     "tournament": "جام آخر هفته", "festival": "جشنواره", "league": "کاپ و لیگ",
-    "events": "قانون هفته", "mugen": "برج موگن", "blackmarket": "بازار سیاه",
+    "events": "قانون هفته", "mugen": "برج موگن", "blackmarket": "کیمیاگری",
     "blacksmith": "آهنگری", "expeditions": "کاروان", "alliance": "اتحاد", "vip": "اشتراک VIP",
 }
 _SECTION_BTN = {
@@ -334,7 +334,7 @@ _CMD_CATS: dict[str, dict] = {
         ("تبدیل دی‌ان‌ای به طلا", "مستقیم سراغ مقدار · «تبدیل طلا به دی‌ان‌ای» برعکسش"),
         ("موجودی", "دارایی‌هات"),
         ("فروشگاه", "فروشگاه روزانه"),
-        ("بازار", "بازار سیاه و مزایده"),
+        ("بازار", "کیمیاگری"),
         ("انبار", "کوله و آیتم‌هات"),
         ("کازینو", "بازی‌های شانسی"),
         ("پاس", "پاس ماهانه"),
@@ -1917,8 +1917,8 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     if action == "blackmarket":
-        from bot.handlers.blackmarket import blackmarket_panel
-        await blackmarket_panel(update, context)
+        from bot.handlers.alchemy import alchemy_panel
+        await alchemy_panel(update, context)
         return
 
     if action == "shop":
