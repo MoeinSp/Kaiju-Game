@@ -1269,7 +1269,9 @@ BUILDING_PRODUCTION = {
     # Diamond stays tightly bounded: each kaiju's mine influence is scaled
     # (influence_mult) and the total is capped (worker_bonus_cap). Rate × level, so
     # L6 is +20% vs L5 at the same worker bonus (and one extra worker slot).
-    "diamond_collector": {"rate_per_hour": 0.1, "cap_base": 1, "resource": "diamonds", "worker_mult": 1.0, "influence_mult": 0.182, "worker_bonus_cap": 10.92},
+    # owner 2026-12-15: base rate −20% (0.1→0.08). Same relative cut everywhere, but
+    # absolute loss is tiny at low level (L1 ≈ −0.02/hr) and full at max L6+workers (−20%).
+    "diamond_collector": {"rate_per_hour": 0.08, "cap_base": 1, "resource": "diamonds", "worker_mult": 1.0, "influence_mult": 0.182, "worker_bonus_cap": 10.92},
     "dna_lab": {"rate_per_hour": 8.0, "cap_base": 80, "resource": "dna_fragments", "worker_mult": 1.8},
     # Metal dust for titan/cosmic — slower than DNA so melt/dungeon stay the bulk source.
     # L5 no workers ≈ 12.5/hr · 150 storage · ~300/day; L6 ≈ 15/hr · 180 · ~360/day (+20%).
