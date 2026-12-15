@@ -96,7 +96,7 @@ def max_level_for(user: User, building_type: str) -> int:
 
     - تالار مِهر: تا building_max_level(تالار) = ۶
     - بقیه: حداکثر برابر سطح فعلی تالار مِهر و سقف خودِ ساختمون
-      (۵ پیش‌فرض؛ آهنگری و معادن طلا/الماس/خاکه ۶)
+      (۵ پیش‌فرض؛ آهنگری و معادن طلا/الماس/خاکه/دی‌ان‌ای ۶)
     """
     if building_type == constants.MAIN_BUILDING:
         return constants.building_max_level(building_type)

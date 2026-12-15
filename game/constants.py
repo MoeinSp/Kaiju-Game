@@ -1098,7 +1098,7 @@ BUILDING_RULE_NOTE = {
 BUILDING_MAX_LEVEL = 5   # every building except the ones below
 # owner 2026-12-03: the main hall and the forge get a 6th level (forge 6 = gear up to +30,
 # and it needs hall 6 like every building needs the hall).
-# owner 2026-12-15: the three resource mines (gold / diamond / dust) also reach 6 —
+# owner 2026-12-15: resource producers (gold / diamond / dust / DNA) also reach 6 —
 # production scales with level, so L6 is +20% rate & storage vs L5, plus one extra worker slot.
 BUILDING_MAX_LEVEL_BY_TYPE = {
     "main_hall": 6,
@@ -1106,6 +1106,7 @@ BUILDING_MAX_LEVEL_BY_TYPE = {
     "gold_collector": 6,
     "diamond_collector": 6,
     "dust_mine": 6,
+    "dna_lab": 6,
 }
 
 

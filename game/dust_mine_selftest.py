@@ -21,7 +21,8 @@ def run() -> None:
     assert constants.building_max_level("dust_mine") == 6
     assert constants.building_max_level("gold_collector") == 6
     assert constants.building_max_level("diamond_collector") == 6
-    assert constants.building_max_level("dna_lab") == 5
+    assert constants.building_max_level("dna_lab") == 6
+    assert constants.building_max_level("fusion_lab") == 5
 
     user = User.objects.create(id=9_101_014, lab_name="DustMineT", first_name="dust-mine-test")
     try:
