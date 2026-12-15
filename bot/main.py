@@ -113,6 +113,7 @@ _PRIVATE_COMMANDS = [
     BotCommand("start", "شروع بازی"),
     BotCommand("menu", "منوی اصلی"),
     BotCommand("help", "راهنما"),
+    BotCommand("transfer", "انتقال اکانت (فروش/تلگرام جدید)"),
 ]   # /ops_status still works for the owner; it is just not in everyone's menu (owner 2026-12-11)
 _GROUP_COMMANDS = [
     BotCommand("setup", "فعال‌سازی و راهنمای گروه"),
@@ -414,6 +415,9 @@ def main() -> None:
 
     middleware.register(application)
     private.register(application)
+    from bot.handlers import account_xfer as account_xfer_handlers
+
+    account_xfer_handlers.register(application)
     inventory.register(application)
     lootbox.register(application)
     buildings.register(application)

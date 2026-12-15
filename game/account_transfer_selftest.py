@@ -33,6 +33,8 @@ def run() -> None:
     assert info["link"].endswith(f"axfer_{info['code']}")
     assert AT.parse_payload(f"axfer_{info['code']}") == info['code']
     assert AT.parse_payload("ref_123") is None
+    assert AT.parse_code_arg(info["code"]) == info["code"]
+    assert AT.parse_code_arg(f"axfer_{info['code']}") == info["code"]
 
     # second mint revokes the first
     info2 = AT.create_token(src_id, 1, created_by_id=1)

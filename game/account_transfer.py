@@ -404,6 +404,29 @@ def revoke_token(code: str) -> dict:
     return _token_public(tok)
 
 
+@transaction.atomic
+def revoke_active_for(from_id: int) -> dict:
+    """Revoke the live handoff token for ``from_id``, if any."""
+    tok = active_token_for(int(from_id))
+    if tok is None:
+        raise GameError("توکن فعالی نداری.")
+    return revoke_token(tok.code)
+
+
+def parse_code_arg(raw: str | None) -> str | None:
+    """Accept bare ``CODE`` or ``axfer_CODE`` from a /transfer argument."""
+    if not raw:
+        return None
+    text = raw.strip()
+    via_payload = parse_payload(text)
+    if via_payload:
+        return via_payload
+    code = text.upper()
+    if len(code) == TOKEN_CODE_LEN and all(c in TOKEN_ALPHABET for c in code):
+        return code
+    return None
+
+
 def preview_token(code: str) -> dict:
     """Describe a token for confirm screens. Raises GameError if unusable."""
     code = (code or "").strip().upper()
