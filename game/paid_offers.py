@@ -302,10 +302,10 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             "art": "hub_chests",
             "sort": 0,
             "contents": [
-                {"type": "coins", "amount": 2_000_000},
+                {"type": "coins", "amount": 4_000_000},
                 {"type": "chest", "tier": "mega", "count": 2},
                 {"type": "shadow_cores", "amount": 10},
-                {"type": "dna", "amount": 100_000},
+                {"type": "dna", "amount": 200_000},
                 {"type": "creature_pick", "rarity": "mythic", "count": 2},
             ],
         },
@@ -318,8 +318,8 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             "art": "gold_5",
             "sort": 1,
             "contents": [
-                {"type": "coins", "amount": 500_000},
-                {"type": "dna", "amount": 16_000},
+                {"type": "coins", "amount": 1_000_000},
+                {"type": "dna", "amount": 32_000},
                 {"type": "diamonds", "amount": 80},
                 {"type": "chest", "tier": "golden", "count": 1},
             ],
@@ -335,7 +335,7 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             "contents": [
                 {"type": "shadow_cores", "amount": 5},
                 {"type": "dungeon_keys", "amount": 10},
-                {"type": "coins", "amount": 300_000},
+                {"type": "coins", "amount": 600_000},
                 {"type": "creature_pick", "rarity": "legendary", "count": 1},
             ],
         },
@@ -350,7 +350,7 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             "contents": [
                 {"type": "diamonds", "amount": 150},
                 {"type": "speedup", "minutes": 60, "count": 3},
-                {"type": "coins", "amount": 200_000},
+                {"type": "coins", "amount": 400_000},
             ],
         },
         # Pinned (sort < 0): always one of today's daily slots. Sized vs ~13k-power

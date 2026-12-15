@@ -18,6 +18,14 @@ from game import constants, forge_mats, ledger
 from game.creature import GameError
 from game.equipment import get_equipped_items, roll_equipment
 
+# Owner 2026-12-15: feature parked until reward/score balance is locked.
+ALCHEMY_ENABLED = False
+
+
+def assert_alchemy_open() -> None:
+    if not ALCHEMY_ENABLED:
+        raise GameError("⚗ کیمیاگری فعلاً خاموشه — به‌زودی با بالانس جدید برمی‌گرده.")
+
 # ── Tickets ───────────────────────────────────────────────────────────────────
 
 TICKET_SIZES = (3, 6, 10)
@@ -230,6 +238,7 @@ def resolve_inputs(user: User, picks: list[dict]) -> list[AlchemyInput]:
 
 
 def preview(user: User, size: int, picks: list[dict]) -> dict:
+    assert_alchemy_open()
     if size not in TICKET_SIZES:
         raise GameError("نوع بلیط نامعتبره.")
     if len(picks) != size:
@@ -508,6 +517,7 @@ def _grant_reward(user: User, spec: dict) -> dict:
 @transaction.atomic
 def perform(user: User, size: int, picks: list[dict]) -> dict:
     """Spend ticket + DNA, burn inputs, grant reward."""
+    assert_alchemy_open()
     user = lock_row(user)
     prev = preview(user, size, picks)
     cost = prev["dna_cost"]

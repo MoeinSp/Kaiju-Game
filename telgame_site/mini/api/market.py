@@ -21,6 +21,17 @@ def _input_dict(inp: alch.AlchemyInput) -> dict:
 @endpoint()
 def panel(request, user):
     hall_gate(user, "blackmarket")
+    if not alch.ALCHEMY_ENABLED:
+        return {
+            "disabled": True,
+            "message": "کیمیاگری فعلاً خاموشه — به‌زودی با بالانس جدید برمی‌گرده.",
+            "img": feature_img("blackmarket"),
+            "unopened": _unopened(user),
+            "tickets": {3: 0, 6: 0, 10: 0},
+            "caps": dict(alch.TICKET_CAP),
+            "dna": int(user.dna_fragments or 0),
+            "buffs": [],
+        }
     return {
         "tickets": alch.ticket_balance(user),
         "caps": dict(alch.TICKET_CAP),
@@ -58,6 +69,7 @@ def open_boxes(request, user, data):
 @endpoint()
 def candidates(request, user):
     hall_gate(user, "blackmarket")
+    alch.assert_alchemy_open()
     tab = (request.GET.get("tab") or "creature").strip()
     if tab == "equipment":
         rows = alch.candidates_equipment(user)
@@ -70,6 +82,7 @@ def candidates(request, user):
 @endpoint("POST")
 def preview(request, user, data):
     hall_gate(user, "blackmarket")
+    alch.assert_alchemy_open()
     size = need_int(data, "size", 3, 10)
     if size not in alch.TICKET_SIZES:
         from game.creature import GameError
@@ -95,6 +108,7 @@ def preview(request, user, data):
 @endpoint("POST")
 def perform(request, user, data):
     hall_gate(user, "blackmarket")
+    alch.assert_alchemy_open()
     size = need_int(data, "size", 3, 10)
     if size not in alch.TICKET_SIZES:
         from game.creature import GameError

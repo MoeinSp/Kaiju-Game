@@ -150,15 +150,23 @@ def upcoming(days: int = 4) -> list[tuple[datetime.date, dict]]:
             for i in range(1, days + 1)]
 
 
+# Player hub is «کیمیاگری» now — do not spawn new nightly lots automatically.
+# Admin can still create lots from the panel; settle still runs for leftovers.
+DISABLE_AUTO_AUCTIONS = True
+
+
 def get_active_auctions() -> list[BlackMarketAuction]:
     """Get active non-settled auctions."""
     _settle_expired_auctions()
-    _ensure_daily_auctions()
+    if not DISABLE_AUTO_AUCTIONS:
+        _ensure_daily_auctions()
     return list(BlackMarketAuction.objects.filter(is_settled=False, ends_at__gt=timezone.now()).select_related("highest_bidder").order_by("id"))
 
 
 def _ensure_daily_auctions() -> None:
     """Create default daily auctions if none are active."""
+    if DISABLE_AUTO_AUCTIONS:
+        return
     now = timezone.now()
     if BlackMarketAuction.objects.filter(is_settled=False, ends_at__gt=now).exists():
         return
@@ -366,44 +374,77 @@ def place_bid(user: User, auction_id: int, bid_amount: int) -> dict:
     }
 
 
-def settle_expired_auctions() -> int:
-    """Settle finished auctions and grant items to highest bidders."""
+def _settle_auction_row(auc: BlackMarketAuction) -> bool:
+    """Deliver to highest bidder (or refund on delivery failure) and mark settled.
+    Returns True when this call settled the row."""
     import logging
     from game.ledger import record_gain
 
+    auc = BlackMarketAuction.objects.select_for_update().get(id=auc.id)
+    if auc.is_settled:
+        return False
+    if auc.highest_bidder is not None:
+        winner = User.objects.select_for_update().get(id=auc.highest_bidder.id)
+        try:
+            _deliver_auction_item(winner, auc)
+        except Exception as err:
+            logging.exception(
+                "Black market delivery failed for auction %s (winner %s): %s. Refunding bid.",
+                auc.id,
+                winner.id,
+                err,
+            )
+            if auc.bid_currency == "coins":
+                winner.coins += auc.current_bid
+                winner.save(update_fields=["coins"])
+                record_gain(winner, "blackmarket", coins=auc.current_bid)
+            else:
+                winner.diamonds += auc.current_bid
+                winner.save(update_fields=["diamonds"])
+                record_gain(winner, "blackmarket", diamonds=auc.current_bid)
+
+    auc.is_settled = True
+    auc.save(update_fields=["is_settled"])
+    return True
+
+
+def settle_expired_auctions() -> int:
+    """Settle finished auctions and grant items to highest bidders."""
     now = timezone.now()
     expired = BlackMarketAuction.objects.filter(is_settled=False, ends_at__lte=now)
     count = 0
     for auc in expired:
         with transaction.atomic():
-            auc = BlackMarketAuction.objects.select_for_update().get(id=auc.id)
-            if auc.is_settled:
-                continue
-            if auc.highest_bidder is not None:
-                winner = User.objects.select_for_update().get(id=auc.highest_bidder.id)
-                try:
-                    _deliver_auction_item(winner, auc)
-                except Exception as err:
-                    logging.exception(
-                        "Black market delivery failed for auction %s (winner %s): %s. Refunding bid.",
-                        auc.id,
-                        winner.id,
-                        err,
-                    )
-                    # Safe fallback refund
-                    if auc.bid_currency == "coins":
-                        winner.coins += auc.current_bid
-                        winner.save(update_fields=["coins"])
-                        record_gain(winner, "blackmarket", coins=auc.current_bid)
-                    else:
-                        winner.diamonds += auc.current_bid
-                        winner.save(update_fields=["diamonds"])
-                        record_gain(winner, "blackmarket", diamonds=auc.current_bid)
-
-            auc.is_settled = True
-            auc.save(update_fields=["is_settled"])
-            count += 1
+            if _settle_auction_row(auc):
+                count += 1
     return count
+
+
+def force_settle_all_open() -> list[dict]:
+    """Settle EVERY unsettled auction now (even if the deadline has not passed).
+
+    Used when the player-facing market is retired: highest bidders get their prizes
+    immediately; lots with no bid just close. Returns a short report per auction."""
+    open_rows = list(
+        BlackMarketAuction.objects.filter(is_settled=False)
+        .select_related("highest_bidder")
+        .order_by("id")
+    )
+    report = []
+    for auc in open_rows:
+        winner_id = auc.highest_bidder_id
+        title = auc.title
+        bid = auc.current_bid
+        with transaction.atomic():
+            settled = _settle_auction_row(auc)
+        report.append({
+            "id": auc.id,
+            "title": title,
+            "settled": settled,
+            "winner_id": winner_id,
+            "bid": bid,
+        })
+    return report
 
 
 _settle_expired_auctions = settle_expired_auctions

@@ -88,6 +88,17 @@ def _home_kb(data: dict) -> InlineKeyboardMarkup:
 async def alchemy_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop(_PICKS_KEY, None)
     context.user_data.pop(_SIZE_KEY, None)
+    if not alch.ALCHEMY_ENABLED:
+        kb = InlineKeyboardMarkup([[back_btn("menu:hub_shop", "بازگشت به فروشگاه")]])
+        await send_screen(
+            update,
+            "⚗ <b>کیمیاگری</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            "<b>فعلاً خاموشه.</b>\n"
+            "<i>تا بالانس امتیاز و جوایز قفل بشه از منو در دسترس نیست.</i>",
+            parse_mode="HTML",
+            reply_markup=kb,
+        )
+        return
     data = await run_db(_home_sync, update.effective_user)
     await send_screen(update, _home_text(data), parse_mode="HTML", reply_markup=_home_kb(data))
 

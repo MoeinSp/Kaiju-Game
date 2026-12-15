@@ -28,6 +28,25 @@
       return K.api.get("market/").then(function (d) {
         var h = '<div class="pad">';
         if (d.img) h += '<div class="hero"><img src="' + K.esc(d.img) + '" alt=""/></div>';
+        if (d.disabled) {
+          h += '<div class="ttl">کیمیاگری</div><p class="lead"><b>فعلاً خاموشه.</b></p>' +
+            '<p class="sm muted">' + K.esc(d.message || "") + "</p>";
+          if (d.unopened) {
+            h += '<button class="btn ghost mt grow" data-open="1">جعبه‌های مزایده‌ی قبلی (' + K.n(d.unopened) + ")</button>";
+          }
+          h += "</div>";
+          root.innerHTML = h;
+          var openOnly = root.querySelector("[data-open]");
+          if (openOnly) {
+            openOnly.onclick = function () {
+              K.api.post("market/open/", {}, openOnly).then(function (o) {
+                K.toast(o.count ? ("باز شد: " + o.lines.join(" · ")) : "جعبه‌ای نبود", o.count ? "ok" : "err");
+                K.reload();
+              }).catch(function (e) { K.toast(e.message, "err"); });
+            };
+          }
+          return;
+        }
         h += '<p class="lead">هیولا و تجهیز آزاد رو قربانی کن؛ امتیاز می‌گیری و جایزه‌ی شانسی می‌بری.</p>';
         if (d.note) h += '<p class="sm muted">' + K.esc(d.note) + "</p>";
         h += '<div class="panel kv">' + ticketLine(d) +
