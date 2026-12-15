@@ -1609,6 +1609,150 @@ async def transfer_notify_on_cmd(update: Update, context: ContextTypes.DEFAULT_T
     )
 
 
+def _axfer_offer_text(info: dict, *, overwrite: bool = False, dest_info: dict | None = None) -> str:
+    dest_info = dest_info or {}
+    warn = (
+        "<blockquote>☢️ روی این تلگرام اکانت فعال داری — با تأیید، "
+        f"«{html.escape(dest_info.get('dest_lab_name') or '—')}» "
+        f"(🦖{dest_info.get('dest_creatures', 0)} · کاپ {dest_info.get('dest_cup', 0):,}) "
+        "<b>برای همیشه پاک</b> می‌شه و اکانت توکن جاش می‌شینه. "
+        "بعدش باید یه عبارت تایپی سخت هم بفرستی.</blockquote>"
+        if overwrite else
+        "<blockquote>اگه روی این تلگرام هنوز چیزی بازی نکردی (یا فقط استارت زدی)، "
+        "تأیید کن. پیشرفت فعلیِ خالی پاک می‌شه و اکانت فروخته‌شده جاش می‌شینه. "
+        "برگشت‌ناپذیره.</blockquote>"
+    )
+    return (
+        f"🔑 <b>دریافت اکانت با توکن</b>\n\n"
+        f"اکانت «<b>{html.escape(info.get('lab_name') or '—')}</b>» "
+        f"(<code>{info['from_id']}</code>) به تلگرام فعلی‌ات منتقل می‌شه.\n\n"
+        f"🦖 موجود: <code>{info['creatures']}</code>\n"
+        f"🏛 XP: <code>{info['lab_xp']:,}</code> · کاپ: <code>{info['cup']:,}</code>\n"
+        f"{get_emoji('coin')} <code>{info['coins']:,}</code> · "
+        f"{get_emoji('dna')} <code>{info['dna']:,}</code> · "
+        f"{get_emoji('diamond')} <code>{info['diamonds']:,}</code>\n\n"
+        f"⏰ اعتبار توکن تا: <b>{html.escape(info['expires_label'])}</b>\n\n"
+        + warn
+    )
+
+
+async def _offer_axfer_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code: str) -> bool:
+    """Show confirm UI for an account-transfer token. Returns True if a message was sent."""
+    from game.account_transfer import preview_token, preview_transfer
+    from game.creature import GameError as _GE
+
+    try:
+        info = await run_db(preview_token, code)
+    except _GE as exc:
+        target = update.effective_message
+        if target is not None:
+            await target.reply_text(f"❌ {exc}", parse_mode="HTML")
+        return True
+    buyer_id = int(update.effective_user.id)
+    if int(info["from_id"]) == buyer_id:
+        await update.effective_message.reply_text(
+            "این توکن مال همون اکانتیه که الان روشی — مقصد باید تلگرام جدید باشه."
+        )
+        return True
+    overwrite = False
+    dest_info: dict = {}
+    try:
+        dest_info = await run_db(preview_transfer, info["from_id"], buyer_id)
+        overwrite = bool(dest_info.get("overwrite_dest"))
+    except _GE:
+        pass
+    ok_label = "☢️ ادامه — پاک کردن اکانت فعلی" if overwrite else "✅ دریافت اکانت"
+    ok_style = DANGER if overwrite else CONFIRM
+    kb = InlineKeyboardMarkup([
+        [
+            btn(ok_label, emoji_key="btn_confirm" if not overwrite else "btn_delete", style=ok_style,
+                callback_data=f"axfer_ok:{info['code']}"),
+            btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no"),
+        ],
+    ])
+    await update.effective_message.reply_text(
+        _axfer_offer_text(info, overwrite=overwrite, dest_info=dest_info),
+        parse_mode="HTML", reply_markup=kb,
+    )
+    return True
+
+
+def _axfer_done_text(res: dict) -> str:
+    return (
+        f"✅ <b>اکانت منتقل شد</b>\n\n"
+        f"«{html.escape(res.get('lab_name') or '—')}» حالا روی همین تلگرامته "
+        f"(<code>{res['to_id']}</code>).\n"
+        f"🦖 {res['creatures']} موجود\n\n"
+        "یه بار <b>/start</b> بزن تا داشبورد بیاد."
+    )
+
+
+async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    data = query.data or ""
+    if data == "axfer_no":
+        context.user_data.pop(AWAITING_PLAYER_KEY, None)
+        await query.answer("لغو شد")
+        await safe_edit_message_text(query, "❌ دریافت اکانت لغو شد.", parse_mode="HTML")
+        return
+    if not data.startswith("axfer_ok:"):
+        await query.answer()
+        return
+    code = data.split(":", 1)[1]
+    from game.account_transfer import (
+        overwrite_confirm_phrase,
+        preview_token,
+        preview_transfer,
+        redeem_token,
+    )
+    from game.creature import GameError as _GE
+
+    buyer_id = int(update.effective_user.id)
+    try:
+        tok = await run_db(preview_token, code)
+        dest = await run_db(preview_transfer, tok["from_id"], buyer_id)
+    except _GE as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+
+    if dest.get("overwrite_dest"):
+        phrase = dest.get("confirm_phrase") or overwrite_confirm_phrase(buyer_id)
+        context.user_data[AWAITING_PLAYER_KEY] = {
+            "action": "axfer_phrase",
+            "code": code,
+            "phrase": phrase,
+            "to_id": buyer_id,
+        }
+        await query.answer()
+        await safe_edit_message_text(
+            query,
+            f"☢️ <b>تأیید سخت</b>\n\n"
+            f"اکانت فعلی‌ات پاک می‌شه و اکانت توکن جاش می‌شینه.\n\n"
+            f"دقیقاً این عبارت رو بفرست:\n<code>{html.escape(phrase)}</code>\n\n"
+            "<i>برای لغو دوباره همون لینک رو باز کن و «بی‌خیال» بزن، یا /start.</i>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
+            ]),
+        )
+        return
+
+    try:
+        res = await run_db(redeem_token, code, buyer_id)
+    except _GE as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("اکانت منتقل شد")
+    await safe_edit_message_text(
+        query,
+        _axfer_done_text(res),
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [btn("🏠 ورود به بازی", style=PRIMARY, callback_data="menu:me")],
+        ]),
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args and context.user_data.get("pending_duel"):
         # a challenge link whose first /start the force-join gate stopped (bot/middleware.py)
@@ -1621,6 +1765,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         if await spit_link(update, context, context.user_data.pop("pending_spit"), late=True):
             return
+    # Account-transfer deep link — stash survives force-join via middleware.
+    axfer_code = None
+    if context.args:
+        from game.account_transfer import parse_payload as _parse_axfer
+        axfer_code = _parse_axfer(context.args[0])
+    if axfer_code is None:
+        axfer_code = context.user_data.pop("pending_axfer", None)
+    else:
+        context.user_data.pop("pending_axfer", None)
     if context.args:
         arg = context.args[0]
         if arg == "sub_silver":
@@ -1688,6 +1841,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user, creature, is_new, login_bonus, equipped_items, hall_level, research_built, quest = await run_db(
         _start_sync, update.effective_user, referrer_id
     )
+
+    # Buyer deep-link: user row exists now; offer the handoff instead of onboarding.
+    if axfer_code and update.effective_message is not None:
+        await _offer_axfer_redeem(update, context, axfer_code)
+        return
 
     if user.lab_name is None:
         context.user_data[AWAITING_PLAYER_KEY] = {"action": "set_lab_name"}
@@ -5209,6 +5367,38 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
     action = awaiting["action"]
     text = (override_text if override_text is not None else (message.text or "")).strip()
 
+    if action == "axfer_phrase":
+        expected = awaiting.get("phrase") or ""
+        code = awaiting.get("code") or ""
+        if text.strip() != expected:
+            context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            await message.reply_text(
+                f"❌ عبارت درست نیست.\n"
+                f"دقیقاً این رو بفرست:\n<code>{html.escape(expected)}</code>",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup([
+                    [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
+                ]),
+            )
+            return
+        from game.account_transfer import redeem_token
+        from game.creature import GameError as _GE
+
+        try:
+            res = await run_db(redeem_token, code, update.effective_user.id, confirm=text.strip())
+        except _GE as exc:
+            context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            await message.reply_text(f"❌ {exc}", parse_mode="HTML")
+            return
+        await message.reply_text(
+            _axfer_done_text(res),
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("🏠 ورود به بازی", style=PRIMARY, callback_data="menu:me")],
+            ]),
+        )
+        return
+
     if action in ("ally_invite", "ally_note"):
         from bot.handlers.alliance_recruit import handle_text
 
@@ -6266,6 +6456,7 @@ def _vault_overview_sync(tg_user):
     vault_info = []
     total_gold_pending = 0
     total_dna_pending = 0
+    total_dust_pending = 0
     for b in blds:
         if b.level > 0 and produces(b.building_type):
             cfg = constants.BUILDING_PRODUCTION[b.building_type]
@@ -6274,8 +6465,10 @@ def _vault_overview_sync(tg_user):
             cap = storage_cap(b)
             if res_type == "coins":
                 total_gold_pending += amt
-            elif res_type == "dna":
+            elif res_type in ("dna", "dna_fragments"):
                 total_dna_pending += amt
+            elif res_type == "metal_dust":
+                total_dust_pending += amt
             vault_info.append({
                 "id": b.id,
                 "label": constants.BUILDING_LABELS[b.building_type],
@@ -6283,12 +6476,12 @@ def _vault_overview_sync(tg_user):
                 "amount": amt,
                 "cap": cap,
             })
-    return user, vault_info, total_gold_pending, total_dna_pending
+    return user, vault_info, total_gold_pending, total_dna_pending, total_dust_pending
 
 
 async def vault_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """🏦 خزانه و دخل پایگاه — Resource accumulation & collection dashboard."""
-    user, vault_info, tot_gold, tot_dna = await run_db(_vault_overview_sync, update.effective_user)
+    user, vault_info, tot_gold, tot_dna, tot_dust = await run_db(_vault_overview_sync, update.effective_user)
     lines = [
         f"{get_emoji('vault')} <b>خزانه و دخل تولید پایگاه</b>",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -6298,12 +6491,17 @@ async def vault_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"{get_emoji('biocrate')} <b>موجودی مخازن آماده برداشت:</b>",
         f"{get_emoji('coin')} طلای انباشته: <code>+{tot_gold:,}</code>",
         f"{get_emoji('dna')} دی‌ان‌ای انباشته: <code>+{tot_dna:,}</code>",
+        f"{get_emoji('metal_dust')} خاکه‌ی انباشته: <code>+{tot_dust:,}</code>",
         "",
         "<blockquote>برای برداشت محصول، سازه مورد نظر را انتخاب کنید:</blockquote>",
     ]
     rows = []
+    _vault_emoji = {
+        "coins": "coin", "dna": "dna", "dna_fragments": "dna",
+        "diamonds": "diamond", "metal_dust": "metal_dust",
+    }
     for v in vault_info:
-        r_emoji = get_emoji("coin") if v["resource"] == "coins" else get_emoji("dna")
+        r_emoji = get_emoji(_vault_emoji.get(v["resource"], "coin"))
         rows.append([btn(f"{r_emoji} {v['label']} (+{v['amount']:,})", emoji_key="btn_vault", style=CONFIRM, callback_data=f"bld_pick:{v['id']}")])
     rows.append([btn("صرافی", emoji_key="btn_exchange", style=SHOP, callback_data="menu:exchange")])
     rows.append([back_btn("menu:hub_base", "بازگشت")])
@@ -6884,6 +7082,7 @@ async def _noop_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(_noop_callback, pattern=r"^noop$"))
+    application.add_handler(CallbackQueryHandler(axfer_confirm_callback, pattern=r"^axfer_(ok:[A-Z0-9]+|no)$"))
     application.add_handler(CommandHandler("start", start, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("off", transfer_notify_off_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("on", transfer_notify_on_cmd, filters.ChatType.PRIVATE))

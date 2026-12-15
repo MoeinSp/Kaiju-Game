@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from bio_lab.models import (
+    AccountTransferToken,
     Alliance,
     ArenaChest,
     AttackLog,
@@ -247,4 +248,15 @@ class GroupExpeditionAdmin(admin.ModelAdmin):
     list_display = ("id", "target_name", "group_id", "creator", "status", "total_gold", "total_dna", "total_diamonds", "created_at")
     list_filter = ("status", "target_name")
     search_fields = ("target_name", "group_title", "creator__username")
+
+
+@admin.register(AccountTransferToken)
+class AccountTransferTokenAdmin(admin.ModelAdmin):
+    list_display = (
+        "code", "source_id_snapshot", "expires_at",
+        "redeemed_at", "redeemed_by_id", "revoked_at", "created_by_id",
+    )
+    search_fields = ("code",)
+    list_filter = ("expires_at",)
+    readonly_fields = ("created_at",)
 

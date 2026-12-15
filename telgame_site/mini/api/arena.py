@@ -75,17 +75,21 @@ def _gate(user, action: str) -> None:
         raise GameError(f"این بخش از سطح {req} «تالار مِهر» باز می‌شه (الان سطح {level}). اول تالار مِهرت رو ارتقا بده.")
 
 
-def _serum_moment(user, kind):
+def _serum_moment(user, kind, *, vs_cup=None):
+    from game import serums as SR
     from telgame_site.mini.api.serums import moment
 
-    return moment(user, kind)
+    m = moment(user, kind)
+    if m and SR.arena_target_blocks_rage(vs_cup):
+        m = {**m, "locked": True, "lock_reason": SR.TARGET_NO_SERUM_TEXT}
+    return m
 
 
-def _with_rage(user, my: dict) -> dict:
+def _with_rage(user, my: dict, *, vs_cup=None) -> dict:
     """«سرم خشم» armed: the card and its verdict count it (attack() spends it on the fight)."""
     from game import serums
 
-    rage = serums.peek(user, "rage")
+    rage = serums.peek(user, "rage", vs_cup=vs_cup)
     return {**my, "power": round(my["power"] * rage), "rage": True} if rage > 1 else my
 
 
@@ -221,7 +225,10 @@ def _refit(user, pending: dict, creature) -> str:
     target = User.objects.filter(id=pending["user_id"]).first()
     if target is None:
         return ""
-    tc, tc_power = pick_defender(target, creature, _with_rage(user, _my(user, creature))["power"])
+    vs_cup = pending.get("cup")
+    tc, tc_power = pick_defender(
+        target, creature, _with_rage(user, _my(user, creature), vs_cup=vs_cup)["power"]
+    )
     if tc is None:
         return ""
     old_id, old_name = pending.get("d"), _txt(pending.get("creature_name") or "مدافع قبلی")
@@ -236,7 +243,8 @@ def _card(user, pending: dict, seen: list[int], note: str = "", creature=None, f
     `creature` / `foe` = the two active creatures when the caller has already loaded them."""
     from game.energy import get_max_energy, sync_energy
 
-    my = _with_rage(user, _my(user, creature))
+    vs_cup = pending.get("cup")
+    my = _with_rage(user, _my(user, creature), vs_cup=vs_cup)
     opp = {
         "is_fake": bool(pending["is_fake"]), "label": _txt(pending["label"]),
         "alliance": pending.get("alliance") or None,
@@ -266,7 +274,8 @@ def _card(user, pending: dict, seen: list[int], note: str = "", creature=None, f
         "energy_cost": constants.ARENA_ATTACK_ENERGY_COST,
         "energy": sync_energy(user), "max_energy": get_max_energy(user),
         "shield": A.shield_remaining_seconds(user), "shield_cost_hours": constants.SHIELD_ATTACK_COST_HOURS,
-        "serum": _serum_moment(user, "rage"),   # «سرم خشم»: spent only if picked on this card
+        "serum": _serum_moment(user, "rage", vs_cup=vs_cup),   # «سرم خشم»: spent only if picked on this card
+        "vs_cup": vs_cup,
     }
 
 
@@ -636,7 +645,7 @@ def revenge_card(request, user):
     my = _my(user, mine)
     _fresh_research(target)
     tc, opp_power = pick_defender(target, mine, my["power"])
-    my = _with_rage(user, my)
+    my = _with_rage(user, my, vs_cup=target.cup)
     fairplay.account_power(user)   # the weak-loss rule in cup_loss
     return {
         "log_id": log.id, "my": my, "my_cup": user.cup,
@@ -656,7 +665,8 @@ def revenge_card(request, user):
         "energy_cost": constants.ARENA_ATTACK_ENERGY_COST,
         "energy": sync_energy(user), "max_energy": get_max_energy(user),
         "shield": A.shield_remaining_seconds(user), "shield_cost_hours": constants.SHIELD_ATTACK_COST_HOURS,
-        "serum": _serum_moment(user, "rage"),   # «سرم خشم»: spent only if picked on this card
+        "serum": _serum_moment(user, "rage", vs_cup=target.cup),
+        "vs_cup": target.cup,
     }
 
 

@@ -365,18 +365,20 @@ def zibal_relay_callback_url(pid: int) -> str:
 def public_base_url() -> str:
     """HTTPS origin of THIS game host (result page / mini app), not the merchant domain.
 
-    Order: PUBLIC_BASE_URL → WEBHOOK_URL → legacy BotConfig.zibal_callback_base.
+    Order: PUBLIC_BASE_URL → WEBHOOK_URL → ZIBAL_CALLBACK_BASE env → BotConfig
+    (legacy). Env is checked first so async callers (and cold cache) never need a
+    sync ORM hit when the deploy already set PUBLIC_BASE_URL / WEBHOOK_URL.
     """
-    from bio_lab.models import BotConfig
-
-    row = BotConfig.objects.filter(id=1).only("zibal_callback_base").first()
-    configured = ((row.zibal_callback_base if row else "") or "").strip().rstrip("/")
     base = (
         (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
         or (os.environ.get("WEBHOOK_URL") or "").strip().rstrip("/")
-        or configured
         or (os.environ.get("ZIBAL_CALLBACK_BASE") or "").strip().rstrip("/")
     )
+    if not base:
+        from bio_lab.models import BotConfig
+
+        row = BotConfig.objects.filter(id=1).only("zibal_callback_base").first()
+        base = ((row.zibal_callback_base if row else "") or "").strip().rstrip("/")
     if not base:
         raise GameError(
             "آدرس عمومی سایت بازی تنظیم نشده "

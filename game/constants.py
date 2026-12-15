@@ -1041,6 +1041,7 @@ BUILDING_TYPES = [
     "gold_collector",
     "diamond_collector",
     "dna_lab",
+    "dust_mine",
     "blacksmith",
     "fusion_lab",
     "trade_hall",
@@ -1053,6 +1054,7 @@ BUILDING_LABELS = {
     "gold_collector": "🏭 جمع‌کننده طلا",
     "diamond_collector": "💎 جمع‌کننده الماس",
     "dna_lab": "🧬 آزمایشگاه دی‌ان‌ای",
+    "dust_mine": "⛏ معدن خاکه",
     "blacksmith": "⚒ آهنگری",
     "fusion_lab": "🔮 تالار ادغام",
     "trade_hall": "🏦 بانک طلا",
@@ -1065,6 +1067,7 @@ BUILDING_DESCRIPTIONS = {
     "gold_collector": "این ساختمون به‌مرور برات طلا تولید می‌کنه تا ذخیره‌ت پر بشه.",
     "diamond_collector": "این ساختمون به‌مرور برات الماس تولید می‌کنه (خیلی کند، چون الماس ارز ویژه‌ست).",
     "dna_lab": "این ساختمون به‌مرور برات دی‌ان‌ای تولید می‌کنه که خرجِ پرورش و ادغام می‌شه.",
+    "dust_mine": "از دل سنگ، خاکه‌ی فلز درمیاره — ماده‌ی خام ارتقای تایتان/کیهانی و تبدیل به خرده‌ی ستاره.",
     "blacksmith": "برای ارتقای تجهیزات لازمه؛ هر سطحش سقفِ سطحِ تجهیزات رو 5 تا بالاتر می‌بره (سطح 6 = تا +30، با تالار مهر سطح 6).",
     "fusion_lab": "اینجا هیولاهای تکراری رو یکی می‌کنی تا ستاره‌شون بره بالا.",
     "trade_hall": "بانک طلا. از منوی پایگاه واریز و برداشت می‌شود. روزانه ۲٪ از مبلغ بانک به عنوان سود به موجودی شما اضافه می‌شود.",
@@ -1077,6 +1080,7 @@ BUILDING_UPGRADE_BENEFIT = {
     "gold_collector": "تولید و ظرفیت ذخیره‌ی طلا بیشتر می‌شه.",
     "diamond_collector": "تولید و ظرفیت ذخیره‌ی الماس بیشتر می‌شه.",
     "dna_lab": "تولید و ظرفیت ذخیره‌ی دی‌ان‌ای بیشتر می‌شه.",
+    "dust_mine": "تولید و ظرفیت ذخیره‌ی خاکه‌ی فلز بیشتر می‌شه.",
     "blacksmith": "سقفِ سطحِ تجهیزات بالاتر می‌ره (هر سطح +۵، سطح ۶ تا +۳۰).",
     "fusion_lab": "سقفِ ستاره‌ی هیولاهات بالاتر می‌ره.",
     "trade_hall": "گنجایش بانک و سقف برداشت روزانه بالاتر می‌رود.",
@@ -1093,8 +1097,16 @@ BUILDING_RULE_NOTE = {
 }
 BUILDING_MAX_LEVEL = 5   # every building except the ones below
 # owner 2026-12-03: the main hall and the forge get a 6th level (forge 6 = gear up to +30,
-# and it needs hall 6 like every building needs the hall). Everything else stays at 5.
-BUILDING_MAX_LEVEL_BY_TYPE = {"main_hall": 6, "blacksmith": 6}
+# and it needs hall 6 like every building needs the hall).
+# owner 2026-12-15: the three resource mines (gold / diamond / dust) also reach 6 —
+# production scales with level, so L6 is +20% rate & storage vs L5, plus one extra worker slot.
+BUILDING_MAX_LEVEL_BY_TYPE = {
+    "main_hall": 6,
+    "blacksmith": 6,
+    "gold_collector": 6,
+    "diamond_collector": 6,
+    "dust_mine": 6,
+}
 
 
 def building_max_level(building_type: str) -> int:
@@ -1140,6 +1152,7 @@ BUILDING_UNLOCK_HALL_LEVEL = {
     "trade_hall": 2,          # بانک طلا — همان ساختمان قبلی، فقط اسم نمایشی عوض شده
     "blacksmith": 3,          # آهنگری و ارتقای تجهیزات
     "diamond_collector": 3,   # معدن جمع‌کننده الماس
+    "dust_mine": 3,           # معدن خاکه — همراه آهنگری (مصرف خاکه برای تایتان/کیهانی)
     "research_lab": 5,        # آزمایشگاه تحقیقات ژنتیک
     "dispatch_hq": 2,         # پایگاه اعزام (هم‌زمان با خودِ مأموریت اعزامی)
     "serum_lab": 2,           # آزمایشگاه سرم (game/serums.py)
@@ -1164,7 +1177,7 @@ BUILDING_UNLOCK_HALL_LEVEL = {
 # gold-vs-clock balance is unchanged — gold stays felt-but-not-binding.)
 # Doubled across the board, with the top two tiers stretched much further apart:
 # level 4 = 3 days, level 5 = 5 days. Base progression is now a multi-week haul.
-BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080}   # 6: hall + forge only, 7 days
+BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080}   # 6: hall/forge/mines, 7 days
 # The main hall's FIRST upgrade (→ level 2) is the gate to fusion, the cave, dispatch and
 # the season pass. 86% of players never got past it behind a ~5-hour timer, so that one
 # step is quick; every other timer is unchanged.
@@ -1183,7 +1196,7 @@ def building_upgrade_minutes(building_type: str, target_level: int) -> int:
 # broken the 1–2 week target. Full build-out is now ~63k, roughly 80% of what a
 # moderately active player earns over those 13 days, leaving the rest for crates,
 # fusion and the forge.
-BUILDING_UPGRADE_GOLD = {1: 250, 2: 1500, 3: 8000, 4: 80000, 5: 250000, 6: 2_000_000}   # 6: hall + forge only
+BUILDING_UPGRADE_GOLD = {1: 250, 2: 1500, 3: 8000, 4: 80000, 5: 250000, 6: 2_000_000}   # 6: hall/forge/mines
 
 # First CONSTRUCTION (level 0 → 1) of a not-yet-built building takes only a few
 # seconds — a new player shouldn't stare at an empty lot for hours before the base
@@ -1252,13 +1265,19 @@ BUILDING_PRODUCTION = {
     # their stationed-kaiju bonus is amplified via `worker_mult`. The diamond collector
     # is deliberately left as-is (rate, cap AND worker_mult=1.0) — it's balanced.
     "gold_collector": {"rate_per_hour": 80.0, "cap_base": 800, "resource": "coins", "worker_mult": 1.8},
-    # Diamond is hard-tuned so the ABSOLUTE ceiling (max mine level 5 + a 7.0 worker
-    # bonus, only reachable with ~5 maxed mythic) is exactly 0.1×5×8 = 4/hr. Weak or
-    # 1-star mythic reach only a small bonus, so they produce ~1/hr, not the cap.
     # Diamond stays tightly bounded: each kaiju's mine influence is scaled
-    # (influence_mult) and the total is capped (worker_bonus_cap).
+    # (influence_mult) and the total is capped (worker_bonus_cap). Rate × level, so
+    # L6 is +20% vs L5 at the same worker bonus (and one extra worker slot).
     "diamond_collector": {"rate_per_hour": 0.1, "cap_base": 1, "resource": "diamonds", "worker_mult": 1.0, "influence_mult": 0.182, "worker_bonus_cap": 10.92},
     "dna_lab": {"rate_per_hour": 8.0, "cap_base": 80, "resource": "dna_fragments", "worker_mult": 1.8},
+    # Metal dust for titan/cosmic — slower than DNA so melt/dungeon stay the bulk source.
+    # L5 no workers ≈ 12.5/hr · 150 storage · ~300/day; L6 ≈ 15/hr · 180 · ~360/day (+20%).
+    # worker_bonus_cap=3.5 (+350%): L5 ≈ 56/hr · ~1.3k/day; L6 ≈ 67.5/hr · ~1.6k/day.
+    # Credited to ForgeMaterials.metal_dust (not User.*) — see game.buildings.collect.
+    "dust_mine": {
+        "rate_per_hour": 2.5, "cap_base": 30, "resource": "metal_dust",
+        "worker_mult": 1.0, "worker_bonus_cap": 3.5,
+    },
 }
 
 # each blacksmith level raises the equipment ceiling by this much, so a level-1

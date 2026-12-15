@@ -11,7 +11,9 @@ from bio_lab.models import Creature, User
 from game import constants
 from telgame_site.mini.core import GameError, clean, creature_list, endpoint, equipment_img, need_int
 
-_RESOURCE_KEY = {"coins": "coins", "dna_fragments": "dna", "diamonds": "diamonds"}
+_RESOURCE_KEY = {
+    "coins": "coins", "dna_fragments": "dna", "diamonds": "diamonds", "metal_dust": "dust",
+}
 # game.today.collect_all names its result blocks; the app draws an icon per block
 _SECTION_KIND = {
     "ساختمان‌ها": "building", "مأموریت‌های اعزامی": "dispatch", "جایزه‌ها": "gift",
@@ -253,7 +255,8 @@ def today_collect(request, user, data):
     return {
         "empty": not res["sections"],
         "totals": {"coins": int(totals.get("coins", 0)), "dna": int(totals.get("dna_fragments", 0)),
-                   "diamonds": int(totals.get("diamonds", 0))},
+                   "diamonds": int(totals.get("diamonds", 0)),
+                   "dust": int(totals.get("metal_dust", 0))},
         "sections": sections,
         "creatures": creature_list(user, creatures) if creatures else [],
         "items": [item_dict(i) for i in items],

@@ -25,7 +25,9 @@ from game.daily import check_missions, record_action
 from telgame_site.mini.core import (GameError, asset_img, clean, creature_list, endpoint, need_int,
                                     need_str, own_creature)
 
-_RES = {"coins": "coins", "dna_fragments": "dna", "diamonds": "diamonds"}
+_RES = {
+    "coins": "coins", "dna_fragments": "dna", "diamonds": "diamonds", "metal_dust": "dust",
+}
 
 # What the next main-hall level opens — the bullet list of the bot's main-hall card
 # (bot/handlers/buildings.py keeps it inside a function, so it can't be imported).
@@ -33,7 +35,8 @@ _HALL_UNLOCKS = {
     2: ["تالار ادغام و غار هیولا", "ساخت آزمایشگاه دی‌ان‌ای و بانک طلا", "دسترسی به پاس ماهانه و صرافی طلا/دی‌ان‌ای",
         "افزایش سقف ترکیب به ۲ ستاره"],
     3: ["ساخت و بازگشایی آهنگری تجهیزات", "چیدمان تیم ۳ نفره مبارزات", "ساخت معدن جمع‌کننده الماس",
-        "ورود به لیگ رتبه‌بندی و رویدادها", "فروشگاه سپر و مبادله تجهیزات", "افزایش سقف ترکیب به ۳ ستاره"],
+        "ساخت معدن خاکه", "ورود به لیگ رتبه‌بندی و رویدادها", "فروشگاه سپر و مبادله تجهیزات",
+        "افزایش سقف ترکیب به ۳ ستاره"],
     4: ["نبردهای کمپین و دانجن داستانی", "دسترسی به حراجی بازار سیاه", "گردونه و بازی‌های کازینو",
         "کسب عناوین افتخاری و رتبه‌بندی خزانه", "افزایش سقف ترکیب به ۴ ستاره"],
     5: ["صعود به ۱۰۰ طبقه برج موگن", "ساخت آزمایشگاه تحقیقات ژنتیک", "شرکت در لیگ اتحادها و رتبه‌بندی رید",

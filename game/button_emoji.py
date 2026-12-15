@@ -71,6 +71,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_bld_gold_collector": ("ساختمون: جمع‌کننده طلا", "🏭", "buildings"),
     "btn_bld_diamond_collector": ("ساختمون: جمع‌کننده الماس", "💎", "buildings"),
     "btn_bld_dna_lab": ("ساختمون: آزمایشگاه دی‌ان‌ای", "🧬", "buildings"),
+    "btn_bld_dust_mine": ("ساختمون: معدن خاکه", "⛏", "buildings"),
     "btn_bld_blacksmith": ("ساختمون: آهنگری", "⚒", "buildings"),
     "btn_bld_fusion_lab": ("ساختمون: تالار ادغام", "🔮", "buildings"),
     "btn_bld_trade_hall": ("ساختمون: بانک طلا", "🏦", "buildings"),

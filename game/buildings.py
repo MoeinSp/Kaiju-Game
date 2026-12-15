@@ -95,7 +95,8 @@ def max_level_for(user: User, building_type: str) -> int:
     """سقف سطح هر ساختمون.
 
     - تالار مِهر: تا building_max_level(تالار) = ۶
-    - بقیه: حداکثر برابر سطح فعلی تالار مِهر و سقف خودِ ساختمون (۵؛ آهنگری ۶)
+    - بقیه: حداکثر برابر سطح فعلی تالار مِهر و سقف خودِ ساختمون
+      (۵ پیش‌فرض؛ آهنگری و معادن طلا/الماس/خاکه ۶)
     """
     if building_type == constants.MAIN_BUILDING:
         return constants.building_max_level(building_type)
@@ -215,14 +216,37 @@ def lock_pending(building: Building) -> None:
     building.save(update_fields=["banked_pending", "last_collected_at"])
 
 
+def _credit_production(user: User, resource_field: str, amount: int) -> None:
+    """Pay out a collected producer amount onto the right wallet.
+
+    Wallet resources (coins / dna / diamonds) live on ``User``. Metal dust lives on
+    ``ForgeMaterials`` — setattr on User would AttributeError / invent a wrong field.
+    """
+    if amount <= 0:
+        return
+    if resource_field == "metal_dust":
+        from game import forge_mats
+        from game.ledger import record_mat_gain
+
+        forge_mats.add(user, metal_dust=amount, source="collect")
+        record_mat_gain(user, "collect", metal_dust=amount)
+        return
+    setattr(user, resource_field, getattr(user, resource_field) + amount)
+    user.save(update_fields=[resource_field])
+    from game.ledger import record_gain
+
+    _res_key = {"coins": "coins", "diamonds": "diamonds", "dna_fragments": "dna"}.get(resource_field)
+    if _res_key:
+        record_gain(user, "collect", **{_res_key: amount})
+
+
 def bank_pending(user: User, building: Building) -> int:
     """Back-compat shim — worker assign/unassign now call lock_pending() instead (which
     keeps the pending in the mine). Kept so any other caller still collects safely."""
     amount = pending_amount(building)
     if amount > 0:
         resource_field = constants.BUILDING_PRODUCTION[building.building_type]["resource"]
-        setattr(user, resource_field, getattr(user, resource_field) + amount)
-        user.save(update_fields=[resource_field])
+        _credit_production(user, resource_field, amount)
     building.banked_pending = 0.0
     building.last_collected_at = timezone.now()
     building.save(update_fields=["banked_pending", "last_collected_at"])
@@ -252,13 +276,7 @@ def collect(user: User, building: Building) -> tuple[int, str]:
         raise GameError("چیزی برای جمع‌آوری نیست، بعداً دوباره سر بزن.")
 
     resource_field = constants.BUILDING_PRODUCTION[locked.building_type]["resource"]
-    setattr(user, resource_field, getattr(user, resource_field) + amount)
-    user.save(update_fields=[resource_field])
-    from game.ledger import record_gain
-
-    _res_key = {"coins": "coins", "diamonds": "diamonds", "dna_fragments": "dna"}.get(resource_field)
-    if _res_key:
-        record_gain(user, "collect", **{_res_key: amount})
+    _credit_production(user, resource_field, amount)
     now = timezone.now()
     locked.banked_pending = 0.0
     locked.last_collected_at = now

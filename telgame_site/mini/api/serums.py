@@ -27,10 +27,19 @@ def moment(user, kind: str) -> dict | None:
 
 @endpoint("POST")
 def toggle(request, user, data):
-    """Choose a serum for this attack / hunt / hit, or put it back on the shelf."""
+    """Choose a serum for this attack / hunt / hit, or put it back on the shelf.
+    Optional `vs_cup`: arena cards pass the opponent's cup so «خشم» cannot arm against 4000+."""
     kind = need_str(data, "kind", choices=list(SR.MOMENT))
-    SR.toggle(user, kind)
-    return {"serum": moment(user, kind)}
+    vs_cup = data.get("vs_cup")
+    try:
+        vs_cup = int(vs_cup) if vs_cup is not None and vs_cup != "" else None
+    except (TypeError, ValueError):
+        vs_cup = None
+    SR.toggle(user, kind, vs_cup=vs_cup)
+    m = moment(user, kind)
+    if m and SR.arena_target_blocks_rage(vs_cup) and kind == "rage":
+        m = {**m, "locked": True, "lock_reason": SR.TARGET_NO_SERUM_TEXT}
+    return {"serum": m}
 
 
 @endpoint("POST")

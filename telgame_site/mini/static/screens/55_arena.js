@@ -299,9 +299,12 @@
         }).catch(function () {});
       });
       K.on(root, "next", function (el) { if (!busy) hold(find(el)).catch(function () {}); });
+      K.on(root, "serum-lock", function (el) {
+        K.toast(el.dataset.reason || "سرم روی این حریف قفله.", "err");
+      });
       K.on(root, "serum", function (el) {      // «سرم خشم»: picked for this attack, or put back
         if (!held || busy) return;
-        hold(K.serumToggle(el).then(function () { return K.api.post("arena/card/", { token: held.token, seen: seen }); }))
+        hold(K.serumToggle(el, { vs_cup: held.vs_cup }).then(function () { return K.api.post("arena/card/", { token: held.token, seen: seen }); }))
           .then(function (c) { if (ctx.alive()) { var y = window.scrollY; show(c); window.scrollTo(0, y); } }).catch(function () {});
       });
       K.on(root, "details", function (el) { if (held) detailsSheet({ token: held.token }, el); });
@@ -380,9 +383,12 @@
       K.on(root, "back", function () { K.back(); });
       K.on(root, "to-chests", function () { K.go("ar_chests"); });
       var busy = false;
+      K.on(root, "serum-lock", function (el) {
+        K.toast(el.dataset.reason || "سرم روی این حریف قفله.", "err");
+      });
       K.on(root, "serum", function (el) {      // «سرم خشم» for this revenge
         if (busy) return; busy = true;
-        K.serumToggle(el).then(function () { busy = false; ctx.reload(); }, function () { busy = false; });
+        K.serumToggle(el, { vs_cup: c.vs_cup }).then(function () { busy = false; ctx.reload(); }, function () { busy = false; });
       });
       K.on(root, "revenge", function (el) {
         if (busy) return; busy = true;

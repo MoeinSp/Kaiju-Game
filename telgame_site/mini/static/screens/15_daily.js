@@ -47,7 +47,8 @@
     return new Promise(function (resolve) {
       var chips = [], box = null;
       if (K.fxHold) K.fxHold();   // 05_fx.js: the bar's numbers wait, then the loot flies into it on close
-      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["xp", "up", "t-xp"]].forEach(function (c) {
+      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"],
+       ["dust", "mdust", "t-coin"], ["xp", "up", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span class="num" style="color:var(--text)">+' + num(o[c[0]]) + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       (o.extra || []).forEach(function (h) { chips.push('<span class="it">' + h + "</span>"); });
@@ -178,7 +179,10 @@
   });
 
   // ───────────────────────── «پاداش امروز» ─────────────────────────
-  var RES = { coins: ["coin", "var(--coin)"], dna: ["dna", "var(--dna)"], diamonds: ["gem", "var(--diamond)"] };
+  var RES = {
+    coins: ["coin", "var(--coin)"], dna: ["dna", "var(--dna)"], diamonds: ["gem", "var(--diamond)"],
+    dust: ["mdust", "var(--coin)"], metal_dust: ["mdust", "var(--coin)"]
+  };
   var SEC_ICON = { building: "building", dispatch: "compass", gift: "gift", wheel: "wheel", box: "box" };
   var BOX_TIER = { bronze: "برنزی", silver: "نقره‌ای" };
 
@@ -203,7 +207,8 @@
       return '<div class="dy-sec"><div class="dy-sec-h">' + K.ic(SEC_ICON[s.kind] || "gift") + K.esc(s.title) + "</div>" +
         s.lines.map(function (l) { return '<div class="dy-ln' + (l.sub ? " sub" : "") + (l.tone ? " " + l.tone : "") + '">' + (l.tone === "bonus" ? K.ic("spark") : l.tone === "level" ? K.ic("up") : "") + K.esc(l.text) + "</div>"; }).join("") + "</div>";
     }).join("");
-    return reveal({ title: "همه رو گرفتی!", coins: r.totals.coins, dna: r.totals.dna, diamonds: r.totals.diamonds, creatures: r.creatures, items: r.items, fresh: true,
+    return reveal({ title: "همه رو گرفتی!", coins: r.totals.coins, dna: r.totals.dna, diamonds: r.totals.diamonds,
+                    dust: r.totals.dust, creatures: r.creatures, items: r.items, fresh: true,
                     html: html ? '<div class="pad dy-secs">' + html + "</div>" : "", missions: r.missions });
   }
   function todayHtml(d) {

@@ -766,6 +766,7 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
     d = mine.get("diamond_collector", {})
     g = mine.get("gold_collector", {})
     n = mine.get("dna_lab", {})
+    dust = mine.get("dust_mine", {})
 
     def _lvl(x):
         return f"سطح <code>{x.get('level', 0)}</code>" if x.get("level", 0) > 0 else "🔒 ساخته‌نشده"
@@ -787,12 +788,14 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
         f"💎 جمع‌کننده الماس: {_lvl(d)}",
         f"🏭 جمع‌کننده طلا: {_lvl(g)}",
         f"🧬 آزمایشگاه دی‌ان‌ای: {_lvl(n)}",
+        f"⛏ معدن خاکه: {_lvl(dust)}",
         div,
         "📦 <b>آماده‌ی جمع‌آوری:</b>",
         "",
         f"🏭 طلا: <code>{g.get('pending', 0):,}</code>",
         f"🧬 دی‌ان‌ای: <code>{n.get('pending', 0):,}</code>",
         f"💎 الماس: <code>{d.get('pending', 0):,}</code>",
+        f"⛏ خاکه: <code>{dust.get('pending', 0):,}</code>",
     ]
     rows = [
         [btn("جمع‌آوری همه", emoji_key="btn_vault", style=CONFIRM, callback_data=_act("collect_all", user.id))],
@@ -800,6 +803,9 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
             btn("طلا", emoji_key="btn_bld_gold_collector", style=BUILD, callback_data=_act("collect_gold", user.id)),
             btn("دی‌ان‌ای", emoji_key="btn_bld_dna_lab", style=BUILD, callback_data=_act("collect_dna", user.id)),
             btn("الماس", emoji_key="btn_bld_diamond_collector", style=BUILD, callback_data=_act("collect_diamond", user.id)),
+        ],
+        [
+            btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
         ],
         [_pm_button()],
     ]
@@ -1374,7 +1380,7 @@ def _card_sync(tg_user, chat, action):
             "alert_gold": alert_gold,
             "alert_dna": alert_dna,
         }
-        for t in ("diamond_collector", "gold_collector", "dna_lab"):
+        for t in ("diamond_collector", "gold_collector", "dna_lab", "dust_mine"):
             b = by_type.get(t)
             mine[t] = {"level": b.level if b else 0, "pending": pending_amount(b) if b else 0}
         data["mine"] = mine
@@ -2218,14 +2224,14 @@ def _do_sync(tg_user, chat, action, arg):
         result["missions"] = check_missions(user, "arena_attack")
         return {"kind": "arena", "result": result, "card": _card_sync(tg_user, chat, "arena")}
 
-    if action in ("collect_all", "collect_gold", "collect_dna", "collect_diamond"):
+    if action in ("collect_all", "collect_gold", "collect_dna", "collect_diamond", "collect_dust"):
         from game.buildings import collect, get_or_create_buildings, pending_amount
         from game.daily import check_missions, record_action
 
         # per-resource collect (one building type) or the legacy collect-all
         want_type = {
             "collect_gold": "gold_collector", "collect_dna": "dna_lab",
-            "collect_diamond": "diamond_collector",
+            "collect_diamond": "diamond_collector", "collect_dust": "dust_mine",
         }.get(action)
         collected = {}
         for building in get_or_create_buildings(user):
@@ -2341,7 +2347,9 @@ def _action_note(payload: dict) -> str:
     return note + "\n\n"
 
 
-_RESOURCE_EMOJI = {"coins": "coin", "diamonds": "diamond", "dna_fragments": "dna"}
+_RESOURCE_EMOJI = {
+    "coins": "coin", "diamonds": "diamond", "dna_fragments": "dna", "metal_dust": "metal_dust",
+}
 
 
 async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2656,6 +2664,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
     card_action = {"autohunt": "hunt", "hunt_go": "hunt", "hunt_next": "hunt",
                    "arena_go": "arena", "arena_find": "arena", "collect_all": "mine",
                    "collect_gold": "mine", "collect_dna": "mine", "collect_diamond": "mine",
+                   "collect_dust": "mine",
                    "box_open": "box_genetic", "wheel_spin": "wheel", "setactive": "select"}[action]
     text, keyboard = _render(card_action, payload["card"])
     await safe_edit_message_text(

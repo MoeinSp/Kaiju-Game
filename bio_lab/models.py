@@ -2232,3 +2232,34 @@ class GroupExpedition(models.Model):
         return f"Expedition #{self.id} by {self.creator_id} in {self.group_id} ({self.status})"
 
 
+class AccountTransferToken(models.Model):
+    """One-shot handoff code for moving a whole game account to a new Telegram id.
+
+    Admin creates the token (with an expiry); the buyer opens
+    ``t.me/<bot>?start=axfer_<code>`` and redeems it. After a successful redeem
+    the source User row is gone (see game/account_transfer.py), so we keep a
+    denormalised ``source_id`` snapshot for the audit trail.
+    """
+
+    code = models.CharField(max_length=24, unique=True, db_index=True)
+    source = models.ForeignKey(
+        User, on_delete=models.SET_NULL, related_name="transfer_tokens",
+        null=True, blank=True,  # null after source row is deleted on redeem
+    )
+    source_id_snapshot = models.BigIntegerField()  # survives the transfer
+    created_by_id = models.BigIntegerField(null=True, blank=True)  # admin telegram id
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    redeemed_at = models.DateTimeField(null=True, blank=True)
+    redeemed_by_id = models.BigIntegerField(null=True, blank=True)  # new telegram id
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["source", "redeemed_at", "revoked_at"], name="axfer_src_active_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"axfer {self.code} src={self.source_id_snapshot}"
+
+

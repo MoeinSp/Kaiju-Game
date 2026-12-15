@@ -470,22 +470,41 @@
     if (hits[hits.length - 1] !== (won ? 0 : 1)) hits.pop();
     var per = [0, 0]; hits.forEach(function (h) { per[h]++; });
     var hp = [100, 100], cut = [(100 - ends[1]) / Math.max(1, per[0]), (100 - ends[0]) / Math.max(1, per[1])], crit = [crits[0] > 0, crits[1] > 0];
-    function side(cls, w) {
-      return '<div class="dl-side ' + cls + '"><div class="dl-pic">' + (w.img ? '<img src="' + K.esc(w.img) + '" alt="">' : "") +
-        '<span class="el e-' + K.esc(w.element || "") + '">' + K.ic(K.EL_ICON[w.element] || "atom") + "</span></div>" +
-        '<div class="dl-info"><b class="cut">' + K.esc(w.name || "") + '</b><div class="dl-hp"><i></i><em class="num">100%</em></div></div></div>';
+    /* the arena (owner 2026-12-11, after a reference picture): the two kaiju face each other on a
+       stone ring, each in its element's light; health bars + portraits on top, the round between.
+       Everything moves by transform/opacity only (99_perf.css rules), no blur, no extra image. */
+    var EC = { fire: "#ff6b3d", water: "#3aa8ff", earth: "#c1915a", electric: "#ffd84a", crystal: "#7cf0e2", plasma: "#ff62d0" };
+    function col(w, dflt) { return EC[w && w.element] || dflt; }
+    function card(cls, w) {
+      return '<div class="dl-card ' + cls + '"><span class="dl-ava">' + (w.img ? '<img src="' + K.esc(K.sized(w.img, "s")) + '" alt="">' : "") +
+        '<span class="el">' + K.ic(K.EL_ICON[w.element] || "atom") + "</span></span>" +
+        '<span class="dl-meta"><b class="cut">' + K.esc(w.name || "") + '</b><span class="dl-hp"><i></i><em class="num">100%</em></span></span></div>';
     }
+    function fighter(cls, w) {
+      return '<div class="dl-f ' + cls + '"><span class="dl-glow"></span><span class="dl-ring"></span>' +
+        '<span class="dl-pic">' + (w.img ? '<img src="' + K.esc(K.sized(w.img, "m")) + '" alt="" decoding="async">' : "") + "</span>" +
+        '<span class="dl-motes"><i></i><i></i><i></i><i></i></span></div>';
+    }
+    var me0 = o.me || {}, foe0 = o.foe || {};
     var edge = f.mult > 1 ? "برتری عنصر با تو" : f.mult < 1 ? "برتری عنصر با حریف" : "";
     var el = document.createElement("div");
     el.className = "dl";
-    el.innerHTML = side("foe", o.foe || {}) + '<div class="dl-mid"><b>VS</b><small id="dl-r">راند 1</small>' + (edge ? '<em class="' + (f.mult > 1 ? "up" : "down") + '">' + edge + "</em>" : "") + "</div>" +
-      side("me", o.me || {}) + '<span class="dl-skip">برای رد شدن بزن</span>';
+    el.style.setProperty("--ca", col(me0, "#3aa8ff"));
+    el.style.setProperty("--cb", col(foe0, "#ff6b3d"));
+    el.innerHTML = '<div class="dl-sky"></div><div class="dl-floor"><i></i></div>' +
+      '<div class="dl-top">' + card("me", me0) + '<div class="dl-round">' + K.ic("swords") + '<b id="dl-r">راند 1</b></div>' + card("foe", foe0) + "</div>" +
+      (edge ? '<div class="dl-edge ' + (f.mult > 1 ? "up" : "down") + '">' + edge + "</div>" : "") +
+      '<div class="dl-stage">' + fighter("me", me0) + '<span class="dl-clash"></span>' + fighter("foe", foe0) + "</div>" +
+      '<span class="dl-skip">برای رد شدن بزن</span>';
     document.body.appendChild(el);
-    var sides = [el.querySelector(".dl-side.me"), el.querySelector(".dl-side.foe")];
+    var cards = [el.querySelector(".dl-card.me"), el.querySelector(".dl-card.foe")];
+    var figs = [el.querySelector(".dl-f.me"), el.querySelector(".dl-f.foe")];
+    var sides = figs;
+    function mark(i, cls, on) { cards[i].classList.toggle(cls, on); figs[i].classList.toggle(cls, on); }
     function setHp(i, v) {
-      var s = sides[i]; s.style.setProperty("--hp", (v / 100).toFixed(3));
-      s.querySelector(".dl-hp em").textContent = Math.round(v) + "%";
-      s.classList.toggle("low", v <= 30);
+      var c = cards[i]; c.style.setProperty("--hp", (v / 100).toFixed(3));
+      c.querySelector(".dl-hp em").textContent = Math.round(v) + "%";
+      mark(i, "low", v <= 30);
     }
     function anim(node, frames, ms) { return node && node.animate ? node.animate(frames, { duration: ms, easing: "ease-out" }) : null; }
     function blow(k) {
@@ -493,12 +512,14 @@
       if (big && !last) crit[a] = false;      // one crit shown per side is enough
       var dmg = last ? hp[d] - ends[d] : Math.min(hp[d] - ends[d] - 1, cut[a] * (0.75 + Math.random() * 0.5));
       if (dmg < 0) dmg = 0;
-      var dir = a === 0 ? -1 : 1;   // me (bottom) hits upwards
-      anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateY(" + dir * 28 + "px) scale(1.06)", offset: .45 }, { transform: "none" }], 300);
+      var dir = a === 0 ? 1 : -1;   // me (left) lunges right, the foe left
+      anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + dir * 34 + "px) scale(1.08)", offset: .45 }, { transform: "none" }], 300);
+      var cl = el.querySelector(".dl-clash"); cl.classList.remove("go"); void cl.offsetWidth; cl.classList.add("go");
+      cl.style.setProperty("--x", (d === 0 ? -24 : 24) + "%");
       setTimeout(function () {
         if (!el.isConnected) return;
         hp[d] = Math.max(ends[d], hp[d] - dmg); setHp(d, hp[d]);
-        sides[d].classList.add("hit"); setTimeout(function () { sides[d].classList.remove("hit"); }, 220);
+        mark(d, "hit", true); setTimeout(function () { mark(d, "hit", false); }, 220);
         anim(sides[d].querySelector(".dl-pic"), [0, -8, 7, -5, 3, 0].map(function (x) { return { transform: "translateX(" + x + "px)" }; }), 300);
         var n = document.createElement("i"); n.className = "dl-dmg" + (big ? " crit" : "");
         // the real HP lost when the side's max HP is known, else the share of its health bar
@@ -506,7 +527,7 @@
         n.textContent = (big && !last ? "بحرانی " : "") + "−" + shown;
         sides[d].querySelector(".dl-pic").appendChild(n); setTimeout(function () { n.remove(); }, 900);
         K.sfx("hit"); K.haptic(big ? "hit" : "");
-        if (last) { sides[d].classList.add("down"); sides[a].classList.add("up"); }
+        if (last) { mark(d, "down", true); mark(a, "up", true); }
       }, 140);
     }
     return new Promise(function (resolve) {

@@ -526,6 +526,28 @@ def _mark_card_path_sync(req_id: int) -> None:
     )
 
 
+def _buy_card_screen_sync(tg_user, req_id: int):
+    """Mark card path + build the card instructions screen (must stay sync — URL
+    helpers / BotConfig may touch ORM). Returns (text, kb, req_id) or raises GameError."""
+    from bio_lab.models import PurchaseRequest
+
+    user, _ = get_or_create_user(tg_user)
+    req = PurchaseRequest.objects.filter(id=req_id, user_id=user.id).first()
+    if req is None or req.status not in ("awaiting_receipt", "awaiting_payment"):
+        raise GameError("این سفارش دیگه قابل پرداخت نیست.")
+    if not botconfig.get_buy_card()[0]:
+        raise GameError("کارت‌به‌کارت الان فعال نیست.")
+    # Card path keeps/returns the draft to awaiting_receipt so photo upload matches.
+    if req.status == "awaiting_payment" or (req.payment_method or "") == "zibal":
+        PurchaseRequest.objects.filter(id=req.id).update(
+            status="awaiting_receipt", payment_method="card",
+        )
+        req.status = "awaiting_receipt"
+        req.payment_method = "card"
+    text, kb = _card_screen(req)
+    return text, kb, req.id
+
+
 async def buy_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Show card-to-card instructions for an open order."""
     query = update.callback_query
@@ -534,21 +556,13 @@ async def buy_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     except (IndexError, ValueError):
         await query.answer("سفارش نامعتبر.", show_alert=True)
         return
-    req = await run_db(_owned_req_sync, update.effective_user, req_id)
-    if req is None or req.status not in ("awaiting_receipt", "awaiting_payment"):
-        await query.answer("این سفارش دیگه قابل پرداخت نیست.", show_alert=True)
+    try:
+        text, kb, owned_id = await run_db(_buy_card_screen_sync, update.effective_user, req_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
         return
-    if not botconfig.get_buy_card()[0]:
-        await query.answer("کارت‌به‌کارت الان فعال نیست.", show_alert=True)
-        return
-    # Card path keeps/returns the draft to awaiting_receipt so photo upload matches.
-    if req.status == "awaiting_payment":
-        await run_db(_mark_card_path_sync, req.id)
-        req.status = "awaiting_receipt"
-        req.payment_method = "card"
-    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
+    context.user_data[_AWAIT_RECEIPT_KEY] = owned_id
     await query.answer()
-    text, kb = _card_screen(req)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 

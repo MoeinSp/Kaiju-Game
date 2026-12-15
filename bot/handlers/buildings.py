@@ -43,13 +43,18 @@ _COLLECTOR_EN = {
     "gold_collector": "Gold Collector",
     "dna_lab": "دی‌ان‌ای Lab",
     "diamond_collector": "Diamond Mine",
+    "dust_mine": "Dust Mine",
 }
 from game.creature import GameError
 from game.daily import check_missions, record_action
 from game.emoji import get_emoji
 
-_RESOURCE_EMOJI_KEY = {"coins": "coin", "diamonds": "diamond", "dna_fragments": "dna"}
-_RESOURCE_NAMES = {"coins": "طلا", "diamonds": "الماس", "dna_fragments": "دی‌ان‌ای"}
+_RESOURCE_EMOJI_KEY = {
+    "coins": "coin", "diamonds": "diamond", "dna_fragments": "dna", "metal_dust": "metal_dust",
+}
+_RESOURCE_NAMES = {
+    "coins": "طلا", "diamonds": "الماس", "dna_fragments": "دی‌ان‌ای", "metal_dust": "خاکه‌ی فلز",
+}
 
 
 def _format_remaining(seconds: float) -> str:
@@ -443,6 +448,7 @@ def _building_detail_text(view: dict) -> str:
                     "⚒ ساخت و بازگشایی آهنگری تجهیزات",
                     "👥 چیدمان تیم ۳ نفره مبارزات",
                     f"{get_emoji('diamond')} ساخت معدن جمع‌کننده الماس",
+                    f"{get_emoji('metal_dust')} ساخت معدن خاکه",
                     f"{get_emoji('trophy')} ورود به لیگ رتبه‌بندی و رویدادها",
                     f"{get_emoji('def')} فروشگاه سپر و مبادله تجهیزات",
                     f"{get_emoji('star')} افزایش سقف ترکیب به ۳ ستاره",

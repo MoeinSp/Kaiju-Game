@@ -132,7 +132,10 @@ OUTBOX_INTERVAL_SECONDS = 15
 def _purchase_req_sync(req_id: int):
     from bio_lab.models import PurchaseRequest
 
-    return PurchaseRequest.objects.filter(id=req_id, status="awaiting_receipt").first()
+    # Mini-app outbox may fire after Zibal already flipped the draft to awaiting_payment.
+    return PurchaseRequest.objects.filter(
+        id=req_id, status__in=("awaiting_receipt", "awaiting_payment"),
+    ).first()
 
 
 async def _send_purchase_card(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> None:

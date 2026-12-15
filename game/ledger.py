@@ -131,6 +131,7 @@ MAT_SOURCE_LABELS = {
     "daily": "جایزه‌ی روزانه",
     "fortune": "فال هیولا",
     "cave": "پوسته‌ی تخم غار",
+    "collect": "معدن خاکه",
     "other": "سایر",
 }
 

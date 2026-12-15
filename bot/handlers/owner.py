@@ -1974,6 +1974,8 @@ def _user_manage_keyboard(target_id: int, is_banned: bool) -> InlineKeyboardMark
                 btn("✉️ پیام", style=ADMIN, callback_data=f"admin_dm:{target_id}"),
             ],
             [ban_button],
+            [btn("🔄 توکن انتقال اکانت", style=CONFIRM, callback_data=f"admin_axfer:{target_id}")],
+            [btn("↪ انتقال مستقیم (آیدی)", style=ADMIN, callback_data=f"admin_axfer_direct:{target_id}")],
             [btn("♻️ ریست کامل بازیکن", emoji_key="btn_delete", style=DANGER, callback_data=f"admin_reset:{target_id}")],
             [back_btn("admin_menu:admin_home", "بازگشت به پنل ادمین")],
         ]
@@ -2290,6 +2292,285 @@ async def reset_user_confirm_callback(update: Update, context: ContextTypes.DEFA
         f"♻️ بازیِ <b>{display_name(user)}</b> (<code>{user.id}</code>) کامل ریست شد؛ "
         "الان یه آزمایشگاه تازه با هدیه‌ی شروع داره.",
         parse_mode="HTML",
+    )
+
+
+def _axfer_preview_text(info: dict) -> str:
+    if info.get("overwrite_dest"):
+        wipe = (
+            f"\n☢️ <b>مقصد اکانت فعال داره</b> — "
+            f"«{html.escape(info.get('dest_lab_name') or '—')}» · "
+            f"🦖{info.get('dest_creatures', 0)} · کاپ {info.get('dest_cup', 0):,} · "
+            f"XP {info.get('dest_lab_xp', 0):,}\n"
+            "با تأیید، <b>کل پیشرفت مقصد برای همیشه پاک</b> می‌شه و اکانت مبدأ جاش می‌شینه."
+        )
+    elif info.get("wipe_dest"):
+        wipe = "\n⚠️ آیدی مقصد یه اکانت خالی/تازه‌کار داره — قبل از انتقال پاک می‌شه."
+    else:
+        wipe = "\n✅ آیدی مقصد آزاد است (هنوز توی دیتابیس نیست)."
+    return (
+        f"🔄 <b>انتقال مستقیم اکانت</b>\n\n"
+        f"از: <b>{html.escape(info.get('lab_name') or '—')}</b> "
+        f"(<code>{info['from_id']}</code>)\n"
+        f"به: <code>{info['to_id']}</code>{wipe}\n\n"
+        f"🦖 موجود مبدأ: <code>{info['creatures']}</code>\n"
+        f"🏛 XP آزمایشگاه: <code>{info['lab_xp']:,}</code> · کاپ: <code>{info['cup']:,}</code>\n"
+        f"{get_emoji('coin')} <code>{info['coins']:,}</code> · "
+        f"{get_emoji('dna')} <code>{info['dna']:,}</code> · "
+        f"{get_emoji('diamond')} <code>{info['diamonds']:,}</code>\n\n"
+        "<blockquote>همه‌ی پیشرفت مبدأ به آیدی جدید می‌چسبه. آیدی قدیمی بعدش اکانت نداره.</blockquote>\n"
+        + (
+            "برای ادامه باید یه تأیید تایپی سخت بدی."
+            if info.get("overwrite_dest") else
+            "تأیید می‌کنی؟"
+        )
+    )
+
+
+def _axfer_token_card(info: dict) -> str:
+    return (
+        f"🔑 <b>توکن انتقال اکانت</b>\n\n"
+        f"مبدأ: <b>{html.escape(info.get('lab_name') or '—')}</b> "
+        f"(<code>{info['from_id']}</code>)\n"
+        f"🦖 موجود: <code>{info['creatures']}</code> · "
+        f"کاپ <code>{info['cup']:,}</code> · XP <code>{info['lab_xp']:,}</code>\n\n"
+        f"کد: <code>{info['code']}</code>\n"
+        f"لینک:\n<code>{html.escape(info['link'])}</code>\n\n"
+        f"⏰ معتبر تا: <b>{html.escape(info['expires_label'])}</b> "
+        f"(ساعت تهران)\n\n"
+        "<blockquote>این لینک رو به خریدار بده. با باز کردنش اکانت می‌چسبه به "
+        "تلگرام جدیدش. یک‌بارمصرفه؛ بعد از مصرف یا انقضا دیگه کار نمی‌کنه. "
+        "ساخت توکن جدید، قبلی رو باطل می‌کنه.</blockquote>"
+    )
+
+
+def _axfer_token_keyboard(from_id: int, code: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [btn("🚫 باطل کردن توکن", style=DANGER, callback_data=f"admin_axfer_revoke:{code}")],
+        [btn("🔑 توکن جدید", style=CONFIRM, callback_data=f"admin_axfer:{from_id}")],
+        [back_btn(f"admin_userback:{from_id}", "پروفایل کاربر")],
+    ])
+
+
+async def admin_axfer_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Show TTL presets (and any live token) for minting a handoff code."""
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    from_id = int(query.data.split(":")[1])
+    from game.account_transfer import TOKEN_TTL_CHOICES, active_token_for, _token_public
+
+    def _load():
+        live = active_token_for(from_id)
+        return _token_public(live) if live else None
+
+    live = await run_db(_load)
+    await query.answer()
+    lines = [
+        f"🔑 <b>توکن انتقال اکانت</b>",
+        f"مبدأ: <code>{from_id}</code>\n",
+        "مدت اعتبار توکن جدید رو انتخاب کن:",
+    ]
+    if live:
+        lines.insert(
+            2,
+            f"⚠️ الان یه توکن فعال داره تا <b>{html.escape(live['expires_label'])}</b>\n"
+            f"کد: <code>{live['code']}</code>\n"
+            f"ساخت جدید، همین رو باطل می‌کنه.\n",
+        )
+    rows = []
+    row = []
+    for hours, label in TOKEN_TTL_CHOICES:
+        row.append(btn(label, style=CONFIRM, callback_data=f"admin_axfer_ttl:{from_id}:{hours}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    if live:
+        rows.append([btn("🚫 باطل کردن توکن فعلی", style=DANGER,
+                         callback_data=f"admin_axfer_revoke:{live['code']}")])
+    rows.append([btn("↪ انتقال مستقیم با آیدی", style=ADMIN,
+                     callback_data=f"admin_axfer_direct:{from_id}")])
+    rows.append([back_btn(f"admin_userback:{from_id}", "انصراف")])
+    await safe_edit_message_text(
+        query, "\n".join(lines), parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+
+
+async def admin_axfer_ttl_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    _, from_id_s, hours_s = query.data.split(":")
+    from_id, hours = int(from_id_s), int(hours_s)
+    from game.account_transfer import create_token
+
+    try:
+        info = await run_db(create_token, from_id, hours, update.effective_user.id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("توکن ساخته شد")
+    await safe_edit_message_text(
+        query, _axfer_token_card(info), parse_mode="HTML",
+        reply_markup=_axfer_token_keyboard(from_id, info["code"]),
+    )
+
+
+async def admin_axfer_revoke_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    code = query.data.split(":", 1)[1]
+    from game.account_transfer import revoke_token
+
+    try:
+        info = await run_db(revoke_token, code)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("باطل شد")
+    await safe_edit_message_text(
+        query,
+        f"🚫 توکن <code>{html.escape(info['code'])}</code> باطل شد "
+        f"(مبدأ <code>{info['from_id']}</code>).",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [btn("🔑 توکن جدید", style=CONFIRM, callback_data=f"admin_axfer:{info['from_id']}")],
+            [back_btn(f"admin_userback:{info['from_id']}", "پروفایل کاربر")],
+        ]),
+    )
+
+
+async def admin_axfer_direct_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Fallback: admin types the destination Telegram id themselves."""
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    from_id = int(query.data.split(":")[1])
+    context.user_data[AWAITING_ADMIN_KEY] = {"action": "admin_axfer_to", "from_id": from_id}
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        f"↪ <b>انتقال مستقیم</b> — مبدأ: <code>{from_id}</code>\n\n"
+        "آیدی عددی تلگرامِ <b>مقصد</b> رو بفرست.\n\n"
+        "<i>/cancel برای لغو</i>",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [back_btn(f"admin_axfer:{from_id}", "بازگشت به توکن")],
+        ]),
+    )
+
+
+async def admin_axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not _is_admin(update):
+        await query.answer()
+        return
+    parts = query.data.split(":")
+    action = parts[0]
+    if action == "admin_axfer_cancel":
+        from_id = parts[1]
+        await query.answer("لغو شد")
+        await safe_edit_message_text(query, f"{get_emoji('cancel')} انتقال اکانت لغو شد.", parse_mode="HTML")
+        try:
+            data = await run_db(user_info, from_id)
+            await query.message.reply_text(
+                _user_info_text(data), parse_mode="HTML",
+                reply_markup=_user_manage_keyboard(data["user"].id, data["user"].is_banned),
+            )
+        except GameError:
+            pass
+        return
+
+    # admin_axfer_ask:FROM:TO — occupied dest → typed confirm
+    if action == "admin_axfer_ask":
+        from_id, to_id = int(parts[1]), int(parts[2])
+        from game.account_transfer import overwrite_confirm_phrase, preview_transfer
+
+        try:
+            info = await run_db(preview_transfer, from_id, to_id)
+        except GameError as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+            return
+        phrase = info.get("confirm_phrase") or overwrite_confirm_phrase(to_id)
+        context.user_data[AWAITING_ADMIN_KEY] = {
+            "action": "admin_axfer_phrase",
+            "from_id": from_id,
+            "to_id": to_id,
+            "phrase": phrase,
+        }
+        await query.answer()
+        await safe_edit_message_text(
+            query,
+            f"☢️ <b>تأیید سخت — جایگزینی اکانت مقصد</b>\n\n"
+            f"<code>{from_id}</code> → <code>{to_id}</code>\n"
+            f"مقصد: «{html.escape(info.get('dest_lab_name') or '—')}» · "
+            f"🦖{info.get('dest_creatures', 0)} · کاپ {info.get('dest_cup', 0):,}\n\n"
+            f"برای اجرای انتقال، دقیقاً این عبارت رو بفرست:\n"
+            f"<code>{html.escape(phrase)}</code>\n\n"
+            "<blockquote>با این کار کل پیشرفت مقصد برای همیشه پاک می‌شه. برگشت‌ناپذیره.</blockquote>\n"
+            "<i>/cancel برای لغو</i>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [back_btn(f"admin_axfer_cancel:{from_id}", "انصراف")],
+            ]),
+        )
+        return
+
+    # admin_axfer_do:FROM:TO — free / empty-shell dest only
+    from_id, to_id = int(parts[1]), int(parts[2])
+    from game.account_transfer import overwrite_confirm_phrase, preview_transfer, transfer_account
+
+    try:
+        info = await run_db(preview_transfer, from_id, to_id)
+        if info.get("overwrite_dest"):
+            # Safety: never wipe a progressed account from a one-tap button.
+            phrase = info.get("confirm_phrase") or overwrite_confirm_phrase(to_id)
+            context.user_data[AWAITING_ADMIN_KEY] = {
+                "action": "admin_axfer_phrase",
+                "from_id": from_id,
+                "to_id": to_id,
+                "phrase": phrase,
+            }
+            await query.answer()
+            await safe_edit_message_text(
+                query,
+                f"☢️ <b>تأیید سخت — جایگزینی اکانت مقصد</b>\n\n"
+                f"<code>{from_id}</code> → <code>{to_id}</code>\n"
+                f"برای اجرای انتقال، دقیقاً این عبارت رو بفرست:\n"
+                f"<code>{html.escape(phrase)}</code>\n\n"
+                "<i>/cancel برای لغو</i>",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup([
+                    [back_btn(f"admin_axfer_cancel:{from_id}", "انصراف")],
+                ]),
+            )
+            return
+        res = await run_db(transfer_account, from_id, to_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("منتقل شد")
+    await safe_edit_message_text(
+        query,
+        f"✅ <b>اکانت منتقل شد</b>\n\n"
+        f"<code>{res['from_id']}</code> → <code>{res['to_id']}</code>\n"
+        f"🦖 {res['creatures']} موجود · "
+        f"FK {res['fk_rows']:,} ردیف · raw {res['raw_rows']:,}\n\n"
+        f"خریدار از همین الان با آیدی <code>{res['to_id']}</code> باید "
+        "<b>/start</b> بزنه تا بات باهاش حرف بزنه.",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [btn("👤 پروفایل مقصد", style=PRIMARY, callback_data=f"admin_userback:{to_id}")],
+            [back_btn("admin_menu:admin_home", "پنل ادمین")],
+        ]),
     )
 
 
@@ -6008,6 +6289,78 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
             await message.reply_text("خطا در جستجو. دوباره آیدی یا @یوزرنیم رو بفرست:")
         return
 
+    if action == "admin_axfer_to":
+        from_id = int(awaiting["from_id"])
+        raw = text.strip().lstrip("@")
+        if not raw.isdigit():
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text("فقط آیدی عددی تلگرام مقصد رو بفرست (یا /cancel):")
+            return
+        to_id = int(raw)
+        from game.account_transfer import preview_transfer
+
+        try:
+            info = await run_db(preview_transfer, from_id, to_id)
+        except GameError as exc:
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(f"❌ {exc}\nآیدی دیگه بفرست یا /cancel:", parse_mode="HTML")
+            return
+        if info.get("overwrite_dest"):
+            rows = [[
+                btn("☢️ ادامه — تأیید تایپی", emoji_key="btn_delete", style=DANGER,
+                    callback_data=f"admin_axfer_ask:{from_id}:{to_id}"),
+                btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER,
+                    callback_data=f"admin_axfer_cancel:{from_id}"),
+            ]]
+        else:
+            rows = [[
+                btn("بله، منتقل کن", emoji_key="btn_confirm", style=CONFIRM,
+                    callback_data=f"admin_axfer_do:{from_id}:{to_id}"),
+                btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER,
+                    callback_data=f"admin_axfer_cancel:{from_id}"),
+            ]]
+        await message.reply_text(
+            _axfer_preview_text(info),
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if action == "admin_axfer_phrase":
+        from_id = int(awaiting["from_id"])
+        to_id = int(awaiting["to_id"])
+        expected = awaiting.get("phrase") or ""
+        typed = text.strip()
+        if typed != expected:
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(
+                f"❌ عبارت درست نیست.\n"
+                f"دقیقاً این رو بفرست (کپی کن):\n<code>{html.escape(expected)}</code>\n"
+                "یا /cancel",
+                parse_mode="HTML",
+            )
+            return
+        from game.account_transfer import transfer_account
+
+        try:
+            res = await run_db(transfer_account, from_id, to_id, confirm=typed)
+        except GameError as exc:
+            context.user_data[AWAITING_ADMIN_KEY] = awaiting
+            await message.reply_text(f"❌ {exc}", parse_mode="HTML")
+            return
+        await message.reply_text(
+            f"✅ <b>اکانت منتقل شد</b> (با جایگزینی مقصد)\n\n"
+            f"<code>{res['from_id']}</code> → <code>{res['to_id']}</code>\n"
+            f"🦖 {res['creatures']} موجود · "
+            f"FK {res['fk_rows']:,} · raw {res['raw_rows']:,}",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("👤 پروفایل مقصد", style=PRIMARY, callback_data=f"admin_userback:{to_id}")],
+                [back_btn("admin_menu:admin_home", "پنل ادمین")],
+            ]),
+        )
+        return
+
     if action == "admin_c_transfer":
         cid = int(awaiting["cid"])
         old_tid = awaiting["target_id"]
@@ -7258,6 +7611,13 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(reset_user_start_callback, pattern=r"^admin_reset:"))
     application.add_handler(
         CallbackQueryHandler(reset_user_confirm_callback, pattern=r"^admin_reset_(do|cancel):")
+    )
+    application.add_handler(CallbackQueryHandler(admin_axfer_start_callback, pattern=r"^admin_axfer:\d+$"))
+    application.add_handler(CallbackQueryHandler(admin_axfer_ttl_callback, pattern=r"^admin_axfer_ttl:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(admin_axfer_revoke_callback, pattern=r"^admin_axfer_revoke:[A-Z0-9]+$"))
+    application.add_handler(CallbackQueryHandler(admin_axfer_direct_callback, pattern=r"^admin_axfer_direct:\d+$"))
+    application.add_handler(
+        CallbackQueryHandler(admin_axfer_confirm_callback, pattern=r"^admin_axfer_(do|cancel|ask):")
     )
     application.add_handler(CallbackQueryHandler(gift_all_callback, pattern=r"^gift_all:"))
     application.add_handler(CallbackQueryHandler(admin_menu_callback, pattern=r"^admin_menu:"))

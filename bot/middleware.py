@@ -86,6 +86,11 @@ async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     spit = parse_spit(parts[1].strip())
     if spit is not None and spit != "how":
         context.user_data["pending_spit"] = spit
+    from game.account_transfer import parse_payload as parse_axfer
+
+    axfer = parse_axfer(parts[1].strip())
+    if axfer is not None:
+        context.user_data["pending_axfer"] = axfer
 
 
 def _create_user_and_bind_referral(tg_user, referrer_id):

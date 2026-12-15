@@ -14,7 +14,12 @@ from game import today
 from game.emoji import get_emoji
 
 _DIV = "━━━━━━━━━━━━━━━━━━━━"
-_RES = {"coins": ("coin", "طلا"), "dna_fragments": ("dna", "دی‌ان‌ای"), "diamonds": ("diamond", "الماس")}
+_RES = {
+    "coins": ("coin", "طلا"),
+    "dna_fragments": ("dna", "دی‌ان‌ای"),
+    "diamonds": ("diamond", "الماس"),
+    "metal_dust": ("metal_dust", "خاکه‌ی فلز"),
+}
 
 
 def _state_sync(tg_user):
