@@ -354,7 +354,7 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             ],
         },
         # Pinned (sort < 0): always one of today's daily slots. Sized vs ~13k-power
-        # earners (~1.5k dust/day, ~6 shards/day from live ledger) → ~1 month dust grind.
+        # earners (~1.5k dust/day, ~6 shards/day from live ledger); −30% from first cut.
         {
             "title": "افر روزانه خاکه",
             "emoji": "⛏",
@@ -364,8 +364,8 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
             "art": "hub_forge",
             "sort": -1,
             "contents": [
-                {"type": "metal_dust", "amount": 50_000},
-                {"type": "star_shards", "amount": 100},
+                {"type": "metal_dust", "amount": 35_000},
+                {"type": "star_shards", "amount": 70},
             ],
         },
     ]
