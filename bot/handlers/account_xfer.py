@@ -132,12 +132,16 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
     buyer_id = int(update.effective_user.id)
     try:
         info = await run_db(preview_token, code)
-        dest = await run_db(preview_transfer, info["from_id"], buyer_id)
     except GameError as exc:
         await message.reply_text(f"❌ {exc}", parse_mode="HTML")
         return
     if int(info["from_id"]) == buyer_id:
         await message.reply_text("این توکن مال همون اکانتیه که الان روشی.")
+        return
+    try:
+        dest = await run_db(preview_transfer, info["from_id"], buyer_id)
+    except GameError as exc:
+        await message.reply_text(f"❌ {exc}", parse_mode="HTML")
         return
 
     overwrite = bool(dest.get("overwrite_dest"))

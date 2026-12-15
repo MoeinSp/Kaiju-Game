@@ -1657,18 +1657,17 @@ async def _offer_axfer_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE
             "این توکن مال همون اکانتیه که الان روشی — مقصد باید تلگرام جدید باشه."
         )
         return True
-    overwrite = False
-    dest_info: dict = {}
     try:
         dest_info = await run_db(preview_transfer, info["from_id"], buyer_id)
-        overwrite = bool(dest_info.get("overwrite_dest"))
-    except _GE:
-        pass
+    except _GE as exc:
+        await update.effective_message.reply_text(f"❌ {exc}", parse_mode="HTML")
+        return True
+    overwrite = bool(dest_info.get("overwrite_dest"))
     ok_label = "ادامه" if overwrite else "✅ دریافت اکانت"
     ok_style = DANGER if overwrite else CONFIRM
     kb = InlineKeyboardMarkup([
         [
-            btn(ok_label, emoji_key="btn_confirm" if not overwrite else "btn_delete", style=ok_style,
+            btn(ok_label, emoji_key="btn_confirm", style=ok_style,
                 callback_data=f"axfer_ok:{info['code']}"),
             btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no"),
         ],

@@ -17,7 +17,12 @@ def run() -> None:
     assert cfg["resource"] == "metal_dust"
     assert cfg["rate_per_hour"] == 2.5
     assert cfg.get("worker_bonus_cap") == 3.5
+    assert cfg.get("influence_mult") == 0.1
     assert constants.BUILDING_UNLOCK_HALL_LEVEL["dust_mine"] == 3
+    # scaled influence — a max mythic alone must NOT fill the 3.5 cap
+    mythic_max = constants.mine_influence("mythic", constants.MINE_INFLUENCE_REF_POWER) * 0.1
+    assert mythic_max < 3.5
+    assert abs(mythic_max - 1.2) < 1e-6
     assert constants.building_max_level("dust_mine") == 6
     assert constants.building_max_level("gold_collector") == 6
     assert constants.building_max_level("diamond_collector") == 6

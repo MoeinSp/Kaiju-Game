@@ -56,7 +56,12 @@ def creature_mine_influence(creature: Creature, building: Building | None = None
     power = creature_power(creature, items)
     if building is not None and building.building_type == "diamond_collector":
         return constants.diamond_mine_influence(creature.rarity, power)
-    return constants.mine_influence(creature.rarity, power)
+    base = constants.mine_influence(creature.rarity, power)
+    if building is not None:
+        mult = constants.BUILDING_PRODUCTION.get(building.building_type, {}).get("influence_mult")
+        if mult is not None:
+            return base * float(mult)
+    return base
 
 
 def worker_bonus(building: Building) -> float:

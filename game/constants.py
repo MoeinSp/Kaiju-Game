@@ -1298,11 +1298,13 @@ BUILDING_PRODUCTION = {
     "dna_lab": {"rate_per_hour": 8.0, "cap_base": 80, "resource": "dna_fragments", "worker_mult": 1.8},
     # Metal dust for titan/cosmic — slower than DNA so melt/dungeon stay the bulk source.
     # L5 no workers ≈ 12.5/hr · 150 storage · ~300/day; L6 ≈ 15/hr · 180 · ~360/day (+20%).
-    # worker_bonus_cap=3.5 (+350%): L5 ≈ 56/hr · ~1.3k/day; L6 ≈ 67.5/hr · ~1.6k/day.
+    # Worker influence is scaled (influence_mult) then capped at +350%: a single max
+    # mythic no longer maxes the mine alone — filling slots matters. At the cap,
+    # L5 ≈ 56/hr · ~1.3k/day; L6 ≈ 67.5/hr · ~1.6k/day.
     # Credited to ForgeMaterials.metal_dust (not User.*) — see game.buildings.collect.
     "dust_mine": {
         "rate_per_hour": 2.5, "cap_base": 30, "resource": "metal_dust",
-        "worker_mult": 1.0, "worker_bonus_cap": 3.5,
+        "worker_mult": 1.0, "influence_mult": 0.1, "worker_bonus_cap": 3.5,
     },
 }
 

@@ -74,15 +74,23 @@ def _copy_user_row(src: User, new_id: int) -> User:
 
 
 def _assert_transfer_allowed(from_id: int, to_id: int, src: User, dst: User | None) -> None:
-    """Hard blocks that no typed confirm can override."""
+    """Hard blocks that no typed confirm can override.
+
+    The owner's *game account* may be the source (sell / new Telegram) — blocking
+    ``from_id == owner`` broke the continue button on real handoffs. What we never
+    allow is wiping the owner's Telegram id as the *destination*, or moving a
+    panel-admin bit onto a buyer (``is_admin`` is stripped on copy too).
+    """
     from config import OWNER_TELEGRAM_ID
 
     owner = int(OWNER_TELEGRAM_ID) if OWNER_TELEGRAM_ID else 0
-    if owner and (from_id == owner or to_id == owner):
-        raise GameError("اکانت سازنده قابل انتقال نیست.")
+    # to_id<=0 is used by create_token (source-only check — no destination yet).
+    if owner and to_id > 0 and to_id == owner:
+        raise GameError("تلگرام سازنده به‌عنوان مقصد قبول نمی‌شه.")
     if src.is_banned:
         raise GameError("اکانت مبدأ بن شده — اول بن رو بردار، بعد انتقال بده.")
-    if src.is_admin:
+    # Owner telegram may carry is_admin for convenience — still transferable as source.
+    if src.is_admin and (not owner or from_id != owner):
         raise GameError("اکانت ادمین قابل انتقال نیست.")
     if dst is not None and dst.is_banned:
         raise GameError(
@@ -444,7 +452,7 @@ def create_token(from_id: int, ttl_hours: int, created_by_id: int | None = None)
     src = User.objects.filter(id=from_id).first()
     if src is None:
         raise GameError(f"اکانت مبدأ (<code>{from_id}</code>) پیدا نشد.")
-    _assert_transfer_allowed(from_id, from_id, src, None)
+    _assert_transfer_allowed(from_id, 0, src, None)
 
     now = timezone.now()
     # One live token per account — older unused ones are revoked so a sale can't

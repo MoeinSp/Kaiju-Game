@@ -320,6 +320,20 @@ def _pbar(current, total, width: int = 10) -> str:
     return f"[{'■' * filled}{'□' * (width - filled)}] <code>{pct}٪</code>"
 
 
+def _effective_worker_gains(workers, influence: dict, bonus: float) -> dict[int, float]:
+    """Per-worker display % after ``worker_bonus_cap`` — raw influence can exceed the
+    mine's ceiling (dust/diamond), which made the card look broken (+900٪ each but
+    total +350٪). Scale shares so they sum to the real applied bonus."""
+    raw = {c.id: float(influence.get(c.id, 0.0) or 0.0) for c in workers}
+    total_raw = sum(raw.values())
+    if total_raw <= 0 or bonus <= 0:
+        return {cid: 0.0 for cid in raw}
+    if total_raw <= bonus + 1e-9:
+        return raw
+    scale = bonus / total_raw
+    return {cid: v * scale for cid, v in raw.items()}
+
+
 def _building_detail_text(view: dict) -> str:
     building, upgrade = view["building"], view["upgrade"]
     pending, cap = view["pending"], view["cap"]
@@ -339,6 +353,10 @@ def _building_detail_text(view: dict) -> str:
         base_rate = cfg["rate_per_hour"] * building.level
         cap_store = view["store_cap"]
         en = _COLLECTOR_EN.get(btype, "")
+        bonus_cap = cfg.get("worker_bonus_cap")
+        bonus_line = f"▫️ بونوس کارگران: <code>+{bonus * 100:.0f}٪</code>"
+        if bonus_cap is not None:
+            bonus_line += f" <i>(سقف +{float(bonus_cap) * 100:.0f}٪)</i>"
         lines = [
             f"<b>{label}</b>" + (f"\n<i>{en}</i>" if en else ""),
             div,
@@ -348,16 +366,17 @@ def _building_detail_text(view: dict) -> str:
             f"{resource_emoji} آماده برداشت: <code>+{pending:,}</code>",
             div,
             f"📈 نرخ کل تولید: <code>{rate:.1f}</code> در ساعت",
-            f"▫️ تولید پایه: <code>{base_rate:g}</code>",
-            f"▫️ بونوس کارگران: <code>+{bonus * 100:.0f}٪</code>",
+            f"▫️ تولید پایه: <code>{base_rate:g}</code> در ساعت",
+            bonus_line,
             div,
             f"👷‍♂️ کارگران مستقر (<code>{len(workers)}</code> / <code>{slots}</code>):",
         ]
         if workers:
             influence = view.get("worker_influence", {})
+            gains = _effective_worker_gains(workers, influence, bonus)
             w_lines = []
             for c in workers:
-                gain = influence.get(c.id, 0.0) * 100
+                gain = gains.get(c.id, 0.0) * 100
                 w_lines.append(f"▫️ {creature_name(c)} (<code>+{gain:.0f}٪</code>)")
             lines.append("\n".join(w_lines))
         else:
@@ -914,17 +933,19 @@ def _workers_text(building: Building, workers, slots: int, free, influence: dict
     raw = sum(influence.get(c.id, 0.0) for c in workers)
     cap = constants.BUILDING_PRODUCTION.get(building.building_type, {}).get("worker_bonus_cap")
     bonus = raw if cap is None else min(cap, raw)
+    cap_note = f" · سقف <code>+{float(cap) * 100:.0f}٪</code>" if cap is not None else ""
     lines = [
         f"👷 <b>کارگرهای {label}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"<blockquote>جایگاه‌های پر: <code>{len(workers)}</code> از <code>{slots}</code>\n"
-        f"تولید فعلی: <code>+{bonus * 100:.0f}٪</code></blockquote>",
+        f"بونوس تولید: <code>+{bonus * 100:.0f}٪</code>{cap_note}</blockquote>",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
     if workers:
         lines.append("<b>سر کار:</b>")
+        gains = _effective_worker_gains(workers, influence, bonus)
         for creature in workers:
-            gain = influence.get(creature.id, 0.0) * 100
+            gain = gains.get(creature.id, 0.0) * 100
             lines.append(f"⛏ <b>{creature_name(creature)}</b> (سطح <code>{creature.level}</code>): <code>+{gain:.0f}٪</code>")
         lines.append("")
     if len(workers) >= slots:
