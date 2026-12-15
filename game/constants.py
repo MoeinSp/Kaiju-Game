@@ -1851,19 +1851,16 @@ RAID_HIT_DNA = 1           # legacy flat drip (kept for back-compat); see raid_h
 # Per-hit raid reward — paid IMMEDIATELY on every hit (no end-of-raid pool). Both دی‌ان‌ای
 # and gold scale with the damage that ACTUALLY LANDED (overkill on a low-HP boss doesn't
 # count — see attack_boss), and both hit their cap at RAID_REWARD_MAX_DAMAGE landed
-# damage. Calibrated so a full-max mythic + max research landing its top hit on a strong
-# boss earns the cap (500 دی‌ان‌ای + 10,000 gold); a weak boss (HP-capped landed damage) or a
-# weak kaiju earns proportionally less — which is what pushes players toward strong bosses.
-# landed damage that maxes the per-hit reward. Calibrated from live data: a full-max
-# kaiju's strong hit lands ~800–1180, so 750 lets a maxed strike reliably reach the cap
-# (a mid-tier kaiju landing ~375 still gets half). Weak bosses stay low-reward because a
-# one-shot only lands their small HP once, then the boss is dead.
-RAID_REWARD_MAX_DAMAGE = 750
-# ×ENERGY_REBASE (were 500 / 10 / 10,000 / 200 when a bar was 50 hits)
-RAID_HIT_DNA_MAX = 833
-RAID_HIT_DNA_MIN = 17
-RAID_HIT_COIN_MAX = 16_667
-RAID_HIT_COIN_MIN = 333
+# damage.
+#
+# Anchor (2026-12-15): live max kaiju power ≈ 18,700; those hits land ~2.5k–3.5k on a
+# strong boss (p99≈3k). Cap damage at 3,000 so only near-max power reliably earns the
+# full purse (50,000 gold + 5,000 دی‌ان‌ای). Weaker kaiju / weak bosses scale down.
+RAID_REWARD_MAX_DAMAGE = 3_000
+RAID_HIT_DNA_MAX = 5_000
+RAID_HIT_DNA_MIN = 100
+RAID_HIT_COIN_MAX = 50_000
+RAID_HIT_COIN_MIN = 1_000
 
 
 def raid_hit_dna(damage: int) -> int:

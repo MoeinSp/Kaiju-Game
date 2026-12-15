@@ -161,7 +161,7 @@ def attack_boss(user: User, creature: Creature, boss: RaidBoss) -> tuple[int, bo
 
     boss.current_hp = hp_before - dmg
     # per-hit reward, paid IMMEDIATELY (no end-of-raid pool): both دی‌ان‌ای and gold scale with
-    # the landed damage and cap at 500 دی‌ان‌ای + 10,000 gold for a full-power hit.
+    # the landed damage and cap at RAID_HIT_*_MAX for a near-max-power hit (~18.7k).
     dna_gain = constants.raid_hit_dna(dmg)
     coin_gain = constants.raid_hit_coins(dmg)
     user.dna_fragments += dna_gain
