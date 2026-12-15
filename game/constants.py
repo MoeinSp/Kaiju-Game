@@ -1983,7 +1983,7 @@ ARENA_FAKE_LOOT_MIN = 25
 
 def arena_fake_loot(cup: int) -> int:
     cup = max(0, cup)
-    return round(ARENA_FAKE_LOOT_MIN + cup * 0.2 + (cup ** 1.3) / 60)
+    return round((ARENA_FAKE_LOOT_MIN + cup * 0.2 + (cup ** 1.3) / 60) * 0.95)
 
 
 # ── Arena win loot (cup-scaled, rolled fresh per attack) ─────────────────────
@@ -1996,9 +1996,9 @@ ARENA_LOOT_CUP_REF = 4000
 # from a REAL defender is still 10% of what they hold — that is their gold, not minted.
 ARENA_LOOT_GOLD_AT_ZERO = (833, 1667)
 ARENA_LOOT_GOLD_AT_REF = (8333, 25000)
-# a flat multiplier on ALL arena win loot (every cup, both ends of the band and the
-# cap), applied on top of the cup-scaled range — per owner request (+10%)
-ARENA_LOOT_BONUS = 1.10
+# Flat multiplier on BOT arena loot (cup band + DNA). Real-player 10% wallet loot
+# does not use this. Was 1.10; −5% across the board (owner 2026-12-15).
+ARENA_LOOT_BONUS = 1.045
 # Bot-only cut on top of the cup band: 0% at cup 0 → 30% at ARENA_LOOT_CUP_REF+.
 # Low cups barely notice; high-cup bot farms lose the full 30%.
 ARENA_BOT_LOOT_CUT_AT_REF = 0.30

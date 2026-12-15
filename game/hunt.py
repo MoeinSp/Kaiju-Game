@@ -38,9 +38,9 @@ HUNT_COIN_PER_POWER = 0.40   # gold income doubled again (was 0.20) per owner re
 HUNT_DNA_PER_POWER = 0.012
 # a flat multiplier on ALL hunt loot (gold and دی‌ان‌ای), applied on top of the ranges below
 # (and after the gold cap) so it lifts the preview, the payout AND the cap together.
-# Two +10% bumps per owner request → 1.10 × 1.10 = 1.21 (+21% over the base curve).
+# Stacked owner bumps on the base hunt curve: 1.10 × 1.10 × 1.10 = 1.331 (+33.1%).
 # … × constants.ENERGY_REBASE: a bar is 30 hunts instead of 50, each pays 50/30 as much.
-HUNT_LOOT_BONUS = 1.21 * constants.ENERGY_REBASE
+HUNT_LOOT_BONUS = 1.331 * constants.ENERGY_REBASE
 # Ceiling on hunt GOLD: the best possible hunt for a FULLY-maxed kaiju tops out at
 # HUNT_MAX_COIN gold, scaled down proportionally for weaker kaiju. This ONLY lowers the
 # top of the range — the minimum (weak-tier / unlucky roll) is never raised or lowered.

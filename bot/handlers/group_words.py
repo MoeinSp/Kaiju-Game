@@ -68,7 +68,9 @@ def _scoped_pg(action: str, user_id: int, page: int) -> str:
     return f"grp:{action}:{user_id}:{page}"
 
 
-def group_footer_keyboard(user_id: int, *, skip: str | None = None) -> InlineKeyboardMarkup:
+def group_footer_keyboard(
+    user_id: int, *, skip: str | None = None, pm: bool = True,
+) -> InlineKeyboardMarkup:
     """The standard coloured keyboard hung under every group reply.
 
     Group answers used to be bare text, which made the group half of the game
@@ -91,7 +93,8 @@ def group_footer_keyboard(user_id: int, *, skip: str | None = None) -> InlineKey
         [b for b in row2 if skip is None or not (b.callback_data or "").startswith(f"grp:{skip}:")],
     ]
     rows = [r for r in rows if r]
-    rows.append([_pm_button()])
+    if pm:
+        rows.append([_pm_button()])
     return InlineKeyboardMarkup(rows)
 
 
@@ -198,7 +201,7 @@ def _select_card(user, creatures, powers) -> tuple[str, InlineKeyboardMarkup]:
         f"{get_emoji('creature')} <b>انتخاب هیولای فعال</b> (قوی‌ترین‌ها اول):",
         div,
     ]
-    rows = []
+    pick_btns = []
     for c in creatures[:8]:
         active = c.is_active
         lines.append(
@@ -208,13 +211,16 @@ def _select_card(user, creatures, powers) -> tuple[str, InlineKeyboardMarkup]:
             f"  ▫️ قدرت: <code>{powers.get(c.id, 0):,}</code>"
         )
         if not active:
-            rows.append([btn(
-                f"فعال‌سازی {creature_name(c)}",
+            label = creature_name(c)
+            if len(label) > 14:
+                label = label[:13] + "…"
+            pick_btns.append(btn(
+                label,
                 emoji_key="btn_confirm", style=CONFIRM,
                 callback_data=_act("setactive", user.id, str(c.id)),
-            )])
+            ))
     lines.append(f"\n{div}\n<i>هیولای فعال توی همه‌ی نبردها (اتک، شکار، نبرد) می‌جنگه.</i>")
-    rows.append([_pm_button("مدیریت در پیوی")])
+    rows = [pick_btns[i:i + 2] for i in range(0, len(pick_btns), 2)]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -334,7 +340,7 @@ _CMD_CATS: dict[str, dict] = {
         ("تبدیل دی‌ان‌ای به طلا", "مستقیم سراغ مقدار · «تبدیل طلا به دی‌ان‌ای» برعکسش"),
         ("موجودی", "دارایی‌هات"),
         ("فروشگاه", "فروشگاه روزانه"),
-        ("بازار", "کیمیاگری"),
+        ("کیمیاگری", "مُهر خرد/آذر/سیمرغ و قربانی"),
         ("انبار", "کوله و آیتم‌هات"),
         ("کازینو", "بازی‌های شانسی"),
         ("پاس", "پاس ماهانه"),
@@ -1121,6 +1127,58 @@ def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup]:
     return "\n".join(lines), InlineKeyboardMarkup([[_pm_button("انجام ترکیب (پیوی)")]])
 
 
+def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> tuple[str, InlineKeyboardMarkup | None]:
+    """Group status for «کیمیاگری» — picker stays in PV (long lists bury the chat)."""
+    from game import alchemy as alch
+
+    div = "━━━━━━━━━━━━━━━━━━━━"
+    lines = [f"⚗ <b>کیمیاگری</b>", div]
+    if not enabled:
+        lines.append("<b>فعلاً خاموشه.</b>")
+        lines.append("<i>تا بالانس امتیاز و جوایز قفل بشه آیین قربانی باز نیست.</i>")
+        # No keyboard in groups when offline — nothing to go «back» to.
+        return "\n".join(lines), None
+    lines.append(
+        "هیولا و تجهیز آزاد رو قربانی کن؛ <b>هر ذره امتیاز</b> طلا/دی‌ان‌ای رو جابه‌جا می‌کنه."
+    )
+    lines.append("")
+    lines.append(f"🧬 دی‌ان‌ای: <code>{dna:,}</code>")
+    for size in alch.TICKET_SIZES:
+        lines.append(
+            f"🎟 {alch.TICKET_LABEL[size]}: <code>{tickets.get(size, 0)}</code> / "
+            f"<code>{alch.TICKET_CAP[size]}</code>\n"
+            f"   <i>{alch.TICKET_BLURB[size]}</i>"
+        )
+    if buffs:
+        lines.append("")
+        lines.append("<b>بوست‌های فعال:</b>")
+        for b in buffs:
+            extra = f" · {b['charges']} بار" if b.get("charges") else ""
+            lines.append(f"• {b['label']}{extra}")
+    lines.append("")
+    lines.append(
+        "<blockquote>آیین قربانی توی پیویه — اینجا فقط موجودی مُهر و بوست‌هات. "
+        "باند فقط برچسبه؛ جایزه روی امتیاز اسکیل می‌شه.</blockquote>"
+    )
+    return "\n".join(lines), InlineKeyboardMarkup([
+        [_pm_button("آیین کیمیاگری (پیوی)", emoji_key="btn_alchemy", start_param="alchemy")],
+    ])
+
+
+def _alchemy_sync(tg_user):
+    from game import alchemy as alch
+    from game import alchemy_buffs
+
+    user, _ = get_or_create_user(tg_user)
+    return {
+        "user": user,
+        "tickets": alch.ticket_balance(user),
+        "dna": int(user.dna_fragments or 0),
+        "buffs": alchemy_buffs.snapshot(user) if alch.ALCHEMY_ENABLED else [],
+        "enabled": bool(alch.ALCHEMY_ENABLED),
+    }
+
+
 def _cave_left_text(seconds: int) -> str:
     """«2 ساعت و 5 دقیقه» / «12 دقیقه» / «40 ثانیه» — under a minute it used to say
     «0 ساعت و 0 دقیقه» although the pair was still in the cave."""
@@ -1466,8 +1524,10 @@ def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboard
 
 
 def _leaderboard_card(user, ranked, powers) -> tuple[str, InlineKeyboardMarkup]:
+    # No «ورود به پیوی» on the table — the ranking is the whole point of the card.
+    footer = group_footer_keyboard(user.id, skip="leaderboard", pm=False)
     if not ranked:
-        return "هنوز هیچ موجودی توی این گروه ثبت نشده.", group_footer_keyboard(user.id, skip="leaderboard")
+        return "هنوز هیچ موجودی توی این گروه ثبت نشده.", footer
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
     div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
@@ -1481,7 +1541,7 @@ def _leaderboard_card(user, ranked, powers) -> tuple[str, InlineKeyboardMarkup]:
             f"  ▫️ قدرت: <code>{powers.get(c.id, 0):,}</code>\n"
             f"  ▫️ سطح: <code>{c.level}</code>"
         )
-    return "\n".join(lines), group_footer_keyboard(user.id, skip="leaderboard")
+    return "\n".join(lines), footer
 
 
 # NOTE: "arena" is deliberately NOT here — «نبرد» is removed from groups (arena is
@@ -1916,9 +1976,23 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await mugen_panel(update, context)
         return
 
+    if action == "auctions_gone":
+        sent = await message.reply_text(
+            "🏛 <b>مزایده</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            "مزایده‌ی بازار سیاه موقتاً از بازی خارج شده.\n"
+            "جاش رو <b>کیمیاگری</b> گرفته — بنویس «کیمیاگری».",
+            parse_mode="HTML",
+        )
+        _schedule_cleanup(context, message.chat_id, [message.message_id, sent.message_id], action)
+        return
+
     if action == "blackmarket":
-        from bot.handlers.alchemy import alchemy_panel
-        await alchemy_panel(update, context)
+        data = await run_db(_alchemy_sync, update.effective_user)
+        text, keyboard = _alchemy_card(
+            data["user"], data["tickets"], data["dna"], data["buffs"], data["enabled"],
+        )
+        sent = await message.reply_text(text, parse_mode="HTML", reply_markup=keyboard)
+        _schedule_cleanup(context, message.chat_id, [message.message_id, sent.message_id], action)
         return
 
     if action == "shop":
