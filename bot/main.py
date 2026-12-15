@@ -113,7 +113,7 @@ _PRIVATE_COMMANDS = [
     BotCommand("start", "شروع بازی"),
     BotCommand("menu", "منوی اصلی"),
     BotCommand("help", "راهنما"),
-    BotCommand("transfer", "انتقال اکانت (فروش/تلگرام جدید)"),
+    BotCommand("transfer", "انتقال اکانت"),
 ]   # /ops_status still works for the owner; it is just not in everyone's menu (owner 2026-12-11)
 _GROUP_COMMANDS = [
     BotCommand("setup", "فعال‌سازی و راهنمای گروه"),

@@ -1,7 +1,7 @@
-"""Public account handoff via ``/transfer`` (sell / new Telegram id).
+"""Public account handoff via ``/transfer`` — fully button-driven.
 
-Admin panel still has the same token tools; this is the player-facing command path.
-Redeem also works through ``/start axfer_<code>`` (see private.start).
+Admin panel still has the same token tools. Redeem also works through
+``/start axfer_<code>`` (see private.start).
 """
 
 from __future__ import annotations
@@ -9,11 +9,11 @@ from __future__ import annotations
 import html
 
 from telegram import InlineKeyboardMarkup, Update
-from telegram.ext import CommandHandler, ContextTypes, filters
+from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import get_or_create_user
 from bot.buttons import CONFIRM, DANGER, PRIMARY, btn
-from bot.utils import alert_text, run_db
+from bot.utils import alert_text, run_db, safe_edit_message_text
 from game.account_transfer import (
     TOKEN_TTL_CHOICES,
     active_token_for,
@@ -28,21 +28,13 @@ from game.account_transfer import (
 from game.creature import GameError
 
 
-def _help_text(live: dict | None) -> str:
-    ttl_opts = " · ".join(f"<code>{h}</code>={label}" for h, label in TOKEN_TTL_CHOICES)
+def _panel_text(live: dict | None) -> str:
     lines = [
         "🔄 <b>انتقال اکانت</b>",
         "",
-        "برای فروش اکانت یا عوض کردن تلگرام:",
-        "• <code>/transfer new</code> — ساخت توکن ۲۴ ساعته",
-        "• <code>/transfer new 48</code> — مهلت دلخواه",
-        f"  ساعت‌های مجاز: {ttl_opts}",
-        "• <code>/transfer revoke</code> — باطل کردن توکن فعال",
-        "• <code>/transfer کد</code> — دریافت اکانت (خریدار)",
-        "",
-        "<blockquote>توکن یک‌بارمصرفه. لینک رو فقط به خریدار بده. "
-        "تا وقتی مصرف نشده خودت هنوز با همین تلگرام بازی می‌کنی؛ "
-        "بعد از مصرف، اکانت می‌چسبه به تلگرام خریدار.</blockquote>",
+        "با توکن می‌تونی اکانتت رو به یه نفر دیگه یا تلگرام جدید بسپری.",
+        "توکن یک‌بارمصرفه؛ لینک رو فقط به همون نفر بده.",
+        "تا وقتی مصرف نشده خودت هنوز با همین تلگرام بازی می‌کنی.",
     ]
     if live:
         lines.extend([
@@ -51,7 +43,41 @@ def _help_text(live: dict | None) -> str:
             f"⏰ تا: <b>{html.escape(live['expires_label'])}</b>",
             f"لینک:\n<code>{html.escape(live['link'])}</code>",
         ])
+    else:
+        lines.extend(["", "مدت اعتبار توکن جدید رو انتخاب کن:"])
     return "\n".join(lines)
+
+
+def _panel_keyboard(live: dict | None) -> InlineKeyboardMarkup:
+    rows = []
+    if live:
+        rows.append([btn("🚫 باطل کردن توکن", style=DANGER, callback_data="axfer_cmd:revoke")])
+        rows.append([btn("🔑 توکن جدید (قبلی باطل می‌شه)", style=CONFIRM, callback_data="axfer_cmd:ttl")])
+    else:
+        row = []
+        for hours, label in TOKEN_TTL_CHOICES:
+            row.append(btn(label, style=CONFIRM, callback_data=f"axfer_cmd:new:{hours}"))
+            if len(row) == 2:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
+    rows.append([btn("📥 دریافت اکانت با کد", style=PRIMARY, callback_data="axfer_cmd:claim")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _ttl_keyboard() -> InlineKeyboardMarkup:
+    rows = []
+    row = []
+    for hours, label in TOKEN_TTL_CHOICES:
+        row.append(btn(label, style=CONFIRM, callback_data=f"axfer_cmd:new:{hours}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append([btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")])
+    return InlineKeyboardMarkup(rows)
 
 
 def _token_card(info: dict) -> str:
@@ -60,9 +86,8 @@ def _token_card(info: dict) -> str:
         f"کد: <code>{info['code']}</code>\n"
         f"لینک:\n<code>{html.escape(info['link'])}</code>\n\n"
         f"⏰ معتبر تا: <b>{html.escape(info['expires_label'])}</b> (تهران)\n\n"
-        "<blockquote>این رو به خریدار بده. با باز کردن لینک (یا "
-        f"<code>/transfer {info['code']}</code>) اکانت می‌ره روش. "
-        "توکن جدید قبلی رو باطل می‌کنه.</blockquote>"
+        "<blockquote>این رو به طرف مقابل بده. با باز کردن لینک، اکانت می‌چسبه به تلگرامش. "
+        "ساخت توکن جدید، قبلی رو باطل می‌کنه.</blockquote>"
     )
 
 
@@ -71,82 +96,32 @@ def _load_live(user_id: int) -> dict | None:
     return _token_public(tok) if tok else None
 
 
+async def _send_panel(message, user_id: int, *, edit: bool = False) -> None:
+    live = await run_db(_load_live, user_id)
+    text = _panel_text(live)
+    kb = _panel_keyboard(live)
+    if edit:
+        await safe_edit_message_text(message, text, parse_mode="HTML", reply_markup=kb)
+    else:
+        await message.reply_text(text, parse_mode="HTML", reply_markup=kb)
+
+
 async def transfer_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """``/transfer`` — status/help, new, revoke, or redeem a code."""
+    """``/transfer`` — open the button panel (optional: bare code as arg)."""
     message = update.effective_message
     if message is None or update.effective_user is None:
         return
     user, _ = await run_db(get_or_create_user, update.effective_user)
     args = [a.strip() for a in (context.args or []) if a.strip()]
 
-    if not args:
-        live = await run_db(_load_live, user.id)
-        rows = [
-            [btn("🔑 ساخت توکن ۲۴ساعته", style=CONFIRM, callback_data="axfer_cmd:new:24")],
-            [btn("🔑 ۴۸ ساعت", style=PRIMARY, callback_data="axfer_cmd:new:48"),
-             btn("🔑 ۷ روز", style=PRIMARY, callback_data="axfer_cmd:new:168")],
-        ]
-        if live:
-            rows.append([btn("🚫 باطل کردن توکن", style=DANGER, callback_data="axfer_cmd:revoke")])
-        await message.reply_text(
-            _help_text(live), parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(rows),
-        )
-        return
-
-    head = args[0].lower()
-
-    if head in ("new", "create", "ساخت", "بساز"):
-        hours = 24
-        if len(args) >= 2:
-            if not args[1].isdigit():
-                await message.reply_text(
-                    "ساعت اعتبار باید عدد باشه؛ مثلاً <code>/transfer new 48</code>",
-                    parse_mode="HTML",
-                )
-                return
-            hours = int(args[1])
-        try:
-            info = await run_db(create_token, user.id, hours, user.id)
-        except GameError as exc:
-            await message.reply_text(f"❌ {exc}", parse_mode="HTML")
+    # Optional: paste a code after the command — no slash-docs, just redeem.
+    if args:
+        code = parse_code_arg(args[0])
+        if code:
+            await _start_redeem(update, context, code)
             return
-        await message.reply_text(
-            _token_card(info), parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([
-                [btn("🚫 باطل کردن", style=DANGER, callback_data="axfer_cmd:revoke")],
-            ]),
-        )
-        return
 
-    if head in ("revoke", "cancel", "باطل", "لغو"):
-        try:
-            info = await run_db(revoke_active_for, user.id)
-        except GameError as exc:
-            await message.reply_text(f"❌ {exc}", parse_mode="HTML")
-            return
-        await message.reply_text(
-            f"🚫 توکن <code>{html.escape(info['code'])}</code> باطل شد.",
-            parse_mode="HTML",
-        )
-        return
-
-    if head in ("help", "راهنما", "?"):
-        live = await run_db(_load_live, user.id)
-        await message.reply_text(_help_text(live), parse_mode="HTML")
-        return
-
-    # Anything else → try redeem as a code
-    code = parse_code_arg(args[0])
-    if code is None:
-        await message.reply_text(
-            "دستور نامعتبره.\n"
-            "<code>/transfer</code> · <code>/transfer new</code> · "
-            "<code>/transfer revoke</code> · <code>/transfer کد</code>",
-            parse_mode="HTML",
-        )
-        return
-    await _start_redeem(update, context, code)
+    await _send_panel(message, user.id)
 
 
 async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code: str) -> None:
@@ -184,7 +159,6 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
         )
         return
 
-    # Empty / free dest — one-tap confirm
     await message.reply_text(
         _axfer_offer_text(info, overwrite=False, dest_info=dest),
         parse_mode="HTML",
@@ -199,17 +173,52 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
 
 
 async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Inline helpers under ``/transfer``: new:<hours> / revoke."""
     query = update.callback_query
     if query is None or update.effective_user is None:
         return
     parts = (query.data or "").split(":")
-    # axfer_cmd:new:24 | axfer_cmd:revoke
     if len(parts) < 2:
         await query.answer()
         return
     action = parts[1]
     user, _ = await run_db(get_or_create_user, update.effective_user)
+
+    if action == "home":
+        from bot.handlers.private import AWAITING_PLAYER_KEY
+
+        awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
+        if awaiting.get("action") in ("axfer_enter_code", "axfer_phrase"):
+            context.user_data.pop(AWAITING_PLAYER_KEY, None)
+        await query.answer()
+        await _send_panel(query, user.id, edit=True)
+        return
+
+    if action == "ttl":
+        await query.answer()
+        await safe_edit_message_text(
+            query,
+            "🔑 <b>توکن جدید</b>\n\nمدت اعتبار رو انتخاب کن "
+            "(توکن قبلی اگه باشه باطل می‌شه):",
+            parse_mode="HTML",
+            reply_markup=_ttl_keyboard(),
+        )
+        return
+
+    if action == "claim":
+        from bot.handlers.private import AWAITING_PLAYER_KEY
+
+        context.user_data[AWAITING_PLAYER_KEY] = {"action": "axfer_enter_code"}
+        await query.answer()
+        await safe_edit_message_text(
+            query,
+            "📥 <b>دریافت اکانت</b>\n\n"
+            "کد توکن رو همینجا بفرست.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")],
+            ]),
+        )
+        return
 
     if action == "revoke":
         try:
@@ -218,9 +227,13 @@ async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await query.answer(alert_text(exc), show_alert=True)
             return
         await query.answer("باطل شد")
-        await query.edit_message_text(
+        await safe_edit_message_text(
+            query,
             f"🚫 توکن <code>{html.escape(info['code'])}</code> باطل شد.",
             parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("🔄 انتقال اکانت", style=PRIMARY, callback_data="axfer_cmd:home")],
+            ]),
         )
         return
 
@@ -232,10 +245,13 @@ async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await query.answer(alert_text(exc), show_alert=True)
             return
         await query.answer("ساخته شد")
-        await query.edit_message_text(
-            _token_card(info), parse_mode="HTML",
+        await safe_edit_message_text(
+            query,
+            _token_card(info),
+            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [btn("🚫 باطل کردن", style=DANGER, callback_data="axfer_cmd:revoke")],
+                [btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")],
             ]),
         )
         return
@@ -244,8 +260,11 @@ async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 def register(application) -> None:
-    from telegram.ext import CallbackQueryHandler
-
     application.add_handler(CommandHandler("transfer", transfer_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("axfer", transfer_cmd, filters.ChatType.PRIVATE))
-    application.add_handler(CallbackQueryHandler(axfer_cmd_callback, pattern=r"^axfer_cmd:(new:\d+|revoke)$"))
+    application.add_handler(
+        CallbackQueryHandler(
+            axfer_cmd_callback,
+            pattern=r"^axfer_cmd:(home|ttl|claim|revoke|new:\d+)$",
+        )
+    )

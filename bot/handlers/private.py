@@ -5366,6 +5366,23 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
     action = awaiting["action"]
     text = (override_text if override_text is not None else (message.text or "")).strip()
 
+    if action == "axfer_enter_code":
+        from bot.handlers import account_xfer as _axfer
+        from game.account_transfer import parse_code_arg as _parse_axfer_code
+
+        code = _parse_axfer_code(text)
+        if code is None:
+            context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            await message.reply_text(
+                "کد نامعتبره. کد توکن یا لینک axfer رو بفرست، یا دکمه بازگشت بزن.",
+                reply_markup=InlineKeyboardMarkup([
+                    [btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")],
+                ]),
+            )
+            return
+        await _axfer._start_redeem(update, context, code)
+        return
+
     if action == "axfer_phrase":
         expected = awaiting.get("phrase") or ""
         code = awaiting.get("code") or ""
