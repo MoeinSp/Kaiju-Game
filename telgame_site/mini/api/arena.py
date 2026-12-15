@@ -728,14 +728,31 @@ def _lab_name(u) -> str:
 
 @endpoint()
 def season_view(request, user):
-    """«جدول هفته» + «فصل قبل» (bot: _top_sync, _last_season_sync)."""
+    """«جدول فصل» paginated (bot: _top_sync) + «فصل قبل»."""
     season.close_due_season()
+    try:
+        page = max(1, int(request.GET.get("page") or 1))
+    except (TypeError, ValueError):
+        page = 1
+    page_size, limit = 10, 100
+    ranked = season.standings(limit)
+    total_pages = max(1, min(limit // page_size, (len(ranked) + page_size - 1) // page_size))
+    page = min(page, total_pages)
+    start = (page - 1) * page_size
+    chunk = ranked[start:start + page_size]
+    hit = next((r for r in ranked if r["user"].id == user.id), None)
+    me = {
+        "rank": hit["rank"] if hit else season.cup_rank(user),
+        "cup": user.cup,
+        "name": _lab_name(user),
+    }
     table = [{"rank": row["rank"], "name": _lab_name(row["user"]), "cup": row["cup"],
-              "reset_to": season.reset_cup(row["cup"]), "me": row["user"].id == user.id}
-             for row in season.standings(10)]
+              "me": row["user"].id == user.id}
+             for row in chunk]
     week, results = season.last_season_results(10)
     return {
-        "week": season.current_week(), "left": season.seconds_until_season_end(), "table": table,
+        "week": season.current_week(), "left": season.seconds_until_season_end(),
+        "table": table, "page": page, "pages": total_pages, "me": me,
         "last_week": week,
         "last": [{"rank": r.rank, "name": _lab_name(r.user), "cup_before": r.cup_before, "cup_after": r.cup_after,
                   "me": r.user_id == user.id} for r in results],

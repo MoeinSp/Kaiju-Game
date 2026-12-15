@@ -48,9 +48,9 @@ from game.fairplay import account_power, newcomer_left
 from game.season import (
     arena_wins,
     close_due_season,
+    cup_rank,
     current_week,
     last_season_results,
-    reset_cup,
     seconds_until_season_end,
     standings,
 )
@@ -1355,34 +1355,78 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
 
 # ── Leaderboard ───────────────────────────────────────────────────────────────
 
-def _top_sync():
+ARENA_TOP_PAGE_SIZE = 10
+ARENA_TOP_LIMIT = 100  # 10 pages × 10 ranks
+
+
+def _top_sync(user_id: int, page: int = 1):
     close_due_season()
-    return [
-        {**row, "reset_to": reset_cup(row["cup"])}
-        for row in standings(10)
-    ], current_week(), seconds_until_season_end()
+    ranked = standings(ARENA_TOP_LIMIT)
+    max_pages = ARENA_TOP_LIMIT // ARENA_TOP_PAGE_SIZE
+    total_pages = max(1, min(max_pages, (len(ranked) + ARENA_TOP_PAGE_SIZE - 1) // ARENA_TOP_PAGE_SIZE))
+    page = max(1, min(int(page or 1), total_pages))
+    start = (page - 1) * ARENA_TOP_PAGE_SIZE
+    chunk = ranked[start:start + ARENA_TOP_PAGE_SIZE]
+
+    from bio_lab.models import User
+
+    me_user = User.objects.filter(id=user_id).first()
+    me = None
+    if me_user is not None and not me_user.is_banned:
+        hit = next((r for r in ranked if r["user"].id == user_id), None)
+        me = {
+            "rank": hit["rank"] if hit else cup_rank(me_user),
+            "cup": me_user.cup,
+        }
+    return chunk, page, total_pages, current_week(), seconds_until_season_end(), me
+
+
+def _arena_top_keyboard(page: int, total_pages: int) -> InlineKeyboardMarkup:
+    nav: list = []
+    if page > 1:
+        nav.append(btn("قبلی", emoji_key="btn_prev", style=NAV, callback_data=f"arena_top:{page - 1}"))
+    if page < total_pages:
+        nav.append(btn("بعدی", emoji_key="btn_next", style=NAV, callback_data=f"arena_top:{page + 1}"))
+    rows: list[list] = []
+    if nav:
+        rows.append(nav)
+    rows.append([btn("فصل قبل", emoji_key="btn_last_season", style=NAV, callback_data="arena_last_season")])
+    rows.append([back_btn("menu:arena")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def arena_top_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    ranked, week, season_secs = await run_db(_top_sync)
+    raw = (query.data or "arena_top").split(":")
+    page = int(raw[1]) if len(raw) > 1 and raw[1].isdigit() else 1
+    ranked, page, total_pages, week, season_secs, me = await run_db(
+        _top_sync, update.effective_user.id, page,
+    )
     await query.answer()
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
+    lo = (page - 1) * ARENA_TOP_PAGE_SIZE + 1
+    hi = lo + ARENA_TOP_PAGE_SIZE - 1
     lines = [
         f"{get_emoji('trophy')} <b>جدول فصل <code>{week}</code></b>",
         f"⏳ <b>{_format_remaining(season_secs)}</b> تا ریست",
+        f"<i>رتبه‌های <code>{lo}</code>–<code>{hi}</code> · صفحه <code>{page}/{total_pages}</code></i>",
         _ARENA_DIV,
     ]
     if not ranked:
         lines.append("<i>هنوز کسی کاپ نگرفته — اولین نفر باش!</i>")
     for row in ranked:
         rank = medals[row["rank"] - 1] if row["rank"] <= 3 else f"{row['rank']}."
-        lines.append(f"{rank} {mention(row['user'])}\n  🏆 کاپ: <code>{row['cup']:,}</code> <i>(ریست به <code>{row['reset_to']:,}</code>)</i>")
-    keyboard = InlineKeyboardMarkup([
-        [btn("فصل قبل", emoji_key="btn_last_season", style=NAV, callback_data="arena_last_season")],
-        [back_btn("menu:arena")],
-    ])
-    await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
+        lines.append(f"{rank} {mention(row['user'])}\n  🏆 کاپ: <code>{row['cup']:,}</code>")
+    if me is not None:
+        lines.append(_ARENA_DIV)
+        lines.append(
+            f"📍 رتبه تو: <b><code>{me['rank']}</code></b> · "
+            f"{get_emoji('trophy')} کاپ: <code>{me['cup']:,}</code>"
+        )
+    await safe_edit_message_text(
+        query, "\n".join(lines), parse_mode="HTML",
+        reply_markup=_arena_top_keyboard(page, total_pages),
+    )
 
 
 def _last_season_sync():
@@ -1886,7 +1930,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(arena_serum_callback, pattern=r"^arena_srm$"))
     application.add_handler(CallbackQueryHandler(arena_serum_lock_callback, pattern=r"^arena_srm_lock$"))
     application.add_handler(CallbackQueryHandler(arena_detail_callback, pattern=r"^arena_detail$"))
-    application.add_handler(CallbackQueryHandler(arena_top_callback, pattern=r"^arena_top$"))
+    application.add_handler(CallbackQueryHandler(arena_top_callback, pattern=r"^arena_top(:\d+)?$"))
     application.add_handler(
         CallbackQueryHandler(arena_last_season_callback, pattern=r"^arena_last_season$")
     )

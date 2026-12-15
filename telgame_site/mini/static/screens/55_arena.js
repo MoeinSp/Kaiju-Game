@@ -159,25 +159,43 @@
   // ───────────────────────── arena home ─────────────────────────
   function seasonSheet(btn) {
     btn.classList.add("busy");
-    K.api.get("arena/season/").then(function (d) {
-      var tab = "now";
-      function body() {
-        var rows = tab === "now" ? d.table.map(function (r) {
-          return '<div class="' + (r.me ? "me" : "") + '"><span class="rk num">' + r.rank + '</span><span class="nm">' + K.esc(r.name) + '<small class="muted"> ریست به ' + K.n(r.reset_to) + '</small></span><span class="cp">' + K.ic("trophy") + K.n(r.cup) + "</span></div>";
-        }) : d.last.map(function (r) {
-          return '<div class="' + (r.me ? "me" : "") + '"><span class="rk num">' + r.rank + '</span><span class="nm">' + K.esc(r.name) + '</span><span class="cp">' + K.n(r.cup_before) + ' <span class="faint">' + K.ic("chevron") + "</span> " + K.n(r.cup_after) + "</span></div>";
-        });
-        return '<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">' + (tab === "now" ? "جدول فصل " : "نتایج فصل ") + '<span class="num">' + K.esc(tab === "now" ? d.week : (d.last_week || "")) + "</span></div>" +
-          '<div class="seg mt"><button data-tab="now" class="' + (tab === "now" ? "on" : "") + '">جدول فصل</button><button data-tab="last" class="' + (tab === "last" ? "on" : "") + '">فصل قبل</button></div>' +
-          (tab === "now" ? '<p class="lead">' + K.esc(K.dur(d.left)) + " تا ریست کاپ‌ها</p>" : "") +
-          (rows.length ? '<div class="panel ar-table">' + rows.join("") + "</div>" : K.state("trophy", tab === "now" ? "هنوز کسی کاپ نگرفته" : "هنوز فصلی تموم نشده", tab === "now" ? "اولین نفر باش!" : "اولین ریست آخر همین فصله.")) + "</div>";
+    var page = 1, tab = "now", cache = null;
+    function load(p) {
+      return K.api.get("arena/season/?page=" + p).then(function (d) { cache = d; page = d.page || p; return d; });
+    }
+    function body(d) {
+      var rows = tab === "now" ? d.table.map(function (r) {
+        return '<div class="' + (r.me ? "me" : "") + '"><span class="rk num">' + r.rank + '</span><span class="nm">' + K.esc(r.name) + '</span><span class="cp">' + K.ic("trophy") + K.n(r.cup) + "</span></div>";
+      }) : d.last.map(function (r) {
+        return '<div class="' + (r.me ? "me" : "") + '"><span class="rk num">' + r.rank + '</span><span class="nm">' + K.esc(r.name) + '</span><span class="cp">' + K.n(r.cup_before) + ' <span class="faint">' + K.ic("chevron") + "</span> " + K.n(r.cup_after) + "</span></div>";
+      });
+      var nav = "";
+      if (tab === "now" && (d.pages || 1) > 1) {
+        nav = '<div class="row mt gap">' +
+          (page > 1 ? '<button class="btn ghost grow" data-pg="' + (page - 1) + '">قبلی</button>' : "") +
+          '<span class="muted sm grow center">صفحه ' + K.n(page) + "/" + K.n(d.pages) + "</span>" +
+          (page < d.pages ? '<button class="btn ghost grow" data-pg="' + (page + 1) + '">بعدی</button>' : "") +
+          "</div>";
       }
-      function open() {
-        var box = K.sheet(body());
-        box.querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { tab = b.dataset.tab; open(); }; });
-      }
-      open();
-    }).catch(function (e) { K.toast(e.message, "err"); }).finally(function () { btn.classList.remove("busy"); });
+      var meLine = (tab === "now" && d.me)
+        ? '<div class="panel pad mt sm">رتبه تو: <b class="num">' + K.n(d.me.rank) + "</b> · " + K.ic("trophy") + K.n(d.me.cup) + "</div>"
+        : "";
+      return '<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">' + (tab === "now" ? "جدول فصل " : "نتایج فصل ") + '<span class="num">' + K.esc(tab === "now" ? d.week : (d.last_week || "")) + "</span></div>" +
+        '<div class="seg mt"><button data-tab="now" class="' + (tab === "now" ? "on" : "") + '">جدول فصل</button><button data-tab="last" class="' + (tab === "last" ? "on" : "") + '">فصل قبل</button></div>' +
+        (tab === "now" ? '<p class="lead">' + K.esc(K.dur(d.left)) + " تا ریست کاپ‌ها</p>" : "") +
+        (rows.length ? '<div class="panel ar-table">' + rows.join("") + "</div>" : K.state("trophy", tab === "now" ? "هنوز کسی کاپ نگرفته" : "هنوز فصلی تموم نشده", tab === "now" ? "اولین نفر باش!" : "اولین ریست آخر همین فصله.")) +
+        meLine + nav + "</div>";
+    }
+    function open(d) {
+      var box = K.sheet(body(d));
+      box.querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { tab = b.dataset.tab; open(cache); }; });
+      box.querySelectorAll("[data-pg]").forEach(function (b) {
+        b.onclick = function () {
+          load(+b.dataset.pg).then(open).catch(function (e) { K.toast(e.message, "err"); });
+        };
+      });
+    }
+    load(1).then(open).catch(function (e) { K.toast(e.message, "err"); }).finally(function () { btn.classList.remove("busy"); });
   }
 
   // «تیم دفاع» (bot: bot/handlers/defense_team.py)

@@ -111,6 +111,18 @@ def standings(limit: int = 10) -> list[dict]:
     return [{"rank": i, "user": u, "cup": u.cup} for i, u in enumerate(users, start=1)]
 
 
+def cup_rank(user: User) -> int:
+    """1-based rank of this player in the live cup table (same order as standings)."""
+    from django.db.models import Q
+
+    if user.is_banned:
+        return 0
+    ahead = User.objects.filter(is_banned=False).filter(
+        Q(cup__gt=user.cup) | Q(cup=user.cup, id__lt=user.id),
+    ).count()
+    return ahead + 1
+
+
 def close_due_season() -> str | None:
     """Settles the weekly part (alliance league, raid) when the ISO week turned over, and
     the cup season when the two-week season did. Returns the cup season key that was
