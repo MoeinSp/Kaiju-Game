@@ -1184,10 +1184,21 @@ BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080} 
 # step is quick; every other timer is unchanged.
 MAIN_HALL_LEVEL2_MINUTES = 5
 
+# Per-building overrides (keyed by target level). Dust mine is slower/dearer than
+# the default producers: L1 = 6h (not the 5s fast-construct), L6 = 10 days / 3M gold;
+# mid tiers follow the same relative curve as BUILDING_UPGRADE_* scaled to those ends.
+BUILDING_UPGRADE_MINUTES_BY_TYPE: dict[str, dict[int, int]] = {
+    "dust_mine": {1: 360, 2: 1440, 3: 3600, 4: 8640, 5: 11520, 6: 14400},
+    #               6h      24h      2.5d      6d       8d        10d
+}
+
 
 def building_upgrade_minutes(building_type: str, target_level: int) -> int:
     if building_type == "main_hall" and target_level == 2:
         return MAIN_HALL_LEVEL2_MINUTES
+    override = BUILDING_UPGRADE_MINUTES_BY_TYPE.get(building_type)
+    if override is not None and target_level in override:
+        return override[target_level]
     return BUILDING_UPGRADE_MINUTES[target_level]
 
 # Gold is sized to be *felt but not binding*: the constraint is meant to be the
@@ -1198,11 +1209,23 @@ def building_upgrade_minutes(building_type: str, target_level: int) -> int:
 # moderately active player earns over those 13 days, leaving the rest for crates,
 # fusion and the forge.
 BUILDING_UPGRADE_GOLD = {1: 250, 2: 1500, 3: 8000, 4: 80000, 5: 250000, 6: 2_000_000}   # 6: hall/forge/mines
+BUILDING_UPGRADE_GOLD_BY_TYPE: dict[str, dict[int, int]] = {
+    "dust_mine": {1: 5_000, 2: 20_000, 3: 75_000, 4: 350_000, 5: 1_000_000, 6: 3_000_000},
+}
+
+
+def building_upgrade_gold(building_type: str, target_level: int) -> int:
+    override = BUILDING_UPGRADE_GOLD_BY_TYPE.get(building_type)
+    if override is not None and target_level in override:
+        return override[target_level]
+    return BUILDING_UPGRADE_GOLD[target_level]
+
 
 # First CONSTRUCTION (level 0 → 1) of a not-yet-built building takes only a few
 # seconds — a new player shouldn't stare at an empty lot for hours before the base
 # takes shape. The real multi-week gate lives entirely in the LEVEL-UP steps (2→5),
-# whose minutes are unchanged. Only the 0→1 step reads this value.
+# whose minutes are unchanged. Only the 0→1 step reads this value — except buildings
+# listed in BUILDING_UPGRADE_MINUTES_BY_TYPE, which keep their full L1 timer.
 BUILDING_CONSTRUCT_SECONDS = 5
 
 # ── Trade hall is the bank ───────────────────────────────────────────────────────

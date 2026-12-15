@@ -23,6 +23,12 @@ def run() -> None:
     assert constants.building_max_level("diamond_collector") == 6
     assert constants.building_max_level("dna_lab") == 6
     assert constants.building_max_level("fusion_lab") == 5
+    # slower / dearer than default producers
+    assert constants.building_upgrade_minutes("dust_mine", 1) == 360      # 6h
+    assert constants.building_upgrade_minutes("dust_mine", 6) == 14400    # 10d
+    assert constants.building_upgrade_gold("dust_mine", 1) == 5_000
+    assert constants.building_upgrade_gold("dust_mine", 6) == 3_000_000
+    assert constants.building_upgrade_gold("gold_collector", 6) == 2_000_000
 
     user = User.objects.create(id=9_101_014, lab_name="DustMineT", first_name="dust-mine-test")
     try:

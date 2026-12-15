@@ -372,19 +372,21 @@ def upgrade_cost_and_minutes(building: Building) -> tuple[int, int]:
     the cheapest and quickest entry in the table rather than free."""
     target = min(building.level + 1, constants.building_max_level(building.building_type))
     return (
-        constants.BUILDING_UPGRADE_GOLD[target],
+        constants.building_upgrade_gold(building.building_type, target),
         constants.building_upgrade_minutes(building.building_type, target),
     )
 
 
 def upgrade_seconds(building: Building) -> int:
     """Real-time seconds the next step takes. First CONSTRUCTION (level 0 → 1) is only
-    a few seconds so a fresh base takes shape immediately; every level-up (2→5) keeps
-    its full minute-based timer, which is where the multi-week build gate lives."""
-    target = min(building.level + 1, constants.building_max_level(building.building_type))
-    if target <= 1:
+    a few seconds so a fresh base takes shape immediately — except buildings with a
+    custom L1 timer (``BUILDING_UPGRADE_MINUTES_BY_TYPE``), which use the full clock.
+    Every later level-up keeps its minute-based timer."""
+    btype = building.building_type
+    target = min(building.level + 1, constants.building_max_level(btype))
+    if target <= 1 and btype not in constants.BUILDING_UPGRADE_MINUTES_BY_TYPE:
         return constants.BUILDING_CONSTRUCT_SECONDS
-    return constants.building_upgrade_minutes(building.building_type, target) * 60
+    return constants.building_upgrade_minutes(btype, target) * 60
 
 
 def full_buildout_estimate() -> tuple[int, int]:
@@ -397,8 +399,8 @@ def full_buildout_estimate() -> tuple[int, int]:
     for building_type in constants.BUILDING_TYPES:
         start = 1 if building_type == constants.MAIN_BUILDING else 0
         for target in range(start + 1, constants.building_max_level(building_type) + 1):
-            gold += constants.BUILDING_UPGRADE_GOLD[target]
-            minutes += constants.BUILDING_UPGRADE_MINUTES[target]
+            gold += constants.building_upgrade_gold(building_type, target)
+            minutes += constants.building_upgrade_minutes(building_type, target)
     return gold, minutes
 
 
@@ -541,7 +543,8 @@ def apply_speedup_bulk(user: User, minutes: int, count: int, building_id: int | 
 def cancel_refund(upgrade: BuildingUpgrade) -> int:
     """Gold refunded when this in-progress upgrade is cancelled: HALF what was paid
     for its target level, floored."""
-    return constants.BUILDING_UPGRADE_GOLD.get(upgrade.target_level, 0) // 2
+    btype = upgrade.building.building_type if upgrade.building_id else ""
+    return constants.building_upgrade_gold(btype, upgrade.target_level) // 2
 
 
 @transaction.atomic

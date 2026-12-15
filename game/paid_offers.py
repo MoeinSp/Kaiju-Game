@@ -77,11 +77,25 @@ def _pool(cadence: str) -> list[ShopItem]:
 
 
 def _pick(pool: list[ShopItem], cadence: str, key: str) -> list[ShopItem]:
-    """The deals of `pool` on sale in the period `key` (deterministic)."""
+    """The deals of `pool` on sale in the period `key` (deterministic).
+
+    ``sort_order < 0`` pins a deal into every period (still counts toward the slot
+    cap) so a featured offer can stay in the daily loop without hoping the RNG
+    picks it.
+    """
     n = DAILY_SLOTS if cadence == CADENCE_DAILY else WEEKLY_SLOTS
     if len(pool) <= n:
-        return pool
-    return sorted(random.Random(key).sample(pool, n), key=lambda it: (it.sort_order, it.id))
+        return sorted(pool, key=lambda it: (it.sort_order, it.id))
+    pinned = [it for it in pool if it.sort_order < 0]
+    rest = [it for it in pool if it.sort_order >= 0]
+    chosen = list(pinned[:n])
+    need = n - len(chosen)
+    if need > 0:
+        if len(rest) <= need:
+            chosen.extend(rest)
+        else:
+            chosen.extend(random.Random(key).sample(rest, need))
+    return sorted(chosen, key=lambda it: (it.sort_order, it.id))
 
 
 def live_items(cadence: str) -> list[ShopItem]:
@@ -271,7 +285,12 @@ def record_purchase(user: User, item: ShopItem, period_key_override: str | None 
     row.save(update_fields=["count"])
 
 
-def seed_demo_catalog() -> list[ShopItem]:
+def ensure_dust_daily_offer() -> ShopItem:
+    """Upsert the pinned daily dust+shard deal (idempotent by title)."""
+    return seed_demo_catalog(only_titles={"افر روزانه خاکه"})[0]
+
+
+def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
     """Upsert a small demo catalog for local / first-run testing. Idempotent by title."""
     specs = [
         {
@@ -334,9 +353,26 @@ def seed_demo_catalog() -> list[ShopItem]:
                 {"type": "coins", "amount": 200_000},
             ],
         },
+        # Pinned (sort < 0): always one of today's daily slots. Sized vs ~13k-power
+        # earners (~1.5k dust/day, ~6 shards/day from live ledger) → ~1 month dust grind.
+        {
+            "title": "افر روزانه خاکه",
+            "emoji": "⛏",
+            "cadence": CADENCE_DAILY,
+            "discount": 45,
+            "price": 200_000,
+            "art": "hub_forge",
+            "sort": -1,
+            "contents": [
+                {"type": "metal_dust", "amount": 50_000},
+                {"type": "star_shards", "amount": 100},
+            ],
+        },
     ]
     out = []
-    for i, s in enumerate(specs):
+    for s in specs:
+        if only_titles is not None and s["title"] not in only_titles:
+            continue
         item, _ = ShopItem.objects.update_or_create(
             title=s["title"],
             defaults={

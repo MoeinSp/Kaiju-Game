@@ -142,6 +142,8 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
 
     overwrite = bool(dest.get("overwrite_dest"))
     if overwrite:
+        from bot.handlers.private import _axfer_phrase_prompt
+
         phrase = dest.get("confirm_phrase") or overwrite_confirm_phrase(buyer_id)
         context.user_data[AWAITING_PLAYER_KEY] = {
             "action": "axfer_phrase",
@@ -151,7 +153,8 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
         }
         await message.reply_text(
             _axfer_offer_text(info, overwrite=True, dest_info=dest)
-            + f"\n\nبرای ادامه دقیقاً این رو بفرست:\n<code>{html.escape(phrase)}</code>",
+            + "\n\n"
+            + _axfer_phrase_prompt(phrase),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],

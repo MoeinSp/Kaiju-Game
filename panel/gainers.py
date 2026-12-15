@@ -25,13 +25,21 @@ from django.utils import timezone
 
 from game.ledger import exchange_net_coins, split_exchange
 
-FIELDS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
+FIELDS = {
+    "coins": "طلا",
+    "dna": "دی‌ان‌ای",
+    "diamonds": "الماس",
+    "metal_dust": "خاکه",
+    "star_shards": "خرده ستاره",
+}
+FORGE_FIELDS = frozenset({"metal_dust", "star_shards"})
 PERIODS = (1, 2, 3, 7)
 LIMIT = 100
 CACHE_SECONDS = 120
 # Ledger days before the game existed are rejected so a typo can't query nonsense.
 EARLIEST = datetime.date(2024, 1, 1)
 PALETTE = ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263")
+SPIKE_FORGE = {"metal_dust": 15_000, "star_shards": 200}
 
 
 def plain_name(u) -> str:
@@ -93,17 +101,22 @@ def clean(field: str | None, n) -> tuple[str, int]:
     return field, (n if n in PERIODS else 1)
 
 
-def parse_source(raw) -> str | None:
-    """Optional `?src=` filter — only known ledger sources (plus extras used in stats)."""
-    from panel.stats import _source_labels
-
+def parse_source(raw, field: str | None = None) -> str | None:
+    """Optional `?src=` filter — only known ledger sources for the active field."""
     text = (raw or "").strip()
-    if not text or text not in _source_labels():
+    if not text:
+        return None
+    labels = _labels(field)
+    if text not in labels:
         return None
     return text
 
 
-def _labels() -> dict:
+def _labels(field: str | None = None) -> dict:
+    if field in FORGE_FIELDS:
+        from game.ledger import MAT_SOURCE_LABELS
+
+        return dict(MAT_SOURCE_LABELS)
     from panel.stats import _source_labels
 
     return _source_labels()
@@ -118,11 +131,22 @@ def _source_value(field: str, source: str, coins: int, dna: int, diamonds: int) 
 
 def _split_for_users(ids: list[int], keys: list[str], field: str) -> tuple[dict[int, dict[str, int]], dict[int, int]]:
     """Per-user source totals (with net exchange on gold) and the per-day peak used for spikes."""
-    from bio_lab.models import DailyResourceGain
+    from bio_lab.models import DailyForgeMatGain, DailyResourceGain
 
     split: dict[int, dict[str, int]] = {}
     peak: dict[int, int] = {}
     if not ids:
+        return split, peak
+    if field in FORGE_FIELDS:
+        for r in DailyForgeMatGain.objects.filter(user_id__in=ids, day__in=keys).values(
+            "user_id", "source", "day", "metal_dust", "star_shards"
+        ):
+            v = int(r.get(field) or 0)
+            if v == 0:
+                continue
+            split.setdefault(r["user_id"], {})
+            split[r["user_id"]][r["source"]] = split[r["user_id"]].get(r["source"], 0) + v
+            peak[r["user_id"]] = max(peak.get(r["user_id"], 0), abs(v))
         return split, peak
     for r in DailyResourceGain.objects.filter(user_id__in=ids, day__in=keys).values(
         "user_id", "source", "day", "coins", "dna", "diamonds"
@@ -136,26 +160,58 @@ def _split_for_users(ids: list[int], keys: list[str], field: str) -> tuple[dict[
     return split, peak
 
 
+def _balances(ids: list[int], field: str) -> dict[int, int]:
+    if field in FORGE_FIELDS:
+        from bio_lab.models import ForgeMaterials
+
+        return {
+            r["user_id"]: int(r.get(field) or 0)
+            for r in ForgeMaterials.objects.filter(user_id__in=ids).values("user_id", field)
+        }
+    from bio_lab.models import User
+
+    col = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[field]
+    return {u.id: int(getattr(u, col) or 0) for u in User.objects.filter(id__in=ids).only("id", col)}
+
+
 def top(field: str, n: int, day: datetime.date | None = None, source: str | None = None) -> dict:
     """The LIMIT players who gained the most of `field` over the window.
 
     `day` replaces the rolling window with that single game day.
-    `source` keeps only that ledger source (e.g. exchange) and ranks by its amount."""
-    from bio_lab.models import DailyResourceGain, User
+    `source` keeps only that ledger source (e.g. exchange) and ranks by its amount.
+    Forge fields (metal_dust / star_shards) read DailyForgeMatGain instead.
+    """
+    from bio_lab.models import DailyForgeMatGain, DailyResourceGain, User
     from panel.stats import SPIKE
 
     keys = window_keys(n, day)
     src_key = source or "-"
-    key = f"panel_gainers:v3:{field}:{src_key}:{'d:' + keys[0] if day else 'n:' + str(n)}"
+    key = f"panel_gainers:v4:{field}:{src_key}:{'d:' + keys[0] if day else 'n:' + str(n)}"
     hit = cache.get(key)
     if hit is not None:
         return hit
 
-    labels = _labels()
-    if source:
+    labels = _labels(field)
+    spike_limit = SPIKE_FORGE.get(field, SPIKE.get(field, 10**18))
+
+    if field in FORGE_FIELDS:
+        base_qs = DailyForgeMatGain.objects.filter(day__in=keys)
+        if source:
+            base_qs = base_qs.filter(source=source)
+        by_user: dict[int, int] = {}
+        for r in base_qs.values("user_id", field):
+            v = int(r.get(field) or 0)
+            if v <= 0:
+                continue
+            by_user[r["user_id"]] = by_user.get(r["user_id"], 0) + v
+        ranked = sorted(by_user.items(), key=lambda kv: (-kv[1], kv[0]))[:LIMIT]
+        rows = [{"user_id": uid, "t": tot} for uid, tot in ranked]
+        total = sum(by_user.values())
+        players = len(by_user)
+    elif source:
         # Need coins+dna for exchange-net; otherwise the single field is enough.
         rows_qs = DailyResourceGain.objects.filter(day__in=keys, source=source)
-        by_user: dict[int, int] = {}
+        by_user = {}
         for r in rows_qs.values("user_id", "coins", "dna", "diamonds"):
             v = _source_value(field, source, r["coins"] or 0, r["dna"] or 0, r["diamonds"] or 0)
             if v == 0:
@@ -194,8 +250,8 @@ def top(field: str, n: int, day: datetime.date | None = None, source: str | None
         # When filtering one source, only that part is shown.
         split = {uid: {source: split.get(uid, {}).get(source, r["t"])} for uid, r in zip(ids, rows)}
     users = {u.id: u for u in User.objects.filter(id__in=ids).only(
-        "id", "username", "first_name", "lab_name", "is_banned", "coins", "dna_fragments", "diamonds")}
-    balance_field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[field]
+        "id", "username", "first_name", "lab_name", "is_banned")}
+    balances = _balances(ids, field)
     order: dict[str, int] = {}
     for parts in split.values():
         for src, v in parts.items():
@@ -211,8 +267,8 @@ def top(field: str, n: int, day: datetime.date | None = None, source: str | None
             "rank": rank, "id": r["user_id"], "name": plain_name(u), "lab": (u.lab_name if u else "") or "",
             "banned": bool(u and u.is_banned), "total": t,
             "share": (100.0 * abs(t) / abs(total)) if total else 0,
-            "balance": getattr(u, balance_field, 0) if u else 0,
-            "spike": peak.get(r["user_id"], 0) >= SPIKE[field],
+            "balance": balances.get(r["user_id"], 0),
+            "spike": peak.get(r["user_id"], 0) >= spike_limit,
             "parts": [{"src": s, "label": labels.get(s, s), "v": v, "av": abs(v),
                        "pct": 100.0 * abs(v) / abs(t) if t else 0,
                        "color": colours.get(s, "#64748b")} for s, v in parts if v],

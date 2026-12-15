@@ -8,13 +8,32 @@ from django.utils import timezone
 
 
 def run() -> None:
-    from bio_lab.models import AccountTransferToken, Building, Creature, ForgeMaterials, User
+    from bio_lab.models import (
+        AccountTransferToken,
+        ActivityHour,
+        Building,
+        Creature,
+        ForgeMaterials,
+        User,
+    )
     from game import account_transfer as AT
     from game.creature import GameError
 
+    ids = (9_202_015, 9_202_016, 9_202_017, 9_202_018, 9_202_019, 9_202_020, 9_202_021)
     src_id, dst_id = 9_202_015, 9_202_016
-    User.objects.filter(id__in=(src_id, dst_id, 9_202_017, 9_202_018)).delete()
-    AccountTransferToken.objects.filter(source_id_snapshot__in=(src_id, dst_id)).delete()
+    User.objects.filter(id__in=ids).delete()
+    ActivityHour.objects.filter(user_id__in=ids).delete()
+    AccountTransferToken.objects.filter(source_id_snapshot__in=ids).delete()
+
+    # ── is_empty_shell must catch wallet / building mules ─────────────────
+    mule = User.objects.create(id=9_202_019, lab_name="Mule", coins=5000, bank_gold=80_000)
+    assert AT.is_empty_shell(mule) is False
+    mule.bank_gold = 0
+    mule.save(update_fields=["bank_gold"])
+    assert AT.is_empty_shell(mule) is True
+    Building.objects.create(owner=mule, building_type="gold_collector", level=2)
+    assert AT.is_empty_shell(mule) is False
+    User.objects.filter(id=9_202_019).delete()
 
     src = User.objects.create(id=src_id, lab_name="SellerLab", lab_xp=1200, cup=400, coins=50_000)
     Building.objects.create(owner=src, building_type="main_hall", level=3)
@@ -25,13 +44,32 @@ def run() -> None:
         base_hp=100, base_atk=20, base_def=10, base_spd=10,
     )
     ForgeMaterials.objects.create(user=src, metal_dust=1234)
+    ActivityHour.objects.create(user_id=src_id, day="2026-01-01", hour=10, private=True)
+
+    # banned source cannot mint / transfer
+    banned_id = 9_202_020
+    User.objects.create(id=banned_id, lab_name="Banned", is_banned=True, coins=1000)
+    try:
+        AT.create_token(banned_id, 1, created_by_id=1)
+        raise AssertionError("banned source must not mint")
+    except GameError:
+        pass
+
+    # admin source cannot mint (privilege must not travel)
+    admin_id = 9_202_021
+    User.objects.create(id=admin_id, lab_name="Admin", is_admin=True, coins=1000)
+    try:
+        AT.create_token(admin_id, 1, created_by_id=1)
+        raise AssertionError("admin source must not mint")
+    except GameError:
+        pass
 
     # ── token mint + expiry + revoke ──────────────────────────────────────
     info = AT.create_token(src_id, 24, created_by_id=1)
     assert info["status"] == "active"
     assert info["code"]
     assert info["link"].endswith(f"axfer_{info['code']}")
-    assert AT.parse_payload(f"axfer_{info['code']}") == info['code']
+    assert AT.parse_payload(f"axfer_{info['code']}") == info["code"]
     assert AT.parse_payload("ref_123") is None
     assert AT.parse_code_arg(info["code"]) == info["code"]
     assert AT.parse_code_arg(f"axfer_{info['code']}") == info["code"]
@@ -56,9 +94,10 @@ def run() -> None:
     live = AT.create_token(src_id, 48, created_by_id=1)
     code = live["code"]
 
-    # destination empty shell
+    # destination empty shell — but leave a colliding ActivityHour row (no FK)
     shell = User.objects.create(id=dst_id, lab_name="BuyerTap", coins=5000, diamonds=100)
     assert AT.is_empty_shell(shell)
+    ActivityHour.objects.create(user_id=dst_id, day="2026-01-01", hour=10, private=False)
 
     preview = AT.preview_token(code)
     assert preview["from_id"] == src_id
@@ -70,9 +109,11 @@ def run() -> None:
     dst = User.objects.get(id=dst_id)
     assert dst.lab_name == "SellerLab"
     assert dst.lab_xp == 1200
+    assert dst.is_admin is False
     assert Creature.objects.filter(owner_id=dst_id).count() == 1
     assert Building.objects.filter(owner_id=dst_id, building_type="dust_mine").count() == 1
     assert ForgeMaterials.objects.get(user_id=dst_id).metal_dust == 1234
+    assert ActivityHour.objects.filter(user_id=dst_id, day="2026-01-01", hour=10).count() == 1
 
     used = AccountTransferToken.objects.get(code=code)
     assert used.redeemed_at is not None
@@ -86,6 +127,28 @@ def run() -> None:
         raise AssertionError("used token should fail")
     except GameError:
         pass
+
+    # banned destination cannot be overwritten (ban laundering)
+    banned_dest = 9_202_018
+    User.objects.create(id=banned_dest, lab_name="BannedDest", is_banned=True, coins=100)
+    try:
+        AT.preview_transfer(dst_id, banned_dest)
+        raise AssertionError("banned dest must block preview")
+    except GameError:
+        pass
+    User.objects.filter(id=banned_dest).delete()
+
+    # bank-gold mule needs typed overwrite confirm
+    bank_mule_id = 9_202_019
+    User.objects.create(id=bank_mule_id, lab_name="BankMule", coins=5000, bank_gold=50_000)
+    bank_prev = AT.preview_transfer(dst_id, bank_mule_id)
+    assert bank_prev["overwrite_dest"] is True
+    try:
+        AT.transfer_account(dst_id, bank_mule_id)
+        raise AssertionError("bank mule wipe without phrase must fail")
+    except GameError:
+        pass
+    User.objects.filter(id=bank_mule_id).delete()
 
     # overwrite a progressed destination — blocked without typed confirm
     other_id = 9_202_017
@@ -116,10 +179,12 @@ def run() -> None:
     assert not Creature.objects.filter(owner_id=other_id, name="سیمرغ").exists()
     moved = User.objects.get(id=other_id)
     assert moved.lab_name == "SellerLab"
+    assert moved.is_admin is False
     assert Creature.objects.filter(owner_id=other_id, name="آژدها").count() == 1
 
-    User.objects.filter(id__in=(src_id, dst_id, other_id, 9_202_018)).delete()
-    AccountTransferToken.objects.filter(code__in=(info["code"], info2["code"], code)).delete()
+    User.objects.filter(id__in=ids).delete()
+    ActivityHour.objects.filter(user_id__in=ids).delete()
+    AccountTransferToken.objects.filter(source_id_snapshot__in=ids).delete()
 
 
 if __name__ == "__main__":

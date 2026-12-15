@@ -132,6 +132,15 @@ MAT_SOURCE_LABELS = {
     "fortune": "فال هیولا",
     "cave": "پوسته‌ی تخم غار",
     "collect": "معدن خاکه",
+    "mission": "مأموریت",
+    "biocrate": "باکس ژنتیکی",
+    "festival": "جشنواره",
+    "tournament": "جام",
+    "pass": "بتل‌پاس",
+    "merchant": "تاجر",
+    "spit_win": "تف‌بازی",
+    "offer": "افر خرید",
+    "blackmarket": "بازار سیاه",
     "other": "سایر",
 }
 

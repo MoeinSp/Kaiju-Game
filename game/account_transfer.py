@@ -19,20 +19,28 @@ import string
 from datetime import timedelta
 
 from django.apps import apps
-from django.db import transaction
-from django.db.models import ForeignKey, OneToOneField
+from django.db import IntegrityError, transaction
+from django.db.models import ForeignKey, OneToOneField, Q
 from django.utils import timezone
 
-from bio_lab.models import AccountTransferToken, Creature, User
+from bio_lab.models import (
+    AccountTransferToken,
+    Building,
+    Creature,
+    Equipment,
+    ForgeMaterials,
+    User,
+)
 from game.creature import GameError
 
 log = logging.getLogger(__name__)
 
 # Plain integer columns that store a telegram id without a Django FK.
+# Dest leftovers survive User.delete() (no CASCADE) — always clear to_id first.
 _RAW_USER_ID_MODELS = (
     ("bio_lab", "ActivityHour", "user_id"),
     ("bio_lab", "MiniAppError", "user_id"),
-    ("bio_lab", "MiniAppProbe", "user_id"),  # unique — wipe dest first
+    ("bio_lab", "MiniAppProbe", "user_id"),
 )
 
 # Admin-facing TTL presets (hours). Labels are Persian for the button UI.
@@ -50,15 +58,38 @@ TOKEN_PAYLOAD_PREFIX = "axfer_"
 
 
 def _copy_user_row(src: User, new_id: int) -> User:
-    """Insert a clone of ``src`` under ``new_id`` (all scalar fields)."""
+    """Insert a clone of ``src`` under ``new_id`` (all scalar fields).
+
+    Never copies ``is_admin`` — panel privilege is not transferable by sale.
+    """
     data = {}
     for field in src._meta.concrete_fields:
         if field.name == "id" or field.primary_key:
             continue
         data[field.attname] = getattr(src, field.attname)
+    data["is_admin"] = False
     dst = User(id=int(new_id), **data)
     dst.save(force_insert=True)
     return dst
+
+
+def _assert_transfer_allowed(from_id: int, to_id: int, src: User, dst: User | None) -> None:
+    """Hard blocks that no typed confirm can override."""
+    from config import OWNER_TELEGRAM_ID
+
+    owner = int(OWNER_TELEGRAM_ID) if OWNER_TELEGRAM_ID else 0
+    if owner and (from_id == owner or to_id == owner):
+        raise GameError("اکانت سازنده قابل انتقال نیست.")
+    if src.is_banned:
+        raise GameError("اکانت مبدأ بن شده — اول بن رو بردار، بعد انتقال بده.")
+    if src.is_admin:
+        raise GameError("اکانت ادمین قابل انتقال نیست.")
+    if dst is not None and dst.is_banned:
+        raise GameError(
+            "تلگرام مقصد بن شده. انتقال روش بن رو پاک می‌کرد — اول آنبن کن."
+        )
+    if dst is not None and dst.is_admin:
+        raise GameError("مقصد ادمین پنله — انتقال روش اجازه نداره.")
 
 
 def _user_fk_targets() -> list[tuple[type, str]]:
@@ -95,15 +126,48 @@ def is_empty_shell(user: User) -> bool:
 
     A shell is someone who only tapped /start (or barely played): no real
     progress, so overwriting them for an account sale isn't destroying value.
+
+    Wallet-only mules (bank gold, gear, buildings, forge mats, VIP) must NOT
+    count as empty — otherwise a buyer can silently erase a rich alt.
     """
     if Creature.objects.filter(owner=user).exists():
+        return False
+    if Equipment.objects.filter(owner=user).exists():
         return False
     if (user.lab_xp or 0) > 0 or (user.cup or 0) > 0:
         return False
     if (user.login_streak or 0) > 1:
         return False
-    # anything clearly above a fresh starter wallet
+    if (user.bank_gold or 0) > 0:
+        return False
+    if (user.biocrate_tickets or 0) > 0:
+        return False
+    if user.alliance_id:
+        return False
+    if (user.subscription_tier or "") and user.subscription_until and user.subscription_until > timezone.now():
+        return False
+    if (user.mugen_tower_floor or 1) > 1 or (user.campaign_stage or 0) > 0:
+        return False
+    if (user.story_step or 0) > 0:
+        return False
+    # anything clearly above a fresh starter wallet (STARTING_* + a little slack)
     if (user.coins or 0) > 20_000 or (user.diamonds or 0) > 500 or (user.dna_fragments or 0) > 500:
+        return False
+    # buildings: only untouched main_hall L≤1 (or nothing) is a shell
+    built = Building.objects.filter(owner=user).exclude(
+        Q(building_type="main_hall", level__lte=1) | Q(level=0)
+    )
+    if built.exists():
+        return False
+    if Building.objects.filter(owner=user, building_type="main_hall", level__gte=2).exists():
+        return False
+    mats = ForgeMaterials.objects.filter(user=user).first()
+    if mats is not None and (
+        (mats.metal_dust or 0) > 0
+        or (mats.star_shards or 0) > 0
+        or (mats.star_cores or 0) > 0
+        or (mats.cosmic_fragments or 0) > 0
+    ):
         return False
     return True
 
@@ -123,6 +187,7 @@ def preview_transfer(from_id: int, to_id: int) -> dict:
     if src is None:
         raise GameError(f"اکانت مبدأ (<code>{from_id}</code>) پیدا نشد.")
     dst = User.objects.filter(id=to_id).first()
+    _assert_transfer_allowed(from_id, to_id, src, dst)
     wipe_dest = False
     overwrite_dest = False
     dest_creatures = 0
@@ -168,32 +233,43 @@ def _wipe_destination(user: User) -> None:
 
 
 def _repoint_raw_user_ids(from_id: int, to_id: int) -> int:
+    """Move plain-integer telegram-id columns. Dest leftovers are deleted first
+    so unique(user_id[, day, hour]) can't blow up the surrounding transaction.
+    """
     touched = 0
     for app_label, model_name, col in _RAW_USER_ID_MODELS:
         model = apps.get_model(app_label, model_name)
-        if model_name == "MiniAppProbe":
-            # unique(user_id) — drop dest probe so the update can land
-            model.objects.filter(**{col: to_id}).delete()
+        model.objects.filter(**{col: to_id}).delete()
         n = model.objects.filter(**{col: from_id}).update(**{col: to_id})
         touched += n
     # referral pointers (plain BigInteger on User, not a FK)
     touched += User.objects.filter(referred_by=from_id).update(referred_by=to_id)
+    # FriendLink.asked_by_id is a plain int (who sent the request)
+    FriendLink = apps.get_model("bio_lab", "FriendLink")
+    touched += FriendLink.objects.filter(asked_by_id=from_id).update(asked_by_id=to_id)
     return touched
 
 
 def _repoint_fks(from_id: int, to_id: int) -> int:
+    """Move every Django FK/O2O that points at User.
+
+    Dest user was already deleted (CASCADE cleared dest-owned rows). Remaining
+    collisions are rare (e.g. leftover SET_NULL edges); use a savepoint so a
+    Postgres IntegrityError doesn't abort the whole transfer transaction.
+    """
     touched = 0
     for model, col in _user_fk_targets():
-        # Friend / duel unique pairs can collide if both sides somehow overlap —
-        # rare; skip colliding rows by deleting dest-side duplicates first when
-        # the update would violate a unique constraint is handled per-model below.
+        sid = transaction.savepoint()
         try:
             n = model.objects.filter(**{col: from_id}).update(**{col: to_id})
+            transaction.savepoint_commit(sid)
             touched += n
-        except Exception:
-            # UniqueConstraint collision (e.g. Friendship already has to_id) —
-            # drop the from_id side so the transfer still completes.
-            log.exception("account_transfer FK update failed %s.%s %s→%s", model.__name__, col, from_id, to_id)
+        except IntegrityError:
+            transaction.savepoint_rollback(sid)
+            log.warning(
+                "account_transfer FK collision %s.%s %s→%s — dropping source rows",
+                model.__name__, col, from_id, to_id,
+            )
             model.objects.filter(**{col: from_id}).delete()
     return touched
 
@@ -217,18 +293,20 @@ def transfer_account(from_id: int, to_id: int, *, confirm: str | None = None) ->
             )
 
     src = User.objects.select_for_update().get(id=from_id)
+    # Re-assert under lock (ban/admin could flip between preview and here).
+    dst_locked = User.objects.select_for_update().filter(id=to_id).first() if info["wipe_dest"] else None
+    _assert_transfer_allowed(from_id, to_id, src, dst_locked)
 
     if info["wipe_dest"]:
-        dst = User.objects.select_for_update().filter(id=to_id).first()
-        if dst is not None:
+        if dst_locked is not None:
             # Re-check under lock: a shell may have become progressed between preview
             # and now — still allow if confirm matched the phrase for this to_id.
-            if not is_empty_shell(dst) and (confirm or "").strip() != overwrite_confirm_phrase(to_id):
+            if not is_empty_shell(dst_locked) and (confirm or "").strip() != overwrite_confirm_phrase(to_id):
                 raise GameError(
                     f"مقصد بین پیش‌نمایش و اجرا پر شد.\n"
                     f"برای ادامه دقیقاً بنویس: <code>{overwrite_confirm_phrase(to_id)}</code>"
                 )
-            _wipe_destination(dst)
+            _wipe_destination(dst_locked)
 
     if User.objects.filter(id=to_id).exists():
         raise GameError("آیدی مقصد هنوز در دیتابیس هست؛ انتقال متوقف شد.")
@@ -241,6 +319,10 @@ def transfer_account(from_id: int, to_id: int, *, confirm: str | None = None) ->
         redeemed_at__isnull=True,
         revoked_at__isnull=True,
     ).update(revoked_at=timezone.now())
+
+    # Dest leftovers on raw-id tables (no FK CASCADE) must go before insert/update.
+    for app_label, model_name, col in _RAW_USER_ID_MODELS:
+        apps.get_model(app_label, model_name).objects.filter(**{col: to_id}).delete()
 
     _copy_user_row(src, to_id)
     fk_n = _repoint_fks(from_id, to_id)
@@ -362,6 +444,7 @@ def create_token(from_id: int, ttl_hours: int, created_by_id: int | None = None)
     src = User.objects.filter(id=from_id).first()
     if src is None:
         raise GameError(f"اکانت مبدأ (<code>{from_id}</code>) پیدا نشد.")
+    _assert_transfer_allowed(from_id, from_id, src, None)
 
     now = timezone.now()
     # One live token per account — older unused ones are revoked so a sale can't

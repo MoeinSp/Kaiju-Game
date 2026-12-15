@@ -278,9 +278,19 @@ def _parse_content_line(line: str) -> dict:
         # anything after slot+rarity is a custom name: «تجهیزات weapon legendary شمشیر مرگ»
         name = " ".join(rest[2:]).strip() or None
         return {"type": "equipment", "slot": _SLOT_ALIASES[rest[0]], "rarity": _RARITY_ALIASES[rest[1]], "name": name}
+    if head in ("خاکه", "خاکه‌ی", "metal_dust", "dust"):
+        n = _to_int(rest[0]) if rest else None
+        if not n or n <= 0:
+            raise GameError(f"مقدار خاکه توی «{line}» درست نیست.")
+        return {"type": "metal_dust", "amount": n}
+    if head in ("خرده", "خرده‌ی", "star_shards", "shard", "shards"):
+        n = _to_int(rest[0]) if rest else None
+        if not n or n <= 0:
+            raise GameError(f"مقدار خرده‌ی ستاره توی «{line}» درست نیست.")
+        return {"type": "star_shards", "amount": n}
 
     raise GameError(
-        f"خط «{line}» رو نشناختم. کلمه‌های مجاز: سکه، جم، dna، کارت، هیولا، تجهیزات."
+        f"خط «{line}» رو نشناختم. کلمه‌های مجاز: سکه، جم، dna، کارت، هیولا، تجهیزات، خاکه، خرده."
     )
 
 
@@ -345,7 +355,10 @@ def content_summary(contents: list[dict]) -> str:
 
 # Contents only a real-money pack used to lack: prize boxes (opened by the player), VIP days,
 # dungeon keys, shadow cores, and pick-your-species tickets. Granted by grant_contents.
-EXTRA_TYPES = ("chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick", "cosmic_fragments")
+EXTRA_TYPES = (
+    "chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick",
+    "cosmic_fragments", "metal_dust", "star_shards",
+)
 
 
 def extra_label(c: dict) -> str:
@@ -368,7 +381,11 @@ def extra_label(c: dict) -> str:
         n = max(1, int(c.get("count", 1)))
         return f"{n}× {_rarity_word(c.get('rarity') or 'mythic')} دلخواه"
     if t == "cosmic_fragments":
-        return f"{c['amount']} تکه‌ی کیهان"
+        return f"{c['amount']:,} تکه‌ی کیهان"
+    if t == "metal_dust":
+        return f"{c['amount']:,} خاکه‌ی فلز"
+    if t == "star_shards":
+        return f"{c['amount']:,} خرده‌ی ستاره"
     return f"{c['amount']} هسته‌ی سایه"
 
 
@@ -506,6 +523,12 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
             from game.forge_mats import grant_cosmic_fragment
 
             grant_cosmic_fragment(user, int(c["amount"]), reason="itemshop")
+            notes.append(extra_label(c))
+        elif t in ("metal_dust", "star_shards"):
+            from game.forge_mats import add as add_mats
+
+            kwargs = {t: int(c["amount"]), "source": "offer"}
+            add_mats(user, **kwargs)
             notes.append(extra_label(c))
     if money_fields:
         user.save(update_fields=list(money_fields))

@@ -1609,17 +1609,21 @@ async def transfer_notify_on_cmd(update: Update, context: ContextTypes.DEFAULT_T
     )
 
 
+def _axfer_phrase_prompt(phrase: str) -> str:
+    """Typed overwrite confirm — phrase alone in <code> so Telegram offers tap-to-copy."""
+    return (
+        "برای ادامه بنویس:\n"
+        f"<code>{html.escape(phrase)}</code>"
+    )
+
+
 def _axfer_offer_text(info: dict, *, overwrite: bool = False, dest_info: dict | None = None) -> str:
     dest_info = dest_info or {}
     warn = (
-        "<blockquote>☢️ روی این تلگرام اکانت فعال داری — با تأیید، "
-        f"«{html.escape(dest_info.get('dest_lab_name') or '—')}» "
-        f"(🦖{dest_info.get('dest_creatures', 0)} · کاپ {dest_info.get('dest_cup', 0):,}) "
-        "<b>برای همیشه پاک</b> می‌شه و اکانت توکن جاش می‌شینه. "
-        "بعدش باید یه عبارت تایپی سخت هم بفرستی.</blockquote>"
+        "<blockquote>☢️ تمام داده‌های اکانت فعلی‌ات از دست می‌ره و اکانت توکن جاش می‌شینه. "
+        "برگشت نداره.</blockquote>"
         if overwrite else
-        "<blockquote>اگه روی این تلگرام هنوز چیزی بازی نکردی (یا فقط استارت زدی)، "
-        "تأیید کن. پیشرفت فعلیِ خالی پاک می‌شه و اکانت جاش می‌شینه. برگشت‌ناپذیره.</blockquote>"
+        "<blockquote>با تأیید، اکانت توکن روی همین تلگرام می‌شینه. برگشت‌ناپذیره.</blockquote>"
     )
     return (
         f"🔑 <b>دریافت اکانت با توکن</b>\n\n"
@@ -1660,7 +1664,7 @@ async def _offer_axfer_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE
         overwrite = bool(dest_info.get("overwrite_dest"))
     except _GE:
         pass
-    ok_label = "☢️ ادامه — پاک کردن اکانت فعلی" if overwrite else "✅ دریافت اکانت"
+    ok_label = "ادامه" if overwrite else "✅ دریافت اکانت"
     ok_style = DANGER if overwrite else CONFIRM
     kb = InlineKeyboardMarkup([
         [
@@ -1725,10 +1729,9 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
         await query.answer()
         await safe_edit_message_text(
             query,
-            f"☢️ <b>تأیید سخت</b>\n\n"
-            f"اکانت فعلی‌ات پاک می‌شه و اکانت توکن جاش می‌شینه.\n\n"
-            f"دقیقاً این عبارت رو بفرست:\n<code>{html.escape(phrase)}</code>\n\n"
-            "<i>برای لغو دوباره همون لینک رو باز کن و «بی‌خیال» بزن، یا /start.</i>",
+            "☢️ <b>تأیید نهایی</b>\n\n"
+            "تمام داده‌های اکانت فعلی‌ات از دست می‌ره و اکانت توکن جاش می‌شینه.\n\n"
+            + _axfer_phrase_prompt(phrase),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
@@ -5389,8 +5392,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         if text.strip() != expected:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(
-                f"❌ عبارت درست نیست.\n"
-                f"دقیقاً این رو بفرست:\n<code>{html.escape(expected)}</code>",
+                "❌ عبارت درست نیست.\n\n" + _axfer_phrase_prompt(expected),
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([
                     [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
