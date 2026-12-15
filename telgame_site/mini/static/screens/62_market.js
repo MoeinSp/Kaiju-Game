@@ -12,12 +12,21 @@
     icon: "flask", color: "var(--accent-2)", go: "mk_market", order: 12, hall: 4
   });
 
-  var SIZE_LABEL = { 3: "بلیط ۳تایی", 6: "بلیط ۶تایی", 10: "بلیط ۱۰تایی" };
+  var SIZE_LABEL = { 3: "مُهر خرد", 6: "مُهر آذر", 10: "مُهر سیمرغ" };
+  var SIZE_BLURB = { 3: "۳ قربانی · سقف ۵۵", 6: "۶ قربانی · سقف ۸۰", 10: "۱۰ قربانی · سقف ۱۰۰" };
   var BAND = { D: "D", C: "C", B: "B", A: "A", S: "S", SS: "SS" };
 
+  function labelOf(d, n) {
+    return (d.labels && d.labels[n]) || SIZE_LABEL[n];
+  }
+  function blurbOf(d, n) {
+    return (d.blurbs && d.blurbs[n]) || SIZE_BLURB[n];
+  }
   function ticketLine(d) {
     return [3, 6, 10].map(function (n) {
-      return '<div><span>' + SIZE_LABEL[n] + '</span><span class="num">' + K.n(d.tickets[n] || 0) +
+      return '<div><span>' + K.esc(labelOf(d, n)) +
+        ' <small class="muted">' + K.esc(blurbOf(d, n)) + "</small></span>" +
+        '<span class="num">' + K.n(d.tickets[n] || 0) +
         " / " + K.n((d.caps && d.caps[n]) || 0) + "</span></div>";
     }).join("");
   }
@@ -63,7 +72,8 @@
         [3, 6, 10].forEach(function (n) {
           var disabled = !(d.tickets[n] > 0);
           h += '<button class="btn ' + (disabled ? "ghost" : "primary") + '" data-size="' + n + '"' +
-            (disabled ? " disabled" : "") + ">" + SIZE_LABEL[n] + " (" + K.n(d.tickets[n] || 0) + ")</button>";
+            (disabled ? " disabled" : "") + ">" + K.esc(labelOf(d, n)) +
+            " ×" + K.n(d.tickets[n] || 0) + "</button>";
         });
         h += "</div>";
         if (d.unopened) {
@@ -154,8 +164,18 @@
       }
       function doPreview(btn) {
         K.api.post("market/preview/", { size: size, picks: picks }, btn).then(function (p) {
+          var rg = p.ranges || {};
+          function span(key, label) {
+            var r = rg[key] || {};
+            return label + " " + K.n(r.lo || 0) + "–" + K.n(r.hi || 0);
+          }
           var msg = "امتیاز " + Number(p.score).toFixed(2) + " / " + p.score_cap +
-            " · باند " + (BAND[p.band] || p.band) +
+            " · برچسب " + (BAND[p.band] || p.band) +
+            "\n" + span("gold", "طلا") +
+            "\n" + span("dna", "دی‌ان‌ای") +
+            "\n" + span("diamonds", "الماس") +
+            "\n" + span("dust", "خاکه") +
+            "\n+ یک جایزه‌ی ویژه" +
             "\nهزینه " + K.n(p.dna_cost) + " دی‌ان‌ای (موجودی " + K.n(p.dna_have) + ")" +
             "\nورودی‌ها می‌سوزند. ادامه؟";
           if (!confirm(msg)) return;
@@ -169,4 +189,4 @@
       return load();
     }
   });
-})(window.Kaiju);
+})(window.K);
