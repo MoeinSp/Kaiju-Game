@@ -35,7 +35,8 @@ def _home_sync(user_id: int) -> tuple[str, list[User], bool]:
     if not pals:
         lines.append("توی گروه روی پیام یکی ریپلای کن و بنویس «تف». تا «دوست شویم» را نزند، دوست نمی‌شوید.")
     lines.append(
-        f"لیس بین دوست‌هاست. هر دوست را روزی یک بار. جایزه با {friends.LICK_CAP} نفر متفاوت پر می‌شود."
+        f"لیس بین دوست‌هاست. هر دوست را روزی یک بار. روزی تا {friends.LICK_GIVE_CAP} نفر می‌تونی لیس بزنی؛ "
+        f"جایزه‌ی پر شدن با {friends.LICK_RECEIVE_CAP} لیسِ دریافتی می‌آد."
     )
     lines.append("<i>آخرین بازی فقط برای خودتان است. طلا و سپر اینجا نیست.</i>")
     return "\n".join(lines), pals, invites is not False

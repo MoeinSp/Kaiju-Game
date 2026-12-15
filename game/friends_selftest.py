@@ -110,10 +110,15 @@ def main():
             pass
 
         friends.reset_cooldowns()
-        licked = friends.play(a, b, "لیس", B)
+        original_prize = friends._lick_prize_kind
+        friends._lick_prize_kind = lambda: "gems"
+        try:
+            licked = friends.play(a, b, "لیس", B)
+        finally:
+            friends._lick_prize_kind = original_prize
         assert licked["ask"] is False and "۲ الماس" in licked["text"] and "جایزه گرفت" in licked["text"]
         listing = friends.licks_received_text(B)
-        assert "الف" in listing and "۱ از ۱۵" in listing
+        assert "الف" in listing and "۱ از ۱۰" in listing
         assert "هنوز امروز کسی" in friends.licks_received_text(A)
         assert "یک‌طرفه" not in licked["text"]
         b.refresh_from_db()
@@ -124,25 +129,28 @@ def main():
         b.refresh_from_db()
         assert b.diamonds == 12
         original_jackpot = friends._jackpot_kind
+        original_prize = friends._lick_prize_kind
         friends._jackpot_kind = lambda: "gems"
+        friends._lick_prize_kind = lambda: "cards"
         try:
             from django.db import transaction
             with transaction.atomic():
-                assert "۲۰ الماس" in friends._pay_lick(b, 15)
+                assert "۲۰ الماس" in friends._pay_lick(b, friends.LICK_RECEIVE_CAP)
             b.refresh_from_db()
             assert b.diamonds == 32
             with transaction.atomic():
-                assert "۳۰ دقیقه‌ای" in friends._pay_lick(b, 12)
+                assert "۳۰ دقیقه‌ای" in friends._pay_lick(b, 3)
             assert SpeedupCard.objects.get(owner=b, minutes=30).count == 2
             friends._jackpot_kind = lambda: "key"
             with transaction.atomic():
-                key_text = friends._pay_lick(b, 15)
+                key_text = friends._pay_lick(b, friends.LICK_RECEIVE_CAP)
             assert "کلید سیاه‌چال" in key_text
             b.refresh_from_db()
             assert b.coins == 101_000
             assert DungeonProfile.objects.get(user=b).keys == 1
         finally:
             friends._jackpot_kind = original_jackpot
+            friends._lick_prize_kind = original_prize
 
         friends.remove(A, B)
         assert not friends.are_friends(A, B)

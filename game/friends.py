@@ -25,8 +25,12 @@ DECLINE_HOURS = 24
 SELF_GAP = 50
 PAIR_GAP = 180
 PING_DAYS = 7
-LICK_CAP = 15
+LICK_GIVE_CAP = 15       # how many different people one player may lick per day
+LICK_RECEIVE_CAP = 10    # how many times one player may be licked per day (fill = jackpot)
+LICK_CAP = LICK_RECEIVE_CAP  # progress / «لیسام» counter (kept as alias)
 LICK_KIND = "lick"
+# Regular lick prizes (steps 1..RECEIVE-1). Jackpot is only on the fill lick.
+LICK_PRIZES = ("gems", "energy", "cards")
 
 WORDS = {
     "تف": "تف",
@@ -294,29 +298,38 @@ def _jackpot_kind() -> str:
     return random.choice(("full", "gems", "key"))
 
 
-def _pay_lick(receiver: User, step: int) -> str:
-    """The prize for the Nth lick this person received today. 5×2 gems, 5×2 energy, 4×two 30-minute cards, then one jackpot."""
-    receiver = User.objects.select_for_update().get(id=receiver.id)
-    if step <= 5:
-        receiver.diamonds += 2
-        receiver.save(update_fields=["diamonds"])
-        return "۲ الماس"
-    if step <= 10:
-        from game.energy import get_max_energy, sync_energy
+def _lick_prize_kind() -> str:
+    """Which regular prize this lick pays. Tests patch this for determinism."""
+    return random.choice(LICK_PRIZES)
 
-        sync_energy(receiver)
-        gain = min(2, max(0, get_max_energy(receiver) - receiver.energy))
-        if gain:
-            receiver.energy += gain
-            if receiver.energy >= get_max_energy(receiver):
-                receiver.energy_updated_at = timezone.now()
-            receiver.save(update_fields=["energy", "energy_updated_at"])
-        return f"{gain} انرژی" if gain else "انرژی، ولی نوار انرژی پر بود"
-    if step <= 14:
-        from game.buildings import grant_speedup_card
 
-        grant_speedup_card(receiver, 30, count=2)
-        return "۲ کارت سرعت ۳۰ دقیقه‌ای"
+def _grant_lick_gems(receiver: User) -> str:
+    receiver.diamonds += 2
+    receiver.save(update_fields=["diamonds"])
+    return "۲ الماس"
+
+
+def _grant_lick_energy(receiver: User) -> str:
+    from game.energy import get_max_energy, sync_energy
+
+    sync_energy(receiver)
+    gain = min(2, max(0, get_max_energy(receiver) - receiver.energy))
+    if gain:
+        receiver.energy += gain
+        if receiver.energy >= get_max_energy(receiver):
+            receiver.energy_updated_at = timezone.now()
+        receiver.save(update_fields=["energy", "energy_updated_at"])
+    return f"{gain} انرژی" if gain else "انرژی، ولی نوار انرژی پر بود"
+
+
+def _grant_lick_cards(receiver: User) -> str:
+    from game.buildings import grant_speedup_card
+
+    grant_speedup_card(receiver, 30, count=2)
+    return "۲ کارت سرعت ۳۰ دقیقه‌ای"
+
+
+def _grant_lick_jackpot(receiver: User) -> str:
     kind = _jackpot_kind()
     if kind == "full":
         from game.energy import get_max_energy, sync_energy
@@ -348,9 +361,22 @@ def _pay_lick(receiver: User, step: int) -> str:
     return f"{key_line} و ۱۰۰٬۰۰۰ طلا"
 
 
+def _pay_lick(receiver: User, step: int) -> str:
+    """Nth lick today: steps 1..RECEIVE-1 roll gems/energy/cards; fill lick is the jackpot."""
+    receiver = User.objects.select_for_update().get(id=receiver.id)
+    if step >= LICK_RECEIVE_CAP:
+        return _grant_lick_jackpot(receiver)
+    kind = _lick_prize_kind()
+    if kind == "energy":
+        return _grant_lick_energy(receiver)
+    if kind == "cards":
+        return _grant_lick_cards(receiver)
+    return _grant_lick_gems(receiver)
+
+
 @transaction.atomic
 def give_lick(giver: User, receiver: User) -> tuple[str, int]:
-    """One lick per pair per day. Fifteen different people fill one player's prizes."""
+    """One lick per pair per day. Give cap 15 / receive cap 10; fill lick pays the jackpot."""
     if not are_friends(giver.id, receiver.id):
         raise GameError("لیس فقط بین دوست‌هاست.")
     for uid in sorted((giver.id, receiver.id)):
@@ -363,12 +389,12 @@ def give_lick(giver: User, receiver: User) -> tuple[str, int]:
             "👅💧 یبار لیسش زدی. چند بار دیگه می‌خوای بزنی؟\n"
             "همین الانم خیسش کردی."
         )
-    if FriendMark.objects.filter(kind=LICK_KIND, actor_id=giver.id, day=day).count() >= LICK_CAP:
+    if FriendMark.objects.filter(kind=LICK_KIND, actor_id=giver.id, day=day).count() >= LICK_GIVE_CAP:
         raise GameError(
-            "👅💧 برای ۱۵ نفر لیس زدی. زبونت خشک شد!\n"
+            f"👅💧 برای {_fa(LICK_GIVE_CAP)} نفر لیس زدی. زبونت خشک شد!\n"
             "برو فردا بیا تا دوباره لیسش بزنی."
         )
-    if FriendMark.objects.filter(kind=LICK_KIND, target_id=receiver.id, day=day).count() >= LICK_CAP:
+    if FriendMark.objects.filter(kind=LICK_KIND, target_id=receiver.id, day=day).count() >= LICK_RECEIVE_CAP:
         raise GameError(
             "👅💧 امروز این یکی حسابی لیس خورده. حسابی خیس شده و کثیفه. فردا دوباره بیا تا خشک شه."
         )
@@ -385,7 +411,7 @@ def licks_received_text(user_id: int) -> str:
         .order_by("created_at", "id")
     )
     names = [lab_mention(row.actor) for row in rows]
-    head = f"👅 <b>لیس‌های امروز</b>\n{_fa(len(names))} از {_fa(LICK_CAP)}"
+    head = f"👅 <b>لیس‌های امروز</b>\n{_fa(len(names))} از {_fa(LICK_RECEIVE_CAP)}"
     if not names:
         return head + "\n\nهنوز امروز کسی لیس نزده."
     return head + "\n\n" + "\n".join(names)
@@ -504,7 +530,7 @@ def play(sender: User, target: User | None, word: str, other_id: int) -> dict:
             who, them,
             "به نشانه‌ی دوستی لیسید.\n"
             f"{them} جایزه گرفت: {prize}\n"
-            f"<i>امروز {_fa(step)} از {_fa(LICK_CAP)} لیسِ دریافتی.</i>",
+            f"<i>امروز {_fa(step)} از {_fa(LICK_RECEIVE_CAP)} لیسِ دریافتی.</i>",
         )
         return {"text": text, "ask": False, "wait": False, "quiet": False}
     return {"text": "", "ask": False, "wait": False, "quiet": True}
