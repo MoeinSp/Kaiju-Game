@@ -3849,16 +3849,20 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
     """Out-of-energy → show the diamond refill screen plus a way back to the hunt."""
     from bot.buttons import NAV, SHOP, btn
     from bot.handlers.energy import _user_refill_quote_sync, _user_sub_info_sync, charge_button_rows
-    from game.energy import refill_cost_for_amount
+    from game.energy import apply_refill_escalate, refill_cost_for_amount
 
     await query.answer()
     info = await run_db(_user_sub_info_sync, query.from_user)
     quote = await run_db(_user_refill_quote_sync, query.from_user)
     max_energy = quote["max_energy"] or max_energy
     needed = max(0, max_energy - energy)
-    # Prefer the escalated quote cost; fall back only if energy is already full
-    # (needed==0) so the button still shows a sensible «what a full tank would cost».
-    cost = int(quote.get("cost") or 0) or refill_cost_for_amount(needed if needed > 0 else max_energy)
+    # Always show the same escalated price the confirm step will charge.
+    cost = int(quote.get("cost") or 0)
+    if cost <= 0:
+        cost = apply_refill_escalate(
+            refill_cost_for_amount(needed if needed > 0 else max_energy),
+            int(quote.get("escalate_mult") or 1),
+        )
     hint = (quote.get("escalate_hint") or "").strip()
 
     if info["is_active"]:

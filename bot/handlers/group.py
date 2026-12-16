@@ -73,13 +73,18 @@ def _subscription_info_sync(owner_id: int) -> dict:
 
 def _refill_cost_for_owner_sync(owner_id: int) -> int:
     from bio_lab.models import User
-    from game.energy import refill_cost_for_amount, refill_quote
+    from game.energy import apply_refill_escalate, refill_cost_for_amount, refill_quote
 
     user = User.objects.filter(id=owner_id).first()
     if user is None:
         return refill_cost_for_amount(30)
     quote = refill_quote(user)
-    return quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
+    if quote["needed"] > 0:
+        return int(quote["cost"])
+    return apply_refill_escalate(
+        refill_cost_for_amount(quote["max_energy"]),
+        int(quote.get("escalate_mult") or 1),
+    )
 
 
 async def _reply_error(message, exc, owner_id: int) -> None:
