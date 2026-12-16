@@ -19,7 +19,7 @@ def run() -> None:
     from game import account_transfer as AT
     from game.creature import GameError
 
-    ids = (9_202_015, 9_202_016, 9_202_017, 9_202_018, 9_202_019, 9_202_020, 9_202_021)
+    ids = (9_202_015, 9_202_016, 9_202_017, 9_202_018, 9_202_019, 9_202_020, 9_202_021, 9_202_022)
     src_id, dst_id = 9_202_015, 9_202_016
     User.objects.filter(id__in=ids).delete()
     ActivityHour.objects.filter(user_id__in=ids).delete()
@@ -35,7 +35,10 @@ def run() -> None:
     assert AT.is_empty_shell(mule) is False
     User.objects.filter(id=9_202_019).delete()
 
+    old = timezone.now() - timedelta(days=10)
     src = User.objects.create(id=src_id, lab_name="SellerLab", lab_xp=1200, cup=400, coins=50_000)
+    User.objects.filter(id=src_id).update(created_at=old)
+    src.refresh_from_db()
     Building.objects.create(owner=src, building_type="main_hall", level=3)
     Building.objects.create(owner=src, building_type="dust_mine", level=2)
     Creature.objects.create(
@@ -49,6 +52,7 @@ def run() -> None:
     # banned source cannot mint / transfer
     banned_id = 9_202_020
     User.objects.create(id=banned_id, lab_name="Banned", is_banned=True, coins=1000)
+    User.objects.filter(id=banned_id).update(created_at=old)
     try:
         AT.create_token(banned_id, 1, created_by_id=1)
         raise AssertionError("banned source must not mint")
@@ -58,11 +62,23 @@ def run() -> None:
     # admin source cannot mint (privilege must not travel)
     admin_id = 9_202_021
     User.objects.create(id=admin_id, lab_name="Admin", is_admin=True, coins=1000)
+    User.objects.filter(id=admin_id).update(created_at=old)
     try:
         AT.create_token(admin_id, 1, created_by_id=1)
         raise AssertionError("admin source must not mint")
     except GameError:
         pass
+
+    # brand-new account cannot mint (age gate) — timer only, no rule text
+    new_id = 9_202_022
+    User.objects.create(id=new_id, lab_name="NewLab", coins=1000)
+    try:
+        AT.create_token(new_id, 1, created_by_id=1)
+        raise AssertionError("new account must wait a week")
+    except GameError as exc:
+        assert "دیگه دوباره امتحان کن" in str(exc)
+        assert "هفته" not in str(exc)
+    User.objects.filter(id=new_id).delete()
 
     # ── token mint + expiry + revoke ──────────────────────────────────────
     info = AT.create_token(src_id, 24, created_by_id=1)
@@ -84,10 +100,20 @@ def run() -> None:
     assert AT.confirm_phrases_match("پاککن-۱۲۳۴۵۶", phrase)  # Persian digits
     assert not AT.confirm_phrases_match("پاککن-999", phrase)
 
-    # second mint revokes the first
+    # weekly mint lock: second mint without waiting must fail
+    try:
+        AT.create_token(src_id, 1, created_by_id=1)
+        raise AssertionError("second mint inside a week must fail")
+    except GameError as exc:
+        assert "دیگه دوباره امتحان کن" in str(exc)
+
+    # backdate the first mint so remint is allowed (revokes the first)
+    AccountTransferToken.objects.filter(code=info["code"]).update(
+        created_at=timezone.now() - timedelta(days=8),
+    )
     info2 = AT.create_token(src_id, 1, created_by_id=1)
-    old = AccountTransferToken.objects.get(code=info["code"])
-    assert old.revoked_at is not None
+    old_tok = AccountTransferToken.objects.get(code=info["code"])
+    assert old_tok.revoked_at is not None
     assert info2["code"] != info["code"]
 
     # expire
@@ -100,7 +126,10 @@ def run() -> None:
     except GameError:
         pass
 
-    # fresh token for redeem path
+    # fresh token for redeem path (backdate prior mints so weekly mint lock allows it)
+    AccountTransferToken.objects.filter(source_id_snapshot=src_id).update(
+        created_at=timezone.now() - timedelta(days=8),
+    )
     live = AT.create_token(src_id, 48, created_by_id=1)
     code = live["code"]
 
@@ -120,6 +149,8 @@ def run() -> None:
     assert dst.lab_name == "SellerLab"
     assert dst.lab_xp == 1200
     assert dst.is_admin is False
+    assert dst.account_transfer_ready_at is not None
+    assert dst.account_transfer_ready_at > timezone.now()
     assert Creature.objects.filter(owner_id=dst_id).count() == 1
     assert Building.objects.filter(owner_id=dst_id, building_type="dust_mine").count() == 1
     assert ForgeMaterials.objects.get(user_id=dst_id).metal_dust == 1234
@@ -131,12 +162,22 @@ def run() -> None:
     assert used.source_id is None
     assert used.source_id_snapshot == src_id
 
+    # transferred account cannot mint again until cooldown ends
+    try:
+        AT.create_token(dst_id, 1, created_by_id=1)
+        raise AssertionError("post-transfer cooldown must block mint")
+    except GameError as exc:
+        assert "دیگه دوباره امتحان کن" in str(exc)
+
     # reuse fails
     try:
         AT.redeem_token(code, 9_202_018)
         raise AssertionError("used token should fail")
     except GameError:
         pass
+
+    # clear post-transfer cooldown so later overwrite path can run
+    User.objects.filter(id=dst_id).update(account_transfer_ready_at=None)
 
     # banned destination cannot be overwritten (ban laundering)
     banned_dest = 9_202_018

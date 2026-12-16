@@ -217,7 +217,7 @@
       return K.api.get("serums/backpack/").then(function (d) {
         function draw() {
           var html = '<div class="banner sr-ban" style="background-image:url(\'' + K.asset("img/hub_backpack.jpg") + '\')"><div><div class="ttl">انبار</div>' +
-            '<div class="sm">جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت و سرم — تا بازشون کنی اینجا می‌مونن.</div></div></div>';
+            '<div class="sm">جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم و مُهر کیمیاگری — تا بازشون کنی اینجا می‌مونن.</div></div></div>';
           if (d.offer_chests) html += '<div class="h2">' + K.ic("gift") + 'جعبه‌های بسته‌ی خریدنی</div><div class="panel info"><span class="ic t-gold">' + K.ic("chest") +
             "</span><div class='grow'><b>" + K.n(d.offer_chests) + ' جعبه‌ی بازنشده</b><small class="muted">از بسته‌ای که خریدی</small></div><button class="btn sm gold" data-act="offer">باز کن</button></div>';
           if (d.pass_chests) html += '<div class="h2">' + K.ic("crown") + 'جعبه‌های مسیر سلطنتی</div><div class="panel info"><span class="ic t-gold">' + K.ic("chest") +
@@ -238,6 +238,11 @@
           html += '<div class="h2">' + K.ic("vial") + "سرم‌ها</div>" + (d.serums.length
             ? '<button class="panel pad bp-serums" data-act="lab">' + d.serums.map(function (s) { return '<span class="bp-s"><img src="' + K.asset(s.img) + '" alt=""><b class="num">×' + K.n(s.count) + "</b><small>" + K.esc(s.label) + "</small></span>"; }).join("") + "</button>"
             : '<p class="note">سرمی نداری. توی «آزمایشگاه سرم» بساز.</p>');
+          html += '<div class="h2">' + K.ic("flask") + "مُهر کیمیاگری</div>" + ((d.alchemy && d.alchemy.length)
+            ? '<button class="panel pad bp-serums" data-act="alchemy">' + d.alchemy.map(function (a) {
+                return '<span class="bp-s"><b class="num">×' + K.n(a.count) + "</b><small>" + K.esc(a.label) + "</small></span>";
+              }).join("") + "</button>"
+            : '<p class="note">مُهری نداری. از باکس ژنتیکی یا امگا/جادویی می‌آد.</p>');
           root.innerHTML = html;
         }
         draw();
@@ -273,6 +278,7 @@
           }).catch(function () {});
         });
         K.on(root, "lab", function () { K.go("sr_lab"); });
+        K.on(root, "alchemy", function () { K.go("mk_market"); });
       });
     }
   });

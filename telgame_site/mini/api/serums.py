@@ -123,6 +123,7 @@ def upgrade(request, user, data):
 # ── «انبار» ───────────────────────────────────────────────────────────────────
 def _backpack(user) -> dict:
     from bio_lab.models import SerumLab
+    from game import alchemy as alchemy_mod
     from game import creature_pick, reward_chests
     from game.buildings import list_speedup_cards
 
@@ -134,11 +135,17 @@ def _backpack(user) -> dict:
     picks = creature_pick.pending_count(user)
     row = SerumLab.objects.filter(user_id=user.id).first()
     stock = {k: int(v) for k, v in ((row.stock if row else {}) or {}).items() if int(v) > 0}
+    tickets = alchemy_mod.ticket_balance(user)
     return {
         "boss_chests": boss, "cup_chests": cup, "war_chests": war, "offer_chests": offer, "pass_chests": pass_chests,
         "mythic_picks": picks,
         "speedups": [{"minutes": c.minutes, "count": c.count} for c in list_speedup_cards(user)],
         "serums": [{"key": k, "label": SR.KINDS[k]["label"], "count": stock[k], "img": f"img/serum_{k}.jpg"} for k in SR.ORDER if k in stock],
+        "alchemy": [
+            {"size": size, "label": alchemy_mod.TICKET_LABEL[size], "count": tickets[size]}
+            for size in alchemy_mod.TICKET_SIZES
+            if tickets[size] > 0
+        ],
     }
 
 

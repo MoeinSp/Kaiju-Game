@@ -56,12 +56,86 @@ TOKEN_CODE_LEN = 12
 TOKEN_ALPHABET = string.ascii_uppercase + string.digits
 # Deep-link /start payload prefix (Telegram start param ≤ 64 chars).
 TOKEN_PAYLOAD_PREFIX = "axfer_"
+# Source may mint / move at most once per this window; new accounts wait the same.
+ACCOUNT_TRANSFER_COOLDOWN = timedelta(days=7)
+
+
+def _fmt_remain(seconds: int) -> str:
+    s = max(0, int(seconds))
+    days, rem = divmod(s, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes = rem // 60
+    parts = []
+    if days:
+        parts.append(f"{days} روز")
+    if hours:
+        parts.append(f"{hours} ساعت")
+    if minutes or not parts:
+        parts.append(f"{minutes} دقیقه")
+    return " و ".join(parts)
+
+
+def _source_blocked_until(src: User, *, now=None):
+    """When this account may next be a transfer source, or None if allowed now.
+
+    Combines the new-account age gate and the post-transfer / post-mint cooldown.
+    Does not explain *why* — callers only show the remaining timer.
+    """
+    now = now or timezone.now()
+    ready = src.account_transfer_ready_at
+    created = src.created_at or now
+    age_ready = created + ACCOUNT_TRANSFER_COOLDOWN
+    until = age_ready
+    if ready is not None and ready > until:
+        until = ready
+    if until <= now:
+        return None
+    return until
+
+
+def _raise_transfer_wait(until) -> None:
+    remain = _fmt_remain(int((until - timezone.now()).total_seconds()))
+    raise GameError(
+        f"⏳ الان نمی‌تونی اکانت رو جابه‌جا کنی.\n"
+        f"⏱ <b>{remain}</b> دیگه دوباره امتحان کن."
+    )
+
+
+def _assert_source_ready(src: User) -> None:
+    """Raise GameError with remaining time only — never advertise the weekly rule."""
+    until = _source_blocked_until(src)
+    if until is not None:
+        _raise_transfer_wait(until)
+
+
+def _assert_can_mint(src: User) -> None:
+    """At most one token mint per week per account (after age/cooldown already passed)."""
+    now = timezone.now()
+    last = (
+        AccountTransferToken.objects
+        .filter(source_id_snapshot=int(src.id))
+        .order_by("-created_at")
+        .first()
+    )
+    if last is None:
+        return
+    mint_until = last.created_at + ACCOUNT_TRANSFER_COOLDOWN
+    if mint_until > now:
+        _raise_transfer_wait(mint_until)
+
+
+def _mark_source_cooldown(user: User, *, now=None) -> None:
+    now = now or timezone.now()
+    user.account_transfer_ready_at = now + ACCOUNT_TRANSFER_COOLDOWN
+    user.save(update_fields=["account_transfer_ready_at"])
 
 
 def _copy_user_row(src: User, new_id: int) -> User:
     """Insert a clone of ``src`` under ``new_id`` (all scalar fields).
 
     Never copies ``is_admin`` — panel privilege is not transferable by sale.
+    ``created_at`` / ``started_at`` are restored after insert because Django's
+    ``auto_now_add`` would otherwise stamp "now" and fake a brand-new account.
     """
     data = {}
     for field in src._meta.concrete_fields:
@@ -69,8 +143,19 @@ def _copy_user_row(src: User, new_id: int) -> User:
             continue
         data[field.attname] = getattr(src, field.attname)
     data["is_admin"] = False
+    created_at = data.get("created_at")
+    started_at = data.get("started_at")
     dst = User(id=int(new_id), **data)
     dst.save(force_insert=True)
+    stamp = {}
+    if created_at is not None:
+        stamp["created_at"] = created_at
+    if started_at is not None:
+        stamp["started_at"] = started_at
+    if stamp:
+        User.objects.filter(id=int(new_id)).update(**stamp)
+        for key, val in stamp.items():
+            setattr(dst, key, val)
     return dst
 
 
@@ -99,6 +184,9 @@ def _assert_transfer_allowed(from_id: int, to_id: int, src: User, dst: User | No
         )
     if dst is not None and dst.is_admin:
         raise GameError("مقصد ادمین پنله — انتقال روش اجازه نداره.")
+    # Age + post-transfer cooldown. Mint cadence is checked only in create_token
+    # so an already-issued token can still be redeemed this week.
+    _assert_source_ready(src)
 
 
 def _user_fk_targets() -> list[tuple[type, str]]:
@@ -369,6 +457,11 @@ def transfer_account(from_id: int, to_id: int, *, confirm: str | None = None) ->
     if deleted < 1:
         raise GameError("حذف اکانت مبدأ شکست خورد — هیچی جابه‌جا نشد؟ تراکنش برگشت.")
 
+    # Transferred account cannot move again until the cooldown elapses.
+    moved = User.objects.select_for_update().filter(id=to_id).first()
+    if moved is not None:
+        _mark_source_cooldown(moved)
+
     log.warning(
         "account_transfer ok %s → %s (creatures=%s fk=%s raw=%s wipe=%s overwrite=%s)",
         from_id, to_id, info["creatures"], fk_n, raw_n, info["wipe_dest"], info["overwrite_dest"],
@@ -480,6 +573,7 @@ def create_token(from_id: int, ttl_hours: int, created_by_id: int | None = None)
     if src is None:
         raise GameError(f"اکانت مبدأ (<code>{from_id}</code>) پیدا نشد.")
     _assert_transfer_allowed(from_id, 0, src, None)
+    _assert_can_mint(src)
 
     now = timezone.now()
     # One live token per account — older unused ones are revoked so a sale can't

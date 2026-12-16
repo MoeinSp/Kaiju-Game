@@ -88,10 +88,16 @@
 
   // ───────────────────────── boxes ─────────────────────────
   /* genetic-box side prizes (game.lootbox._side_prize) */
-  var PRZ = { coins: ["coin", "طلا"], dna: ["dna", "دی‌ان‌ای"], dust: ["mdust", "خاکه‌ی فلز"], shards: ["mshard", "خرده‌ی ستاره"], ticket: ["ticket", "بلیط باکس"] };
+  var PRZ = {
+    coins: ["coin", "طلا"], dna: ["dna", "دی‌ان‌ای"], dust: ["mdust", "خاکه‌ی فلز"],
+    shards: ["mshard", "خرده‌ی ستاره"], ticket: ["ticket", "بلیط باکس"],
+    alchemy_t2: ["gem", "مُهر خرد"], alchemy_t4: ["gem", "مُهر آذر"], alchemy_t6: ["gem", "مُهر سیمرغ"]
+  };
+  function prizeMeta(k) { return PRZ[k] || ["gift", k]; }
   function prizeChips(p) {
-    return ["coins", "dna", "dust", "shards", "ticket"].filter(function (k) { return p && p[k]; }).map(function (k) {
-      return '<span class="tag shb-pz">' + K.ic(PRZ[k][0]) + " " + K.esc(PRZ[k][1]) + ' <b class="num">+' + K.n(p[k]) + "</b></span>";
+    return Object.keys(PRZ).filter(function (k) { return p && p[k]; }).map(function (k) {
+      var m = prizeMeta(k);
+      return '<span class="tag shb-pz">' + K.ic(m[0]) + " " + K.esc(m[1]) + ' <b class="num">+' + K.n(p[k]) + "</b></span>";
     }).join("");
   }
   function oddsRows(list) {
@@ -105,7 +111,7 @@
       html += '<div class="h2">' + K.ic("chest") + "تجهیزات (مجموعاً " + pct(t.equip_total) + ")</div>" + oddsRows(t.equip) +
               '<div class="h2">' + K.ic("claw") + "هیولا (مجموعاً " + pct(t.creature_total) + ")</div>" + oddsRows(t.creature) +
               (t.side && t.side.length ? '<div class="h2">' + K.ic("gift") + "جایزه‌ی فرعی (مجموعاً " + pct(t.side_total) + ")</div>" +
-                '<div class="panel kv sh-kv">' + t.side.map(function (s) { return "<div><span>" + K.ic(PRZ[s.key][0]) + " " + K.esc(s.label) + ' <span class="muted num">(' + K.esc(s.amount) + ")</span></span><span>" + pct(s.pct) + "</span></div>"; }).join("") + "</div>" : "");
+                '<div class="panel kv sh-kv">' + t.side.map(function (s) { var m = prizeMeta(s.key); return "<div><span>" + K.ic(m[0]) + " " + K.esc(s.label) + ' <span class="muted num">(' + K.esc(s.amount) + ")</span></span><span>" + pct(s.pct) + "</span></div>"; }).join("") + "</div>" : "");
     } else {
       html += oddsRows(t.odds) + '<p class="note">این باکس همیشه یه هیولای جدید می‌ده.</p>';
     }
@@ -115,7 +121,7 @@
   function rollTile(roll, i, best) {
     var flag = best ? "بهترین" : "";
     var inner = roll.kind === "creature" ? K.creatureTile(roll.creature, { tag: "div", flag: flag })
-      : roll.kind === "prize" ? '<div class="shb-prize p-' + roll.prize + '">' + K.ic(PRZ[roll.prize][0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(PRZ[roll.prize][1]) + "</small></div>"
+      : roll.kind === "prize" ? (function () { var m = prizeMeta(roll.prize); return '<div class="shb-prize p-' + roll.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })()
       : K.itemTile(roll.item, { tag: "div" });
     return '<div class="shb-cell' + (best ? " best" : "") + '" style="animation-delay:' + Math.min(i * 55, 700) + 'ms">' + inner + "</div>";
   }
@@ -133,7 +139,7 @@
     var best = r.rolls[r.best] || r.rolls[0], html = "";
     if (r.rolls.length === 1 && r.rolls[0].kind === "prize") {
       var pz = r.rolls[0];
-      html += '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(PRZ[pz.prize][0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(PRZ[pz.prize][1]) + "</small></div>" +
+      html += (function () { var m = prizeMeta(pz.prize); return '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })() +
               '<p class="note" style="margin-top:12px">' + (pz.prize === "ticket" ? "یه بلیط گرفتی — باکس بعدی رایگانه." : "به حسابت اضافه شد.") + "</p>";
     } else if (r.rolls.length === 1) {
       var roll = r.rolls[0], o = roll.kind === "creature" ? roll.creature : roll.item;

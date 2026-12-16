@@ -212,6 +212,10 @@ class User(models.Model):
     best_power_at = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
 
+    # Whole-account handoff (game/account_transfer.py): next time this User may be the
+    # *source* of a mint/transfer. Null = no cooldown yet (age gate still applies).
+    account_transfer_ready_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -90,8 +90,14 @@ def _best_index(summary: dict) -> int:
     return 0
 
 
-SIDE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز", "shards": "خرده‌ی ستاره",
-               "ticket": "بلیط باکس رایگان"}
+def _side_labels() -> dict[str, str]:
+    from game.alchemy import TICKET_LABEL
+
+    return {
+        "coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
+        "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان",
+        "alchemy_t2": TICKET_LABEL[2], "alchemy_t4": TICKET_LABEL[4], "alchemy_t6": TICKET_LABEL[6],
+    }
 
 
 def _side_odds(cfg: dict) -> tuple[str, list[dict]]:
@@ -103,12 +109,22 @@ def _side_odds(cfg: dict) -> tuple[str, list[dict]]:
     lo, hi = cfg.get("gold_range", constants.BIOCRATE_SIDE_GOLD)
     dlo, dhi = cfg.get("dna_range", constants.BIOCRATE_SIDE_DNA)
     slo, shi = cfg.get("shards", (1, 1))
-    amount = {"coins": f"{int(cfg['gold'] * lo):,}-{int(cfg['gold'] * hi):,}",
-              "dna": f"{int(cfg['dna'] * dlo):,}-{int(cfg['dna'] * dhi):,}",
-              "dust": "{}-{}".format(*cfg.get("dust", (2, 6))),
-              "shards": f"{slo}-{shi}" if shi > slo else str(slo), "ticket": "1"}
-    return f"{share * 100:g}", [{"key": k, "label": SIDE_LABELS[k], "amount": amount[k],
-                                 "pct": f"{share * w / total * 100:.2g}"} for k, w in side.items()]
+    amount = {
+        "coins": f"{int(cfg['gold'] * lo):,}-{int(cfg['gold'] * hi):,}",
+        "dna": f"{int(cfg['dna'] * dlo):,}-{int(cfg['dna'] * dhi):,}",
+        "dust": "{}-{}".format(*cfg.get("dust", (2, 6))),
+        "shards": f"{slo}-{shi}" if shi > slo else str(slo),
+        "ticket": "1",
+        "alchemy_t2": "1-3", "alchemy_t4": "1-3", "alchemy_t6": "1-3",
+    }
+    labels = _side_labels()
+    return f"{share * 100:g}", [
+        {
+            "key": k, "label": labels.get(k, k), "amount": amount.get(k, "1"),
+            "pct": f"{share * w / total * 100:.2g}",
+        }
+        for k, w in side.items()
+    ]
 
 
 # ── boxes ─────────────────────────────────────────────────────────────────────

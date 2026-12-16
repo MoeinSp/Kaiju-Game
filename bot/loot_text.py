@@ -124,6 +124,9 @@ def chests_text(results: list[dict], what: str = "جعبه") -> str:
 
 
 # ══════════════════════════ boxes (game.lootbox) ══════════════════════════
+_ALCHEMY_PRIZE = {"alchemy_t2": 2, "alchemy_t4": 4, "alchemy_t6": 6}
+
+
 def prize_line(key: str, amount: int) -> str:
     """One genetic-box side prize («💰 طلا: +1,200»)."""
     if key == "coins":
@@ -136,14 +139,27 @@ def prize_line(key: str, amount: int) -> str:
         return f"{get_emoji('star_shard')} خرده‌ی ستاره: <code>+{amount}</code>"
     if key == "ticket":
         return f"🎟 بلیط باکس رایگان: <code>+{amount}</code>"
+    size = _ALCHEMY_PRIZE.get(key)
+    if size is not None:
+        from game.alchemy import TICKET_LABEL
+
+        return f"🧪 {TICKET_LABEL[size]}: <code>+{amount}</code>"
     return ""
 
 
 def roll_short(r: dict) -> str:
     """Plain one-liner for a box roll (group action banner)."""
     if r.get("kind") == "prize":
-        return {"coins": f"{r['amount']:,} طلا", "dna": f"{r['amount']:,} دی‌ان‌ای", "dust": f"{r['amount']:,} خاکه",
-                "shards": f"{r['amount']} خرده‌ی ستاره", "ticket": "بلیط باکس رایگان"}.get(r["prize"], "")
+        key, amount = r["prize"], int(r.get("amount") or 0)
+        if key in _ALCHEMY_PRIZE:
+            from game.alchemy import TICKET_LABEL
+
+            return f"{amount}× {TICKET_LABEL[_ALCHEMY_PRIZE[key]]}"
+        return {
+            "coins": f"{amount:,} طلا", "dna": f"{amount:,} دی‌ان‌ای",
+            "dust": f"{amount:,} خاکه", "shards": f"{amount} خرده‌ی ستاره",
+            "ticket": "بلیط باکس رایگان",
+        }.get(key, "")
     obj = r.get("creature") or r.get("item")
     if obj is None:
         return ""
@@ -151,7 +167,8 @@ def roll_short(r: dict) -> str:
 
 
 def prize_block(prizes: dict) -> list[str]:
-    lines = [prize_line(k, prizes.get(k, 0)) for k in ("coins", "dna", "dust", "shards", "ticket") if prizes.get(k)]
+    keys = ("coins", "dna", "dust", "shards", "ticket", "alchemy_t2", "alchemy_t4", "alchemy_t6")
+    lines = [prize_line(k, prizes.get(k, 0)) for k in keys if prizes.get(k)]
     return ([f"{get_emoji('gift')} <b>جایزه‌ها</b>"] + lines) if lines else []
 
 def pay_lines(summary: dict) -> list[str]:

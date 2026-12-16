@@ -567,11 +567,13 @@ def loot_nav_rows(user, *, skip: set[str] | None = None, backpack: bool = True) 
 
 def _bp_sync(tg_user):
     from bio_lab.models import SerumLab
+    from game import alchemy as alchemy_mod
     from game import creature_pick, forge_mats, reward_chests
     from game.buildings import list_speedup_cards
 
     user, _ = get_or_create_user(tg_user)
     row = SerumLab.objects.filter(user_id=user.id).first()
+    tickets = alchemy_mod.ticket_balance(user)
     return {
         "boss": reward_chests.unopened(user, "worldboss").count(),
         "cup": reward_chests.unopened(user, "tournament").count(),
@@ -584,6 +586,11 @@ def _bp_sync(tg_user):
         "cards": [(c.minutes, c.count) for c in list_speedup_cards(user)],
         "serums": [(k, SR.KINDS[k]["label"], int((row.stock or {}).get(k, 0))) for k in SR.ORDER if row and int((row.stock or {}).get(k, 0)) > 0],
         "mats": forge_mats.snapshot(user),
+        "alchemy": [
+            (size, alchemy_mod.TICKET_LABEL[size], tickets[size])
+            for size in alchemy_mod.TICKET_SIZES
+            if tickets[size] > 0
+        ],
     }
 
 
@@ -591,7 +598,7 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     """Every box button carries «:bp», so the box screen comes back here, not to its own section."""
     lines = [
         f"{get_emoji('backpack')} <b>انبار</b>", _DIV,
-        "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم و مواد کوره — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
+        "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم، مُهر کیمیاگری و مواد کوره — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
     ]
     mats = v.get("mats") or {}
     if any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments")):
@@ -602,6 +609,7 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
             f"{get_emoji('cosmic_fragment')} تکه <code>{mats.get('cosmic_fragments', 0):,}</code>"
         )
         lines.append(_DIV)
+    alchemy = v.get("alchemy") or []
     rows = []
     if not (v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"]):
         lines.append("📦 چیزی برای باز کردن: <i>نداری</i>")
@@ -633,12 +641,18 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
         )])
     lines.append("⏱ کارت سرعت: " + ("، ".join(f"{m} دقیقه ×{n}" for m, n in v["cards"]) if v["cards"] else "<i>نداری</i>"))
     lines.append(f"{get_emoji('serum_lab')} سرم‌ها: " + ("، ".join(f"{label} ×{n}" for _k, label, n in v["serums"]) if v["serums"] else "<i>نداری</i>"))
+    lines.append(
+        "🧪 مُهر کیمیاگری: "
+        + (" · ".join(f"{label} ×{n}" for _size, label, n in alchemy) if alchemy else "<i>نداری</i>")
+    )
     back_cb, back_label = v.get("back") or ORIGINS["hub"]
     arena = btn("جعبه‌های آرنا", emoji_key="btn_chests", style=PRIMARY, callback_data="arena_chests:bp")
     if back_cb == "sr:home":
         rows.append([arena])
     else:
         rows.append([btn("آزمایشگاه سرم", emoji_key="btn_serums", style=PRIMARY, callback_data="sr:home:bp"), arena])
+    if alchemy:
+        rows.append([btn("کیمیاگری", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")])
     rows.append([back_btn(back_cb, back_label)])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
