@@ -738,22 +738,28 @@ async def deliver_receipt_review(
                 )
 
     status_caption = base_caption + "\n\n⏳ <b>وضعیت: در حال انتظار</b>"
-    posted_ops = False
+    # Ops hub topic AND the dedicated buy-report channel are independent mirrors.
+    # `not posted_ops` used to skip the channel whenever the hub succeeded — so with
+    # both configured, card receipts never appeared in «کانال گزارش خرید».
     try:
         if as_doc:
-            posted_ops = await ops_hub.send_document(bot, "purchases", file_id, caption=status_caption)
+            await ops_hub.send_document(bot, "purchases", file_id, caption=status_caption)
         else:
-            posted_ops = await ops_hub.send_photo(bot, "purchases", file_id, caption=status_caption)
+            await ops_hub.send_photo(bot, "purchases", file_id, caption=status_caption)
     except Exception:  # noqa: BLE001
-        posted_ops = False
+        logging.getLogger(__name__).exception(
+            "purchase receipt ops-hub mirror failed (request %s)", req.id,
+        )
 
     channel_id = botconfig.get_buy_channel_id()
-    if channel_id and not posted_ops:
+    if channel_id:
         try:
             msg = await _forward_receipt_media(bot, channel_id, file_id, as_doc, status_caption)
-            await run_db(purchase.set_channel_message, req.id, channel_id, msg.message_id)
+            await run_db(purchase.set_channel_message, req.id, int(channel_id), msg.message_id)
         except Exception:  # noqa: BLE001 — a channel delivery hiccup must not break the flow
-            pass
+            logging.getLogger(__name__).exception(
+                "purchase receipt buy-channel mirror failed (request %s)", req.id,
+            )
     return owner_ok
 
 
@@ -853,11 +859,22 @@ async def _update_channel_status(context, res: dict, status_html: str) -> None:
     except Exception:  # noqa: BLE001
         pass
     chat_id, msg_id = res.get("channel_chat_id"), res.get("channel_message_id")
-    if not chat_id or not msg_id:
+    if chat_id and msg_id:
+        try:
+            await context.bot.edit_message_caption(
+                chat_id=chat_id, message_id=msg_id, caption=caption, parse_mode="HTML",
+            )
+            return
+        except Exception:  # noqa: BLE001 — fall through to a fresh post
+            pass
+    # No stored channel message (older card receipts skipped the channel) → post anew.
+    from game import botconfig
+
+    channel_id = botconfig.get_buy_channel_id()
+    if not channel_id:
         return
     try:
-        await context.bot.edit_message_caption(chat_id=chat_id, message_id=msg_id,
-                                                caption=caption, parse_mode="HTML")
+        await context.bot.send_message(chat_id=int(channel_id), text=caption, parse_mode="HTML")
     except Exception:  # noqa: BLE001
         pass
 
