@@ -24,7 +24,7 @@ django.setup()
 
 from django.utils import timezone  # noqa: E402
 
-from bio_lab.models import BotConfig, PurchaseRequest, User  # noqa: E402
+from bio_lab.models import BotConfig, PurchaseRequest, StoreCreditLedger, User  # noqa: E402
 from game import botconfig, purchase, zibal  # noqa: E402
 from game.creature import GameError  # noqa: E402
 
@@ -63,12 +63,15 @@ def _fake_urlopen(req, timeout=None):
 
 
 def _wipe():
+    StoreCreditLedger.objects.filter(user_id=UID).delete()
     PurchaseRequest.objects.filter(user_id=UID).delete()
     User.objects.filter(id=UID).delete()
 
 
 def _user():
-    return User.objects.create(id=UID, first_name="zibal", coins=0, dna_fragments=0, diamonds=0)
+    return User.objects.create(
+        id=UID, first_name="zibal", coins=0, dna_fragments=0, diamonds=0, store_credit_toman=0,
+    )
 
 
 def _enable_zibal(*, test=True, merchant="live-merchant-xyz"):
@@ -151,26 +154,70 @@ def check_success_zero_no_verify():
     print("ok success=0 → failed, no verify")
 
 
-def check_track_mismatch():
-    """3) unrelated trackId → reject, no verify."""
+def check_track_reuse():
+    """2b) second start_zibal within expiry reuses the same track (no new /request)."""
     _wipe()
     user = _user()
     _enable_zibal(test=True)
-    req = _order(user)
+    req = _order(user, price=8_000)
+    _RESPONSES[:] = [{"result": 100, "trackId": 555}]
+    first = purchase.start_zibal(req.id, user_id=user.id)
+    assert first["track_id"] == 555
+    assert first.get("reused") is False
+    _CALLS.clear()
+    _RESPONSES[:] = []  # must not hit Zibal again
+    second = purchase.start_zibal(req.id, user_id=user.id)
+    assert second["track_id"] == 555
+    assert second.get("reused") is True
+    assert _CALLS == []
+    req.refresh_from_db()
+    assert req.zibal_track_id == 555
+    print("ok start_zibal reuses track")
+
+
+def check_track_mismatch():
+    """3) paid track ≠ stored → verify + store credit (order stays open)."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=10_000, coins=10_000)
     req.zibal_track_id = 111
     req.status = "awaiting_payment"
     req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
     req.save()
     _CALLS.clear()
+    _RESPONSES[:] = [{
+        "result": 100,
+        "amount": 10_000 * 10,
+        "orderId": f"GAME-{req.id}",
+        "refNumber": "ORPHAN-999",
+    }]
     out = purchase.handle_zibal_callback(
         pid=req.id, success=1, track_id=999, order_id=f"GAME-{req.id}",
     )
-    assert out["ok"] is False
-    assert out["status"] == "mismatch"
-    assert _CALLS == []
+    assert out["ok"] is True
+    assert out["status"] == "credited"
+    assert any("/v1/verify" in u for u, _ in _CALLS)
     req.refresh_from_db()
-    assert req.status == "awaiting_payment"
-    print("ok track mismatch")
+    assert req.status == "awaiting_payment"  # not auto-approved
+    user.refresh_from_db()
+    assert user.coins == 0
+    assert user.store_credit_toman == 10_000
+    assert StoreCreditLedger.objects.filter(zibal_track_id=999).count() == 1
+    # second callback same orphan track → no double credit
+    _CALLS.clear()
+    _RESPONSES[:] = [{
+        "result": 201,  # already verified
+        "amount": 10_000 * 10,
+        "orderId": f"GAME-{req.id}",
+    }]
+    out2 = purchase.handle_zibal_callback(
+        pid=req.id, success=1, track_id=999, order_id=f"GAME-{req.id}",
+    )
+    assert out2["status"] == "credited"
+    user.refresh_from_db()
+    assert user.store_credit_toman == 10_000
+    print("ok track mismatch → store credit (idempotent)")
 
 
 def check_non_game_order_id():
@@ -193,7 +240,7 @@ def check_non_game_order_id():
 
 
 def check_amount_mismatch():
-    """4) verify with wrong amount → not approved."""
+    """4) verify with wrong amount → store credit, not pack approve."""
     _wipe()
     user = _user()
     _enable_zibal(test=True)
@@ -205,21 +252,48 @@ def check_amount_mismatch():
     _CALLS.clear()
     _RESPONSES[:] = [{
         "result": 100,
-        "amount": 1,
+        "amount": 4_000 * 10,  # paid less than order
         "orderId": f"GAME-{req.id}",
         "refNumber": "R1",
     }]
     out = purchase.handle_zibal_callback(
         pid=req.id, success=1, track_id=55, order_id=f"GAME-{req.id}",
     )
-    assert out["ok"] is False
-    assert out["status"] == "mismatch"
+    assert out["ok"] is True
+    assert out["status"] == "credited"
     assert any("/v1/verify" in u for u, _ in _CALLS)
     req.refresh_from_db()
     assert req.status != "approved"
     user.refresh_from_db()
     assert user.coins == 0
-    print("ok amount mismatch")
+    assert user.store_credit_toman == 4_000
+    print("ok amount mismatch → store credit")
+
+
+def check_spend_credit():
+    """4b) pay_with_store_credit fulfills when balance covers; refuses when short."""
+    _wipe()
+    user = _user()
+    user.store_credit_toman = 3_000
+    user.save(update_fields=["store_credit_toman"])
+    req = _order(user, price=5_000, coins=5_000)
+    try:
+        purchase.pay_with_store_credit(req.id, user_id=user.id)
+        raise AssertionError("expected insufficient credit")
+    except GameError:
+        pass
+    user.store_credit_toman = 5_000
+    user.save(update_fields=["store_credit_toman"])
+    res = purchase.pay_with_store_credit(req.id, user_id=user.id)
+    assert res["coins"] == 5_000
+    req.refresh_from_db()
+    assert req.status == "approved"
+    assert req.payment_method == "credit"
+    user.refresh_from_db()
+    assert user.coins == 5_000
+    assert user.store_credit_toman == 0
+    assert StoreCreditLedger.objects.filter(reason="purchase_spend", user_id=UID).count() == 1
+    print("ok spend store credit")
 
 
 def check_verify_success_credits():
@@ -348,10 +422,12 @@ def main():
     try:
         check_encrypt_roundtrip()
         check_request_payload()
+        check_track_reuse()
         check_success_zero_no_verify()
         check_track_mismatch()
         check_non_game_order_id()
         check_amount_mismatch()
+        check_spend_credit()
         check_verify_success_credits()
         check_idempotent_callback()
         check_expired_no_verify()

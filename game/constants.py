@@ -804,41 +804,37 @@ BIOCRATE_TIERS = {
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
         "equip_chance": 0.50,
-        # alchemy_t*: «کیمیاگری» tickets (game/alchemy.py) — ~2% overall t3 on basic
-        "side_prizes": {"coins": 60, "dna": 28, "dust": 5, "ticket": 3, "alchemy_t3": 4},
-        "dust": (1, 3),   # per gold the cheap box must not out-dust the big ones
+        # alchemy_t*: «کیمیاگری» tickets (2/4/6) — high side weight; grants 1–3 tickets
+        "side_prizes": {
+            "coins": 40, "dna": 18, "dust": 5, "ticket": 3,
+            "alchemy_t2": 22,
+        },
+        "dust": (1, 3),
     },
     "rare": {
         "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 550,
         "creature_chance": 0.10,
-        # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 45/30/15/7/3)
         "weights": {"common": 53, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 1},
-        # gear skews NAYAB: common is rare here, rare dominates
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
         "equip_chance": 0.45,
         "side_prizes": {
-            "coins": 58, "dna": 26, "dust": 6, "ticket": 3, "shards": 0.5,
-            "alchemy_t3": 7, "alchemy_t6": 2,
+            "coins": 35, "dna": 16, "dust": 5, "ticket": 3, "shards": 0.5,
+            "alchemy_t2": 20, "alchemy_t4": 12,
         },
         "dust": (5, 15),
     },
     "epic": {
         "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 1_100,
         "creature_chance": 0.18,
-        # epic/legendary/mythic odds ÷3, freed weight → common + rare (was 25/30/26/12/5)
         "weights": {"common": 39, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.7},
-        # gear skews HAMASI: common almost never, epic dominates
         "equip_weights": {"common": 3, "rare": 20, "epic": 50, "legendary": 20, "mythic": 7},
         "equip_chance": 0.40,
         "side_prizes": {
-            "coins": 55, "dna": 24, "dust": 7, "ticket": 3, "shards": 1,
-            "alchemy_t3": 7, "alchemy_t6": 3.5, "alchemy_t10": 1,
+            "coins": 30, "dna": 14, "dust": 5, "ticket": 3, "shards": 1,
+            "alchemy_t2": 14, "alchemy_t4": 18, "alchemy_t6": 8,
         },
         "dust": (10, 25),
     },
-    # owner 2026-12-04: 5x the epic box, and its prizes 10-20% better ON TOP of the price:
-    # more creatures (22% vs 18%), legendary/mythic odds x1.2 for creature and gear, and
-    # side prizes from wider ranges (gold avg 1.7x the price vs 1.4x; dust/shards x1.2 per gold)
     "legendary": {
         "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
         "creature_chance": 0.22,
@@ -846,8 +842,8 @@ BIOCRATE_TIERS = {
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
         "equip_chance": 0.38,
         "side_prizes": {
-            "coins": 52, "dna": 22, "dust": 7, "ticket": 3, "shards": 1,
-            "alchemy_t3": 6, "alchemy_t6": 5, "alchemy_t10": 2.5,
+            "coins": 25, "dna": 12, "dust": 5, "ticket": 3, "shards": 1,
+            "alchemy_t2": 10, "alchemy_t4": 20, "alchemy_t6": 16,
         },
         "gold_range": (0.8, 2.6),
         "dna_range": (0.25, 0.65),

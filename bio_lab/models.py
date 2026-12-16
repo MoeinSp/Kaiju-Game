@@ -28,11 +28,13 @@ class User(models.Model):
     bank_interest_notice_days = models.IntegerField(default=0)
     dna_fragments = models.IntegerField(default=100)
     diamonds = models.IntegerField(default=100)  # premium currency: diamond collector, daily wheel, diamond boxes
+    # Real-money store credit (toman) — orphan Zibal payments that couldn't attach to an order
+    store_credit_toman = models.BigIntegerField(default=0)
     biocrate_tickets = models.IntegerField(default=0)  # earned by exchanging gear; opens genetic boxes free
     # «کیمیاگری» tickets (game/alchemy.py) — size = how many inputs one rite burns
-    alchemy_ticket_3 = models.IntegerField(default=0)
+    alchemy_ticket_2 = models.IntegerField(default=0)
+    alchemy_ticket_4 = models.IntegerField(default=0)
     alchemy_ticket_6 = models.IntegerField(default=0)
-    alchemy_ticket_10 = models.IntegerField(default=0)
     gem_kaiju_claimed_on = models.DateField(null=True, blank=True)  # last day the daily gem-kaiju was bought
     # crystal/plasma twin of gem_kaiju — separate daily claim so the harder elements get a lane
     ancient_kaiju_claimed_on = models.DateField(null=True, blank=True)
@@ -2083,6 +2085,34 @@ class DailyForgeMatGain(models.Model):
             models.UniqueConstraint(fields=["user", "day", "source"], name="uq_daily_forge_mat_gain")
         ]
         indexes = [models.Index(fields=["user", "day"], name="bio_lab_dfmg_user_day_idx")]
+
+
+class StoreCreditLedger(models.Model):
+    """Audit trail for User.store_credit_toman (real-money shop credit, not gold).
+
+    ``zibal_track_id`` is unique when set so the same paid gateway track can never
+    credit twice (orphan-callback / amount-mismatch paths).
+    """
+
+    REASON_CHOICES = [
+        ("zibal_orphan", "zibal_orphan"),
+        ("purchase_spend", "purchase_spend"),
+        ("admin_adjust", "admin_adjust"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="store_credit_ledger")
+    amount_toman = models.BigIntegerField()  # +credit / −spend
+    reason = models.CharField(max_length=32, choices=REASON_CHOICES)
+    zibal_track_id = models.BigIntegerField(null=True, blank=True, unique=True)
+    purchase_request = models.ForeignKey(
+        "PurchaseRequest", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="bio_lab_scl_user_created_idx"),
+        ]
 
 
 class PurchaseRequest(models.Model):

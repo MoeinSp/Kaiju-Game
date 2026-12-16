@@ -12,9 +12,10 @@
     icon: "flask", color: "var(--accent-2)", go: "mk_market", order: 12, hall: 4
   });
 
-  var SIZE_LABEL = { 3: "مُهر خرد", 6: "مُهر آذر", 10: "مُهر سیمرغ" };
-  var SIZE_BLURB = { 3: "۳ قربانی · سقف ۵۵", 6: "۶ قربانی · سقف ۸۰", 10: "۱۰ قربانی · سقف ۱۰۰" };
+  var SIZE_LABEL = { 2: "مُهر خرد", 4: "مُهر آذر", 6: "مُهر سیمرغ" };
+  var SIZE_BLURB = { 2: "۲ قربانی · سقف ۶۰", 4: "۴ قربانی · سقف ۸۰", 6: "۶ قربانی · سقف ۱۰۰" };
   var BAND = { D: "D", C: "C", B: "B", A: "A", S: "S", SS: "SS" };
+  var SIZES = [2, 4, 6];
 
   function labelOf(d, n) {
     return (d.labels && d.labels[n]) || SIZE_LABEL[n];
@@ -23,7 +24,7 @@
     return (d.blurbs && d.blurbs[n]) || SIZE_BLURB[n];
   }
   function ticketLine(d) {
-    return [3, 6, 10].map(function (n) {
+    return SIZES.map(function (n) {
       return '<div><span>' + K.esc(labelOf(d, n)) +
         ' <small class="muted">' + K.esc(blurbOf(d, n)) + "</small></span>" +
         '<span class="num">' + K.n(d.tickets[n] || 0) +
@@ -56,10 +57,10 @@
           }
           return;
         }
-        h += '<p class="lead">هیولا و تجهیز آزاد رو قربانی کن؛ امتیاز می‌گیری و جایزه‌ی شانسی می‌بری.</p>';
+        h += '<p class="lead">هیولا و تجهیز آزاد رو قربانی کن؛ امتیاز پر جایزه بهتر می‌دهد.</p>';
         if (d.note) h += '<p class="sm muted">' + K.esc(d.note) + "</p>";
         h += '<div class="panel kv">' + ticketLine(d) +
-          '<div><span>دی‌ان‌ای</span><span class="num">' + K.n(d.dna) + "</span></div></div>";
+          '<div><span>دی‌ان‌ای</span><span class="num">' + K.n(d.dna || 0) + "</span></div></div>";
         if (d.buffs && d.buffs.length) {
           h += '<div class="h2">بوست‌ها</div><div class="panel list">';
           d.buffs.forEach(function (b) {
@@ -69,7 +70,7 @@
           h += "</div>";
         }
         h += '<div class="col gap mt">';
-        [3, 6, 10].forEach(function (n) {
+        SIZES.forEach(function (n) {
           var disabled = !(d.tickets[n] > 0);
           h += '<button class="btn ' + (disabled ? "ghost" : "primary") + '" data-size="' + n + '"' +
             (disabled ? " disabled" : "") + ">" + K.esc(labelOf(d, n)) +
@@ -100,8 +101,8 @@
   K.screen("mk_rite", {
     title: "آیین کیمیا", tab: "more",
     render: function (root, params) {
-      var size = +(params.size || 3);
-      if ([3, 6, 10].indexOf(size) < 0) size = 3;
+      var size = +(params.size || 2);
+      if (SIZES.indexOf(size) < 0) size = 2;
       var tab = "creature", picks = [], items = [];
 
       function keyOf(p) { return p.kind + ":" + p.id; }
@@ -164,19 +165,13 @@
       }
       function doPreview(btn) {
         K.api.post("market/preview/", { size: size, picks: picks }, btn).then(function (p) {
-          var rg = p.ranges || {};
-          function span(key, label) {
-            var r = rg[key] || {};
-            return label + " " + K.n(r.lo || 0) + "–" + K.n(r.hi || 0);
-          }
+          var L = p.loot || {};
           var msg = "امتیاز " + Number(p.score).toFixed(2) + " / " + p.score_cap +
             " · برچسب " + (BAND[p.band] || p.band) +
-            "\n" + span("gold", "طلا") +
-            "\n" + span("dna", "دی‌ان‌ای") +
-            "\n" + span("diamonds", "الماس") +
-            "\n" + span("dust", "خاکه") +
-            "\n+ یک جایزه‌ی ویژه" +
-            "\nهزینه " + K.n(p.dna_cost) + " دی‌ان‌ای (موجودی " + K.n(p.dna_have) + ")" +
+            "\n" + (L.unit_tip || "هیولا/تجهیز") + ": " + (L.unit_chance_pct || 0) + "%" +
+            "\nخرده/خاکه: " + (L.mats_chance_pct || 0) + "%" +
+            "\nبوست: " + (L.buff_chance_pct || 0) + "% · الماس: " + (L.diamonds_chance_pct || 0) + "%" +
+            "\nهزینه " + K.n(p.dna_cost || 0) + " دی‌ان‌ای (موجودی " + K.n(p.dna_have || 0) + ")" +
             "\nورودی‌ها می‌سوزند. ادامه؟";
           if (!confirm(msg)) return;
           return K.api.post("market/perform/", { size: size, picks: picks }, btn).then(function (r) {

@@ -1,7 +1,9 @@
-"""«کیمیاگری» — burn free kaiju/gear with a 3/6/10 ticket for a scored random reward.
+"""«کیمیاگری» — burn free kaiju/gear with a 2/4/6 ticket for a scored random reward.
 
 Replaces the player-facing black-market hub slot (hall 4). Auctions stay in
 game/blackmarket.py for admin/settle only.
+
+Rewards: creature / equipment / mats / 1-day buff / diamonds — tables per ticket.
 """
 
 from __future__ import annotations
@@ -14,12 +16,11 @@ from django.db.models import F
 
 from bio_lab.models import Creature, Equipment, User
 from bio_lab.repository import creature_name, lock_row
-from game import constants, forge_mats, ledger
+from game import constants
 from game.creature import GameError
 from game.equipment import get_equipped_items, roll_equipment
 
-# Owner 2026-12-15: feature parked until reward/score balance is locked.
-ALCHEMY_ENABLED = False
+ALCHEMY_ENABLED = True
 
 
 def assert_alchemy_open() -> None:
@@ -28,20 +29,40 @@ def assert_alchemy_open() -> None:
 
 # ── Tickets ───────────────────────────────────────────────────────────────────
 
-TICKET_SIZES = (3, 6, 10)
-TICKET_FIELD = {3: "alchemy_ticket_3", 6: "alchemy_ticket_6", 10: "alchemy_ticket_10"}
-TICKET_CAP = {3: 30, 6: 15, 10: 8}
-TICKET_SCORE_CAP = {3: 55.0, 6: 80.0, 10: 100.0}
-TICKET_DNA_MULT = {3: 1.0, 6: 1.15, 10: 1.35}
-TICKET_LABEL = {3: "بلیط ۳تایی", 6: "بلیط ۶تایی", 10: "بلیط ۱۰تایی"}
+TICKET_SIZES = (2, 4, 6)
+TICKET_FIELD = {2: "alchemy_ticket_2", 4: "alchemy_ticket_4", 6: "alchemy_ticket_6"}
+TICKET_CAP = {2: 40, 4: 20, 6: 12}
+TICKET_SCORE_CAP = {2: 60.0, 4: 80.0, 6: 100.0}
+# DNA to cast (sink). Soft enough for midgame; top rite is a real spend.
+TICKET_DNA_COST = {2: 1_500, 4: 6_000, 6: 18_000}
+TICKET_LABEL = {2: "مُهر خرد", 4: "مُهر آذر", 6: "مُهر سیمرغ"}
+TICKET_BLURB = {
+    2: "۲ قربانی · سقف امتیاز ۶۰",
+    4: "۴ قربانی · سقف امتیاز ۸۰",
+    6: "۶ قربانی · سقف امتیاز ۱۰۰",
+}
 
-CREATURE_RARITY_W = {
-    "common": 2.0, "rare": 4.0, "epic": 7.0, "legendary": 12.0, "mythic": 20.0,
+# Easier raw: a solid mythic / good gear can carry a rite alone.
+CREATURE_RARITY_BASE = {
+    "common": 0.8, "rare": 1.6, "epic": 3.5, "legendary": 8.0, "mythic": 14.0,
 }
+CREATURE_PROGRESS_MULT = {
+    "common": 0.15, "rare": 0.25, "epic": 0.40, "legendary": 0.55, "mythic": 1.0,
+}
+CREATURE_STAR_W = 2.5
+CREATURE_LEVEL_W = 0.06
+CREATURE_POWER_TERM = 8.0
+NORMAL_ELEMENT_MULT = 20.0 / 30.0
+
 EQUIP_RARITY_W = {
-    "common": 1.5, "rare": 3.0, "epic": 5.5, "legendary": 10.0, "mythic": 16.0,
-    "titan": 28.0, "cosmic": 40.0,
+    "common": 0.5, "rare": 1.0, "epic": 2.2, "legendary": 5.0, "mythic": 10.0,
+    "titan": 22.0, "cosmic": 40.0,
 }
+EQUIP_LEVEL_W = {
+    "common": 0.06, "rare": 0.10, "epic": 0.15, "legendary": 0.22, "mythic": 0.30,
+    "titan": 0.55, "cosmic": 1.0,
+}
+
 RARITY_RANK = {
     "common": 0, "rare": 1, "epic": 2, "legendary": 3, "mythic": 4,
     "titan": 5, "cosmic": 6,
@@ -56,6 +77,9 @@ BANDS = (
     ("SS", 95.0, 100.0),
 )
 BAND_ORDER = [b[0] for b in BANDS]
+
+# soft = size × this → one ~god raw (~20–30) fills a 6-ticket to ~100
+_SCORE_SOFT_PER_SLOT = 5.0
 
 
 @dataclass
@@ -87,27 +111,41 @@ def grant_tickets(user: User, size: int, amount: int = 1) -> int:
     return add
 
 
+def dna_cost_for(size: int) -> int:
+    return int(TICKET_DNA_COST.get(size, 0))
+
+
 def _creature_raw(creature: Creature, power: float | None = None) -> float:
     from game.creature import creature_power
 
     if power is None:
         power = creature_power(creature, get_equipped_items(creature))
-    rarity_w = CREATURE_RARITY_W.get(creature.rarity, 2.0)
+    rarity = creature.rarity or "common"
+    base = CREATURE_RARITY_BASE.get(rarity, 0.8)
+    prog = CREATURE_PROGRESS_MULT.get(rarity, 0.15)
     star = max(1, int(creature.star_level or 1))
     level = max(1, int(creature.level or 1))
-    power_term = min(1.0, float(power) / max(1.0, float(constants.MAX_KAIJU_POWER))) * 8.0
-    return rarity_w + 4.0 * (star - 1) + level * 0.12 + power_term
+    element = getattr(creature, "element", None) or "fire"
+    power_cap = float(constants.base_power_cap(element))
+    power_term = (
+        min(1.0, float(power) / max(1.0, power_cap)) * CREATURE_POWER_TERM
+    )
+    progress = (
+        CREATURE_STAR_W * (star - 1) + CREATURE_LEVEL_W * level + power_term
+    ) * prog
+    raw = base + progress
+    if not constants.is_premium_element(element):
+        raw *= NORMAL_ELEMENT_MULT
+    return raw
 
 
 def _equip_raw(item: Equipment) -> float:
-    rarity_w = EQUIP_RARITY_W.get(item.rarity, 1.5)
-    level = min(30, max(1, int(item.level or 1)))
-    bonus = 0.0
-    if item.rarity == "titan":
-        bonus = 8.0
-    elif item.rarity == "cosmic":
-        bonus = 14.0
-    return rarity_w + level * 0.55 + bonus
+    rarity = item.rarity or "common"
+    rarity_w = EQUIP_RARITY_W.get(rarity, 0.5)
+    level_w = EQUIP_LEVEL_W.get(rarity, 0.06)
+    max_lv = 10 if rarity in ("titan", "cosmic") else 30
+    level = min(max_lv, max(1, int(item.level or 1)))
+    return rarity_w + level * level_w
 
 
 def score_creature(creature: Creature) -> AlchemyInput:
@@ -137,22 +175,36 @@ def score_equipment(item: Equipment) -> AlchemyInput:
 
 
 def normalize_score(raw_total: float, size: int) -> float:
-    """Map raw sum into 0..ticket_cap with soft saturation so 10 mythics hit ~100."""
+    """Map raw sum into 0..ticket_cap. soft = size×5 so one strong piece can fill the cap."""
     cap = TICKET_SCORE_CAP[size]
-    # Expected strong fill: ~size * 22 raw (mythic mid) → near cap
-    soft = size * 22.0
+    soft = size * _SCORE_SOFT_PER_SLOT
     if soft <= 0:
         return 0.0
     ratio = max(0.0, float(raw_total)) / soft
-    # ease-out so mid packs still feel rewarding but need a 10-ticket for 100
-    scored = cap * (1.0 - (1.0 - min(1.0, ratio)) ** 1.35)
+    scored = cap * (1.0 - (1.0 - min(1.0, ratio)) ** 1.25)
     return round(min(cap, scored), 2)
 
 
-def dna_cost(score: float, size: int) -> int:
-    s = max(0.0, float(score))
-    base = round(40.0 * (s ** 1.85)) + 200
-    return max(200, int(round(base * TICKET_DNA_MULT[size])))
+def score_fill(score: float, size: int) -> float:
+    """0..1 how full the ticket score bar is."""
+    cap = TICKET_SCORE_CAP.get(size) or 100.0
+    return max(0.0, min(1.0, float(score) / float(cap)))
+
+
+def quality_power_bonus(inputs: list[AlchemyInput]) -> float:
+    if not inputs:
+        return 0.0
+    mythicish = sum(1 for i in inputs if RARITY_RANK.get(i.rarity, 0) >= 4)
+    ascended = sum(1 for i in inputs if i.rarity in ("titan", "cosmic"))
+    avg = sum(RARITY_RANK.get(i.rarity, 0) for i in inputs) / len(inputs)
+    bonus = 0.0
+    if avg >= 2.5:
+        bonus += 0.04
+    if avg >= 3.2 or mythicish >= 2:
+        bonus += 0.04
+    if mythicish >= 4 or ascended >= 2:
+        bonus += 0.04
+    return min(0.12, bonus)
 
 
 def band_for_score(score: float) -> str:
@@ -163,29 +215,11 @@ def band_for_score(score: float) -> str:
 
 
 def guarantee_floor(inputs: list[AlchemyInput]) -> str | None:
-    """Raise the reward band floor from input quality (soft guarantee)."""
-    if not inputs:
-        return None
-    mythicish = sum(1 for i in inputs if RARITY_RANK.get(i.rarity, 0) >= 4)
-    ascended = sum(1 for i in inputs if i.rarity in ("titan", "cosmic"))
-    avg = sum(RARITY_RANK.get(i.rarity, 0) for i in inputs) / len(inputs)
-    if ascended >= 3 or (mythicish >= 10):
-        return "SS"
-    if mythicish >= 8 or (mythicish >= 6 and avg >= 3.5):
-        return "S"
-    if mythicish >= 5 or avg >= 3.2:
-        return "A"
-    if avg >= 2.5:
-        return "B"
     return None
 
 
 def effective_band(score: float, inputs: list[AlchemyInput]) -> str:
-    band = band_for_score(score)
-    floor = guarantee_floor(inputs)
-    if floor is None:
-        return band
-    return floor if BAND_ORDER.index(floor) > BAND_ORDER.index(band) else band
+    return band_for_score(score)
 
 
 def _assert_creature_ok(user: User, creature: Creature) -> None:
@@ -208,7 +242,6 @@ def _assert_equip_ok(user: User, item: Equipment) -> None:
 
 
 def resolve_inputs(user: User, picks: list[dict]) -> list[AlchemyInput]:
-    """picks: [{kind, id}, ...] — validated and scored."""
     if not picks:
         raise GameError("حداقل یک ورودی انتخاب کن.")
     seen: set[tuple[str, int]] = set()
@@ -240,111 +273,177 @@ def resolve_inputs(user: User, picks: list[dict]) -> list[AlchemyInput]:
 def preview(user: User, size: int, picks: list[dict]) -> dict:
     assert_alchemy_open()
     if size not in TICKET_SIZES:
-        raise GameError("نوع بلیط نامعتبره.")
+        raise GameError("نوع مُهر نامعتبره.")
     if len(picks) != size:
-        raise GameError(f"برای {TICKET_LABEL[size]} باید دقیقاً {size} ورودی انتخاب کنی.")
+        raise GameError(f"برای {TICKET_LABEL[size]} باید دقیقاً {size} قربانی انتخاب کنی.")
     have = ticket_balance(user).get(size, 0)
     if have < 1:
         raise GameError(f"{TICKET_LABEL[size]} نداری.")
     inputs = resolve_inputs(user, picks)
     raw_total = round(sum(i.raw_score for i in inputs), 2)
     score = normalize_score(raw_total, size)
-    cost = dna_cost(score, size)
-    band = effective_band(score, inputs)
+    fill = score_fill(score, size)
+    if inputs:
+        fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
+    loot = loot_preview(size, score, fill)
+    band = band_for_score(score)
+    cost = dna_cost_for(size)
     return {
         "size": size,
         "inputs": inputs,
         "raw_total": raw_total,
         "score": score,
         "score_cap": TICKET_SCORE_CAP[size],
+        "fill": round(fill, 4),
+        "band": band,
+        "power": fill,
+        "loot": loot,
         "dna_cost": cost,
         "dna_have": int(user.dna_fragments or 0),
-        "band": band,
-        "band_floor": guarantee_floor(inputs),
+        "quality_bonus": quality_power_bonus(inputs),
         "tickets": ticket_balance(user),
     }
 
 
-# ── Rewards ───────────────────────────────────────────────────────────────────
+# ── Reward tables ─────────────────────────────────────────────────────────────
 
-def _roll_table(band: str) -> dict:
-    """Weighted reward templates per band. amount ranges are inclusive."""
-    tables = {
-        "D": [
-            ("gold", 40, {"lo": 2_000, "hi": 8_000}),
-            ("dna", 25, {"lo": 80, "hi": 250}),
-            ("dust", 20, {"lo": 15, "hi": 60}),
-            ("speedup", 15, {"minutes": 15, "count": 1}),
-        ],
-        "C": [
-            ("gold_dna", 25, {"gold": (8_000, 25_000), "dna": (200, 600)}),
-            ("dust", 18, {"lo": 80, "hi": 200}),
-            ("shards", 12, {"lo": 1, "hi": 2}),
-            ("equip", 18, {"rarity": "epic", "level": 1}),
-            ("creature", 15, {"rarity": "rare", "star": 1}),
-            ("speedup", 12, {"minutes": 30, "count": 2}),
-        ],
-        "B": [
-            ("gold_dna", 18, {"gold": (30_000, 80_000), "dna": (800, 2_000)}),
-            ("diamonds", 12, {"lo": 5, "hi": 15}),
-            ("shards", 12, {"lo": 2, "hi": 4}),
-            ("dust", 10, {"lo": 250, "hi": 600}),
-            ("equip", 15, {"rarity": "legendary", "level": 1}),
-            ("creature", 15, {"rarity": "legendary", "star": 1}),
-            ("biocrate_ticket", 10, {"amount": 2}),
-            ("buff", 8, {"key": "hunt_loot"}),
-        ],
-        "A": [
-            ("diamonds", 12, {"lo": 20, "hi": 40}),
-            ("dust_shards", 14, {"dust": (800, 2_000), "shards": (3, 6)}),
-            ("equip", 14, {"rarity": "mythic", "level": (1, 5)}),
-            ("creature", 16, {"rarity": "mythic", "star": (1, 2)}),
-            ("dungeon_key", 10, {"amount": 1}),
-            ("biocrate_ticket", 8, {"amount": 5}),
-            ("buff", 10, {"key": "mine_prod"}),
-            ("gold_dna", 8, {"gold": (100_000, 250_000), "dna": (2_000, 5_000)}),
-            ("alchemy_ticket", 8, {"size": 6, "amount": 1}),
-        ],
-        "S": [
-            ("creature", 18, {"rarity": "mythic", "star": (3, 4)}),
-            ("equip", 14, {"rarity": "titan", "level": (1, 3)}),
-            ("cores", 12, {"lo": 1, "hi": 2}),
-            ("shards", 12, {"lo": 8, "hi": 15}),
-            ("diamonds", 12, {"lo": 50, "hi": 100}),
-            ("dust", 8, {"lo": 3_000, "hi": 8_000}),
-            ("buff", 10, {"key": "fusion_free"}),
-            ("alchemy_ticket", 8, {"size": 10, "amount": 1}),
-            ("pack", 6, {"gold": 500_000, "dna": 10_000, "diamonds": 30, "dust": 2_000}),
-        ],
-        "SS": [
-            ("creature", 16, {"rarity": "mythic", "star": 5}),
-            ("equip", 16, {"rarity": "cosmic", "level": (1, 2)}),
-            ("pack", 14, {"gold": 1_500_000, "dna": 25_000, "diamonds": 120,
-                          "dust": 8_000, "shards": 20, "cores": 2}),
-            ("cores", 10, {"lo": 2, "hi": 4}),
-            ("diamonds", 10, {"lo": 150, "hi": 250}),
-            ("buff", 12, {"key": "free_hunt"}),
-            ("buff2", 8, {"key": "arena_no_shield_cost"}),
-            ("alchemy_ticket", 8, {"size": 10, "amount": 2}),
-            ("equip_titan", 6, {"rarity": "titan", "level": 5}),
-        ],
+CREATURE_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic"]
+EQUIP_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic", "titan", "cosmic"]
+
+# Full-bar tables (fill ≈ 1). Weights sum to 100.
+# unit = creature or equipment (split inside).
+_FULL_TABLES: dict[int, list[tuple[str, float]]] = {
+    # سیمرغ @100: 70% mythic unit, 15% mats, 10% buff, 5% diamonds
+    6: [("unit_mythic", 70.0), ("mats", 15.0), ("buff", 10.0), ("diamonds", 5.0)],
+    # آذر @80: legendary floor + some mythic; smaller mats/diamonds
+    4: [("unit_legend", 55.0), ("mats", 20.0), ("buff", 15.0), ("diamonds", 10.0)],
+    # خرد @60: epic floor + legendary sprinkle
+    2: [("unit_epic", 45.0), ("mats", 30.0), ("buff", 15.0), ("diamonds", 10.0)],
+}
+
+# Low fill: mostly mats, weak unit
+_LOW_TABLES: dict[int, list[tuple[str, float]]] = {
+    6: [("unit_weak", 40.0), ("mats", 40.0), ("buff", 12.0), ("diamonds", 8.0)],
+    4: [("unit_weak", 35.0), ("mats", 45.0), ("buff", 12.0), ("diamonds", 8.0)],
+    2: [("unit_weak", 30.0), ("mats", 50.0), ("buff", 12.0), ("diamonds", 8.0)],
+}
+
+
+def _blend_tables(size: int, fill: float) -> list[tuple[str, float]]:
+    """Lerp low→full table by fill^1.2 so mid scores still lean safe."""
+    low = dict(_LOW_TABLES[size])
+    full = dict(_FULL_TABLES[size])
+    keys = list(dict.fromkeys([*low, *full]))
+    t = max(0.0, min(1.0, float(fill))) ** 1.2
+    out = []
+    for k in keys:
+        w = (1.0 - t) * low.get(k, 0.0) + t * full.get(k, 0.0)
+        if w > 0.01:
+            out.append((k, w))
+    return out
+
+
+def _pick_weighted(rows: list[tuple[str, float]]) -> str:
+    keys = [k for k, _ in rows]
+    weights = [w for _, w in rows]
+    return random.choices(keys, weights=weights, k=1)[0]
+
+
+def _unit_rarity(kind: str, size: int, fill: float) -> tuple[str, str]:
+    """Return (creature_or_equip, rarity)."""
+    is_cre = random.random() < 0.5
+    fill = max(0.0, min(1.0, fill))
+    if kind == "unit_mythic":
+        # 70% pool at full: almost always mythic; tiny titan/cosmic on equip at high fill
+        if not is_cre and fill >= 0.95 and random.random() < 0.08:
+            rarity = "titan" if random.random() < 0.7 else "cosmic"
+        else:
+            rarity = "mythic"
+    elif kind == "unit_legend":
+        # legendary base, mythic climb with fill
+        if random.random() < 0.25 + 0.35 * fill:
+            rarity = "mythic"
+        else:
+            rarity = "legendary"
+    elif kind == "unit_epic":
+        roll = random.random()
+        if roll < 0.08 * fill:
+            rarity = "mythic"
+        elif roll < 0.35 + 0.25 * fill:
+            rarity = "legendary"
+        else:
+            rarity = "epic"
+    else:  # unit_weak
+        ladder = ["common", "rare", "epic", "legendary"]
+        idx = min(len(ladder) - 1, int((0.15 + 0.7 * fill) * (len(ladder) - 1) + random.random()))
+        rarity = ladder[idx]
+        if size >= 4 and rarity == "common" and fill > 0.4:
+            rarity = "rare"
+    return ("creature" if is_cre else "equip"), rarity
+
+
+def _mats_amount(size: int, fill: float) -> tuple[int, int]:
+    """(dust, shards) — scales with ticket + fill."""
+    base = {2: (8, 1), 4: (25, 2), 6: (60, 4)}[size]
+    mult = 0.4 + 0.9 * fill
+    dust = max(1, int(round(base[0] * mult * random.uniform(0.85, 1.15))))
+    shards = max(0, int(round(base[1] * mult * random.uniform(0.7, 1.2))))
+    if shards < 1 and fill >= 0.5 and size >= 4:
+        shards = 1
+    return dust, shards
+
+
+def _diamonds_amount(size: int, fill: float) -> int:
+    base = {2: (2, 6), 4: (5, 14), 6: (12, 28)}[size]
+    lo = max(1, int(base[0] * (0.5 + 0.5 * fill)))
+    hi = max(lo, int(base[1] * (0.5 + 0.5 * fill)))
+    return random.randint(lo, hi)
+
+
+def _star_for(rarity: str, fill: float) -> int:
+    if rarity in ("mythic",):
+        return min(5, 1 + int(2 + 2 * fill + random.random()))
+    if rarity == "legendary":
+        return min(4, 1 + int(1 + 2 * fill + random.random()))
+    return 1 + int(fill > 0.7)
+
+
+def _equip_level_for(rarity: str, fill: float) -> int:
+    if rarity in ("titan", "cosmic"):
+        return max(1, min(10, 3 + int(5 * fill + random.randint(0, 2))))
+    return max(1, min(30, 2 + int(10 * fill + random.randint(0, 4))))
+
+
+def loot_preview(size: int, score: float, fill: float | None = None) -> dict:
+    """Human-readable odds snapshot for confirm UI."""
+    fill = score_fill(score, size) if fill is None else float(fill)
+    rows = _blend_tables(size, fill)
+    total = sum(w for _, w in rows) or 1.0
+    pct = {k: round(100.0 * w / total, 1) for k, w in rows}
+    tip = {
+        6: "اساطیری (هیولا یا تجهیز)",
+        4: "افسانه‌ای…اساطیری",
+        2: "حماسی…افسانه‌ای",
+    }[size]
+    return {
+        "fill": round(fill, 4),
+        "power": round(fill, 4),
+        "table_pct": pct,
+        "unit_tip": tip,
+        "buff_chance_pct": int(round(pct.get("buff", 0))),
+        "mats_chance_pct": int(round(pct.get("mats", 0))),
+        "diamonds_chance_pct": int(round(pct.get("diamonds", 0))),
+        "unit_chance_pct": int(round(
+            pct.get("unit_mythic", 0) + pct.get("unit_legend", 0)
+            + pct.get("unit_epic", 0) + pct.get("unit_weak", 0)
+        )),
+        "dna_cost": dna_cost_for(size),
     }
-    rows = tables[band]
-    weights = [r[1] for r in rows]
-    pick = random.choices(rows, weights=weights, k=1)[0]
-    return {"kind": pick[0], "band": band, **pick[2]}
-
-
-def _rand_range(spec) -> int:
-    if isinstance(spec, tuple):
-        return random.randint(int(spec[0]), int(spec[1]))
-    return int(spec)
 
 
 def _make_creature(user: User, rarity: str, star: int) -> Creature:
     mult = constants.RARITY_STAT_MULTIPLIER.get(rarity, 1.0)
     element = constants.random_element()
-    # star bump: small flat stats so 5★ feels earned without breaking combat
     star_mult = 1.0 + 0.04 * max(0, star - 1)
     return Creature.objects.create(
         owner=user,
@@ -376,151 +475,87 @@ def _make_equip(user: User, rarity: str, level: int) -> Equipment:
     return item
 
 
-def _grant_reward(user: User, spec: dict) -> dict:
-    """Apply rolled reward; returns a display dict."""
+def _grant_buff_day(user: User) -> str:
+    """One-day timed buff (or a charge buff). Returns label."""
     from game import alchemy_buffs
-    from game.buildings import grant_speedup_card
-    from bio_lab.models import DungeonProfile
-    from game.dungeon import KEY_HARD_CAP
 
-    kind = spec["kind"]
-    out: dict = {"kind": kind, "band": spec["band"], "lines": []}
+    # Prefer timed day buffs; sometimes a charge utility.
+    if random.random() < 0.65:
+        key = random.choice(("hunt_loot", "mine_prod"))
+        alchemy_buffs.grant(user, key, hours=24)
+    else:
+        key = random.choice(("free_hunt", "arena_no_shield_cost", "fusion_free"))
+        alchemy_buffs.grant(user, key)
+    return alchemy_buffs.label(key)
 
-    def add_line(text: str) -> None:
-        out["lines"].append(text)
 
-    if kind == "gold":
-        n = random.randint(spec["lo"], spec["hi"])
-        User.objects.filter(pk=user.pk).update(coins=F("coins") + n)
-        user.coins = int(user.coins or 0) + n
-        add_line(f"{n:,} طلا")
-        ledger.record_gain(user, "alchemy", coins=n)
-    elif kind == "dna":
-        n = random.randint(spec["lo"], spec["hi"])
-        User.objects.filter(pk=user.pk).update(dna_fragments=F("dna_fragments") + n)
-        user.dna_fragments = int(user.dna_fragments or 0) + n
-        add_line(f"{n:,} دی‌ان‌ای")
-        ledger.record_gain(user, "alchemy", dna=n)
-    elif kind == "gold_dna":
-        g = random.randint(*spec["gold"])
-        d = random.randint(*spec["dna"])
-        User.objects.filter(pk=user.pk).update(coins=F("coins") + g, dna_fragments=F("dna_fragments") + d)
-        user.coins = int(user.coins or 0) + g
-        user.dna_fragments = int(user.dna_fragments or 0) + d
-        add_line(f"{g:,} طلا + {d:,} دی‌ان‌ای")
-        ledger.record_gain(user, "alchemy", coins=g, dna=d)
+def grant_alchemy_rewards(
+    user: User, size: int, score: float, inputs: list[AlchemyInput], band: str,
+) -> dict:
+    fill = score_fill(score, size)
+    if inputs:
+        fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
+    kind = _pick_weighted(_blend_tables(size, fill))
+    lines: list[str] = []
+    out: dict = {
+        "kind": "alchemy",
+        "band": band,
+        "power": round(fill, 4),
+        "fill": round(fill, 4),
+        "roll": kind,
+        "lines": lines,
+    }
+
+    if kind.startswith("unit_"):
+        slot, rarity = _unit_rarity(kind, size, fill)
+        if slot == "creature":
+            star = _star_for(rarity, fill)
+            c = _make_creature(user, rarity, star)
+            out["creature"] = c
+            out["primary"] = {"kind": "creature", "rarity": rarity}
+            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} {star}★")
+        else:
+            level = _equip_level_for(rarity, fill)
+            item = _make_equip(user, rarity, level)
+            out["equipment"] = item
+            out["primary"] = {"kind": "equip", "rarity": rarity}
+            lines.append(f"تجهیز {constants.equip_rarity_label(rarity)} +{item.level}")
+    elif kind == "mats":
+        from game import forge_mats
+
+        dust, shards = _mats_amount(size, fill)
+        forge_mats.add(user, metal_dust=dust, star_shards=shards, source="alchemy")
+        out["mats"] = {"dust": dust, "shards": shards}
+        bit = [f"{dust:,} خاکه"]
+        if shards:
+            bit.append(f"{shards:,} خرده")
+        lines.append(" + ".join(bit))
+    elif kind == "buff":
+        label = _grant_buff_day(user)
+        out["buff"] = {"label": label}
+        lines.append(f"بوست ۱روزه: {label}")
     elif kind == "diamonds":
-        n = random.randint(spec["lo"], spec["hi"])
+        n = _diamonds_amount(size, fill)
         User.objects.filter(pk=user.pk).update(diamonds=F("diamonds") + n)
         user.diamonds = int(user.diamonds or 0) + n
-        add_line(f"{n:,} الماس")
+        out["diamonds"] = n
+        lines.append(f"{n:,} الماس")
+        from game import ledger
         ledger.record_gain(user, "alchemy", diamonds=n)
-    elif kind == "dust":
-        n = random.randint(spec["lo"], spec["hi"])
-        forge_mats.add(user, metal_dust=n, source="alchemy")
-        add_line(f"{n:,} خاکه فلز")
-    elif kind == "shards":
-        n = random.randint(spec["lo"], spec["hi"])
-        forge_mats.add(user, star_shards=n, source="alchemy")
-        add_line(f"{n:,} خرده‌ی ستاره")
-    elif kind == "dust_shards":
-        dust = random.randint(*spec["dust"])
-        shards = random.randint(*spec["shards"])
-        forge_mats.add(user, metal_dust=dust, star_shards=shards, source="alchemy")
-        add_line(f"{dust:,} خاکه + {shards:,} خرده")
-    elif kind == "cores":
-        n = random.randint(spec["lo"], spec["hi"])
-        forge_mats.add(user, star_cores=n, source="alchemy")
-        add_line(f"{n:,} هسته‌ی ستاره")
-    elif kind == "speedup":
-        grant_speedup_card(user, spec["minutes"], count=spec.get("count", 1))
-        add_line(f"{spec.get('count', 1)}× کارت سرعت {spec['minutes']} دقیقه")
-    elif kind == "biocrate_ticket":
-        n = int(spec["amount"])
-        User.objects.filter(pk=user.pk).update(biocrate_tickets=F("biocrate_tickets") + n)
-        user.biocrate_tickets = int(user.biocrate_tickets or 0) + n
-        add_line(f"{n} بلیط باکس ژنتیکی")
-    elif kind == "alchemy_ticket":
-        added = grant_tickets(user, int(spec["size"]), int(spec.get("amount", 1)))
-        add_line(f"{added}× {TICKET_LABEL[int(spec['size'])]}" if added else "سقف بلیط کیمیا پر بود")
-    elif kind == "dungeon_key":
-        prof, _ = DungeonProfile.objects.get_or_create(user=user)
-        n = int(spec["amount"])
-        if prof.keys >= KEY_HARD_CAP:
-            add_line("کلید سیاه‌چال به سقف رسیده بود")
-        else:
-            add = min(n, KEY_HARD_CAP - prof.keys)
-            prof.keys += add
-            prof.save(update_fields=["keys"])
-            add_line(f"{add} کلید سیاه‌چال")
-    elif kind in ("equip", "equip_titan"):
-        rarity = spec["rarity"]
-        level = _rand_range(spec.get("level", 1))
-        item = _make_equip(user, rarity, level)
-        out["equipment"] = item
-        add_line(f"تجهیز {constants.equip_rarity_label(rarity)} +{item.level}")
-    elif kind == "creature":
-        rarity = spec["rarity"]
-        star = _rand_range(spec.get("star", 1))
-        c = _make_creature(user, rarity, star)
-        out["creature"] = c
-        add_line(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} {star}★")
-    elif kind in ("buff", "buff2"):
-        key = spec["key"]
-        alchemy_buffs.grant(user, key)
-        add_line(f"بوست: {alchemy_buffs.label(key)}")
-    elif kind == "pack":
-        g = int(spec.get("gold", 0))
-        d = int(spec.get("dna", 0))
-        dia = int(spec.get("diamonds", 0))
-        dust = int(spec.get("dust", 0))
-        shards = int(spec.get("shards", 0))
-        cores = int(spec.get("cores", 0))
-        updates = {}
-        if g:
-            updates["coins"] = F("coins") + g
-        if d:
-            updates["dna_fragments"] = F("dna_fragments") + d
-        if dia:
-            updates["diamonds"] = F("diamonds") + dia
-        if updates:
-            User.objects.filter(pk=user.pk).update(**updates)
-            if g:
-                user.coins = int(user.coins or 0) + g
-            if d:
-                user.dna_fragments = int(user.dna_fragments or 0) + d
-            if dia:
-                user.diamonds = int(user.diamonds or 0) + dia
-        if dust or shards or cores:
-            forge_mats.add(user, metal_dust=dust, star_shards=shards, star_cores=cores, source="alchemy")
-        parts = []
-        if g:
-            parts.append(f"{g:,} طلا")
-        if d:
-            parts.append(f"{d:,} دی‌ان‌ای")
-        if dia:
-            parts.append(f"{dia:,} الماس")
-        if dust:
-            parts.append(f"{dust:,} خاکه")
-        if shards:
-            parts.append(f"{shards:,} خرده")
-        if cores:
-            parts.append(f"{cores:,} هسته")
-        add_line("پک ویژه: " + " · ".join(parts))
-        ledger.record_gain(user, "alchemy", coins=g, dna=d, diamonds=dia)
     else:
-        add_line("جایزه‌ای رول نشد")
-    out["text"] = " · ".join(out["lines"])
+        lines.append("جایزه رول نشد")
+
+    out["text"] = " · ".join(lines)
     return out
 
 
 @transaction.atomic
 def perform(user: User, size: int, picks: list[dict]) -> dict:
-    """Spend ticket + DNA, burn inputs, grant reward."""
+    """Spend ticket + DNA, burn inputs, grant table reward."""
     assert_alchemy_open()
     user = lock_row(user)
     prev = preview(user, size, picks)
-    cost = prev["dna_cost"]
+    cost = int(prev["dna_cost"])
     if int(user.dna_fragments or 0) < cost:
         raise GameError(
             f"دی‌ان‌ای کافی نیست — نیاز به <code>{cost:,}</code> "
@@ -528,9 +563,8 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
         )
     field = TICKET_FIELD[size]
     if int(getattr(user, field, 0) or 0) < 1:
-        raise GameError(f"{TICKET_LABEL[size]} نداری.")
+        raise GameError(f"مُهر {TICKET_LABEL[size]} نداری.")
 
-    # re-lock and burn creatures / gear
     creature_ids = [i.obj_id for i in prev["inputs"] if i.kind == "creature"]
     equip_ids = [i.obj_id for i in prev["inputs"] if i.kind == "equipment"]
     creatures = list(Creature.objects.select_for_update().filter(id__in=creature_ids, owner=user))
@@ -549,7 +583,6 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
     user.dna_fragments = int(user.dna_fragments or 0) - cost
     setattr(user, field, max(0, int(getattr(user, field, 0) or 0) - 1))
 
-    # Unequip gear on sacrificed creatures, then delete
     if creature_ids:
         Equipment.objects.filter(equipped_on_id__in=creature_ids).update(equipped_on=None)
         Creature.objects.filter(id__in=creature_ids, owner=user).delete()
@@ -557,13 +590,15 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
         Equipment.objects.filter(id__in=equip_ids, owner=user, equipped_on__isnull=True).delete()
 
     band = prev["band"]
-    reward_spec = _roll_table(band)
-    reward = _grant_reward(user, reward_spec)
+    reward = grant_alchemy_rewards(user, size, prev["score"], prev["inputs"], band)
     return {
         "score": prev["score"],
         "raw_total": prev["raw_total"],
-        "dna_cost": cost,
         "band": band,
+        "power": prev["power"],
+        "fill": prev["fill"],
+        "loot": prev["loot"],
+        "dna_cost": cost,
         "size": size,
         "reward": reward,
         "tickets": ticket_balance(user),
@@ -579,7 +614,6 @@ def candidates_creatures(user: User) -> list[AlchemyInput]:
         "-rarity", "-star_level", "-level", "id"
     )[:200]:
         rows.append(score_creature(c))
-    # Sort by raw score desc for picker UX
     rows.sort(key=lambda x: -x.raw_score)
     return rows
 

@@ -171,9 +171,9 @@ def is_empty_shell(user: User) -> bool:
     if (user.biocrate_tickets or 0) > 0:
         return False
     if (
-        (user.alchemy_ticket_3 or 0) > 0
+        (user.alchemy_ticket_2 or 0) > 0
+        or (user.alchemy_ticket_4 or 0) > 0
         or (user.alchemy_ticket_6 or 0) > 0
-        or (user.alchemy_ticket_10 or 0) > 0
     ):
         return False
     if user.alliance_id:

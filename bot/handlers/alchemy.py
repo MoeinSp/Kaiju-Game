@@ -10,7 +10,6 @@ from bot.buttons import CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import alchemy as alch
 from game.creature import GameError
-from game.emoji import get_emoji
 
 _SIZE_KEY = "alchemy_size"
 _PICKS_KEY = "alchemy_picks"  # list[{"kind","id"}]
@@ -56,15 +55,21 @@ def _home_text(data: dict) -> str:
     lines = [
         f"⚗ <b>کیمیاگری</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "هیولا و تجهیز آزاد رو قربانی کن؛ امتیاز می‌گیری و جایزه‌ی شانسی می‌بری.",
+        "هیولا و تجهیز آزاد رو قربانی کن. امتیاز پر → جایزه بهتر "
+        "(هیولا/تجهیز، خرده‌وخاکه، بوست ۱روزه، یا الماس).",
         f"🧬 دی‌ان‌ای: <code>{data['dna']:,}</code>",
         "",
-        f"🎟 ۳تایی: <code>{t[3]}</code> / <code>{alch.TICKET_CAP[3]}</code>",
-        f"🎟 ۶تایی: <code>{t[6]}</code> / <code>{alch.TICKET_CAP[6]}</code>",
-        f"🎟 ۱۰تایی: <code>{t[10]}</code> / <code>{alch.TICKET_CAP[10]}</code>",
-        "",
-        "<i>بلیط از جعبه‌های ژنتیکی می‌آد. سقف امتیاز: ۳→۵۵ · ۶→۸۰ · ۱۰→۱۰۰</i>",
     ]
+    for size in alch.TICKET_SIZES:
+        cost = alch.dna_cost_for(size)
+        lines.append(
+            f"🎟 {alch.TICKET_LABEL[size]}: <code>{t[size]}</code> / <code>{alch.TICKET_CAP[size]}</code>"
+        )
+        lines.append(f"   <i>{alch.TICKET_BLURB[size]} · هزینه {cost:,} دی‌ان‌ای</i>")
+    lines.extend([
+        "",
+        "<i>مُهرها از باکس ژنتیکی و باکس امگا/جادویی مأموریت می‌آن. باند فقط برچسبه.</i>",
+    ])
     if data["buffs"]:
         lines.append("")
         lines.append("<b>بوست‌های فعال:</b>")
@@ -78,7 +83,7 @@ def _home_kb(data: dict) -> InlineKeyboardMarkup:
     t = data["tickets"]
     rows = []
     for size in alch.TICKET_SIZES:
-        label = f"{alch.TICKET_LABEL[size]} ({t[size]})"
+        label = f"{alch.TICKET_LABEL[size]} ×{t[size]}"
         style = PRIMARY if t[size] > 0 else NAV
         rows.append([btn(label, emoji_key="btn_alchemy", style=style, callback_data=f"alch:start:{size}")])
     rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
@@ -89,14 +94,15 @@ async def alchemy_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     context.user_data.pop(_PICKS_KEY, None)
     context.user_data.pop(_SIZE_KEY, None)
     if not alch.ALCHEMY_ENABLED:
-        kb = InlineKeyboardMarkup([[back_btn("menu:hub_shop", "بازگشت به فروشگاه")]])
+        # No back/nav keyboard — in groups there is no hub to return to, and a
+        # dead «بازگشت» button is worse than a plain notice.
         await send_screen(
             update,
             "⚗ <b>کیمیاگری</b>\n━━━━━━━━━━━━━━━━━━━━\n"
             "<b>فعلاً خاموشه.</b>\n"
             "<i>تا بالانس امتیاز و جوایز قفل بشه از منو در دسترس نیست.</i>",
             parse_mode="HTML",
-            reply_markup=kb,
+            reply_markup=None,
         )
         return
     data = await run_db(_home_sync, update.effective_user)
@@ -120,15 +126,13 @@ def _picker_text(size: int, tab: str, items, picks: list[dict], page: int, dna: 
         next((i.raw_score for i in items if i.kind == k and i.obj_id == oid), 0.0)
         for k, oid in selected
     )
-    # Also score picks not on this page/tab via stored detail — recompute roughly from picks only
-    # Prefer live scores from full candidate lists when available.
     score_est = alch.normalize_score(raw, size) if have else 0.0
-    cost_est = alch.dna_cost(score_est, size) if have else alch.dna_cost(0, size)
+    cost = alch.dna_cost_for(size)
     lines = [
         f"⚗ <b>کیمیاگری — {alch.TICKET_LABEL[size]}</b>",
         f"انتخاب: <code>{have}</code> / <code>{need}</code>",
         f"امتیاز تقریبی این تب: <code>{score_est:.2f}</code> / <code>{alch.TICKET_SCORE_CAP[size]:.0f}</code>",
-        f"🧬 هزینه تقریبی: <code>{cost_est:,}</code> (موجودی <code>{dna:,}</code>)",
+        f"🧬 هزینه: <code>{cost:,}</code> (موجودی <code>{dna:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
         "<i>روی هر آیتم بزن تا انتخاب بشه. امتیاز کنار اسمش نوشته شده.</i>",
     ]
@@ -279,13 +283,24 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     except GameError as exc:
         await update.callback_query.answer(str(exc)[:180], show_alert=True)
         return
+    loot = prev.get("loot") or {}
+    q_bonus = float(prev.get("quality_bonus") or 0)
+    fill_pct = int(round(float(prev.get("fill") or 0) * 100))
     lines = [
         f"⚗ <b>تأیید کیمیاگری</b>",
-        f"بلیط: {alch.TICKET_LABEL[size]}",
-        f"امتیاز: <code>{prev['score']:.2f}</code> / <code>{prev['score_cap']:.0f}</code>",
-        f"باند جایزه: <b>{BAND_LABEL.get(prev['band'], prev['band'])}</b>",
+        f"مُهر: {alch.TICKET_LABEL[size]} ({alch.TICKET_BLURB[size]})",
+        f"امتیاز: <code>{prev['score']:.2f}</code> / <code>{prev['score_cap']:.0f}</code> "
+        f"(پرشدگی <code>{fill_pct}%</code>)",
+        f"برچسب: <b>{BAND_LABEL.get(prev['band'], prev['band'])}</b>"
+        + (f" · بونوس کیفیت <code>+{q_bonus:.0%}</code>" if q_bonus > 0 else ""),
         f"🧬 هزینه: <code>{prev['dna_cost']:,}</code> دی‌ان‌ای "
         f"(موجودی <code>{prev['dna_have']:,}</code>)",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "<b>شانس تقریبی جایزه (همین پرشدگی):</b>",
+        f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
+        f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
+        f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
+        f"💎 الماس: <code>{loot.get('diamonds_chance_pct', 0)}%</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "<b>ورودی‌ها (می‌سوزند):</b>",
     ]
@@ -321,7 +336,7 @@ async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     lines = [
         f"⚗ <b>کیمیاگری انجام شد!</b>",
         f"امتیاز: <code>{result['score']:.2f}</code> · باند <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
-        f"🧬 مصرف‌شده: <code>{result['dna_cost']:,}</code> دی‌ان‌ای",
+        f"🧬 مصرف‌شده: <code>{result.get('dna_cost', 0):,}</code> دی‌ان‌ای",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🎁 جایزه:",
         f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",

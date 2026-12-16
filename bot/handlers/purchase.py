@@ -447,6 +447,14 @@ def _existing_zibal_url(req) -> str | None:
         return None
 
 
+def _store_credit_of(req) -> int:
+    from bio_lab.models import User
+
+    return int(
+        User.objects.filter(id=req.user_id).values_list("store_credit_toman", flat=True).first() or 0
+    )
+
+
 def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     """Method picker for an open order: gateway first (default), card-to-card second.
 
@@ -454,13 +462,21 @@ def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKe
     Card-only installs skip the picker and open the card instructions directly.
 
     Prefer ``_open_receipt_screen`` so the gateway button is a real URL from the first paint.
+    Store credit is only mentioned / offered when the balance is > 0.
     """
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
-    if card_on and not zibal_on:
+    credit = _store_credit_of(req)
+    if card_on and not zibal_on and credit <= 0:
         return _card_screen(req)
-    text = purchase.payment_choice_html(req)
+    text = purchase.payment_choice_html(req, store_credit=credit)
     rows = []
+    if credit >= int(req.price_toman or 0) > 0:
+        rows.append([btn(
+            "🎫 پرداخت با اعتبار",
+            emoji_key="btn_confirm", style=CONFIRM,
+            callback_data=f"buy_credit:{req.id}",
+        )])
     if zibal_on:
         rows.append([_zibal_pay_btn(req.id, url=zibal_url or _existing_zibal_url(req))])
     if card_on:
@@ -581,6 +597,35 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     await query.answer()
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _pay_credit_sync(tg_user, req_id: int):
+    user, _ = get_or_create_user(tg_user)
+    res = purchase.pay_with_store_credit(req_id, user_id=user.id)
+    purchase.announce_purchase_approved(res, method="credit")
+    return res
+
+
+async def buy_credit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Pay an open order entirely from store credit (hidden unless balance covers price)."""
+    query = update.callback_query
+    try:
+        req_id = int(query.data.split(":", 1)[1])
+    except (IndexError, ValueError):
+        await query.answer("سفارش نامعتبر.", show_alert=True)
+        return
+    try:
+        res = await run_db(_pay_credit_sync, update.effective_user, req_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    context.user_data.pop(_AWAIT_RECEIPT_KEY, None)
+    await query.answer("✅ با اعتبار پرداخت شد", show_alert=True)
+    text = purchase.player_approved_html(res, method="credit")
+    await safe_edit_message_text(
+        query, text, parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[back_btn("menu:hub_shop", "بازگشت به فروشگاه")]]),
+    )
 
 
 def _cancel_awaiting_sync(tg_user):
@@ -1175,6 +1220,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(buy_submit_callback, pattern=r"^buy_submit$"))
     application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_card_callback, pattern=r"^buy_card:\d+$"))
+    application.add_handler(CallbackQueryHandler(buy_credit_callback, pattern=r"^buy_credit:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_cancel_callback, pattern=r"^buy_cancel$"))
     application.add_handler(CallbackQueryHandler(buy_approve_callback, pattern=r"^buyok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_reject_callback, pattern=r"^buyno:\d+$"))

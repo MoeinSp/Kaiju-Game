@@ -6,6 +6,7 @@ Run: python -m game.alchemy_selftest
 from __future__ import annotations
 
 import os
+import random
 
 import django
 
@@ -29,13 +30,13 @@ def _wipe():
 def _user():
     return User.objects.create(
         id=A, first_name="کیمیا", lab_name="لاب کیمیا",
-        coins=100_000, dna_fragments=500_000, diamonds=50,
+        coins=100_000, dna_fragments=5_000_000, diamonds=50,
     )
 
 
-def _kaiju(user, *, rarity="mythic", star=1, level=20, active=False):
+def _kaiju(user, *, rarity="mythic", star=1, level=20, active=False, element="fire"):
     return Creature.objects.create(
-        owner=user, name="بهرام", element="fire", rarity=rarity,
+        owner=user, name="بهرام", element=element, rarity=rarity,
         star_level=star, level=level, is_active=active,
         base_hp=100, base_atk=40, base_def=30, base_spd=20,
     )
@@ -50,85 +51,107 @@ def _gear(user, *, rarity="mythic", level=5):
 
 def main():
     _wipe()
+    prev_enabled = alch.ALCHEMY_ENABLED
+    alch.ALCHEMY_ENABLED = True
     try:
         u = _user()
-        assert alch.TICKET_SCORE_CAP[3] == 55
-        assert alch.TICKET_SCORE_CAP[10] == 100
+        assert alch.TICKET_SIZES == (2, 4, 6)
+        assert alch.TICKET_SCORE_CAP[2] == 60
+        assert alch.TICKET_SCORE_CAP[4] == 80
+        assert alch.TICKET_SCORE_CAP[6] == 100
+        assert alch.dna_cost_for(2) == 1_500
+        assert alch.dna_cost_for(4) == 6_000
+        assert alch.dna_cost_for(6) == 18_000
 
         # ticket grant clamps
-        assert alch.grant_tickets(u, 3, 100) == alch.TICKET_CAP[3]
+        assert alch.grant_tickets(u, 2, 100) == alch.TICKET_CAP[2]
         u.refresh_from_db()
-        assert u.alchemy_ticket_3 == alch.TICKET_CAP[3]
-        assert alch.grant_tickets(u, 3, 5) == 0
+        assert u.alchemy_ticket_2 == alch.TICKET_CAP[2]
+        assert alch.grant_tickets(u, 2, 5) == 0
 
-        # DNA cost grows with score and ticket size
-        c20 = alch.dna_cost(20, 3)
-        c80 = alch.dna_cost(80, 3)
-        c80_10 = alch.dna_cost(80, 10)
-        assert c80 > c20 > 200
-        assert c80_10 > c80
+        # one strong piece can nearly fill top ticket
+        from game import constants as _c
 
-        # 10 mythics → soft guarantee SS floor
-        mythics = [_kaiju(u, rarity="mythic", star=3, level=30) for _ in range(10)]
-        inputs = [alch.score_creature(c) for c in mythics]
-        assert alch.guarantee_floor(inputs) == "SS"
-        raw = sum(i.raw_score for i in inputs)
-        score = alch.normalize_score(raw, 10)
-        assert score >= 85
-        assert alch.effective_band(score, inputs) == "SS"
+        god = type("C", (), {
+            "rarity": "mythic", "star_level": 5, "level": 140, "element": "crystal",
+        })()
+        god_raw = alch._creature_raw(god, power=float(_c.PREMIUM_MAX_POWER))
+        assert god_raw >= 25
+        solo = alch.normalize_score(god_raw, 6)
+        assert solo >= 90, solo
 
-        # 3 commons → low score, no high guarantee
-        commons = [_kaiju(u, rarity="common", star=1, level=1) for _ in range(3)]
-        low = [alch.score_creature(c) for c in commons]
-        assert alch.guarantee_floor(low) is None
-        assert alch.normalize_score(sum(i.raw_score for i in low), 3) < 40
+        fire_god = type("C", (), {
+            "rarity": "mythic", "star_level": 5, "level": 140, "element": "fire",
+        })()
+        fire_raw = alch._creature_raw(fire_god, power=float(_c.MAX_KAIJU_POWER))
+        assert alch.normalize_score(fire_raw, 6) >= 70
 
-        # perform burns + grants
-        alch.grant_tickets(u, 3, 1)  # already at cap — force one via update
-        User.objects.filter(pk=u.pk).update(alchemy_ticket_3=1, dna_fragments=500_000)
+        # full-table odds at fill=1 for size 6
+        loot = alch.loot_preview(6, 100.0, fill=1.0)
+        assert abs(loot["unit_chance_pct"] - 70) <= 1
+        assert abs(loot["mats_chance_pct"] - 15) <= 1
+        assert abs(loot["buff_chance_pct"] - 10) <= 1
+        assert abs(loot["diamonds_chance_pct"] - 5) <= 1
+
+        # size 4 / 2 have unit tips
+        assert "افسانه" in alch.loot_preview(4, 80.0, 1.0)["unit_tip"]
+        assert "حماسی" in alch.loot_preview(2, 60.0, 1.0)["unit_tip"]
+
+        # perform: DNA + ticket, always one reward line
+        commons = [_kaiju(u, rarity="common", star=1, level=1) for _ in range(2)]
+        User.objects.filter(pk=u.pk).update(alchemy_ticket_2=1, dna_fragments=5_000_000)
         u.refresh_from_db()
+        dna_before = u.dna_fragments
         picks = [{"kind": "creature", "id": c.id} for c in commons]
-        # need inactive free — commons already inactive
         with transaction.atomic():
-            result = alch.perform(u, 3, picks)
-        assert result["score"] >= 0
-        assert result["reward"]["text"]
+            result = alch.perform(u, 2, picks)
+        reward = result["reward"]
+        assert reward["text"]
+        assert result["dna_cost"] == 1_500
         assert Creature.objects.filter(id__in=[c.id for c in commons]).count() == 0
         u.refresh_from_db()
-        assert u.alchemy_ticket_3 == 0
+        assert u.alchemy_ticket_2 == 0
+        assert u.dna_fragments == dna_before - 1_500
 
-        # gear burn
-        User.objects.filter(pk=u.pk).update(alchemy_ticket_3=1, dna_fragments=500_000)
+        # gear burn on size 4
+        User.objects.filter(pk=u.pk).update(alchemy_ticket_4=1, dna_fragments=5_000_000)
         u.refresh_from_db()
-        gears = [_gear(u, rarity="epic", level=3) for _ in range(3)]
+        gears = [_gear(u, rarity="epic", level=3) for _ in range(4)]
         with transaction.atomic():
-            alch.perform(u, 3, [{"kind": "equipment", "id": g.id} for g in gears])
+            alch.perform(u, 4, [{"kind": "equipment", "id": g.id} for g in gears])
         assert Equipment.objects.filter(id__in=[g.id for g in gears]).count() == 0
 
-        # active creature rejected
-        User.objects.filter(pk=u.pk).update(alchemy_ticket_3=1)
+        # active rejected
+        User.objects.filter(pk=u.pk).update(alchemy_ticket_2=1)
         u.refresh_from_db()
         active = _kaiju(u, active=True)
-        filler = [_kaiju(u) for _ in range(2)]
+        filler = _kaiju(u)
         try:
-            alch.preview(u, 3, [
+            alch.preview(u, 2, [
                 {"kind": "creature", "id": active.id},
-                {"kind": "creature", "id": filler[0].id},
-                {"kind": "creature", "id": filler[1].id},
+                {"kind": "creature", "id": filler.id},
             ])
             raise AssertionError("active should fail")
         except GameError:
             pass
 
         # buffs
-        alchemy_buffs.grant(u, "mine_prod")
+        alchemy_buffs.grant(u, "mine_prod", hours=24)
         assert alchemy_buffs.mult(u, "mine_prod") == 1.5
-        alchemy_buffs.grant(u, "free_hunt")
-        assert alchemy_buffs.consume_charge(u, "free_hunt") is True
-        assert alchemy_buffs.consume_charge(u, "free_hunt") is False
+
+        # seeded unit rolls stay valid
+        random.seed(11)
+        for size in alch.TICKET_SIZES:
+            for _ in range(20):
+                kind = alch._pick_weighted(alch._blend_tables(size, 1.0))
+                assert kind in (
+                    "unit_mythic", "unit_legend", "unit_epic", "unit_weak",
+                    "mats", "buff", "diamonds",
+                )
 
         print("alchemy_selftest OK")
     finally:
+        alch.ALCHEMY_ENABLED = prev_enabled
         _wipe()
 
 

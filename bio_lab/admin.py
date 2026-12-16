@@ -24,6 +24,7 @@ from bio_lab.models import (
     InteractiveBattle,
     MissionClaim,
     PurchaseRequest,
+    StoreCreditLedger,
     RaidBoss,
     RaidDamageLog,
     RequiredChannel,
@@ -208,6 +209,14 @@ class ArenaChestAdmin(admin.ModelAdmin):
 class PurchaseRequestAdmin(admin.ModelAdmin):
     list_display = ("id", "user", "subscription_tier", "price_toman", "status", "created_at", "reviewed_at")
     list_filter = ("status", "subscription_tier")
+
+
+@admin.register(StoreCreditLedger)
+class StoreCreditLedgerAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "amount_toman", "reason", "zibal_track_id", "purchase_request", "created_at")
+    list_filter = ("reason",)
+    search_fields = ("user__id", "zibal_track_id")
+    ordering = ("-id",)
 
 
 @admin.register(BlackMarketAuction)

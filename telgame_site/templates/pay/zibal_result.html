@@ -26,7 +26,7 @@
 <body>
   <div class="box {% if ok %}ok{% else %}bad{% endif %}">
     <div class="icon">{% if ok %}✅{% elif retry %}⏳{% else %}❌{% endif %}</div>
-    <h1>{% if ok %}پرداخت موفق{% elif retry %}در حال بررسی{% else %}پرداخت ناموفق{% endif %}</h1>
+    <h1>{% if status == "credited" %}اعتبار اضافه شد{% elif ok %}پرداخت موفق{% elif retry %}در حال بررسی{% else %}پرداخت ناموفق{% endif %}</h1>
     <p class="msg">{{ message }}</p>
     {% if req %}
     <div class="row"><span>شماره سفارش</span><b>#{{ pid }}</b></div>

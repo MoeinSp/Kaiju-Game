@@ -432,11 +432,21 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "blackmarket": (
         "کیمیاگری",
         "shop",
-        "کیمیاگری — قربانی هیولا و تجهیز برای جایزه‌ی شانسی",
+        "کیمیاگری — قربانی هیولا و تجهیز برای جایزه‌ی پیوسته",
         (
-            "بلیط ۳/۶/۱۰تایی از جعبه‌های ژنتیکی می‌آد.",
-            "ورودی‌ها امتیاز می‌دن؛ دی‌ان‌ای بر اساس امتیاز کم می‌شه و جایزه رول می‌شه.",
-            "مزایده‌ی بازار سیاه موقتاً از منو مخفی است.",
+            "سه مُهر: خرد (۳ قربانی)، آذر (۶)، سیمرغ (۱۰) — از جعبه‌های ژنتیکی می‌آن.",
+            "هر ذره امتیاز طلا/دی‌ان‌ای/الماس رو جابه‌جا می‌کنه؛ باند فقط برچسبه. یه جایزه‌ی ویژه هم روشه.",
+            "توی گروه موجودی مُهر و بوست‌هات نشون داده می‌شه؛ آیین قربانی توی پیویه (فروشگاه ← کیمیاگری).",
+            "جزئیات کامل توی راهنما ← «کیمیاگری».",
+        ),
+    ),
+    "auctions_gone": (
+        "مزایده",
+        "shop",
+        "مزایده‌ی بازار سیاه (موقتاً نیست)",
+        (
+            "مزایده‌ی بازار سیاه موقتاً از بازی خارج شده.",
+            "جاش رو «کیمیاگری» گرفته — بنویس «کیمیاگری».",
         ),
     ),
     "shop": (
@@ -579,7 +589,7 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         "coin",
         "اقتصاد و جایزه",
         "منبع درآمد ثابت و جایزه‌های رایگان.",
-        ("mine", "box", "wheel", "fortune", "reward", "mission", "exchange", "bank", "balance", "blackmarket", "shop", "inventory"),
+        ("mine", "box", "wheel", "fortune", "reward", "mission", "exchange", "bank", "balance", "blackmarket", "auctions_gone", "shop", "inventory"),
     ),
     (
         "group",
@@ -683,15 +693,25 @@ ALIASES: dict[str, str] = {
     "برج بی‌پایان": "mugen",
     "موگن": "mugen",
     "mugen": "mugen",
-    # Black Market
-    "بازار سیاه": "blackmarket",
-    "بازارسیاه": "blackmarket",
-    "مزایده": "blackmarket",
-    "حراج": "blackmarket",
+    # Alchemy (hub key still «blackmarket») — auction words are NOT alchemy
+    "بازار": "blackmarket",
     "مارکت": "blackmarket",
+    "مهر خرد": "blackmarket",
+    "مُهر خرد": "blackmarket",
+    "مهر آذر": "blackmarket",
+    "مُهر آذر": "blackmarket",
+    "مهر سیمرغ": "blackmarket",
+    "مُهر سیمرغ": "blackmarket",
     "کیمیاگری": "blackmarket",
     "کیمیا": "blackmarket",
     "blackmarket": "blackmarket",
+    # Old black-market auctions (hidden) — separate from کیمیاگری
+    "بازار سیاه": "auctions_gone",
+    "بازارسیاه": "auctions_gone",
+    "مزایده": "auctions_gone",
+    "حراج": "auctions_gone",
+    "حراجی": "auctions_gone",
+    "auctions": "auctions_gone",
     # Shop
     "شاپ": "shop",
     "فروشگاه و بازار": "shop",

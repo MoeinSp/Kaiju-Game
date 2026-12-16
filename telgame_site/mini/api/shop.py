@@ -655,21 +655,34 @@ def _pending(user):
     )
 
 
-def _pay_info(req) -> dict:
+def _pay_info(req, user=None) -> dict:
     from config import get_bot_username
-    from game import botconfig, purchase
+    from game import botconfig, purchase, store_credit
 
     card, holder = botconfig.get_buy_card()
-    return {
+    credit = 0
+    if user is not None:
+        credit = store_credit.balance(user)
+    elif req is not None:
+        from bio_lab.models import User
+        u = User.objects.filter(id=req.user_id).only("store_credit_toman").first()
+        credit = store_credit.balance(u) if u else 0
+    price = int(req.price_toman or 0)
+    out = {
         "id": req.id,
         "summary": clean(purchase.request_summary(req)),
-        "price": req.price_toman,
+        "price": price,
         "card": card,
         "holder": holder,
         "zibal": botconfig.zibal_ready(),
         "bot": get_bot_username() or None,
         "hours": RECEIPT_WINDOW_H,
     }
+    # Only expose credit when the player actually has some — keep it off empty wallets.
+    if credit > 0:
+        out["store_credit"] = credit
+        out["can_pay_credit"] = credit >= price > 0
+    return out
 
 
 @endpoint()
@@ -715,7 +728,10 @@ def paid(request, user):
             "reason": (sale.reason or "").strip(),
             "ends_in": max(0, int((sale.ends_at - timezone.now()).total_seconds())),
         }
-    return {
+    from game import store_credit
+
+    credit = store_credit.balance(user)
+    payload = {
         "ready": ready, "custom": custom, "min": minimum,
         "link": {"url": link[0], "title": clean(link[1])} if link else None,
         "prices": prices, "steps": purchase.STEP, "max": purchase.MAX_UNITS,
@@ -728,6 +744,9 @@ def paid(request, user):
         "pending": {"summary": clean(purchase.request_summary(pending)), "price": pending.price_toman} if pending else None,
         "banner": "img/store_banner.jpg",
     }
+    if credit > 0:
+        payload["store_credit"] = credit
+    return payload
 
 
 @endpoint("POST")
@@ -763,7 +782,7 @@ def paid_order(request, user, data):
     # plus an outbox backup so the bot can re-send with its keyboard.
     if card:
         purchase.deliver_receipt_card(user.id, req)
-    return _pay_info(req)
+    return _pay_info(req, user)
 
 
 @endpoint("POST")
@@ -785,13 +804,39 @@ def paid_zibal(request, user, data):
     return {"url": result["url"], "id": result["req_id"], "track_id": result["track_id"]}
 
 
+@endpoint("POST")
+def paid_credit(request, user, data):
+    """Pay the open order fully from store credit (only when balance covers price)."""
+    from game import purchase
+
+    req = _pending(user)
+    if req is None:
+        pid = data.get("id") or data.get("pid")
+        if pid:
+            from bio_lab.models import PurchaseRequest
+            req = PurchaseRequest.objects.filter(id=int(pid), user=user).first()
+    if req is None:
+        raise GameError("سفارش بازی نداری؛ اول سفارش رو ثبت کن.")
+    res = purchase.pay_with_store_credit(req.id, user_id=user.id)
+    try:
+        purchase.announce_purchase_approved(res, method="credit")
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "id": res.get("req_id"),
+        "summary": clean(res.get("summary") or ""),
+        "price": int(res.get("price") or 0),
+    }
+
+
 @endpoint()
 def paid_card(request, user):
     """The card again for the player's open order (the «پرداخت و ارسال رسید» callout)."""
     req = _pending(user)
     if req is None:
         raise GameError("سفارش بازی نداری؛ اگه رسید فرستادی، منتظر تأیید باش.")
-    return _pay_info(req)
+    return _pay_info(req, user)
 
 
 @endpoint("POST")
@@ -830,5 +875,6 @@ routes = [
     ("paid/order/", paid_order),    # POST place an order → card to pay (+ the bot DMs it)
     ("paid/card/", paid_card),      # GET  the card again for the open order
     ("paid/zibal/", paid_zibal),    # POST start Zibal gateway → {url}
+    ("paid/credit/", paid_credit),  # POST pay with store credit → {ok}
     ("paid/cancel/", paid_cancel),  # POST cancel awaiting-receipt / awaiting-payment draft
 ]

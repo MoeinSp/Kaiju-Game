@@ -58,7 +58,7 @@ def _biocrate_roll_once(user: User, cfg: dict, tier: str) -> dict:
     return {"kind": "equipment", "rarity": rarity, "item": item, "tier": tier}
 
 
-_ALCHEMY_PRIZE_KEYS = {"alchemy_t3": 3, "alchemy_t6": 6, "alchemy_t10": 10}
+_ALCHEMY_PRIZE_KEYS = {"alchemy_t2": 2, "alchemy_t4": 4, "alchemy_t6": 6}
 
 
 def _side_prize(cfg: dict, tier: str) -> dict:
@@ -76,7 +76,7 @@ def _side_prize(cfg: dict, tier: str) -> dict:
     elif key == "shards":
         amount = random.randint(*cfg.get("shards", (1, 1)))
     elif key in _ALCHEMY_PRIZE_KEYS:
-        amount = 1
+        amount = random.randint(1, 3)
     else:  # ticket (biocrate)
         amount = 1
     return {"kind": "prize", "prize": key, "amount": amount, "rarity": "common", "tier": tier}
@@ -85,7 +85,7 @@ def _side_prize(cfg: dict, tier: str) -> dict:
 def prize_totals(rolls: list[dict]) -> dict:
     out = {
         "coins": 0, "dna": 0, "dust": 0, "shards": 0, "ticket": 0,
-        "alchemy_t3": 0, "alchemy_t6": 0, "alchemy_t10": 0,
+        "alchemy_t2": 0, "alchemy_t4": 0, "alchemy_t6": 0,
     }
     for r in rolls:
         if r.get("kind") == "prize":

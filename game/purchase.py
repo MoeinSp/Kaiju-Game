@@ -400,6 +400,9 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
 
     ``url`` is our /pay/zibal/go/ page (VPN check), not the raw Zibal start link.
     HTTP to Zibal is outside the DB lock so a slow gateway never holds a row lock.
+
+    Reuses an unexpired ``zibal_track_id`` instead of requesting a new one — a second
+    tap on «پرداخت» must not orphan a track the player may already be paying on.
     """
     from game import zibal as zibal_api
 
@@ -419,6 +422,25 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
             raise GameError("مبلغ سفارش نامعتبر است.")
         price_toman = int(req.price_toman)
         pid = req.id
+        now = timezone.now()
+        if (
+            req.zibal_track_id
+            and req.zibal_expires_at is not None
+            and now <= req.zibal_expires_at
+        ):
+            if req.status != "awaiting_payment" or req.payment_method != "zibal":
+                req.status = "awaiting_payment"
+                req.payment_method = "zibal"
+                req.save(update_fields=["status", "payment_method"])
+            track_id = int(req.zibal_track_id)
+            gateway = zibal_api.gateway_start_url(track_id)
+            return {
+                "url": checkout_url(pid),
+                "gateway_url": gateway,
+                "track_id": track_id,
+                "req_id": pid,
+                "reused": True,
+            }
 
     merchant = botconfig.get_zibal_merchant()
     callback = zibal_relay_callback_url(pid)
@@ -436,19 +458,29 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
         locked = PurchaseRequest.objects.select_for_update().filter(id=pid).first()
         if locked is None or locked.status not in ("awaiting_receipt", "awaiting_payment"):
             raise GameError("این سفارش دیگه قابل پرداخت نیست.")
-        locked.zibal_track_id = track_id
-        locked.zibal_expires_at = expires
-        locked.payment_method = "zibal"
-        locked.status = "awaiting_payment"
-        locked.save(update_fields=[
-            "zibal_track_id", "zibal_expires_at", "payment_method", "status",
-        ])
+        # Another concurrent start may have just set a fresh track — keep that one.
+        if (
+            locked.zibal_track_id
+            and locked.zibal_expires_at is not None
+            and timezone.now() <= locked.zibal_expires_at
+            and locked.status == "awaiting_payment"
+        ):
+            track_id = int(locked.zibal_track_id)
+        else:
+            locked.zibal_track_id = track_id
+            locked.zibal_expires_at = expires
+            locked.payment_method = "zibal"
+            locked.status = "awaiting_payment"
+            locked.save(update_fields=[
+                "zibal_track_id", "zibal_expires_at", "payment_method", "status",
+            ])
     gateway = zibal_api.gateway_start_url(track_id)
     return {
         "url": checkout_url(pid),
         "gateway_url": gateway,
         "track_id": track_id,
         "req_id": pid,
+        "reused": False,
     }
 
 
@@ -506,6 +538,8 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
         extras.append(f"پیگیری: <code>{_html.escape(str(ref))}</code>")
     if method == "zibal":
         extras.append("پرداخت از درگاه بانکی")
+    elif method == "credit":
+        extras.append("پرداخت با اعتبار فروشگاه")
     return body + "\n" + " · ".join(extras)
 
 
@@ -524,7 +558,12 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
     """Ops / buy-channel status line after approve (escaped)."""
     import html as _html
 
-    method_label = "درگاه زیبال" if method == "zibal" else "کارت‌به‌کارت"
+    if method == "zibal":
+        method_label = "درگاه زیبال"
+    elif method == "credit":
+        method_label = "اعتبار فروشگاه"
+    else:
+        method_label = "کارت‌به‌کارت"
     lines = [
         f"🛍️ <b>خرید تأیید شد</b> — {method_label}",
         f"👤 کاربر: {buyer_label_html(res)}",
@@ -610,6 +649,106 @@ def announce_purchase_approved(
         log.exception("purchase approved outbox push failed req=%s", res.get("req_id"))
 
 
+def _apply_verified_credit(
+    *,
+    user_id: int,
+    paid_rial: int,
+    track_id: int,
+    req_id: int | None,
+    req: PurchaseRequest | None,
+    reason: str,
+) -> dict:
+    """Park a verified Zibal payment as store credit (toman)."""
+    from game import store_credit, zibal as zibal_api
+
+    amount_toman = zibal_api.rial_to_toman(paid_rial)
+    if amount_toman <= 0:
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "مبلغ پرداخت نامعتبر بود.",
+        }
+    try:
+        res = store_credit.credit_from_zibal(
+            user_id, amount_toman, track_id=track_id, req_id=req_id,
+        )
+    except GameError as exc:
+        log.exception("store credit failed track=%s: %s", track_id, exc)
+        return {
+            "ok": False, "status": "retry", "req": req, "retry": True,
+            "message": "چند لحظه بعد دوباره همین صفحه را باز کنید.",
+        }
+    bal = int(res.get("balance") or 0)
+    log.info(
+        "zibal → store credit reason=%s track=%s amount=%s balance=%s new=%s",
+        reason, track_id, amount_toman, bal, res.get("credited"),
+    )
+    return {
+        "ok": True,
+        "status": "credited",
+        "req": req,
+        "retry": False,
+        "amount_toman": amount_toman,
+        "balance": bal,
+        "message": (
+            f"پرداخت تأیید شد و {amount_toman:,} تومان به اعتبار فروشگاهت اضافه شد "
+            f"(موجودی اعتبار: {bal:,} تومان). "
+            "دفعهٔ بعد از صفحهٔ پرداخت می‌تونی با اعتبار خرید کنی."
+        ),
+    }
+
+
+def _credit_orphan_zibal(
+    *,
+    req: PurchaseRequest,
+    track_id: int,
+    order_id: str | None,
+    pid: int,
+) -> dict:
+    """Verify a paid track that doesn't match the stored one; credit the wallet."""
+    from game import zibal as zibal_api
+
+    # orderId (if present) must already have passed the GAME-/pid checks above.
+    try:
+        merchant = botconfig.get_zibal_merchant()
+        verified = zibal_api.verify_payment(merchant=merchant, track_id=int(track_id))
+    except GameError:
+        return {
+            "ok": False, "status": "retry", "req": req, "retry": True,
+            "message": "چند لحظه بعد دوباره همین صفحه را باز کنید.",
+        }
+    if not zibal_api.verify_ok(verified):
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شناسه پرداخت با سفارش هم‌خوانی ندارد.",
+        }
+    verified_order = str(verified.get("orderId") or "").strip()
+    expected_order = zibal_api.game_order_id(pid)
+    if verified_order and verified_order != expected_order:
+        log.error(
+            "zibal orphan orderId mismatch pid=%s track=%s got=%s",
+            pid, track_id, verified_order,
+        )
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شماره سفارش با پرداخت هم‌خوانی ندارد.",
+        }
+    if order_id is None and not verified_order:
+        # Refuse to credit without a proven GAME- order binding.
+        return {
+            "ok": False, "status": "mismatch", "req": req, "retry": False,
+            "message": "شناسه پرداخت با سفارش هم‌خوانی ندارد.",
+        }
+    paid_rial = int(verified.get("amount") or 0)
+    return _apply_verified_credit(
+        user_id=req.user_id,
+        paid_rial=paid_rial,
+        track_id=int(track_id),
+        req_id=req.id,
+        req=req,
+        reason="track_mismatch",
+    )
+
+
 def handle_zibal_callback(
     *,
     pid: int,
@@ -620,7 +759,7 @@ def handle_zibal_callback(
     """Process Zibal's browser redirect (via starsino relay). Idempotent.
 
     Returns a dict for the result page:
-      ok, status (approved/failed/mismatch/retry/expired), req, message, retry
+      ok, status (approved/failed/mismatch/retry/expired/credited), req, message, retry
     """
     from game import zibal as zibal_api
 
@@ -653,11 +792,20 @@ def handle_zibal_callback(
             "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
         }
 
-    if track_id is None or req.zibal_track_id is None or int(track_id) != int(req.zibal_track_id):
+    track_matches = (
+        track_id is not None
+        and req.zibal_track_id is not None
+        and int(track_id) == int(req.zibal_track_id)
+    )
+    if not track_matches:
         log.warning(
             "zibal track mismatch pid=%s got=%s expected=%s",
             pid, track_id, req.zibal_track_id,
         )
+        if int(success) == 1 and track_id is not None:
+            return _credit_orphan_zibal(
+                req=req, track_id=int(track_id), order_id=order_id, pid=pid,
+            )
         return {
             "ok": False, "status": "mismatch", "req": req, "retry": False,
             "message": "شناسه پرداخت با سفارش هم‌خوانی ندارد.",
@@ -726,10 +874,15 @@ def handle_zibal_callback(
             "zibal amount mismatch pid=%s paid=%s expected=%s",
             pid, paid_rial, expected_rial,
         )
-        return {
-            "ok": False, "status": "mismatch", "req": req, "retry": False,
-            "message": "مبلغ پرداخت با سفارش هم‌خوانی ندارد. با پشتیبانی تماس بگیر.",
-        }
+        # Money was taken — park it as store credit instead of silently losing it.
+        return _apply_verified_credit(
+            user_id=req.user_id,
+            paid_rial=paid_rial,
+            track_id=int(track_id),
+            req_id=req.id,
+            req=req,
+            reason="amount",
+        )
 
     expected_order = zibal_api.game_order_id(req.id)
     verified_order = str(verified.get("orderId") or "").strip()
@@ -888,6 +1041,29 @@ def approve(req_id: int) -> dict:
 
 
 @transaction.atomic
+def pay_with_store_credit(req_id: int, user_id: int | None = None) -> dict:
+    """Fulfill an open order by spending ``User.store_credit_toman`` (full price only)."""
+    from game import store_credit
+
+    qs = PurchaseRequest.objects.select_for_update().filter(id=req_id)
+    if user_id is not None:
+        qs = qs.filter(user_id=user_id)
+    req = qs.first()
+    if req is None:
+        raise GameError("این سفارش پیدا نشد.")
+    if req.status not in _OPEN_DRAFT:
+        raise GameError("این سفارش دیگه قابل پرداخت نیست.")
+    price = int(req.price_toman or 0)
+    if price <= 0:
+        raise GameError("مبلغ سفارش نامعتبر است.")
+    store_credit.spend_credit(req.user_id, price, req_id=req.id)
+    req.payment_method = "credit"
+    req.status = "pending"
+    req.save(update_fields=["payment_method", "status"])
+    return approve(req.id)
+
+
+@transaction.atomic
 def reject(req_id: int) -> dict:
     req = PurchaseRequest.objects.select_for_update().filter(id=req_id).first()
     if req is None:
@@ -1008,21 +1184,29 @@ def request_summary(req: PurchaseRequest) -> str:
     return " · ".join(parts) or "—"
 
 
-def payment_choice_html(req: PurchaseRequest) -> str:
-    """Order summary for the method-picker screen (gateway first, card second)."""
+def payment_choice_html(req: PurchaseRequest, *, store_credit: int = 0) -> str:
+    """Order summary for the method-picker screen (gateway first, card second).
+
+    ``store_credit`` is only shown when > 0 — keep it off the main menu.
+    """
     import html as _html
 
     summary = _html.escape(request_summary(req))
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
+    credit = max(0, int(store_credit or 0))
     lines = [
         "🧾 <b>پرداخت سفارش</b>",
         "",
         f"سفارش تو: {summary}",
         f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
-        "",
     ]
-    if zibal_on and card_on:
+    if credit > 0:
+        lines.append(f"🎫 اعتبار فروشگاه: <b>{credit:,} تومان</b>")
+    lines.append("")
+    if credit >= int(req.price_toman or 0) > 0:
+        lines.append("می‌تونی همین سفارش رو با اعتبار فروشگاه پرداخت کنی.")
+    elif zibal_on and card_on:
         lines.append(
             "با دکمهٔ درگاه مستقیم پرداخت کن — "
             "<b>درگاه آنلاین پیشنهادی و سریع‌تره</b> "

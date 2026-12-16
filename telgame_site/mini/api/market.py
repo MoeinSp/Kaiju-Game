@@ -27,7 +27,7 @@ def panel(request, user):
             "message": "کیمیاگری فعلاً خاموشه — به‌زودی با بالانس جدید برمی‌گرده.",
             "img": feature_img("blackmarket"),
             "unopened": _unopened(user),
-            "tickets": {3: 0, 6: 0, 10: 0},
+            "tickets": {2: 0, 4: 0, 6: 0},
             "caps": dict(alch.TICKET_CAP),
             "dna": int(user.dna_fragments or 0),
             "buffs": [],
@@ -36,11 +36,14 @@ def panel(request, user):
         "tickets": alch.ticket_balance(user),
         "caps": dict(alch.TICKET_CAP),
         "score_caps": {k: alch.TICKET_SCORE_CAP[k] for k in alch.TICKET_SIZES},
+        "labels": {k: alch.TICKET_LABEL[k] for k in alch.TICKET_SIZES},
+        "blurbs": {k: alch.TICKET_BLURB[k] for k in alch.TICKET_SIZES},
+        "dna_costs": {k: alch.dna_cost_for(k) for k in alch.TICKET_SIZES},
         "dna": int(user.dna_fragments or 0),
         "buffs": alchemy_buffs.snapshot(user),
         "img": feature_img("blackmarket"),
         "unopened": _unopened(user),
-        "note": "مزایده‌ی بازار سیاه موقتاً مخفی است.",
+        "note": "مُهرها از باکس ژنتیکی و امگا/جادویی. هزینهٔ اجرا دی‌ان‌ای است؛ باند فقط برچسب است.",
     }
 
 
@@ -83,24 +86,29 @@ def candidates(request, user):
 def preview(request, user, data):
     hall_gate(user, "blackmarket")
     alch.assert_alchemy_open()
-    size = need_int(data, "size", 3, 10)
+    size = need_int(data, "size", 2, 6)
     if size not in alch.TICKET_SIZES:
         from game.creature import GameError
-        raise GameError("نوع بلیط نامعتبره.")
+        raise GameError("نوع مُهر نامعتبره.")
     picks = data.get("picks") or []
     if not isinstance(picks, list):
         from game.creature import GameError
         raise GameError("انتخاب نامعتبر.")
     norm = [{"kind": p.get("kind"), "id": int(p.get("id") or 0)} for p in picks]
     prev = alch.preview(user, size, norm)
+    loot = prev.get("loot") or {}
     return {
         "size": prev["size"],
         "score": prev["score"],
         "score_cap": prev["score_cap"],
         "raw_total": prev["raw_total"],
+        "band": prev["band"],
+        "power": prev.get("power"),
+        "fill": prev.get("fill"),
+        "quality_bonus": prev.get("quality_bonus"),
         "dna_cost": prev["dna_cost"],
         "dna_have": prev["dna_have"],
-        "band": prev["band"],
+        "loot": loot,
         "inputs": [_input_dict(i) for i in prev["inputs"]],
     }
 
@@ -109,10 +117,10 @@ def preview(request, user, data):
 def perform(request, user, data):
     hall_gate(user, "blackmarket")
     alch.assert_alchemy_open()
-    size = need_int(data, "size", 3, 10)
+    size = need_int(data, "size", 2, 6)
     if size not in alch.TICKET_SIZES:
         from game.creature import GameError
-        raise GameError("نوع بلیط نامعتبره.")
+        raise GameError("نوع مُهر نامعتبره.")
     picks = data.get("picks") or []
     norm = [{"kind": p.get("kind"), "id": int(p.get("id") or 0)} for p in picks]
     result = alch.perform(user, size, norm)
@@ -120,10 +128,9 @@ def perform(request, user, data):
     return {
         "score": result["score"],
         "band": result["band"],
-        "dna_cost": result["dna_cost"],
+        "dna_cost": result.get("dna_cost", 0),
         "reward_text": clean(reward.get("text", "")),
         "tickets": result["tickets"],
-        "dna": int(user.dna_fragments or 0),
     }
 
 

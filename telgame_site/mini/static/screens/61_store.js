@@ -18,22 +18,30 @@
     window.open(url, "_blank");
   }
 
-  /* Pay sheet: gateway first (default), card-to-card second */
+  /* Pay sheet: gateway first (default), card-to-card second.
+     Store credit only appears when balance > 0 (and pay-with-credit when it covers price). */
   function paySheet(p, onCancel) {
-    if (!p || (!p.card && !p.zibal)) {
+    if (!p || (!p.card && !p.zibal && !p.can_pay_credit)) {
       K.toast((p && p.error) || "پرداخت آماده نیست — دوباره امتحان کن", "bad");
       return;
     }
     var methods = "";
+    if (p.can_pay_credit) {
+      methods += '<button class="btn primary block lg mt" data-credit>' + K.ic("gem") +
+        "پرداخت با اعتبار</button>" +
+        '<div class="sm muted" style="margin-top:6px;text-align:center">از اعتبار فروشگاهت کم می‌شه</div>';
+    }
     if (p.zibal) {
-      methods += '<button class="btn primary block lg mt" data-zibal>' + K.ic("gem") +
-        "درگاه بانکی آنلاین (پیشنهادی)</button>" +
+      methods += '<button class="btn ' + (p.can_pay_credit ? "ghost" : "primary") + ' block ' +
+        (p.can_pay_credit ? "mt" : "lg mt") + '" data-zibal>' + K.ic("gem") +
+        "درگاه بانکی آنلاین" + (p.can_pay_credit ? "" : " (پیشنهادی)") + "</button>" +
         '<div class="sm muted" style="margin-top:6px;text-align:center">همه‌ی کارت‌های شتاب · شارژ خودکار بعد از پرداخت</div>';
     }
     if (p.card) {
-      methods += '<button class="btn ' + (p.zibal ? "ghost" : "primary") + ' block ' + (p.zibal ? "mt" : "lg mt") +
+      methods += '<button class="btn ' + ((p.zibal || p.can_pay_credit) ? "ghost" : "primary") + ' block ' +
+        ((p.zibal || p.can_pay_credit) ? "mt" : "lg mt") +
         '" data-showcard>' + K.ic("doc") + "کارت‌به‌کارت</button>";
-      methods += '<div class="st-cardbox" data-cardbox' + (p.zibal ? " hidden" : "") + ' style="margin-top:12px">' +
+      methods += '<div class="st-cardbox" data-cardbox' + ((p.zibal || p.can_pay_credit) ? " hidden" : "") + ' style="margin-top:12px">' +
         '<div class="st-step"><span class="st-no">۱</span><div class="grow">مبلغ رو به این کارت واریز کن:' +
         '<button class="st-card" data-copy="' + K.esc(p.card) + '"><span class="num">' + K.esc(p.card) +
         '</span><span class="st-copy">' + K.ic("doc") + "کپی</span></button>" +
@@ -45,10 +53,14 @@
         (p.bot ? '<button class="btn primary block mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
         "</div>";
     }
+    var creditLine = (p.store_credit > 0)
+      ? '<div class="sm muted" style="margin-top:8px;text-align:center">اعتبار فروشگاه: <b>' + toman(p.store_credit) + "</b></div>"
+      : "";
     var box = K.sheet('<div class="grab"></div><div class="pad st-pay">' +
       '<div class="ttl" style="font-size:20px">پرداخت سفارش</div>' +
       '<div class="panel pad st-order"><span class="muted sm">سفارش تو</span><b>' + K.esc(p.summary) +
       '</b><span class="st-sum">' + toman(p.price) + "</span></div>" +
+      creditLine +
       '<div class="sm muted" style="margin:10px 0 4px">روش پرداخت رو انتخاب کن:</div>' +
       methods +
       '<button class="btn ghost block mt t-bad" data-cancel>' + K.ic("close") + "لغو سفارش</button></div>");
@@ -62,6 +74,19 @@
       if (ev.target.closest("[data-showcard]")) {
         var cardbox = box.querySelector("[data-cardbox]");
         if (cardbox) cardbox.hidden = !cardbox.hidden;
+        return;
+      }
+      if (ev.target.closest("[data-credit]")) {
+        var cr = ev.target.closest("[data-credit]");
+        if (cr.disabled) return;
+        cr.disabled = true;
+        K.api.post("shop/paid/credit/", { id: p.id }, box).then(function (r) {
+          cr.disabled = false;
+          if (!r || !r.ok) { K.toast("پرداخت با اعتبار نشد", "bad"); return; }
+          K.closeSheet();
+          K.toast("با اعتبار پرداخت شد", "ok");
+          if (onCancel) onCancel();
+        }, function () { cr.disabled = false; });
         return;
       }
       if (ev.target.closest("[data-zibal]")) {

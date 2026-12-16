@@ -150,6 +150,12 @@ def zibal_result(request: HttpRequest, pid: int) -> HttpResponse:
             "پرداخت انجام نشد یا توسط شما لغو شد. "
             "اگر مبلغ از حسابتان کسر شده، تا ۷۲ ساعت آینده به حسابتان برمی‌گردد."
         )
+    elif status_q == "credited":
+        ok, retry, status = True, False, "credited"
+        message = (
+            "پرداخت تأیید شد و مبلغ به اعتبار فروشگاهت اضافه شد. "
+            "دفعهٔ بعد از صفحهٔ پرداخت می‌تونی با اعتبار خرید کنی."
+        )
     elif status_q == "mismatch":
         ok, retry, status = False, False, "mismatch"
         message = "پرداخت با سفارش هم‌خوانی ندارد. با پشتیبانی تماس بگیر."
