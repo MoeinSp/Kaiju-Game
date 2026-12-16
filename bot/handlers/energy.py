@@ -147,7 +147,8 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 int(quote.get("escalate_mult") or 1),
             )
         )
-        hint = (quote.get("escalate_hint") or "").strip()
+        # Escalate hint only in private / confirm — group cards are visible to everyone.
+        hint = (quote.get("escalate_hint") or "").strip() if not is_group else ""
 
         if info["is_active"]:
             caption = (

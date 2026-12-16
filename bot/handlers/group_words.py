@@ -609,18 +609,26 @@ def _hunt_card(
         "needed": max(0, max_energy - int(energy)),
         "max_energy": max_energy,
         "cost": 0,
+        "base_cost": 0,
         "gold": False,
         "half_amount": 0,
         "half_cost": 0,
+        "base_half_cost": 0,
         "escalate_mult": 1,
         "escalate_hint": "",
     }
-    cost = int(quote.get("cost") or 0)
+    # Group cards are public: show the *base* diamond price on buttons so other
+    # players don't think *their* cost jumped. Real escalated price is on `enr:ask`.
+    display_quote = dict(quote)
+    display_quote["cost"] = int(quote.get("base_cost") or quote.get("cost") or 0)
+    display_quote["half_cost"] = int(quote.get("base_half_cost") or quote.get("half_cost") or 0)
+    cost = display_quote["cost"]
     div = "━━━━━━━━━━━━━━━━━━━━"
 
     if energy <= 0:
         sub_info = sub_info or {}
-        hint = (quote.get("escalate_hint") or "").strip()
+        # No escalate_hint here — this card is public in the group; hint belongs on
+        # the owner-only confirm step (`enr:ask`).
         rows = []
         if sub_info.get("is_active"):
             sub_name = sub_info.get("tier_name", "اشتراک ویژه")
@@ -632,9 +640,7 @@ def _hunt_card(
                 f"⏳ زمان باقی‌مانده: <code>{days_left}</code> روز و <code>{hours_left}</code> ساعت\n\n"
                 f"<blockquote>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</blockquote>"
             )
-            if hint:
-                status_text += f"\n\n<blockquote>{hint}</blockquote>"
-            rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
+            rows.extend(charge_button_rows(user.id, display_quote, origin="ghunt", full_cost=cost))
         else:
             status_text = (
                 f"<blockquote>"
@@ -646,9 +652,7 @@ def _hunt_card(
                 f"💰 قیمت: ۱۰۰ هزار تومان"
                 f"</blockquote>"
             )
-            if hint:
-                status_text += f"\n\n<blockquote>{hint}</blockquote>"
-            rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
+            rows.extend(charge_button_rows(user.id, display_quote, origin="ghunt", full_cost=cost))
 
         full_text = (
             f"{get_emoji('energy')} <b>انرژی شما تمام شده است!</b> (<code>{energy}</code>/<code>{max_energy}</code>)\n\n"
@@ -2708,18 +2712,18 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         card = payload.get("card") or {}
         quote = card.get("quote") or {
             "needed": 1, "max_energy": constants.MAX_ENERGY, "cost": 0,
-            "gold": False, "half_amount": 0, "half_cost": 0,
-            "escalate_mult": 1, "escalate_hint": "",
+            "base_cost": 0, "gold": False, "half_amount": 0, "half_cost": 0,
+            "base_half_cost": 0, "escalate_mult": 1, "escalate_hint": "",
         }
-        cost = int(quote.get("cost") or 0)
-        hint = (quote.get("escalate_hint") or "").strip()
-        note = _action_note(payload).rstrip()
-        if hint:
-            note += f"\n\n<blockquote>{hint}</blockquote>"
-        kb_rows = charge_button_rows(int(owner_id), quote, origin="ghunt", full_cost=cost)
+        # Public message: base price on buttons; confirm step charges the real escalate.
+        display_quote = dict(quote)
+        display_quote["cost"] = int(quote.get("base_cost") or quote.get("cost") or 0)
+        display_quote["half_cost"] = int(quote.get("base_half_cost") or quote.get("half_cost") or 0)
+        cost = display_quote["cost"]
+        kb_rows = charge_button_rows(int(owner_id), display_quote, origin="ghunt", full_cost=cost)
         await safe_edit_message_text(
             query,
-            note,
+            _action_note(payload).rstrip(),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(kb_rows),
         )

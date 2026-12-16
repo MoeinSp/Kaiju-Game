@@ -55,20 +55,29 @@ def refill_cost_for_amount(needed: int) -> int:
     return constants.ENERGY_REFILL_COST_MID
 
 
+# Dedicated daily counter for progressive diamond pricing — NOT `energy_refill`.
+# `energy_refill` has been logged for anti-cheat reports for a long time; reusing it
+# made anyone who had already topped up today jump to ×2^N the moment escalate shipped.
+REFILL_ESCALATE_ACTION = "enr_escalate"
+# Soft ceiling so a long grind can't demand millions of diamonds (1 → 2 → … → 16).
+REFILL_ESCALATE_MAX_MULT = 16
+
+
 def energy_refills_today(user: User) -> int:
-    """How many diamond energy refills (full or half) this player already did today."""
+    """How many diamond energy refills this player already did today (pricing counter)."""
     from bio_lab.models import DailyActionLog
     from game.daily import today_str
 
     row = DailyActionLog.objects.filter(
-        user_id=user.id, action="energy_refill", day=today_str(),
+        user_id=user.id, action=REFILL_ESCALATE_ACTION, day=today_str(),
     ).only("count").first()
     return max(0, int(row.count)) if row is not None else 0
 
 
 def refill_escalate_mult(user: User) -> int:
-    """Each successful refill today doubles the next quote: 1, 2, 4, 8, …"""
-    return 1 << energy_refills_today(user)
+    """Each successful refill today doubles the next quote for THIS user: 1, 2, 4, … capped."""
+    n = energy_refills_today(user)
+    return min(REFILL_ESCALATE_MAX_MULT, 1 << min(n, 10))
 
 
 def apply_refill_escalate(base_cost: int, mult: int) -> int:
@@ -78,12 +87,13 @@ def apply_refill_escalate(base_cost: int, mult: int) -> int:
 def refill_escalate_hint(mult: int) -> str:
     """Empty on the first buy of the day; explanation only once the price has doubled.
 
-    Plain text (no HTML) — bot/mini wrap it themselves.
+    Plain text (no HTML) — bot/mini wrap it themselves. Keep this off group-public
+    cards so other players don't think *their* price moved.
     """
     if int(mult) <= 1:
         return ""
     return (
-        f"هر بار شارژ با الماس تو امروز، هزینه دوبرابر می‌شه "
+        f"هزینه شارژ الماس فقط برای خودت هر بار تو امروز دوبرابر می‌شه "
         f"(الان ×{int(mult)} نسبت به بار اول)."
     )
 
@@ -222,7 +232,8 @@ def refill_energy(user: User, *, half: bool = False) -> dict:
         user.save(update_fields=["diamonds", "energy", "energy_updated_at"])
         from game.daily import record_action
 
-        record_action(user, "energy_refill")   # read by game/report.find_suspicious_activity
+        record_action(user, "energy_refill")   # anti-cheat / report metric (legacy key)
+        record_action(user, REFILL_ESCALATE_ACTION)  # per-player progressive price counter
     return {
         "cost": cost,
         "base_cost": base,
