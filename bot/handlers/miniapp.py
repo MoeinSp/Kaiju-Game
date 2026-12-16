@@ -29,7 +29,15 @@ def base_url() -> str:
     path = Path(__file__).resolve().parents[2] / ".mini_app_url"
     if path.is_file():
         local = path.read_text(encoding="utf-8").strip()
-    for candidate in (os.environ.get("MINI_APP_URL", ""), local, WEBHOOK_URL, ADMIN_PANEL_URL):
+    # Prefer PUBLIC_BASE_URL (kaijulegend.ir) over WEBHOOK_URL (may stay on the
+    # legacy hero host) so Mini App / web_app buttons follow the public domain.
+    for candidate in (
+        os.environ.get("MINI_APP_URL", ""),
+        local,
+        os.environ.get("PUBLIC_BASE_URL", ""),
+        WEBHOOK_URL,
+        ADMIN_PANEL_URL,
+    ):
         parts = urlsplit((candidate or "").strip())
         if parts.scheme == "https" and parts.netloc:
             return f"https://{parts.netloc}"
