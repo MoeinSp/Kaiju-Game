@@ -55,6 +55,9 @@ services:
       BOT_TOKEN: ${BOT_TOKEN}
       OWNER_TELEGRAM_ID: ${OWNER_TELEGRAM_ID}
       ADMIN_PANEL_URL: ${ADMIN_PANEL_URL:-http://127.0.0.1:8000/panel/}
+      # Public HTTPS origin for Mini App / pay result pages (may differ from WEBHOOK_URL).
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      MINI_APP_URL: ${MINI_APP_URL:-}
       BOT_USERNAME: ${BOT_USERNAME:-}
       GAME_TIMEZONE: ${GAME_TIMEZONE:-Asia/Tehran}
       AD_API_KEY: ${AD_API_KEY:-}
@@ -64,6 +67,19 @@ services:
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
       WEBHOOK_PORT: "8443"
+      # Enamad / public landing identity (sitepages)
+      SITE_DOMAIN: ${SITE_DOMAIN:-}
+      SITE_BRAND: ${SITE_BRAND:-}
+      SITE_OWNER_NAME: ${SITE_OWNER_NAME:-}
+      SITE_OWNER_TYPE: ${SITE_OWNER_TYPE:-}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+      SITE_POSTAL_CODE: ${SITE_POSTAL_CODE:-}
+      SITE_PHONE: ${SITE_PHONE:-}
+      SITE_MOBILE: ${SITE_MOBILE:-}
+      SITE_EMAIL: ${SITE_EMAIL:-}
+      SITE_SUPPORT_HOURS: ${SITE_SUPPORT_HOURS:-}
+      ZIBAL_MERCHANT: ${ZIBAL_MERCHANT:-}
+      ZIBAL_RELAY_URL: ${ZIBAL_RELAY_URL:-}
     volumes:
       - backups:/app/backups
     ports:
