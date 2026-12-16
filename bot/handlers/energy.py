@@ -286,24 +286,18 @@ async def energy_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             pass
 
     is_private = update.effective_chat is not None and update.effective_chat.type == "private"
+    keyboard = None
     if is_private:
         from bot.buttons import back_btn
         keyboard = InlineKeyboardMarkup([[
             back_btn("menu:me", "بازگشت به بازی"),
-        ]])
-    else:
-        from bot.buttons import BACK, btn
-        from config import BOT_USERNAME
-
-        keyboard = InlineKeyboardMarkup([[
-            btn("ادامه در پیوی", emoji_key="btn_back", style=BACK, url=f"https://t.me/{BOT_USERNAME}?start=play"),
         ]])
     label = "نصف شارژ شد" if half else "پر شد"
     await safe_edit_message_text(
         query,
         f"⚡ <b>انرژی {label}!</b> الان {result['energy']}/{max_en} داری "
         f"(+{result.get('filled', result['needed'])} · <b>{result['cost']}</b> الماس).\n"
-        f"<i>برگرد و کارتو ادامه بده 👇</i>",
+        f"<i>برگرد و کارتو ادامه بده.</i>",
         parse_mode="HTML",
         reply_markup=keyboard,
     )

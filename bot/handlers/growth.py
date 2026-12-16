@@ -186,13 +186,11 @@ def _ally_war_sync(chat, tg, start: bool):
     alliance's home group it shows that alliance's one-day war, and the leader or deputy
     starts one with «چالش گروه». Returns (text, keyboard, started) where started is
     (foe_home_group_id, announcement) when a war was just started."""
-    from config import BOT_USERNAME
     from game import alliance as A
 
     group = get_or_create_group(chat)
     al = group_growth.home_alliance(group.id)
-    open_btn = InlineKeyboardMarkup([[InlineKeyboardButton(
-        "⚔️ شرکت در جنگ (پیوی)", url=f"https://t.me/{BOT_USERNAME}?start=allywar")]])
+    open_btn = None
     if al is None:
         return ("⚔️ این گروه پایگاه هیچ اتحادی نیست.\n"
                 "<i>جنگ‌ها بین اتحادهاست: هر عضو یه اتحاد با «ثبت پایگاه» اینجا رو گروه اتحادش می‌کنه.</i>",

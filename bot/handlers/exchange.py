@@ -18,9 +18,8 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
-from bot.buttons import BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn
+from bot.buttons import BUILD, CONFIRM, DANGER, NAV, SHOP, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
-from config import BOT_USERNAME
 from game import exchange
 from game.creature import GameError
 from game.emoji import get_emoji
@@ -44,7 +43,7 @@ def _guard_owner(update: Update, oid) -> bool:
 
 def _leave_row(in_group: bool):
     if in_group:
-        return [btn("برو به پیوی ربات", emoji_key="btn_lab", style=PRIMARY, url=f"https://t.me/{BOT_USERNAME}?start=group")]
+        return None
     return [back_btn("menu:hub_base", "بازگشت به پایگاه")]
 
 
@@ -65,8 +64,10 @@ def _home_render(oid: int, coins: int, dna: int, in_group: bool) -> tuple[str, I
         [btn("همهٔ دی‌ان‌ای به طلا", emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:all:buy_gold:{oid}")],
         [btn("تجهیزات ← بلیط", emoji_key="btn_ticket_exchange", style=NAV,
              callback_data=f"exch:tickets:{oid}")],
-        _leave_row(in_group),
     ]
+    leave = _leave_row(in_group)
+    if leave:
+        rows.append(leave)
     return text, InlineKeyboardMarkup(rows)
 
 

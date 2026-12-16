@@ -31,10 +31,6 @@ from game.energy import sync_energy
 from game.equipment import bonus_text, get_equipped_items, slot_loadout
 from game.lab import lab_bar, lab_progress
 
-def _pm_button(label: str = "ورود به بازی (پیوی)", emoji_key: str = "btn_creature", start_param: str = "group"):
-    return btn(label, emoji_key=emoji_key, style=PRIMARY, url=f"https://t.me/{BOT_USERNAME}?start={start_param}")
-
-
 # help-card chips → a themeable button-emoji key (the guide's own emoji keys live in a
 # different namespace from the button registry, so they're mapped explicitly here).
 _TOPIC_BTN = {
@@ -69,7 +65,7 @@ def _scoped_pg(action: str, user_id: int, page: int) -> str:
 
 
 def group_footer_keyboard(
-    user_id: int, *, skip: str | None = None, pm: bool = True,
+    user_id: int, *, skip: str | None = None,
 ) -> InlineKeyboardMarkup:
     """The standard coloured keyboard hung under every group reply.
 
@@ -78,7 +74,8 @@ def group_footer_keyboard(
     are safe to run straight from a button in a shared chat: read-only cards plus
     the reward, all scoped to the presser. Anything that spends energy or picks a
     target still needs the word (or the DM), because a mis-tap in a group is
-    public and irreversible.
+    public and irreversible. No deep-link «برو پیوی» buttons — those cluttered
+    every card and the words already teach players where the DM work lives.
     """
     row1 = [
         btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user_id)),
@@ -93,8 +90,6 @@ def group_footer_keyboard(
         [b for b in row2 if skip is None or not (b.callback_data or "").startswith(f"grp:{skip}:")],
     ]
     rows = [r for r in rows if r]
-    if pm:
-        rows.append([_pm_button()])
     return InlineKeyboardMarkup(rows)
 
 
@@ -150,7 +145,6 @@ def _equipment_card(user, creature, slots) -> tuple[str, InlineKeyboardMarkup]:
             btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user.id)),
             btn("کلکسیون", emoji_key="btn_collection", style=NAV, callback_data=_scoped("collection", user.id)),
         ],
-        [_pm_button("مدیریت در پیوی", emoji_key="btn_inventory", start_param="inventory")],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -254,7 +248,6 @@ def _profile_card(user, creature_count, energy) -> tuple[str, InlineKeyboardMark
             btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user.id)),
             btn("کلکسیون", emoji_key="btn_collection", style=NAV, callback_data=_scoped("collection", user.id)),
         ],
-        [_pm_button()],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -293,9 +286,6 @@ def _help_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
         for key, (emoji_key, title, _blurb, _rows) in keywords.HELP_TOPICS.items()
     ]
     keyboard += [topic_buttons[i : i + 2] for i in range(0, len(topic_buttons), 2)]
-    # «آموزش»: the step-by-step tour in the Mini App (via the private chat — no web_app in groups)
-    keyboard.append([_pm_button("آموزش قدم‌به‌قدم", emoji_key="btn_help", start_param="tour")])
-    keyboard.append([_pm_button()])
     return "\n".join(lines), InlineKeyboardMarkup(keyboard)
 
 
@@ -447,7 +437,6 @@ def _cmds_cat_card(cat_key: str, user_id: int) -> tuple[str, InlineKeyboardMarku
             lines.append(f"• <code>{word}</code> — {desc}")
     rows = [
         [btn("دسته‌ها", emoji_key="btn_back", style=BACK, callback_data=f"grph:cmds:{user_id}")],
-        [_pm_button()],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -455,7 +444,6 @@ def _cmds_cat_card(cat_key: str, user_id: int) -> tuple[str, InlineKeyboardMarku
 def _help_back_rows(user_id: int):
     return [
         [btn("راهنمای اصلی", emoji_key="btn_back", style=BACK, callback_data=f"grph:__menu__:{user_id}")],
-        [_pm_button()],
     ]
 
 
@@ -571,7 +559,6 @@ def _upgrade_card(user, creature, energy, step: int = 1, max_energy: int | None 
         step_row,
         *part_upgrade_rows(creature, step, lambda part: _act(f"up_{part}", user.id, str(step))),
         [btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user.id))],
-        [_pm_button("ترکیب و ارتقا (پیوی)")],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -611,9 +598,7 @@ def _feedcap_group_card(user, creature, caps: dict, maxed: bool) -> tuple[str, I
 
 
 def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
-    from bot.buttons import SHOP, btn
     from bot.handlers.energy import charge_button_rows
-    from config import BOT_USERNAME
     from game.energy import get_max_energy, refill_cost_for_amount, refill_quote
     from game.subscription import get_subscription_info
 
@@ -649,14 +634,6 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                 f"</blockquote>"
             )
             rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
-            rows.append([
-                btn(
-                    "اشتراک نقره‌ای",
-                    emoji_key="btn_sub_silver",
-                    style=SHOP,
-                    url=f"https://t.me/{BOT_USERNAME}?start=sub_silver",
-                )
-            ])
 
         full_text = (
             f"{get_emoji('energy')} <b>انرژی شما تمام شده است!</b> (<code>{energy}</code>/<code>{max_energy}</code>)\n\n"
@@ -763,7 +740,6 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
             btn("حمله", emoji_key="btn_attack", style=BATTLE, callback_data=_act("arena_go", user.id)),
             btn("حریف بعدی", emoji_key="btn_recheck", style=NAV, callback_data=_act("arena_find", user.id)),
         ],
-        [_pm_button()],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -813,7 +789,6 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
         [
             btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
         ],
-        [_pm_button()],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -1024,7 +999,6 @@ def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
         "💰 طلا، 🧬 دی‌ان‌ای، 💎 الماس، 🧪 غذای هیولا، ⏱ کارت سرعت یا 🐾 هیولای جدید!</blockquote>"
     )
     rows = [[btn("گردونه شانس", emoji_key="btn_wheel", style=SHOP, callback_data=_act("wheel_spin", user.id))]]
-    rows.append([_pm_button()])
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -1048,7 +1022,6 @@ def _casino_card(user) -> tuple[str, InlineKeyboardMarkup]:
         else:
             cost = f"{t['cost']} " + ("الماس" if t["currency"] == "diamonds" else "طلا")
         rows.append([btn(f"{t['label']} ({cost})", emoji_key="btn_casino", style=SHOP, callback_data=_act("casino_pick", user.id, t["key"]))])
-    rows.append([_pm_button("کازینو در پیوی", emoji_key="btn_casino")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -1107,7 +1080,7 @@ def _casino_result(owner_id: int, tier: str, prize: dict, coins: int, diamonds: 
     return text, InlineKeyboardMarkup(rows)
 
 
-def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup]:
+def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup | None]:
     div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [f"{get_emoji('lab')} <b>ترکیب هیولا</b>"]
     if not built:
@@ -1124,7 +1097,7 @@ def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup]:
             "\n<blockquote>الان جفت آماده‌ای نداری. برای ترکیب به <b>دو هیولای هم‌نام، "
             "هم‌نایابی و هم‌ستاره</b> نیاز داری.</blockquote>"
         )
-    return "\n".join(lines), InlineKeyboardMarkup([[_pm_button("انجام ترکیب (پیوی)")]])
+    return "\n".join(lines), None
 
 
 def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> tuple[str, InlineKeyboardMarkup | None]:
@@ -1136,7 +1109,6 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
     if not enabled:
         lines.append("<b>فعلاً خاموشه.</b>")
         lines.append("<i>تا بالانس امتیاز و جوایز قفل بشه آیین قربانی باز نیست.</i>")
-        # No keyboard in groups when offline — nothing to go «back» to.
         return "\n".join(lines), None
     lines.append(
         "هیولا و تجهیز آزاد رو قربانی کن؛ <b>هر ذره امتیاز</b> طلا/دی‌ان‌ای رو جابه‌جا می‌کنه."
@@ -1160,9 +1132,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
         "<blockquote>آیین قربانی توی پیویه — اینجا فقط موجودی مُهر و بوست‌هات. "
         "باند فقط برچسبه؛ جایزه روی امتیاز اسکیل می‌شه.</blockquote>"
     )
-    return "\n".join(lines), InlineKeyboardMarkup([
-        [_pm_button("آیین کیمیاگری (پیوی)", emoji_key="btn_alchemy", start_param="alchemy")],
-    ])
+    return "\n".join(lines), None
 
 
 def _alchemy_sync(tg_user):
@@ -1260,7 +1230,6 @@ def _start_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
     lines.append(f"<i>برای دیدن همه‌ی کارها «{keywords.word_for('help')}» رو بفرست.</i>")
     rows = [
         [btn("راهنمای کامل", emoji_key="btn_report", style=NAV, callback_data=_scoped("help", user_id))],
-        [_pm_button("شروع در پیوی")],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -1524,8 +1493,7 @@ def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboard
 
 
 def _leaderboard_card(user, ranked, powers) -> tuple[str, InlineKeyboardMarkup]:
-    # No «ورود به پیوی» on the table — the ranking is the whole point of the card.
-    footer = group_footer_keyboard(user.id, skip="leaderboard", pm=False)
+    footer = group_footer_keyboard(user.id, skip="leaderboard")
     if not ranked:
         return "هنوز هیچ موجودی توی این گروه ثبت نشده.", footer
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
@@ -2147,8 +2115,7 @@ async def group_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             "برای دیدن همه‌ی کلمه‌ها «راهنما» رو بفرست.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(
-                [[btn("دستورات گروه", emoji_key="btn_report", style=PRIMARY, callback_data=_scoped("help", update.effective_user.id))],
-                 [_pm_button()]]
+                [[btn("دستورات گروه", emoji_key="btn_report", style=PRIMARY, callback_data=_scoped("help", update.effective_user.id))]]
             ),
         )
         return
@@ -2708,11 +2675,8 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         return
     if action == "autohunt":
         # a whole-energy batch — the player spent all energy; attach quick refill / subscription options
-        from bot.buttons import SHOP, btn
         from bot.handlers.energy import charge_button_rows
-        from config import BOT_USERNAME
         from game.energy import refill_cost_for_amount, refill_quote
-        from game.subscription import get_subscription_info
 
         u_obj = payload.get("user")
         if u_obj is None:
@@ -2720,14 +2684,9 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             from bio_lab.repository import get_or_create_user
 
             u_obj = (await run_db(get_or_create_user, update.effective_user))[0]
-        sub_info = get_subscription_info(u_obj)
         quote = refill_quote(u_obj)
         cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
         kb_rows = charge_button_rows(int(owner_id), quote, origin="ghunt", full_cost=cost)
-        if not sub_info["is_active"]:
-            kb_rows.append([
-                btn("اشتراک نقره‌ای", emoji_key="btn_sub_silver", style=SHOP, url=f"https://t.me/{BOT_USERNAME}?start=sub_silver"),
-            ])
         await safe_edit_message_text(
             query,
             _action_note(payload).rstrip(),
