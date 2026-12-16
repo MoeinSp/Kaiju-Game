@@ -1,0 +1,24 @@
+{% extends "sitepages/base.html" %}
+{% block title %}درباره ما | {{ site.brand }}{% endblock %}
+{% block content %}
+<section class="block" style="border:0">
+  <div class="wrap prose">
+    <h1>درباره ما</h1>
+    <p>{{ site.activity }}</p>
+    <h2>صاحب امتیاز</h2>
+    <p class="meta">
+      <strong>نام:</strong> {{ site.owner_name }}<br>
+      <strong>نوع شخصیت:</strong> {{ site.owner_type }}<br>
+      <strong>نام تجاری:</strong> {{ site.brand }}<br>
+      <strong>دامنه:</strong> {{ site.domain }}
+    </p>
+    <h2>حوزه فعالیت</h2>
+    <ul>
+      <li>ارائه بازی و سرگرمی تعاملی روی پیام‌رسان تلگرام</li>
+      <li>فروش اعتبار دیجیتال، الماس و بسته‌های درون‌برنامه‌ای</li>
+      <li>ارائه اشتراک‌های مدت‌دار با مزایای مشخص داخل بازی</li>
+    </ul>
+    <p class="note">اطلاعات این صفحه با مشخصات ثبت‌شده در سامانه اینماد و مدارک هویتی متقاضی هم‌خوان است.</p>
+  </div>
+</section>
+{% endblock %}

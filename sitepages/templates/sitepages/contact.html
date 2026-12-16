@@ -1,0 +1,36 @@
+{% extends "sitepages/base.html" %}
+{% block title %}تماس با ما | {{ site.brand }}{% endblock %}
+{% block content %}
+<section class="block" style="border:0">
+  <div class="wrap">
+    <h1>تماس با ما</h1>
+    <div class="grid" style="margin-top:1rem">
+      <div class="card">
+        <h3>اطلاعات تماس</h3>
+        <p class="meta" style="margin-top:.6rem">
+          <strong>آدرس پستی:</strong><br>{{ site.address }}<br><br>
+          {% if site.postal_code %}<strong>کد پستی:</strong> {{ site.postal_code }}<br>{% endif %}
+          {% if site.phone %}<strong>تلفن ثابت:</strong> {{ site.phone }}<br>{% endif %}
+          {% if site.mobile %}<strong>موبایل:</strong> {{ site.mobile }}<br>{% endif %}
+          <strong>ایمیل:</strong> <a href="mailto:{{ site.email }}">{{ site.email }}</a><br>
+          <strong>ساعات پاسخگویی:</strong> {{ site.support_hours }}<br>
+          <strong>ربات تلگرام:</strong> <a href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">@{{ site.bot_username }}</a>
+        </p>
+        <p class="note">آدرس و تلفن ثابت باید عیناً مطابق اطلاعات ثبت‌شده در اینماد باشد.</p>
+      </div>
+      <div class="card">
+        <h3>ارسال پیام</h3>
+        <form class="stack" method="post" action="{% url 'sitepages:contact' %}" style="margin-top:.8rem">
+          {% csrf_token %}
+          {% for field in form %}
+            <label>{{ field.label }}{{ field }}{% if field.errors %}<span style="color:var(--danger)">{{ field.errors|striptags }}</span>{% endif %}</label>
+          {% empty %}
+            <p class="meta">فرم در دسترس نیست.</p>
+          {% endfor %}
+          <button class="btn primary" type="submit">ارسال</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

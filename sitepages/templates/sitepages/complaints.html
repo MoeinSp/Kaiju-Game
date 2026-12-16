@@ -1,0 +1,21 @@
+{% extends "sitepages/base.html" %}
+{% block title %}ثبت شکایت | {{ site.brand }}{% endblock %}
+{% block content %}
+<section class="block" style="border:0">
+  <div class="wrap">
+    <h1>ثبت شکایت</h1>
+    <p class="meta">شکایات مربوط به خرید، واریز اعتبار، کیفیت سرویس یا پشتیبانی را از این فرم ارسال کنید. پیگیری حداکثر تا ۷۲ ساعت کاری انجام می‌شود.</p>
+    <div class="card" style="margin-top:1.25rem;max-width:36rem">
+      <form class="stack" method="post" action="{% url 'sitepages:complaints' %}">
+        {% csrf_token %}
+        {% for field in form %}
+          <label>{{ field.label }}{{ field }}{% if field.errors %}<span style="color:var(--danger)">{{ field.errors|striptags }}</span>{% endif %}</label>
+        {% endfor %}
+        <button class="btn primary" type="submit">ثبت شکایت</button>
+      </form>
+    </div>
+    <p class="note" style="margin-top:1rem">علاوه بر فرم، می‌توانید به <a href="mailto:{{ site.email }}">{{ site.email }}</a>
+      {% if site.phone %} یا تلفن {{ site.phone }}{% endif %} مراجعه کنید.</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "sitepages/base.html" %}
+{% block title %}{{ site.brand }} | بازی هیولا در تلگرام{% endblock %}
+{% block content %}
+<div class="wrap hero">
+  <h1>{{ site.brand }}</h1>
+  <p class="lead">{{ site.tagline }}</p>
+  <p class="lead">خدمات دیجیتال سرگرمی و خرید درون‌برنامه‌ای (الماس، بسته و اشتراک) با پرداخت آنلاین امن.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">ورود به ربات تلگرام</a>
+    <a class="btn ghost" href="{% url 'sitepages:pricing' %}">مشاهده تعرفه‌ها</a>
+    <a class="btn ghost" href="{% url 'sitepages:about' %}">درباره ما</a>
+  </div>
+</div>
+
+<section class="block">
+  <div class="wrap">
+    <h2>چه چیزی ارائه می‌دهیم؟</h2>
+    <div class="grid">
+      <div class="card"><h3>بازی تلگرامی</h3><p>رشد هیولا، نبرد، اتحاد و پیشرفت آزمایشگاه داخل تلگرام.</p></div>
+      <div class="card"><h3>خرید درون‌برنامه‌ای</h3><p>الماس، بسته و اشتراک با قیمت شفاف و پرداخت آنلاین.</p></div>
+      <div class="card"><h3>پشتیبانی</h3><p>ثبت پیام و شکایت از طریق سایت؛ پیگیری در ساعات اعلام‌شده.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="block">
+  <div class="wrap">
+    <h2>نمونه تعرفه‌ها</h2>
+    <div class="grid">
+      {% for p in packs %}
+      <div class="card">
+        <h3>{{ p.title }}</h3>
+        <p>{{ p.desc }}</p>
+        <div class="price">{{ p.price }} {{ p.unit }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="note" style="margin-top:1.2rem">خرید نهایی داخل ربات / مینی‌اپ انجام می‌شود. جزئیات کامل در صفحه <a href="{% url 'sitepages:pricing' %}">تعرفه و خرید</a>.</p>
+  </div>
+</section>
+{% endblock %}

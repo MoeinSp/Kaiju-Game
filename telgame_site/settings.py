@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "bio_lab",
     "panel",
+    "sitepages",
 ]
 
 MIDDLEWARE = [

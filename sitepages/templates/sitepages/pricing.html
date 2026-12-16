@@ -1,0 +1,31 @@
+{% extends "sitepages/base.html" %}
+{% block title %}تعرفه و خرید | {{ site.brand }}{% endblock %}
+{% block content %}
+<section class="block" style="border:0">
+  <div class="wrap">
+    <h1>تعرفه و خرید آنلاین</h1>
+    <p class="lead meta">قیمت‌ها به تومان و مربوط به خدمات دیجیتال داخل بازی است. پس از پرداخت، اعتبار به‌صورت خودکار به حساب تلگرامی شما واریز می‌شود.</p>
+    <div class="grid" style="margin-top:1.25rem">
+      {% for p in packs %}
+      <div class="card">
+        <h3>{{ p.title }}</h3>
+        <p>{{ p.desc }}</p>
+        <div class="price">{{ p.price }} {{ p.unit }}</div>
+        <p class="meta" style="margin-top:.6rem">هزینه ارسال: ندارد · تحویل: آنی دیجیتال</p>
+        <a class="btn primary" style="margin-top:.9rem;width:100%" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">خرید از ربات</a>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="prose" style="margin-top:2rem">
+      <h2>مراحل خرید</h2>
+      <ul>
+        <li>ورود به ربات تلگرام {{ site.brand }}</li>
+        <li>انتخاب بسته یا اشتراک از فروشگاه</li>
+        <li>پرداخت آنلاین از درگاه بانکی معتبر</li>
+        <li>دریافت آنی اعتبار دیجیتال در حساب بازی</li>
+      </ul>
+      <p class="note">پیش‌فاکتور / خلاصه سفارش قبل از پرداخت در ربات نمایش داده می‌شود (مبلغ، نوع بسته، بدون هزینه ارسال).</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
