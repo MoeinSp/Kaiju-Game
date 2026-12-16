@@ -2701,22 +2701,25 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await query.answer(alert_text(exc), show_alert=True)
         return
     if action == "autohunt":
-        # a whole-energy batch — the player spent all energy; attach quick refill / subscription options
+        # whole-energy batch — energy is spent; show result + refill buttons.
+        # quote must come from `_do_sync` → `_card_sync` (never ORM on the event loop).
         from bot.handlers.energy import charge_button_rows
-        from game.energy import refill_cost_for_amount, refill_quote
 
-        u_obj = payload.get("user")
-        if u_obj is None:
-            # ORM work belongs in a worker thread, never on the event loop
-            from bio_lab.repository import get_or_create_user
-
-            u_obj = (await run_db(get_or_create_user, update.effective_user))[0]
-        quote = refill_quote(u_obj)
-        cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
+        card = payload.get("card") or {}
+        quote = card.get("quote") or {
+            "needed": 1, "max_energy": constants.MAX_ENERGY, "cost": 0,
+            "gold": False, "half_amount": 0, "half_cost": 0,
+            "escalate_mult": 1, "escalate_hint": "",
+        }
+        cost = int(quote.get("cost") or 0)
+        hint = (quote.get("escalate_hint") or "").strip()
+        note = _action_note(payload).rstrip()
+        if hint:
+            note += f"\n\n<blockquote>{hint}</blockquote>"
         kb_rows = charge_button_rows(int(owner_id), quote, origin="ghunt", full_cost=cost)
         await safe_edit_message_text(
             query,
-            _action_note(payload).rstrip(),
+            note,
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(kb_rows),
         )
