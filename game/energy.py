@@ -59,8 +59,8 @@ def refill_cost_for_amount(needed: int) -> int:
 # `energy_refill` has been logged for anti-cheat reports for a long time; reusing it
 # made anyone who had already topped up today jump to ×2^N the moment escalate shipped.
 REFILL_ESCALATE_ACTION = "enr_escalate"
-# Soft ceiling so a long grind can't demand millions of diamonds (1 → 2 → … → 16).
-REFILL_ESCALATE_MAX_MULT = 16
+# Absolute diamond ceiling after doubling (30 → 60 → 120 → 200 → 200 …).
+REFILL_ESCALATE_COST_CAP = 200
 
 
 def energy_refills_today(user: User) -> int:
@@ -75,13 +75,14 @@ def energy_refills_today(user: User) -> int:
 
 
 def refill_escalate_mult(user: User) -> int:
-    """Each successful refill today doubles the next quote for THIS user: 1, 2, 4, … capped."""
+    """Each successful refill today doubles the next quote for THIS user: 1, 2, 4, …"""
     n = energy_refills_today(user)
-    return min(REFILL_ESCALATE_MAX_MULT, 1 << min(n, 10))
+    return 1 << min(n, 10)
 
 
 def apply_refill_escalate(base_cost: int, mult: int) -> int:
-    return max(0, int(base_cost)) * max(1, int(mult))
+    raw = max(0, int(base_cost)) * max(1, int(mult))
+    return min(REFILL_ESCALATE_COST_CAP, raw)
 
 
 def refill_escalate_hint(mult: int) -> str:
@@ -94,7 +95,7 @@ def refill_escalate_hint(mult: int) -> str:
         return ""
     return (
         f"هزینه شارژ الماس فقط برای خودت هر بار تو امروز دوبرابر می‌شه "
-        f"(الان ×{int(mult)} نسبت به بار اول)."
+        f"(الان ×{int(mult)}، سقف {REFILL_ESCALATE_COST_CAP} الماس)."
     )
 
 
