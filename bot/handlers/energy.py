@@ -38,11 +38,17 @@ def charge_button_rows(
 ) -> list:
     """Full-charge row + optional half-charge row (gold sub only)."""
     from bot.buttons import NAV, PRIMARY, btn
-    from game.energy import refill_cost_for_amount
+    from game.energy import apply_refill_escalate, refill_cost_for_amount
 
     cost = full_cost
     if cost is None:
-        cost = quote["cost"] if quote.get("needed", 0) > 0 else refill_cost_for_amount(quote["max_energy"])
+        if quote.get("needed", 0) > 0:
+            cost = quote["cost"]
+        else:
+            cost = apply_refill_escalate(
+                refill_cost_for_amount(quote["max_energy"]),
+                int(quote.get("escalate_mult") or 1),
+            )
     suffix = f":{origin}" if origin else ""
     rows = [[btn(
         f"شارژ کامل · {cost} الماس",
@@ -133,7 +139,15 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
 
         info = await run_db(_user_sub_info_sync, query.from_user)
         quote = await run_db(_user_refill_quote_sync, query.from_user)
-        cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
+        from game.energy import apply_refill_escalate
+        cost = (
+            quote["cost"] if quote["needed"] > 0
+            else apply_refill_escalate(
+                refill_cost_for_amount(quote["max_energy"]),
+                int(quote.get("escalate_mult") or 1),
+            )
+        )
+        hint = (quote.get("escalate_hint") or "").strip()
 
         if info["is_active"]:
             caption = (
@@ -142,6 +156,8 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"(<b>{info['days_left']} روز و {info['hours_left']} ساعت</b> باقی‌مانده).\n\n"
                 f"<i>💡 سقف انرژی شما {quote['max_energy']} است. می‌توانید با الماس شارژ کنید:</i>"
             )
+            if hint:
+                caption += f"\n\n<blockquote>{hint}</blockquote>"
             rows = charge_button_rows(oid, quote, origin=origin, full_cost=cost)
             if origin == "hunt":
                 rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="hunt_next")])
@@ -158,6 +174,8 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"  🥈 نشان پرمیوم نقره‌ای کنار اسمت قرار می‌گیره\n\n"
                 f"<i>💡 فقط با ۱۰۰ هزار تومان، محدودیت انرژی رو برای همیشه فراموش کن!</i>"
             )
+            if hint:
+                caption += f"\n\n<blockquote>{hint}</blockquote>"
             markup = energy_refill_markup(oid, is_group=is_group, origin=origin, cost=cost, quote=quote)
 
         await safe_edit_message_text(query, caption, parse_mode="HTML", reply_markup=markup)
@@ -181,13 +199,15 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     owner_id = parts[2] if len(parts) > 2 else query.from_user.id
     origin = parts[3] if len(parts) > 3 else None
     from bot.buttons import CONFIRM, DANGER, btn
-    from game.energy import refill_cost_for_amount
+    from game.energy import apply_refill_escalate, refill_cost_for_amount
 
     quote = await run_db(_user_refill_quote_sync, update.effective_user)
     if half and not quote.get("gold"):
         await query.answer("شارژ نصف فقط برای اشتراک طلایی است.", show_alert=True)
         return
     max_en = quote["max_energy"]
+    hint = (quote.get("escalate_hint") or "").strip()
+    mult = int(quote.get("escalate_mult") or 1)
     if half:
         filled = int(quote.get("half_amount") or 0)
         cost = int(quote.get("half_cost") or 0)
@@ -202,7 +222,10 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         cb_do = f"enr:doh:{owner_id}:{origin}" if origin else f"enr:doh:{owner_id}"
     else:
         needed = quote["needed"] if quote["needed"] > 0 else max_en
-        cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(max_en)
+        cost = (
+            quote["cost"] if quote["needed"] > 0
+            else apply_refill_escalate(refill_cost_for_amount(max_en), mult)
+        )
         filled = needed
         title = "شارژ کامل انرژی"
         body = (
@@ -210,6 +233,8 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             f"<b>{cost}</b> الماس ازت کم می‌شه. تأیید می‌کنی؟"
         )
         cb_do = f"enr:do:{owner_id}:{origin}" if origin else f"enr:do:{owner_id}"
+    if hint:
+        body += f"\n\n<blockquote>{hint}</blockquote>"
     await query.answer()
 
     cb_no = f"enr:no:{owner_id}:{origin}" if origin else f"enr:no:{owner_id}"

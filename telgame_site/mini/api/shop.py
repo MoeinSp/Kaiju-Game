@@ -564,6 +564,7 @@ def recycle_do(request, user, data):
 # ── energy ────────────────────────────────────────────────────────────────────
 def _energy_payload(user) -> dict:
     from game.energy import (
+        apply_refill_escalate,
         get_energy_regen_interval_seconds,
         refill_cost_for_amount,
         refill_quote,
@@ -572,7 +573,11 @@ def _energy_payload(user) -> dict:
     from game.subscription import is_subscription_active
 
     quote = refill_quote(user)  # syncs in memory; caller doesn't need to save
-    cost = quote["cost"] if quote["needed"] > 0 else refill_cost_for_amount(quote["max_energy"])
+    mult = int(quote.get("escalate_mult") or 1)
+    cost = (
+        quote["cost"] if quote["needed"] > 0
+        else apply_refill_escalate(refill_cost_for_amount(quote["max_energy"]), mult)
+    )
     return {
         "energy": quote["energy"], "max_energy": quote["max_energy"],
         "needed": quote["needed"],
@@ -583,6 +588,9 @@ def _energy_payload(user) -> dict:
         "gold": bool(quote.get("gold")),
         "half_amount": int(quote.get("half_amount") or 0),
         "half_cost": int(quote.get("half_cost") or 0),
+        "escalate_mult": mult,
+        "show_escalate": bool(quote.get("show_escalate")),
+        "escalate_hint": quote.get("escalate_hint") or "",
         "base_max": constants.MAX_ENERGY, "sub_max": constants.MAX_ENERGY_SUBSCRIBER,
     }
 

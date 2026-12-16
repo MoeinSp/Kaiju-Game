@@ -761,6 +761,7 @@
             (!full && d.gold && d.half_amount > 0
               ? '<button class="btn primary block lg" style="margin-top:8px" data-act="refill_half">' + K.ic("bolt") + "<span>شارژ نصف (+" + K.n(d.half_amount) + "⚡)</span><span class=\"cost\">" + K.ic("diamond") + " " + K.n(d.half_cost) + "</span></button>"
               : "") +
+            (!full && d.show_escalate && d.escalate_hint ? '<div class="sm muted center" style="margin-top:8px">' + K.ic("warn") + " " + K.esc(d.escalate_hint) + "</div>" : "") +
             (!full && d.diamonds < d.cost ? '<div class="t-bad sm center" style="margin-top:8px">' + K.ic("warn") + " الماس کافی نداری.</div>" : "") + "</div>" +
             (d.subscriber ? '<div class="callout good mt">' + K.ic("crown") + "<div>اشتراک VIP داری: سقف انرژیت " + K.n(d.max_energy) + " هست و سریع‌تر پر می‌شه." + (d.gold ? " با طلایی می‌تونی نصف هم شارژ کنی." : "") + "</div></div>"
               : '<button class="callout mt she-vip" data-act="vip">' + K.ic("crown") + '<div class="grow" style="text-align:right">با اشتراک VIP سقف انرژی ' + K.n(d.sub_max) + " می‌شه (به جای " + K.n(d.base_max) + ") و سریع‌تر پر می‌شه.</div>" + K.ic("chevron") + "</button>");
@@ -774,6 +775,9 @@
           var html = half
             ? "<p>+" + K.n(d.half_amount) + " انرژی اضافه می‌شه و " + K.n(d.half_cost) + " الماس ازت کم می‌شه.</p>"
             : "<p>انرژیت به " + K.n(d.max_energy) + " پر می‌شه و " + K.n(d.cost) + " الماس ازت کم می‌شه.</p>";
+          if (d.show_escalate && d.escalate_hint) {
+            html += '<p class="sm muted">' + K.esc(d.escalate_hint) + "</p>";
+          }
           K.confirm({ title: title, icon: "bolt", ok: "بله، شارژ کن", cancel: "بی‌خیال", html: html })
             .then(function (yes) {
               if (!yes || busy) return;

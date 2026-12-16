@@ -3856,7 +3856,10 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
     quote = await run_db(_user_refill_quote_sync, query.from_user)
     max_energy = quote["max_energy"] or max_energy
     needed = max(0, max_energy - energy)
-    cost = refill_cost_for_amount(needed if needed > 0 else max_energy)
+    # Prefer the escalated quote cost; fall back only if energy is already full
+    # (needed==0) so the button still shows a sensible «what a full tank would cost».
+    cost = int(quote.get("cost") or 0) or refill_cost_for_amount(needed if needed > 0 else max_energy)
+    hint = (quote.get("escalate_hint") or "").strip()
 
     if info["is_active"]:
         caption = (
@@ -3865,6 +3868,8 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"(<code>{info['days_left']}</code> روز و <code>{info['hours_left']}</code> ساعت باقی‌مانده).\n\n"
             f"<i>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</i>"
         )
+        if hint:
+            caption += f"\n\n<blockquote>{hint}</blockquote>"
         rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
         rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])
         markup = InlineKeyboardMarkup(rows)
@@ -3878,6 +3883,8 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"  🥈 نشان پرمیوم نقره‌ای کنار اسمت قرار می‌گیره\n\n"
             f"<i>💡 با اشتراک نقره‌ای ۳۰ روزه، سقف انرژیت دو برابر می‌شه و سریع‌تر شارژ می‌شی!</i>"
         )
+        if hint:
+            caption += f"\n\n<blockquote>{hint}</blockquote>"
         rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
         rows.append([btn("اشتراک نقره‌ای", emoji_key="btn_vip", style=SHOP, callback_data="sub_pick:silver:hunt")])
         rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])

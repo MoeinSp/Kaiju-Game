@@ -44,7 +44,7 @@ def get_energy_regen_interval_seconds(user: User) -> float:
 
 
 def refill_cost_for_amount(needed: int) -> int:
-    """Diamonds to top up `needed` missing energy points.
+    """Base diamonds to top up `needed` missing energy points (before daily escalate).
 
     Uses the *real* fill amount (max − current), so gold-sub / relic / alliance
     caps that raise the bar also raise the price when the gap crosses 40.
@@ -55,11 +55,44 @@ def refill_cost_for_amount(needed: int) -> int:
     return constants.ENERGY_REFILL_COST_MID
 
 
+def energy_refills_today(user: User) -> int:
+    """How many diamond energy refills (full or half) this player already did today."""
+    from bio_lab.models import DailyActionLog
+    from game.daily import today_str
+
+    row = DailyActionLog.objects.filter(
+        user_id=user.id, action="energy_refill", day=today_str(),
+    ).only("count").first()
+    return max(0, int(row.count)) if row is not None else 0
+
+
+def refill_escalate_mult(user: User) -> int:
+    """Each successful refill today doubles the next quote: 1, 2, 4, 8, …"""
+    return 1 << energy_refills_today(user)
+
+
+def apply_refill_escalate(base_cost: int, mult: int) -> int:
+    return max(0, int(base_cost)) * max(1, int(mult))
+
+
+def refill_escalate_hint(mult: int) -> str:
+    """Empty on the first buy of the day; explanation only once the price has doubled.
+
+    Plain text (no HTML) — bot/mini wrap it themselves.
+    """
+    if int(mult) <= 1:
+        return ""
+    return (
+        f"هر بار شارژ با الماس تو امروز، هزینه دوبرابر می‌شه "
+        f"(الان ×{int(mult)} نسبت به بار اول)."
+    )
+
+
 def refill_quote(user: User) -> dict:
     """Sync energy and quote a refill using the player's real max (sub/boost/relic).
 
     Also quotes a «half tank» option (gold sub only): fill up to half of max_energy
-    (capped by what's missing).
+    (capped by what's missing). Full and half share the same daily escalate counter.
     """
     from game.subscription import get_subscription_tier
 
@@ -69,14 +102,22 @@ def refill_quote(user: User) -> dict:
     half_chunk = max(1, (max_en + 1) // 2)
     half_amount = min(needed, half_chunk) if needed else 0
     gold = get_subscription_tier(user) == "gold"
+    mult = refill_escalate_mult(user)
+    base_full = refill_cost_for_amount(needed) if needed else 0
+    base_half = refill_cost_for_amount(half_amount) if (gold and half_amount) else 0
     return {
         "energy": user.energy,
         "max_energy": max_en,
         "needed": needed,
-        "cost": refill_cost_for_amount(needed) if needed else 0,
+        "cost": apply_refill_escalate(base_full, mult) if needed else 0,
+        "base_cost": base_full,
         "half_amount": half_amount if gold else 0,
-        "half_cost": refill_cost_for_amount(half_amount) if (gold and half_amount) else 0,
+        "half_cost": apply_refill_escalate(base_half, mult) if (gold and half_amount) else 0,
+        "base_half_cost": base_half,
         "gold": gold,
+        "escalate_mult": mult,
+        "show_escalate": mult > 1,
+        "escalate_hint": refill_escalate_hint(mult),
     }
 
 
@@ -168,7 +209,9 @@ def refill_energy(user: User, *, half: bool = False) -> dict:
             filled = min(needed, max(1, (max_en + 1) // 2))
         else:
             filled = needed
-        cost = refill_cost_for_amount(filled)
+        mult = refill_escalate_mult(user)
+        base = refill_cost_for_amount(filled)
+        cost = apply_refill_escalate(base, mult)
         if user.diamonds < cost:
             raise GameError(
                 f"الماس کافی نداری! شارژ {filled} انرژی {cost} الماس می‌خواد."
@@ -182,6 +225,8 @@ def refill_energy(user: User, *, half: bool = False) -> dict:
         record_action(user, "energy_refill")   # read by game/report.find_suspicious_activity
     return {
         "cost": cost,
+        "base_cost": base,
+        "escalate_mult": mult,
         "energy": user.energy,
         "needed": needed,
         "filled": filled,
