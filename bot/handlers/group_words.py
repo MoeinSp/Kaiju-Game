@@ -597,19 +597,30 @@ def _feedcap_group_card(user, creature, caps: dict, maxed: bool) -> tuple[str, I
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
-def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
+def _hunt_card(
+    user, target, energy, *, max_energy=None, quote=None, sub_info=None,
+) -> tuple[str, InlineKeyboardMarkup]:
+    """Render-only: no ORM. Quote/sub_info/max_energy come from `_card_sync`."""
     from bot.handlers.energy import charge_button_rows
-    from game.energy import get_max_energy, refill_cost_for_amount, refill_quote
-    from game.subscription import get_subscription_info
+    from game import constants as _c
 
-    max_energy = get_max_energy(user)
-    quote = refill_quote(user)
-    needed = max(0, max_energy - int(energy))
-    cost = refill_cost_for_amount(needed if needed > 0 else max_energy)
+    max_energy = int(max_energy or _c.MAX_ENERGY)
+    quote = quote or {
+        "needed": max(0, max_energy - int(energy)),
+        "max_energy": max_energy,
+        "cost": 0,
+        "gold": False,
+        "half_amount": 0,
+        "half_cost": 0,
+        "escalate_mult": 1,
+        "escalate_hint": "",
+    }
+    cost = int(quote.get("cost") or 0)
     div = "━━━━━━━━━━━━━━━━━━━━"
 
     if energy <= 0:
-        sub_info = get_subscription_info(user)
+        sub_info = sub_info or {}
+        hint = (quote.get("escalate_hint") or "").strip()
         rows = []
         if sub_info.get("is_active"):
             sub_name = sub_info.get("tier_name", "اشتراک ویژه")
@@ -621,6 +632,8 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                 f"⏳ زمان باقی‌مانده: <code>{days_left}</code> روز و <code>{hours_left}</code> ساعت\n\n"
                 f"<blockquote>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</blockquote>"
             )
+            if hint:
+                status_text += f"\n\n<blockquote>{hint}</blockquote>"
             rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
         else:
             status_text = (
@@ -633,6 +646,8 @@ def _hunt_card(user, target, energy) -> tuple[str, InlineKeyboardMarkup]:
                 f"💰 قیمت: ۱۰۰ هزار تومان"
                 f"</blockquote>"
             )
+            if hint:
+                status_text += f"\n\n<blockquote>{hint}</blockquote>"
             rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
 
         full_text = (
@@ -1351,9 +1366,16 @@ def _card_sync(tg_user, chat, action):
     elif action == "hunt":
         _require_creature(creature)
         from game.creature import creature_power
+        from game.energy import get_max_energy as _max_en
+        from game.energy import refill_quote
         from game.hunt import HUNT_TIERS, hunt_reward_roll, scout_cost, scout_one
+        from game.subscription import get_subscription_info
 
         data["energy"] = sync_energy(user)
+        data["max_energy"] = _max_en(user)
+        # refill_quote hits DailyActionLog — must stay in this sync thread, never in `_render`
+        data["quote"] = refill_quote(user)
+        data["sub_info"] = get_subscription_info(user)
         if data["energy"] > 0:
             my_power = creature_power(creature, get_equipped_items(creature))
             target = scout_one(user, creature)
@@ -1467,7 +1489,12 @@ def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboard
             max_energy=data.get("max_energy"),
         )
     if action == "hunt":
-        return _hunt_card(user, data.get("target"), data.get("energy", 0))
+        return _hunt_card(
+            user, data.get("target"), data.get("energy", 0),
+            max_energy=data.get("max_energy"),
+            quote=data.get("quote"),
+            sub_info=data.get("sub_info"),
+        )
     if action == "arena":
         return _arena_card(user, data.get("opponent"), data.get("loot", 0), data.get("shielded_for", 0), data)
     if action == "mine":
