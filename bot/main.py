@@ -100,8 +100,12 @@ async def _capture_private_text_reply(update: Update, context: ContextTypes.DEFA
     Pending is re-checked AFTER the captures: an admin user-search that rejects a
     game keyword (e.g. «موجودی» / «ارتقا») clears its await so the keyword router
     can open that panel instead of leaving the owner stuck in search mode."""
-    await private.capture_player_text_reply(update, context)
+    player_handled = await private.capture_player_text_reply(update, context)
     await owner.capture_owner_text_reply(update, context)
+    # An awaiting flow already consumed this message (code paste, confirm phrase, …).
+    # Don't also fire the keyword router on the same text.
+    if player_handled:
+        return
     if not any(context.user_data.get(k) for k in _PRIVATE_AWAIT_KEYS):
         await private.route_private_keyword(update, context)
 

@@ -14,6 +14,7 @@ NO ACTION on UPDATE of the referenced key).
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import string
 from datetime import timedelta
@@ -122,11 +123,30 @@ def _user_fk_targets() -> list[tuple[type, str]]:
 
 # Typed confirm for overwriting a destination that already has progress.
 # Includes the destination telegram id so a mis-click can't wipe the wrong account.
-OVERWRITE_CONFIRM_PREFIX = "پاک‌کن-"
+# No ZWNJ — «پاک‌کن» looks identical to «پاککن» on screen, but typed keyboards
+# almost never insert the half-space, so exact-match against ZWNJ silently failed.
+OVERWRITE_CONFIRM_PREFIX = "پاککن-"
+
+_CONFIRM_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_CONFIRM_JUNK = re.compile(r"[\s\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00a0]+")
 
 
 def overwrite_confirm_phrase(to_id: int) -> str:
     return f"{OVERWRITE_CONFIRM_PREFIX}{int(to_id)}"
+
+
+def normalize_confirm_phrase(text: str | None) -> str:
+    """Fold typed overwrite confirms so ZWNJ / Arabic digits / yeh-kaf variants match."""
+    s = (text or "").strip()
+    for src, dst in (("ي", "ی"), ("ى", "ی"), ("ك", "ک")):
+        s = s.replace(src, dst)
+    s = _CONFIRM_JUNK.sub("", s)
+    return s.translate(_CONFIRM_DIGITS)
+
+
+def confirm_phrases_match(typed: str | None, expected: str | None) -> bool:
+    exp = normalize_confirm_phrase(expected)
+    return bool(exp) and normalize_confirm_phrase(typed) == exp
 
 
 def is_empty_shell(user: User) -> bool:
@@ -292,15 +312,14 @@ def _repoint_fks(from_id: int, to_id: int) -> int:
 def transfer_account(from_id: int, to_id: int, *, confirm: str | None = None) -> dict:
     """Rebind the whole account. Returns a summary dict. Raises GameError.
 
-    If the destination already has real progress, ``confirm`` must equal
-    ``overwrite_confirm_phrase(to_id)`` (e.g. ``پاک‌کن-123456``).
+    If the destination already has real progress, ``confirm`` must match
+    ``overwrite_confirm_phrase(to_id)`` (e.g. ``پاککن-123456``; ZWNJ/digits folded).
     """
     info = preview_transfer(from_id, to_id)
     from_id, to_id = info["from_id"], info["to_id"]
     if info["overwrite_dest"]:
         expected = info["confirm_phrase"]
-        typed = (confirm or "").strip()
-        if typed != expected:
+        if not confirm_phrases_match(confirm, expected):
             raise GameError(
                 f"مقصد اکانت فعال داره و بدون تأیید تایپی پاک نمی‌شه.\n"
                 f"برای ادامه دقیقاً این رو بفرست:\n<code>{expected}</code>"
@@ -315,7 +334,9 @@ def transfer_account(from_id: int, to_id: int, *, confirm: str | None = None) ->
         if dst_locked is not None:
             # Re-check under lock: a shell may have become progressed between preview
             # and now — still allow if confirm matched the phrase for this to_id.
-            if not is_empty_shell(dst_locked) and (confirm or "").strip() != overwrite_confirm_phrase(to_id):
+            if not is_empty_shell(dst_locked) and not confirm_phrases_match(
+                confirm, overwrite_confirm_phrase(to_id)
+            ):
                 raise GameError(
                     f"مقصد بین پیش‌نمایش و اجرا پر شد.\n"
                     f"برای ادامه دقیقاً بنویس: <code>{overwrite_confirm_phrase(to_id)}</code>"
@@ -511,16 +532,41 @@ def revoke_active_for(from_id: int) -> dict:
 
 
 def parse_code_arg(raw: str | None) -> str | None:
-    """Accept bare ``CODE`` or ``axfer_CODE`` from a /transfer argument."""
+    """Accept bare ``CODE``, ``axfer_CODE``, or a full ``t.me/…?start=axfer_…`` link."""
     if not raw:
         return None
     text = raw.strip()
+    for ch in ("\u200b", "\u200c", "\u200d", "\ufeff", "\u2060", "\u00a0"):
+        text = text.replace(ch, "")
+    text = text.translate(_CONFIRM_DIGITS)
+
+    # Deep link / pasted start payload buried in a longer message.
+    embedded = re.search(
+        r"(?:[?&]start=|/start(?:@\w+)?\s+)(axfer_[A-Za-z0-9]+)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if embedded:
+        via = parse_payload(embedded.group(1))
+        if via:
+            return via
+    bare_payload = re.search(r"\b(axfer_[A-Za-z0-9]+)\b", text, flags=re.IGNORECASE)
+    if bare_payload:
+        via = parse_payload(bare_payload.group(1))
+        if via:
+            return via
+
     via_payload = parse_payload(text)
     if via_payload:
         return via_payload
+
     code = text.upper()
     if len(code) == TOKEN_CODE_LEN and all(c in TOKEN_ALPHABET for c in code):
         return code
+    # Code alone somewhere in the paste (no axfer_ prefix).
+    found = re.search(rf"\b([{re.escape(TOKEN_ALPHABET)}]{{{TOKEN_CODE_LEN}}})\b", code)
+    if found:
+        return found.group(1)
     return None
 
 
@@ -551,7 +597,7 @@ def redeem_token(code: str, to_id: int, *, confirm: str | None = None) -> dict:
     """Buyer claims the account onto ``to_id``. Marks the token used.
 
     Same overwrite rules as ``transfer_account``: a progressed destination needs
-    the typed ``پاک‌کن-<to_id>`` phrase via ``confirm``.
+    the typed ``پاککن-<to_id>`` phrase via ``confirm``.
     """
     code = (code or "").strip().upper()
     to_id = int(to_id)

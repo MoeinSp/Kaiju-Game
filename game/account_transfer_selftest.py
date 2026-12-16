@@ -73,6 +73,16 @@ def run() -> None:
     assert AT.parse_payload("ref_123") is None
     assert AT.parse_code_arg(info["code"]) == info["code"]
     assert AT.parse_code_arg(f"axfer_{info['code']}") == info["code"]
+    assert AT.parse_code_arg(f"https://t.me/SomeBot?start=axfer_{info['code']}") == info["code"]
+    assert AT.parse_code_arg(f"t.me/SomeBot?start=axfer_{info['code']}&x=1") == info["code"]
+    assert AT.parse_code_arg(f"لینک: {info['link']}") == info["code"]
+    # overwrite phrase: ZWNJ / Arabic digits / typed without half-space must match
+    phrase = AT.overwrite_confirm_phrase(123456)
+    assert "\u200c" not in phrase
+    assert AT.confirm_phrases_match(phrase, phrase)
+    assert AT.confirm_phrases_match("پاک‌کن-123456", phrase)  # typed/copied with ZWNJ
+    assert AT.confirm_phrases_match("پاککن-۱۲۳۴۵۶", phrase)  # Persian digits
+    assert not AT.confirm_phrases_match("پاککن-999", phrase)
 
     # second mint revokes the first
     info2 = AT.create_token(src_id, 1, created_by_id=1)

@@ -219,7 +219,7 @@ async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await safe_edit_message_text(
             query,
             "📥 <b>دریافت اکانت</b>\n\n"
-            "کد توکن رو همینجا بفرست.",
+            "کد توکن، لینک کامل t.me، یا <code>axfer_…</code> رو همینجا بفرست.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")],

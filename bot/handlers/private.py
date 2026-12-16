@@ -1789,6 +1789,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             from bot.handlers.subscription import subscription_panel
             await subscription_panel(update, context)
             return
+        elif arg in ("alchemy", "blackmarket", "kimia"):
+            await alchemy_panel(update, context)
+            return
         elif arg.startswith("duel_"):   # a friend's challenge link (game/challenge.py) — also an invite
             from bot.handlers.growth import challenge_intro
             from game import challenge as _challenge
@@ -5359,14 +5362,17 @@ async def lab_name_confirm_callback(update: Update, context: ContextTypes.DEFAUL
     await capture_player_text_reply(update, context, override_text=name)
 
 
-async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, override_text: str | None = None) -> None:
+async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, override_text: str | None = None) -> bool:
     """Single dispatcher for every 'awaiting a plain-text reply' player flow (alliance
     name, deposit amount) — PTB only runs the first handler that matches an update
     within a group, so this and owner.capture_owner_text_reply are combined into one
-    MessageHandler registration in bot/main.py rather than each registering their own."""
+    MessageHandler registration in bot/main.py rather than each registering their own.
+
+    Returns True when this message belonged to an awaiting flow (so the private
+    keyword router must not also fire on the same text)."""
     awaiting = context.user_data.pop(AWAITING_PLAYER_KEY, None)
     if awaiting is None:
-        return
+        return False
     message = update.effective_message
     action = awaiting["action"]
     text = (override_text if override_text is not None else (message.text or "")).strip()
@@ -5379,19 +5385,22 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         if code is None:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(
-                "کد نامعتبره. کد توکن یا لینک axfer رو بفرست، یا دکمه بازگشت بزن.",
+                "کد نامعتبره. کد توکن، لینک t.me با start=axfer_، یا خودِ axfer_کد رو بفرست.",
                 reply_markup=InlineKeyboardMarkup([
                     [btn("◀️ بازگشت", style=PRIMARY, callback_data="axfer_cmd:home")],
                 ]),
             )
-            return
+            return True
         await _axfer._start_redeem(update, context, code)
-        return
+        return True
 
     if action == "axfer_phrase":
+        from game.account_transfer import confirm_phrases_match, redeem_token
+        from game.creature import GameError as _GE
+
         expected = awaiting.get("phrase") or ""
         code = awaiting.get("code") or ""
-        if text.strip() != expected:
+        if not confirm_phrases_match(text, expected):
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(
                 "❌ عبارت درست نیست.\n\n" + _axfer_phrase_prompt(expected),
@@ -5400,16 +5409,13 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                     [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
                 ]),
             )
-            return
-        from game.account_transfer import redeem_token
-        from game.creature import GameError as _GE
-
+            return True
         try:
-            res = await run_db(redeem_token, code, update.effective_user.id, confirm=text.strip())
+            res = await run_db(redeem_token, code, update.effective_user.id, confirm=expected)
         except _GE as exc:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(f"❌ {exc}", parse_mode="HTML")
-            return
+            return True
         await message.reply_text(
             _axfer_done_text(res),
             parse_mode="HTML",
@@ -5417,37 +5423,36 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 [btn("🏠 ورود به بازی", style=PRIMARY, callback_data="menu:me")],
             ]),
         )
-        return
-
+        return True
     if action in ("ally_invite", "ally_note"):
         from bot.handlers.alliance_recruit import handle_text
 
         await handle_text(update, context, awaiting, text)
-        return
+        return True
 
     if action == "exchange_custom":
         from bot.handlers.exchange import handle_custom_amount
 
         await handle_custom_amount(update, context, awaiting)
-        return
+        return True
 
     if action == "blackmarket_custom_bid":
         from bot.handlers.blackmarket import handle_custom_bid_input
 
         await handle_custom_bid_input(update, context, awaiting)
-        return
+        return True
 
     if action == "buy_custom":
         from bot.handlers.purchase import handle_custom_amount as _buy_custom
 
         await _buy_custom(update, context, awaiting)
-        return
+        return True
 
     if action in ("bank_in", "bank_out"):
         from bot.handlers.buildings import apply_bank_text
 
         await apply_bank_text(update, context, action, text)
-        return
+        return True
 
     if action == "shop_buy_qty":
         from bot.handlers.shop import handle_custom_qty_buy
@@ -5456,17 +5461,17 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         if not raw.isdigit() or not (0 < int(raw) <= 9999):
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ لطفاً فقط یه عدد بین ۱ تا ۹۹۹۹ بفرست (مثلاً 10) — یا دستور دیگری بزن:")
-            return
+            return True
         await handle_custom_qty_buy(
             update, context, awaiting["key"], int(raw), awaiting.get("shown_price"), awaiting.get("shown_currency")
         )
-        return
+        return True
 
     if action == "set_lab_name":
         if not text or len(text) > LAB_NAME_MAX_LEN:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(f"⚠️ اسم باید بین 1 تا {LAB_NAME_MAX_LEN} کاراکتر باشه. دوباره بفرست:")
-            return
+            return True
         if not awaiting.get("confirmed"):
             # the first text a newcomer sends used to become their permanent name («سلام»)
             try:
@@ -5474,7 +5479,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             except GameError as exc:
                 context.user_data[AWAITING_PLAYER_KEY] = awaiting
                 await message.reply_text(f"⚠️ {exc} — یه اسم دیگه بفرست:")
-                return
+                return True
             context.user_data["pending_lab_name"] = cleaned
             await message.reply_text(
                 f"🧪 اسم آزمایشگاهت «<b>{html.escape(cleaned)}</b>» باشه؟\n"
@@ -5485,13 +5490,13 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                     btn("یه اسم دیگه", emoji_key="btn_cancel", style=NAV, callback_data="labname_no"),
                 ]]),
             )
-            return
+            return True
         try:
             user, creature, equipped_items, hall_lvl, rsch_ok, quest = await run_db(_set_lab_name_sync, update.effective_user, text)
         except GameError as exc:
             context.user_data[AWAITING_PLAYER_KEY] = {"action": "set_lab_name"}
             await message.reply_text(f"⚠️ {exc} — یه اسم دیگه بفرست:")
-            return
+            return True
 
         if not user.onboarding_completed and creature is None:
             text_msg = (
@@ -5503,7 +5508,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 [btn("شکستن اولین تخم", emoji_key="btn_hatch", style=CONFIRM, callback_data="onboarding:hatch")]
             ])
             await message.reply_text(text_msg, parse_mode="HTML", reply_markup=keyboard)
-            return
+            return True
 
         is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
         quest_txt = story_quest_card_text(quest)
@@ -5515,25 +5520,25 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             parse_mode="HTML",
             reply_markup=creature_keyboard(quest, is_owner, _locked_actions_for(hall_lvl), rsch_ok),
         )
-        return
+        return True
 
     if action == "rename_lab":
         if not text or len(text) > LAB_NAME_MAX_LEN:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(f"⚠️ اسم باید بین 1 تا {LAB_NAME_MAX_LEN} کاراکتر باشه. دوباره بفرست:")
-            return
+            return True
         try:
             user, cost, cleaned = await run_db(_rename_lab_check_sync, update.effective_user, text)
         except GameError as exc:
             await message.reply_text(f"⚠️ {exc}.")
-            return
+            return True
         if cost == 0:
             user, cost, _newname = await run_db(_rename_lab_sync, update.effective_user, text)
             await message.reply_text(
                 f"✅ اسم آزمایشگاهت به «{lab_display(user)}» تغییر کرد.",
                 parse_mode="HTML",
             )
-            return
+            return True
         context.user_data["pending_lab_rename"] = {
             "name": cleaned,
             "cost": cost,
@@ -5549,26 +5554,26 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             ]),
             parse_mode="HTML",
         )
-        return
+        return True
 
     if action == "autohunt_energy":
         raw = (text or "").strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
         if not raw.isdigit() or int(raw) <= 0:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("فقط یه عدد مثبت بفرست (مثلاً 10) — یا «انصراف».")
-            return
+            return True
         try:
             energy, max_en = await run_db(_autohunt_info_sync, update.effective_user)
         except GameError as exc:
             await message.reply_text(alert_text(exc, 3500))
-            return
+            return True
         amount = min(int(raw), energy)
         if amount < constants.HUNT_ENERGY_COST:
             await message.reply_text(f"⚡ انرژی کافی نداری ({energy}/{max_en}).")
-            return
+            return True
         text_confirm, kb_confirm = _autohunt_confirm_kb(amount)
         await message.reply_text(text_confirm, parse_mode="HTML", reply_markup=kb_confirm)
-        return
+        return True
 
     if action == "rename_kaiju":
         creature_id = awaiting["creature_id"]
@@ -5581,7 +5586,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 "یه <b>اسم</b> برای کایجو بفرست (نه دستور)، یا «لغو» رو بزن.",
                 parse_mode="HTML", reply_markup=cancel_kb,
             )
-            return
+            return True
         try:
             from game.naming import validate_name
 
@@ -5593,7 +5598,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 f"⚠️ {exc}\n<i>یه اسم دیگه بفرست یا «لغو» رو بزن.</i>",
                 parse_mode="HTML", reply_markup=cancel_kb,
             )
-            return
+            return True
         # valid name → stop awaiting text and ask for confirmation (callback-based, so
         # no more stray messages get captured as the name)
         context.user_data.pop(AWAITING_PLAYER_KEY, None)
@@ -5616,7 +5621,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 [btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data=f"kaiju_rename_cancel:{creature_id}:{origin}")],
             ]),
         )
-        return
+        return True
 
     if action == "alliance_create":
         from game.alliance import ALLIANCE_CREATE_COST
@@ -5627,7 +5632,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         except GameError as exc:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting  # keep waiting for a valid name
             await message.reply_text(str(exc), parse_mode="HTML")
-            return
+            return True
         # valid + affordable — stash the name and take a FINAL confirmation before charging
         context.user_data["pending_alliance_name"] = name
         await message.reply_text(
@@ -5640,7 +5645,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data="ally_create_cancel"),
             ]]),
         )
-        return
+        return True
 
     if action == "alliance_rename":
         from game.alliance import ALLIANCE_RENAME_COST
@@ -5651,7 +5656,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         except GameError as exc:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting   # keep waiting for a valid name
             await message.reply_text(str(exc), parse_mode="HTML")
-            return
+            return True
         # valid + affordable — stash the name and take a FINAL confirmation before charging
         context.user_data["pending_alliance_rename"] = data["new_name"]
         await message.reply_text(
@@ -5666,7 +5671,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data="ally_rename_cancel"),
             ]]),
         )
-        return
+        return True
 
     if action == "alliance_join":
         try:
@@ -5674,34 +5679,34 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         except GameError as exc:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(str(exc), parse_mode="HTML")
-            return
+            return True
         await _handle_join_result(update, context, result)
-        return
+        return True
 
     if action == "ally_minpow":
         raw = (text or "").strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
         if not raw.isdigit():
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("فقط یه عدد بفرست (مثلاً 500 یا 0).")
-            return
+            return True
         try:
             al = await run_db(lambda tg: set_join_settings(get_or_create_user(tg)[0], min_power=int(raw)),
                               update.effective_user)
         except GameError as exc:
             await message.reply_text(alert_text(exc, 3500))
-            return
+            return True
         await message.reply_text(
             f"✅ حداقل قدرت عضویت روی <code>{al.min_join_power:,}</code> تنظیم شد.", parse_mode="HTML",
             reply_markup=back_only_keyboard("menu:alliance_info", "بازگشت به اتحاد"),
         )
-        return
+        return True
 
     if action in ("ally_kick", "ally_deputy", "ally_deputy_off", "ally_transfer"):
         digits = text.strip().translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
         if not digits.isdigit():
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ آیدیِ عددی عضو رو بفرست (کد جلوی اسمش توی لیست اعضا).")
-            return
+            return True
         target_id = int(digits)
 
         if action == "ally_kick":
@@ -5711,7 +5716,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 await message.reply_text(
                     alert_text(exc, 3500), reply_markup=back_only_keyboard("menu:alliance_info", "بازگشت به اتحاد")
                 )
-                return
+                return True
             await message.reply_text(
                 f"🥾 <b>{name}</b> (<code>{digits}</code>) از اتحاد اخراج بشه؟",
                 parse_mode="HTML",
@@ -5720,7 +5725,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                     btn("نه", emoji_key="btn_cancel", style=NAV, callback_data="menu:alliance_info"),
                 ]]),
             )
-            return
+            return True
 
         if action == "ally_transfer":
             def _xfer_preview(tg_user, tid):
@@ -5735,7 +5740,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 await message.reply_text(
                     alert_text(exc, 3500), reply_markup=back_only_keyboard("ally_members", "بازگشت به اعضا"),
                 )
-                return
+                return True
             await message.reply_text(
                 f"👑 <b>انتقال رهبری</b>\n"
                 f"رهبری اتحاد <b>{preview['alliance_name']}</b> به "
@@ -5748,7 +5753,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                     btn("نه", emoji_key="btn_cancel", style=NAV, callback_data="ally_members"),
                 ]]),
             )
-            return
+            return True
 
         def _do_rank(tg_user, tid, act):
             from game import alliance as alliance_mod
@@ -5762,7 +5767,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             result = await run_db(_do_rank, update.effective_user, target_id, action)
         except GameError as exc:
             await message.reply_text(alert_text(exc, 3500))
-            return
+            return True
         if action == "ally_deputy":
             await message.reply_text(
                 f"🎖 <b>{result['name']}</b> حالا قائم‌مقام اتحاده.", parse_mode="HTML",
@@ -5773,13 +5778,13 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 f"✅ <b>{result['name']}</b> از قائم‌مقامی عزل شد.", parse_mode="HTML",
                 reply_markup=back_only_keyboard("ally_members", "بازگشت به اعضا"),
             )
-        return
+        return True
 
     if action == "ally_transfer_lab":
         target_id = int(awaiting.get("target_id") or 0)
         if not target_id:
             await message.reply_text("مرحله‌ی انتقال ناقصه — دوباره از «انتقال رهبری» شروع کن.")
-            return
+            return True
 
         def _do_xfer(tg_user, tid, lab):
             from game import alliance as alliance_mod
@@ -5793,7 +5798,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             # keep waiting so a typo can be retried without restarting the whole flow
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(alert_text(exc, 3500))
-            return
+            return True
         await message.reply_text(
             f"✅ رهبری اتحاد <b>{result['alliance_name']}</b> به "
             f"<b>{result['new_leader']}</b> منتقل شد.\n"
@@ -5801,33 +5806,33 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             parse_mode="HTML",
             reply_markup=back_only_keyboard("menu:alliance_info", "اتحاد"),
         )
-        return
+        return True
 
     if action == "alliance_search":
         if not text:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ یه اسم بفرست تا جستجو کنم.")
-            return
+            return True
         results = await run_db(search_alliances, text)
         rendered, keyboard = _alliance_browse_render({}, search_results=results, search_query=text)
         await message.reply_text(rendered, parse_mode="HTML", reply_markup=keyboard)
-        return
+        return True
 
     if action == "alliance_deposit":
         if not text.isdigit() or int(text) <= 0:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ یه عدد مثبت بفرست.")
-            return
+            return True
         try:
             info = await run_db(_ally_dep_info_sync, update.effective_user)
         except GameError as exc:
             await message.reply_text(alert_text(exc))
-            return
+            return True
         amount = _ally_dep_clamp(int(text), info["coins"])
         if amount <= 0:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text("⚠️ طلای آزاد نداری که واریز کنی.")
-            return
+            return True
         if amount != int(text):
             await message.reply_text(
                 f"فقط <code>{info['coins']:,}</code> طلا داری؛ مقدار روی همون سقف تنظیم شد.",
@@ -5836,7 +5841,9 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         context.user_data[ALLY_DEP_AMOUNT_KEY] = amount
         text_pad, kb = _ally_dep_render(info, amount)
         await message.reply_text(text_pad, parse_mode="HTML", reply_markup=kb)
-        return
+        return True
+
+    return True
 
 
 def _alliance_top_sync():
@@ -6768,6 +6775,14 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
             from bot.handlers.spit import private_panel
 
             await private_panel(update, context)
+            return True
+        if action == "auctions_gone":
+            await message.reply_text(
+                "🏛 <b>مزایده</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                "مزایده‌ی بازار سیاه موقتاً از بازی خارج شده.\n"
+                "جاش رو <b>کیمیاگری</b> گرفته — از فروشگاه بازش کن یا بنویس «کیمیاگری».",
+                parse_mode="HTML",
+            )
             return True
         menu_action = _KEYWORD_TO_MENU.get(action, "")
 

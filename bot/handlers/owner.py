@@ -6331,11 +6331,12 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     if action == "admin_axfer_phrase":
+        from game.account_transfer import confirm_phrases_match, transfer_account
+
         from_id = int(awaiting["from_id"])
         to_id = int(awaiting["to_id"])
         expected = awaiting.get("phrase") or ""
-        typed = text.strip()
-        if typed != expected:
+        if not confirm_phrases_match(text, expected):
             context.user_data[AWAITING_ADMIN_KEY] = awaiting
             await message.reply_text(
                 f"❌ عبارت درست نیست.\n"
@@ -6344,10 +6345,9 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
                 parse_mode="HTML",
             )
             return
-        from game.account_transfer import transfer_account
 
         try:
-            res = await run_db(transfer_account, from_id, to_id, confirm=typed)
+            res = await run_db(transfer_account, from_id, to_id, confirm=expected)
         except GameError as exc:
             context.user_data[AWAITING_ADMIN_KEY] = awaiting
             await message.reply_text(f"❌ {exc}", parse_mode="HTML")
