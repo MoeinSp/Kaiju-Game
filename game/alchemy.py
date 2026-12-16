@@ -20,7 +20,8 @@ from game import constants
 from game.creature import GameError
 from game.equipment import get_equipped_items, roll_equipment
 
-ALCHEMY_ENABLED = True
+# Owner: parked until they flip this back on after reviewing the reticket balance.
+ALCHEMY_ENABLED = False
 
 
 def assert_alchemy_open() -> None:
