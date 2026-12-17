@@ -149,7 +149,8 @@ def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
         ))
     if mid:
         rows.append(mid)
-    # Last row (DM + group): ارتقا | انبار
+    # Last content row: ارتقا | انبار. DM also gets «بازگشت» (group stays without it —
+    # typed «سرم» has nowhere private to jump back to).
     if st.get("group"):
         back = st.get("back") or ("bp:home", "انبار")
         bag = back_btn(back[0], "انبار" if back[0].startswith("bp:") else back[1])
@@ -159,6 +160,9 @@ def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
         btn("ارتقای سرم‌ها", emoji_key="btn_serum_up", style=PRIMARY, callback_data="sr:up"),
         bag,
     ])
+    if not st.get("group"):
+        cb, label = st.get("back") or ("menu:hub_base", "پایگاه")
+        rows.append([back_btn(cb, label)])
     return InlineKeyboardMarkup(rows)
 
 

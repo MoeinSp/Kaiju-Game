@@ -225,12 +225,20 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
     bank = view.get("bank")
     if bank:
         rows.extend(_bank_button_rows(bank, owner_id))
-    if produces(building.building_type) and building.level > 0 and view["pending"] > 0:
+    if produces(building.building_type) and building.level > 0:
+        if view["pending"] > 0:
+            rows.append([btn(
+                "جمع‌آوری",
+                emoji_key="btn_collect",
+                style=BUILD,
+                callback_data=_grpa("bldcol", owner_id, str(building.id)),
+            )])
+        workers, slots = view["workers"], view["slots"]
         rows.append([btn(
-            "جمع‌آوری",
-            emoji_key="btn_collect",
-            style=BUILD,
-            callback_data=_grpa("bldcol", owner_id, str(building.id)),
+            f"کارگران ({len(workers)}/{slots})",
+            emoji_key="btn_workers",
+            style=PRIMARY,
+            callback_data=_grpa("wrk", owner_id, str(building.id)),
         )])
     if upgrade is not None:
         rows.append([btn(
@@ -987,6 +995,43 @@ def _workers_keyboard(building: Building, workers, slots: int, free, influence: 
             )])
         rows += nav_rows
     rows.append([back_btn(f"bld_pick:{building.id}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def group_workers_keyboard(
+    building: Building, workers, slots: int, free, influence: dict,
+    owner_id: int, filt: str = "all", page: int = 0,
+) -> InlineKeyboardMarkup:
+    """Same worker UI as the DM, but every button is owner-scoped for the group."""
+    from bot.handlers.private import creature_picker_frame
+
+    rows = [
+        [btn(
+            f"ترک کار: {creature_name(c)} (سطح {c.level})",
+            emoji_key="btn_delete", style=DANGER,
+            callback_data=_grpa("wrku", owner_id, f"{building.id}:{c.id}"),
+        )]
+        for c in workers
+    ]
+    if len(workers) < slots and free:
+        tab_rows, chunk, nav_rows, _tp, page, _n = creature_picker_frame(
+            free, filt, page, _WORKER_PAGE,
+            tab_cb=lambda f: _grpa("wrkp", owner_id, f"{building.id}:{f}:0"),
+            nav_cb=lambda f, p: _grpa("wrkp", owner_id, f"{building.id}:{f}:{p}"),
+        )
+        rows += tab_rows
+        for c in chunk:
+            gain = influence.get(c.id, 0.0) * 100
+            rows.append([btn(
+                f"{creature_name(c)} (سطح {c.level}) — +{gain:.0f}٪",
+                emoji_key="btn_workers", style=BUILD,
+                callback_data=_grpa("wrka", owner_id, f"{building.id}:{c.id}"),
+            )])
+        rows += nav_rows
+    rows.append([btn(
+        "بازگشت به معدن", emoji_key="btn_back", style=NAV,
+        callback_data=_grpa("wrkback", owner_id, str(building.id)),
+    )])
     return InlineKeyboardMarkup(rows)
 
 

@@ -178,7 +178,7 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         ),
     ),
     "arena": (
-        "نبرد",
+        "آرنا",
         "trophy",
         "آرنای کاپ — حمله به آزمایشگاه بقیه",
         (

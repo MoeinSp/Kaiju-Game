@@ -36,9 +36,15 @@ def _item_line(item: Equipment) -> str:
 
 
 def _item_detail_text(item: Equipment) -> str:
+    from bio_lab.repository import creature_name
     from game.equipment import equipment_power
 
-    status = "🟢 <i>تجهیز شده روی موجود فعال</i>" if item.equipped_on_id else "⚪️ <i>در کوله‌پشتی</i>"
+    if item.equipped_on_id and item.equipped_on is not None:
+        status = f"🟢 <i>تجهیز شده روی <b>{html.escape(creature_name(item.equipped_on))}</b></i>"
+    elif item.equipped_on_id:
+        status = "🟢 <i>تجهیز شده</i>"
+    else:
+        status = "⚪️ <i>در کوله‌پشتی</i>"
     cap = constants.equip_level_cap(item.rarity)
     lines = [
         "🎒 <b>مشخصات تجهیزات</b>",
@@ -233,7 +239,23 @@ async def recycle_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 def _inv_cat_sync(tg_user, slot, filt, page):
     user, _ = get_or_create_user(tg_user)
-    return _gear_page(Equipment.objects.filter(owner=user, slot=slot), filt, page)
+    return _gear_page(
+        Equipment.objects.filter(owner=user, slot=slot).select_related("equipped_on"),
+        filt, page,
+    )
+
+
+def _equipped_on_cell(item: Equipment) -> str:
+    """Short creature label for the inventory table's «روی» column."""
+    from bio_lab.repository import creature_name
+
+    c = item.equipped_on
+    if c is None:
+        return "—"
+    name = creature_name(c)
+    if len(name) > 12:
+        name = name[:11] + "…"
+    return html.escape(name)
 
 
 def _rarity_tab_rows(slot, counts, filt):
@@ -264,18 +286,18 @@ def _inv_cat_render(slot, counts: dict, chunk: list[Equipment], filt: str, page:
 
     table_rows = []
     for item in chunk:
-        status = "✓" if item.equipped_on_id else ""
         cap = constants.equip_level_cap(item.rarity)
         table_rows.append([
-            f"<b>{html.escape(item.name)}</b>{' ' + status if status else ''}",
+            f"<b>{html.escape(item.name)}</b>",
             constants.equip_rarity_label(item.rarity),
             f"+{item.level}/{cap}",
             f"+{equipment_power(item):,}",
+            _equipped_on_cell(item),
         ])
     caption = f"🎒 <b>{label}</b>"
     if total_pages > 1:
         caption += f" · صفحه <code>{page + 1}/{total_pages}</code>"
-    text = rich_page(caption, html_table(["آیتم", "رده", "سطح", "توان"], table_rows))
+    text = rich_page(caption, html_table(["آیتم", "رده", "سطح", "توان", "روی"], table_rows))
 
     tab_rows = _rarity_tab_rows(slot, counts, filt)
     pick_rows = [
@@ -331,7 +353,7 @@ async def inventory_cat_callback(update: Update, context: ContextTypes.DEFAULT_T
 def _item_detail_sync(tg_user, item_id):
     user, _ = get_or_create_user(tg_user)
     try:
-        item = Equipment.objects.get(id=item_id, owner=user)
+        item = Equipment.objects.select_related("equipped_on").get(id=item_id, owner=user)
     except Equipment.DoesNotExist:
         raise GameError("این تجهیزات دیگه توی کوله‌پشتیت نیست.")
     dupes = list(

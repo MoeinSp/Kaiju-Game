@@ -320,6 +320,7 @@ _CMD_CATS: dict[str, dict] = {
     ]},
     "fight": {"btn": "نبرد", "emoji": "battle", "title": "نبرد", "items": [
         ("شکار", "شکار وحشی (+ شکار خودکار)"),
+        ("آرنا", "جستجوی حریف و حمله با کاپ"),
         ("احضار", "احضار باسِ رید اتحاد"),
         ("اتک", "زدنِ باس؛ ریپلای روی بازیکن یا «اتک @آیدی» / «اتک آیدی‌عددی» (برعکسش هم) = حمله بهش"),
         ("کاروان", "اعزام ۲ تا ۴ نفره — روزی یک‌بار"),
@@ -759,14 +760,39 @@ def _hunt_card(
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _arena_home_card(user, shielded_for: int = 0, energy: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    """Typed «آرنا» in a group — only «جستجوی حریف» (teams/chests stay in the DM)."""
+    from game.energy import get_max_energy
+
+    trophy = get_emoji("trophy")
+    max_energy = get_max_energy(user)
+    lg = constants.league_for_cup(user.cup)
+    lines = [
+        f"{trophy} <b>آرنا</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"{trophy} کاپ: <code>{user.cup:,}</code>",
+        f"{lg['emoji']} لیگ: <b>{lg['name']}</b>",
+        f"{get_emoji('energy')} انرژی: <code>{energy}</code>/<code>{max_energy}</code>",
+    ]
+    if shielded_for > 0:
+        lines.append(
+            f"{constants.ARENA_SHIELD_EMOJI} {constants.ARENA_SHIELD_LABEL}: "
+            f"<code>{max(1, shielded_for // 3600)}</code> ساعت مونده"
+        )
+    rows = [[btn(
+        "جستجوی حریف", emoji_key="btn_attack", style=BATTLE,
+        callback_data=_act("arena_find", user.id),
+    )]]
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
 def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, InlineKeyboardMarkup]:
+    """Opponent-found card — same actions as the DM (attack / details / swap / next / back)."""
     data = data or {}
     if opponent is None:
-        return (
-            f"{get_emoji('trophy')} <b>آرنا</b> — کاپ تو: <code>{user.cup:,}</code>\n\nحریفی پیدا نشد، بعداً دوباره امتحان کن.",
-            group_footer_keyboard(user.id),
-        )
-    from bot.handlers.arena import WEAK_FIGHTER_NOTE
+        return _arena_home_card(user, shielded_for, data.get("energy", 0))
+    from bot.buttons import details_btn
+    from bot.handlers.arena import WEAK_FIGHTER_NOTE, _opp_ref
     from bot.handlers.private import element_advantage_line
     from game import arena as _arena
     from game.energy import get_max_energy
@@ -784,7 +810,8 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
     opp_tag = f" · {constants.element_label(opp_element)}" if opp_element else ""
     div = "━━━━━━━━━━━━━━━━━━━━"
     trophy = get_emoji("trophy")
-    # mirrors the DM arena opponent card: you → opponent → element → reward → cost
+    cost = constants.ARENA_ATTACK_ENERGY_COST
+    ref = _opp_ref(opponent)
     lines = [
         f"{get_emoji('battle')} <b>آرنا · حریف پیدا شد</b>",
         div,
@@ -798,23 +825,27 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
         lines.append(adv)
     lines += [
         div,
-        f"🎁 جایزه برد: {get_emoji('coin')} <code>~+{loot:,}</code> · {get_emoji('dna')} <code>+{dna_win:,}</code>",
+        f"🎁 جایزه برد: {get_emoji('coin')} <code>+{loot:,}</code> · {get_emoji('dna')} <code>+{dna_win:,}</code>",
         f"{trophy} کاپ: برد <code>+{win_cup}</code> | باخت <code>{loss_cup}</code>",
         *([] if loss_cup else [WEAK_FIGHTER_NOTE]),
-        f"{get_emoji('energy')} هزینه حمله: <code>{constants.ARENA_ATTACK_ENERGY_COST}</code> انرژی "
+        f"{get_emoji('energy')} هزینه حمله: <code>{cost}</code> انرژی "
         f"(داری <code>{energy}</code>/<code>{max_energy}</code>)",
     ]
     if shielded_for:
         lines.append(
             f"{constants.ARENA_SHIELD_EMOJI} <i>{constants.ARENA_SHIELD_LABEL} داری "
-            f"(<code>{shielded_for // 3600}</code> ساعت) — هر حمله "
+            f"(<code>{max(1, shielded_for // 3600)}</code> ساعت) — هر حمله "
             f"{constants.SHIELD_ATTACK_COST_HOURS} ساعت ازش کم می‌کنه.</i>"
         )
     rows = [
+        [btn(f"حمله · {cost} انرژی", emoji_key="btn_attack", style=BATTLE,
+             callback_data=_act("arena_go", user.id, ref))],
         [
-            btn("حمله", emoji_key="btn_attack", style=BATTLE, callback_data=_act("arena_go", user.id)),
+            details_btn(_act("arena_details", user.id), "جزئیات"),
+            btn("تعویض", emoji_key="btn_swap", style=NAV, callback_data=_act("arena_swap", user.id)),
             btn("حریف بعدی", emoji_key="btn_recheck", style=NAV, callback_data=_act("arena_find", user.id)),
         ],
+        [btn("بازگشت به آرنا", emoji_key="btn_back", style=BACK, callback_data=_act("arena_back", user.id))],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -861,6 +892,25 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
             btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
         ],
     ]
+    # Worker management — one button per built mine so players can station/swap without the DM.
+    worker_btns = []
+    for key, short, emoji_key in (
+        ("gold_collector", "طلا", "btn_bld_gold_collector"),
+        ("dna_lab", "دی‌ان‌ای", "btn_bld_dna_lab"),
+        ("diamond_collector", "الماس", "btn_bld_diamond_collector"),
+        ("dust_mine", "خاکه", "btn_bld_dust_mine"),
+    ):
+        info = mine.get(key) or {}
+        bid = info.get("id")
+        if not bid or info.get("level", 0) <= 0:
+            continue
+        worker_btns.append(btn(
+            f"کارگر {short} ({info.get('workers', 0)}/{info.get('slots', 0)})",
+            emoji_key="btn_workers", style=PRIMARY,
+            callback_data=_act("wrk", user.id, str(bid)),
+        ))
+    for i in range(0, len(worker_btns), 2):
+        rows.append(worker_btns[i:i + 2])
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -1511,24 +1561,15 @@ def _card_sync(tg_user, chat, action):
         else:
             data["target"] = None
     elif action == "arena":
+        # Home only — «جستجوی حریف» finds the opponent; don't auto-match on the word.
         from game import arena
-        from game.creature import creature_power
 
         _require_creature(creature)
-        opponent = arena.find_opponent(user)
-        data["opponent"] = opponent
-        # cup-scaled random loot preview (the actual «نبرد» re-matches a fresh opponent
-        # and rolls its own amount in the same band, so this is a representative sample)
-        loot_gold, loot_dna = constants.arena_loot_roll(user.cup)
-        data["loot"] = loot_gold if opponent else 0
         data["shielded_for"] = arena.shield_remaining_seconds(user)
         data["energy"] = sync_energy(user)
-        data["my_power"] = creature_power(creature, get_equipped_items(creature))
-        data["my_name"] = creature.name
-        data["my_element"] = creature.element
-        data["dna_win"] = loot_dna if opponent else 0
     elif action == "mine":
-        from game.buildings import get_or_create_buildings, pending_amount
+        from game.buildings import get_or_create_buildings, pending_amount, produces
+        from game.workers import assigned_creatures, worker_slots
 
         alert_gold = user.plundered_alert_gold or 0
         alert_dna = user.plundered_alert_dna or 0
@@ -1539,14 +1580,24 @@ def _card_sync(tg_user, chat, action):
 
         buildings = get_or_create_buildings(user)
         by_type = {b.building_type: b for b in buildings}
-        # the three producing collectors, in display order (diamond, gold, dna)
         mine = {
             "alert_gold": alert_gold,
             "alert_dna": alert_dna,
         }
         for t in ("diamond_collector", "gold_collector", "dna_lab", "dust_mine"):
             b = by_type.get(t)
-            mine[t] = {"level": b.level if b else 0, "pending": pending_amount(b) if b else 0}
+            if b is None:
+                mine[t] = {"level": 0, "pending": 0, "id": None, "workers": 0, "slots": 0}
+                continue
+            wcount = len(assigned_creatures(b)) if produces(t) and b.level > 0 else 0
+            slots = worker_slots(b) if produces(t) and b.level > 0 else 0
+            mine[t] = {
+                "level": b.level,
+                "pending": pending_amount(b),
+                "id": b.id,
+                "workers": wcount,
+                "slots": slots,
+            }
         data["mine"] = mine
     elif action == "wheel":
         from game.daily import get_daily_count
@@ -1617,7 +1668,7 @@ def _render(action: str, data: dict, page: int | None = None) -> tuple[str, Inli
             sub_info=data.get("sub_info"),
         )
     if action == "arena":
-        return _arena_card(user, data.get("opponent"), data.get("loot", 0), data.get("shielded_for", 0), data)
+        return _arena_home_card(user, data.get("shielded_for", 0), data.get("energy", 0))
     if action == "mine":
         return _mine_card(user, data.get("mine", {}))
     if action == "box":
@@ -1663,11 +1714,9 @@ def _leaderboard_card(user, ranked, powers) -> tuple[str | RichHtml, InlineKeybo
     ), footer
 
 
-# NOTE: "arena" is deliberately NOT here — «نبرد» is removed from groups (arena is
-# DM-only now). handle_group_text stays silent on it.
 _CARD_ACTIONS = {
     "creature", "equipment", "collection", "lab", "leaderboard", "select",
-    "upgrade", "hunt", "mine", "box", "wheel", "login_cal", "fusion", "breeding",
+    "upgrade", "hunt", "arena", "mine", "box", "wheel", "login_cal", "fusion", "breeding",
     "start", "casino",
 }
 
@@ -2416,33 +2465,6 @@ def _do_sync(tg_user, chat, action, arg):
             result["missions"] = check_missions(user, "hunt")
         return {"kind": "hunt", "result": result, "card": _card_sync(tg_user, chat, "hunt")}
 
-    if action == "arena_find":
-        return {"kind": "card", "card": _card_sync(tg_user, chat, "arena")}
-
-    if action == "arena_go":
-        from game import arena
-        from game.daily import check_missions, record_action
-        from game.energy import spend_energy
-
-        _require_creature(creature)
-        opponent = arena.find_opponent(user)
-        if opponent is None:
-            raise GameError("حریفی پیدا نشد، دوباره امتحان کن.")
-        # spend energy BEFORE resolving — the group «نبرد» used to be FREE (no energy
-        # cost), unlike the DM arena and every other group combat word, which let it be
-        # spammed for unlimited gold loot. It costs energy now, exactly like the DM arena.
-        spend_energy(user, constants.ARENA_ATTACK_ENERGY_COST, "حمله آرنا")
-        user.save(update_fields=["energy", "energy_updated_at"])
-        # the group «نبرد» is a full arena fight — same loot + cup + shields as the DM
-        # arena (award_cup=True). A winning attacker loots; a loss only costs cup.
-        result = arena.attack(user, opponent, award_cup=True)
-        from game.daily import record_play_action
-
-        _, early = record_play_action(user, "arena_attack")
-        result["early_play_diamonds"] = early
-        result["missions"] = check_missions(user, "arena_attack")
-        return {"kind": "arena", "result": result, "card": _card_sync(tg_user, chat, "arena")}
-
     if action in ("collect_all", "collect_gold", "collect_dna", "collect_diamond", "collect_dust"):
         from game.buildings import collect, get_or_create_buildings, pending_amount
         from game.daily import check_missions, record_action
@@ -2580,6 +2602,229 @@ def _action_note(payload: dict) -> str:
 _RESOURCE_EMOJI = {
     "coins": "coin", "diamonds": "diamond", "dna_fragments": "dna", "metal_dust": "metal_dust",
 }
+
+
+def _store_group_arena_pending(context, opponent, loot, dna_win) -> dict:
+    from bot.handlers.arena import PENDING_OPPONENT_KEY, RECENT_OPPONENTS_KEY, _RECENT_OPPONENTS_MAX
+
+    pending = {
+        "is_fake": opponent["is_fake"],
+        "user_id": None if opponent["is_fake"] else opponent["user"].id,
+        "label": opponent["label"],
+        "creature_name": opponent.get("creature_name", "؟"),
+        "defender_creature_id": opponent.get("defender_creature_id"),
+        "cup": opponent["cup"],
+        "power": opponent["power"],
+        "element": opponent.get("element"),
+        "loot_pool": opponent["loot_pool"],
+        "loot_gold": loot,
+        "loot_dna": dna_win,
+        "alliance": opponent.get("alliance"),
+    }
+    context.user_data[PENDING_OPPONENT_KEY] = pending
+    if not opponent["is_fake"]:
+        recent = context.user_data.get(RECENT_OPPONENTS_KEY, [])
+        recent = [i for i in recent if i != opponent["user"].id] + [opponent["user"].id]
+        context.user_data[RECENT_OPPONENTS_KEY] = recent[-_RECENT_OPPONENTS_MAX:]
+        context.user_data["arena_last_real_id"] = opponent["user"].id
+    else:
+        last_real = context.user_data.get("arena_last_real_id")
+        context.user_data[RECENT_OPPONENTS_KEY] = [last_real] if last_real else []
+    return pending
+
+
+def _group_arena_opp_data(user, pending, my_power, my_element, cname, energy, shielded_for) -> dict:
+    return {
+        "my_power": my_power,
+        "my_element": my_element,
+        "my_name": cname,
+        "energy": energy,
+        "dna_win": pending.get("loot_dna", 0),
+        "shielded_for": shielded_for,
+    }
+
+
+async def _group_arena_action(update, context, action: str, owner_id: int, arg: str) -> None:
+    """Group «آرنا» flow — pending opponent lives in user_data like the DM."""
+    from bot.handlers.arena import (
+        PENDING_OPPONENT_KEY,
+        RECENT_OPPONENTS_KEY,
+        OpponentUnavailableError,
+        _attack_sync,
+        _find_sync,
+        _opponent_details_sync,
+        _opponent_reshow_sync,
+        _opp_ref,
+        _team_choices_sync,
+        opponent_details_text,
+    )
+    from game import arena as arena_mod
+    from game.energy import EnergyError
+
+    query = update.callback_query
+
+    async def _show_home():
+        data = await run_db(_card_sync, update.effective_user, query.message.chat, "arena")
+        text, keyboard = _arena_home_card(data["user"], data.get("shielded_for", 0), data.get("energy", 0))
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
+    async def _show_opp(pending, note: str = ""):
+        user, my_power, loot, my_element, dna_win, cname, energy = await run_db(
+            _opponent_reshow_sync, update.effective_user, pending,
+        )
+        shielded = arena_mod.shield_remaining_seconds(user)
+        data = _group_arena_opp_data(user, pending, my_power, my_element, cname, energy, shielded)
+        # keep loot freeze on pending
+        pending["loot_gold"] = loot
+        pending["loot_dna"] = dna_win
+        text, keyboard = _arena_card(user, pending, loot, shielded, data)
+        if note:
+            text = f"{note}\n\n{text}"
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
+    try:
+        if action == "arena_back":
+            await query.answer()
+            await _show_home()
+            return
+
+        if action == "arena_find":
+            recent = context.user_data.get(RECENT_OPPONENTS_KEY, [])
+            user, opponent, my_power, loot, my_element, dna_win, cname, energy = await run_db(
+                _find_sync, update.effective_user, recent,
+            )
+            pending = _store_group_arena_pending(context, opponent, loot, dna_win)
+            shielded = arena_mod.shield_remaining_seconds(user)
+            data = _group_arena_opp_data(user, pending, my_power, my_element, cname, energy, shielded)
+            await query.answer()
+            text, keyboard = _arena_card(user, pending, loot, shielded, data)
+            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+            return
+
+        if action == "arena_details":
+            pending = context.user_data.get(PENDING_OPPONENT_KEY)
+            if pending is None:
+                await query.answer("اول «جستجوی حریف» رو بزن.", show_alert=True)
+                return
+            d = await run_db(_opponent_details_sync, pending)
+            await query.answer()
+            keyboard = InlineKeyboardMarkup([[
+                btn("بازگشت به حریف", emoji_key="btn_back", style=BACK,
+                    callback_data=_act("arena_reshow", owner_id)),
+            ]])
+            await safe_edit_message_text(
+                query, opponent_details_text(d), parse_mode="HTML", reply_markup=keyboard,
+            )
+            return
+
+        if action == "arena_reshow":
+            pending = context.user_data.get(PENDING_OPPONENT_KEY)
+            if pending is None:
+                await query.answer("اول «جستجوی حریف» رو بزن.", show_alert=True)
+                return
+            await query.answer()
+            await _show_opp(pending)
+            return
+
+        if action == "arena_swap":
+            pending = context.user_data.get(PENDING_OPPONENT_KEY)
+            if pending is None:
+                await query.answer("اول یه حریف پیدا کن.", show_alert=True)
+                return
+            choices = await run_db(_team_choices_sync, update.effective_user)
+            await query.answer()
+            rows = []
+            for cid, name, element, power, is_active, busy in choices:
+                tag = "🟢 " if is_active else ("⛔ " if busy else "🦖 ")
+                elem_lbl = constants.ELEMENT_LABELS.get(element, "")
+                note = " (مشغول)" if busy else ""
+                rows.append([btn(
+                    f"{tag}{name} ({elem_lbl}) · {power:,}{note}",
+                    style=BATTLE, callback_data=_act("arena_swap_pick", owner_id, str(cid)),
+                )])
+            rows.append([btn(
+                "بازگشت به حریف", emoji_key="btn_back", style=BACK,
+                callback_data=_act("arena_reshow", owner_id),
+            )])
+            await safe_edit_message_text(
+                query,
+                "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\n"
+                "<blockquote>حریف عوض نمی‌شه؛ فقط موجودِ خودت.</blockquote>",
+                parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
+            )
+            return
+
+        if action == "arena_swap_pick":
+            pending = context.user_data.get(PENDING_OPPONENT_KEY)
+            if pending is None:
+                await query.answer("اول یه حریف پیدا کن.", show_alert=True)
+                return
+            from bot.handlers.arena import _swap_rerender_sync
+
+            args = await run_db(_swap_rerender_sync, update.effective_user, int(arg), pending)
+            await query.answer()
+            user, opponent, my_power, loot, my_element, dna_win, cname, energy = args
+            shielded = arena_mod.shield_remaining_seconds(user)
+            data = _group_arena_opp_data(user, pending, my_power, my_element, cname, energy, shielded)
+            text, keyboard = _arena_card(user, opponent, loot, shielded, data)
+            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+            return
+
+        if action == "arena_go":
+            pending = context.user_data.pop(PENDING_OPPONENT_KEY, None)
+            ref = arg or None
+            if pending is not None and ref and ref != _opp_ref(pending):
+                context.user_data[PENDING_OPPONENT_KEY] = pending
+                pending = None
+            if pending is None and ref and ref != "f":
+                from bot.handlers.arena import _reconstruct_pending_sync
+
+                try:
+                    pending = await run_db(_reconstruct_pending_sync, update.effective_user, ref)
+                except OpponentUnavailableError:
+                    await query.answer("این حریف دیگه در دسترس نیست — حریف بعدی رو بزن.", show_alert=True)
+                    return
+                except GameError as exc:
+                    await query.answer(alert_text(exc), show_alert=True)
+                    return
+            if pending is None:
+                await query.answer("اول «جستجوی حریف» رو بزن.", show_alert=True)
+                return
+            try:
+                result, _missions = await run_db(_attack_sync, update.effective_user, pending)
+            except OpponentUnavailableError:
+                await query.answer("این حریف دیگه در دسترس نیست — حریف بعدی رو بزن.", show_alert=True)
+                return
+            except GameError as exc:
+                context.user_data[PENDING_OPPONENT_KEY] = pending
+                if isinstance(exc, EnergyError):
+                    from bot.handlers.energy import show_energy_error
+                    if await show_energy_error(query, exc, owner_id):
+                        return
+                await query.answer(alert_text(exc), show_alert=True)
+                return
+            from bot.handlers.notify import send_defense_report_now
+
+            await send_defense_report_now(context, result.get("defense"))
+            note = _action_note({"kind": "arena", "result": result})
+            await query.answer("🟢 بردی!" if result["won"] else "🔴 باختی.")
+            data = await run_db(_card_sync, update.effective_user, query.message.chat, "arena")
+            text, keyboard = _arena_home_card(
+                data["user"], data.get("shielded_for", 0), data.get("energy", 0),
+            )
+            # After a fight, put «حریف بعدی» on top so the loop matches the DM.
+            rows = list(keyboard.inline_keyboard)
+            rows.insert(0, [btn(
+                "حریف بعدی", emoji_key="btn_recheck", style=BATTLE,
+                callback_data=_act("arena_find", owner_id),
+            )])
+            await safe_edit_message_text(
+                query, prepend_to_body(note, text), parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(rows),
+            )
+            return
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
 
 
 async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2843,6 +3088,72 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await safe_edit_message_text(query, note + text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
         return
 
+    # ── 👷 mine workers (typed «معدن» / «معدن طلا») ───────────────────────────
+    if action in ("wrk", "wrka", "wrku", "wrkp", "wrkback"):
+        from bot.handlers.buildings import (
+            _assign_sync,
+            _edit_group_building,
+            _workers_sync,
+            _workers_text,
+            group_workers_keyboard,
+        )
+
+        try:
+            if action == "wrkback":
+                from bot.handlers.buildings import _detail_view as _bld_detail
+
+                def _view_sync(tg, bid=int(arg)):
+                    from bio_lab.models import Building as _B
+
+                    u, _ = get_or_create_user(tg)
+                    b = _B.objects.get(id=bid, owner=u)
+                    return _bld_detail(u, b)
+
+                view = await run_db(_view_sync, update.effective_user)
+                await query.answer()
+                await _edit_group_building(query, view)
+                return
+            if action == "wrk":
+                building_id = int(arg)
+                filt, page = "all", 0
+            elif action == "wrkp":
+                # wrkp:<building_id>:<filt>:<page>
+                parts_a = arg.split(":")
+                building_id, filt, page = int(parts_a[0]), parts_a[1], int(parts_a[2])
+            elif action in ("wrka", "wrku"):
+                building_id_s, creature_id_s = arg.split(":", 1)
+                building_id, creature_id = int(building_id_s), int(creature_id_s)
+                creature, building, workers, slots, free, influence = await run_db(
+                    _assign_sync, update.effective_user, building_id, creature_id, action == "wrka",
+                )
+                from bio_lab.repository import creature_name as _cname
+                await query.answer(f"{_cname(creature)} {'سر کار رفت' if action == 'wrka' else 'برگشت'}")
+                text = _workers_text(building, workers, slots, free, influence)
+                keyboard = group_workers_keyboard(
+                    building, workers, slots, free, influence, int(owner_id),
+                )
+                await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+                return
+            else:
+                return
+            _user, building, workers, slots, free, influence = await run_db(
+                _workers_sync, update.effective_user, building_id,
+            )
+            await query.answer()
+            text = _workers_text(building, workers, slots, free, influence)
+            keyboard = group_workers_keyboard(
+                building, workers, slots, free, influence, int(owner_id), filt, page,
+            )
+            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+        except (GameError, ValueError, IndexError) as exc:
+            await query.answer(alert_text(exc) if isinstance(exc, GameError) else "این معدن پیدا نشد.", show_alert=True)
+        return
+
+    # ── 🏆 group arena (typed «آرنا» → جستجو → حمله/تعویض/جزئیات مثل پیوی) ──
+    if action in ("arena_find", "arena_go", "arena_back", "arena_details", "arena_swap", "arena_swap_pick", "arena_reshow"):
+        await _group_arena_action(update, context, action, int(owner_id), arg)
+        return
+
     # ── casino: a self-contained pick → confirm → play loop, all in the group ──
     if action in ("casino_pick", "casino_home", "casino_play"):
         if action == "casino_home":
@@ -2905,7 +3216,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         )
         return
     card_action = {"autohunt": "hunt", "hunt_go": "hunt", "hunt_next": "hunt", "henc": "hunt",
-                   "arena_go": "arena", "arena_find": "arena", "collect_all": "mine",
+                   "collect_all": "mine",
                    "collect_gold": "mine", "collect_dna": "mine", "collect_diamond": "mine",
                    "collect_dust": "mine",
                    "box_open": "box_genetic", "wheel_spin": "wheel", "setactive": "select"}[action]
