@@ -5340,23 +5340,24 @@ def _ally_dep_log_sync(tg_user, day: str | None = None):
     return data
 
 
-def _ally_dep_log_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
+def _ally_dep_log_render(data: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
     day = data["day"]
     title_day = "امروز" if day == data["today"] else day
-    lines = [
-        f"📒 <b>جدول واریز خزانه‌ی {data['name']}</b>",
-        f"📅 روز: <code>{title_day}</code>",
-        f"{get_emoji('coin')} جمع واریز این روز: <code>{data['total']:,}</code>",
-        "━━━━━━━━━━━━━━━━━━━━",
-    ]
+    caption = (
+        f"📒 <b>جدول واریز خزانه‌ی {html.escape(data['name'])}</b><br/>"
+        f"📅 روز: <code>{title_day}</code> · "
+        f"جمع <code>{data['total']:,}</code> طلا"
+    )
     if not data["members"]:
-        lines.append("<i>این روز هنوز کسی واریز نکرده.</i>")
+        body = "<p><i>این روز هنوز کسی واریز نکرده.</i></p>"
     else:
+        table_rows = []
         for i, row in enumerate(data["members"][:25], start=1):
             who = display_name(row["user"]) if row["user"] else "عضو حذف‌شده"
-            lines.append(f"<code>{i}.</code> {who} — <code>{row['amount']:,}</code>")
+            table_rows.append([str(i), who, f"{row['amount']:,}"])
+        body = html_table(["#", "عضو", "واریز"], table_rows)
         if len(data["members"]) > 25:
-            lines.append(f"<i>… و {len(data['members']) - 25} نفر دیگه</i>")
+            body += f"<p><i>… و {len(data['members']) - 25} نفر دیگه</i></p>"
     nav: list = []
     if data.get("prev_day"):
         nav.append(btn("◀ روز قبل", emoji_key="btn_back", style=NAV,
@@ -5372,7 +5373,7 @@ def _ally_dep_log_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
                          callback_data="ally_dep_log")])
     rows.append([btn("واریز جدید", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit")])
     rows.append([back_btn("menu:alliance_info", "بازگشت به اتحاد")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return rich_page(caption, body), InlineKeyboardMarkup(rows)
 
 
 async def alliance_dep_log_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -6432,40 +6433,37 @@ async def raid_rank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     raiders of each of the top-3 alliances split that rank's reward equally."""
     rows, reward_by_rank = await run_db(_raid_rank_sync)
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    lines = [
-        "🐲 <b>رتبه‌بندی رید اتحادها</b>",
-        "",
-        "<blockquote>رتبه‌بندی بر اساس <b>سطح رید اتحاد</b>. آخر هفته، جایزهٔ هر رتبه به‌طور مساوی بین <b>۱۰ رِیدرِ برترِ</b> اون اتحاد پخش می‌شه.</blockquote>",
-        "",
-        "━━━━━━━━━━━━━━━━━━━━",
-        "",
-    ]
+    caption = (
+        "🐲 <b>رتبه‌بندی رید اتحادها</b><br/>"
+        "بر اساس سطح رید · جایزهٔ آخر هفته بین ۱۰ ریدر برتر اتحاد تقسیم می‌شه"
+    )
     if not rows:
-        lines.append("<i>هنوز هیچ اتحادی رید نکرده.</i>")
-    for r in rows:
-        rank = r["rank"]
-        name = r["alliance"].name
-        reward = reward_by_rank.get(rank)
-        rw = f"   🎁 جایزه: <code>{reward['diamonds']}</code>💎 + <code>{reward['coins']:,}</code>🪙 (بین ۱۰ نفر)" if reward else ""
-        if rank <= 3:
-            lines.append(f"{medals[rank]} <b>{name}</b>")
-            lines.append(f"   🐉 سطح رید: <code>{r['raid_level']}</code>")
-            lines.append(f"   👥 اعضا: <code>{r['member_count']}</code>")
-            if rw:
-                lines.append(rw)
-            lines.append("")
-        else:
-            if rank == 4:
-                lines.append("━━━━━━━━━━━━━━━━━━━━")
-            lines.append(f"<code>{rank}.</code> <b>{name}</b>")
-            lines.append(f"   🐉 سطح رید: <code>{r['raid_level']}</code>")
-            lines.append(f"   👥 اعضا: <code>{r['member_count']}</code>")
-            lines.append("")
-    from game.media import get_feature_image_path
-
-    raid_photo = get_feature_image_path("raid_rank")
-    await send_screen(update, "\n".join(lines), photo=raid_photo, parse_mode="HTML",
-                      reply_markup=back_only_keyboard("menu:hub_city", "بازگشت به شهر"))
+        text = rich_page(caption, "<p><i>هنوز هیچ اتحادی رید نکرده.</i></p>")
+    else:
+        table_rows = []
+        for r in rows:
+            rank = r["rank"]
+            mark = medals.get(rank, str(rank))
+            reward = reward_by_rank.get(rank)
+            prize = (
+                f"{reward['diamonds']}💎 + {reward['coins']:,}🪙"
+                if reward else "—"
+            )
+            table_rows.append([
+                mark,
+                f"<b>{html.escape(r['alliance'].name)}</b>",
+                str(r["raid_level"]),
+                str(r["member_count"]),
+                prize,
+            ])
+        text = rich_page(
+            caption,
+            html_table(["#", "اتحاد", "سطح رید", "اعضا", "جایزه"], table_rows),
+        )
+    await send_screen(
+        update, text, parse_mode="HTML",
+        reply_markup=back_only_keyboard("menu:hub_city", "بازگشت به شهر"),
+    )
 
 
 def _profile_sync(tg_user):
