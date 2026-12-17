@@ -155,87 +155,139 @@ def calendar_preview(user: User) -> dict:
     }
 
 
+WEEKS = 5  # 30 days → five pages of up to 7 days
+
+
+def _num(n: int) -> str:
+    return f"{int(n):,}"
+
+
 def reward_short(day: dict) -> str:
-    """Uniform one-line reward: always طلا · DNA · extras (— when zero)."""
+    """One-line reward, Persian labels only (Western digits OK)."""
     gold = int(day.get("gold") or 0)
     dna = int(day.get("dna") or 0)
-    bits = [f"{gold:,} طلا", f"{dna:,} DNA" if dna else "— DNA"]
+    bits: list[str] = []
+    if gold:
+        bits.append(f"{_num(gold)} طلا")
+    if dna:
+        bits.append(f"{_num(dna)} دی‌ان‌ای")
     if day.get("diamonds"):
-        bits.append(f"{day['diamonds']}💎")
+        bits.append(f"{_num(int(day['diamonds']))} الماس")
     if day.get("dust"):
-        bits.append(f"{day['dust']:,} خاکه")
+        bits.append(f"{_num(int(day['dust']))} خاکه")
     if day.get("shards"):
-        bits.append(f"{day['shards']} خرده")
+        bits.append(f"{_num(int(day['shards']))} خرده ستاره")
     pick = day.get("pick")
     if pick:
-        bits.append(f"اساطیری {'⭐' * int(pick['star_level'])}")
-    return " · ".join(bits)
+        stars = "⭐" * int(pick["star_level"])
+        bits.append(f"بلیت اساطیری دلخواه {stars}")
+    return " · ".join(bits) if bits else "—"
 
 
-def _day_cell(day_n: int, progress: int) -> str:
+def focus_day(progress: int) -> int:
+    """Next claimable day number (1…30)."""
+    progress = max(0, min(LOGIN_CALENDAR_DAYS, int(progress or 0)))
+    if progress >= LOGIN_CALENDAR_DAYS:
+        return 1
+    return progress + 1 if progress > 0 else 1
+
+
+def week_index_for_day(day: int) -> int:
+    day = max(1, min(LOGIN_CALENDAR_DAYS, int(day)))
+    return (day - 1) // 7
+
+
+def week_day_range(week: int) -> tuple[int, int]:
+    week = max(0, min(WEEKS - 1, int(week)))
+    start = week * 7 + 1
+    end = min(start + 6, LOGIN_CALENDAR_DAYS)
+    return start, end
+
+
+def _day_status(day_n: int, progress: int, nxt: int) -> str:
     if 0 < day_n <= progress:
-        mark = "✓"
-    elif day_n == progress + 1 or (progress == 0 and day_n == 1):
-        mark = "▸"
-    else:
-        mark = "·"
-    gift = "🎁" if day_n in MILESTONE_DAYS else ""
-    return f"{mark}{day_n}{gift}"
+        return "✓"
+    if day_n == nxt:
+        return "▸"
+    if day_n in MILESTONE_DAYS:
+        return "🎁"
+    return "·"
 
 
-def format_calendar_html(preview: dict, *, intro: str | None = None) -> str:
-    """Compact cycle view — week rows + focus + milestones (not a 30-line wall)."""
+def format_calendar_html(
+    preview: dict,
+    *,
+    intro: str | None = None,
+    week: int | None = None,
+) -> str:
+    """Week-paged calendar card — Persian copy, clear sections, no slash commands."""
+    from game.constants import render_bar
+
     progress = int(preview.get("day") if preview.get("day") is not None else preview.get("streak") or 0)
     progress = max(0, min(LOGIN_CALENDAR_DAYS, progress))
-    factor = preview.get("factor", 1)
+    factor = float(preview.get("factor") or 1)
     days_by_n = {int(d["day"]): d for d in (preview.get("days") or [])}
+    nxt = focus_day(progress)
 
-    lines = ["📅 <b>تقویم ورود · ۳۰ روز</b>", ""]
+    if week is None:
+        week = week_index_for_day(nxt if progress < LOGIN_CALENDAR_DAYS else LOGIN_CALENDAR_DAYS)
+    week = max(0, min(WEEKS - 1, int(week)))
+    start, end = week_day_range(week)
+
+    lines: list[str] = [
+        "📅 <b>تقویم ورود</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+    ]
     if intro:
-        lines.append(intro)
-        lines.append("")
+        lines += [intro, ""]
+
     lines += [
-        "هر روز با /start جایزهٔ همان روز می‌آید.",
-        "یه روز جا بمانی از <b>روز ۱</b> شروع می‌شود. بعد از ۳۰، دوره از نو.",
-        f"ضریب طلا/DNA: <code>×{factor}</code>  "
-        f"(ضعیف ≈ {GOLD_TOTAL_WEAK // 1000}هزار · "
-        f"مکس ≈ {int(GOLD_TOTAL_WEAK * GOLD_DNA_FACTOR_MAX) // 1000}هزار طلا)",
+        "<blockquote>"
+        "هر روز که بیای، جایزهٔ همون روز مال توئه.\n"
+        "یه روز نیای، از <b>روز ۱</b> شروع می‌شه.\n"
+        "بعد از روز ۳۰، دوره از نو شروع می‌شه."
+        "</blockquote>",
         "",
-        f"پیشرفت این دوره: <b>{progress}/۳۰</b>",
+        f"پیشرفت: <b>{progress}</b> از <b>{LOGIN_CALENDAR_DAYS}</b>",
+        f"<code>{render_bar(progress, LOGIN_CALENDAR_DAYS, 12)}</code>",
     ]
-    if progress == 0:
-        lines.append("ورود بعدی ← <b>روز ۱</b>")
-    elif progress >= LOGIN_CALENDAR_DAYS:
-        lines.append("دوره کامل شد — ورود بعدی از <b>روز ۱</b>")
+    if progress >= LOGIN_CALENDAR_DAYS:
+        lines.append("دوره تموم شد — ورود بعدی دوباره از <b>روز ۱</b>")
     else:
-        lines.append(f"ورود بعدی ← <b>روز {progress + 1}</b>")
+        lines.append(f"ورود بعدی: <b>روز {nxt}</b>")
 
-    lines.append("")
-    for week in range(5):
-        start = week * 7 + 1
-        if start > LOGIN_CALENDAR_DAYS:
-            break
-        end = min(start + 6, LOGIN_CALENDAR_DAYS)
-        cells = [_day_cell(d, progress) for d in range(start, end + 1)]
-        lines.append(" ".join(cells))
-
-    focus_n = 1 if progress == 0 else (
-        1 if progress >= LOGIN_CALENDAR_DAYS else progress + 1
-    )
-    focus = days_by_n.get(focus_n) or preview_day(focus_n, float(factor))
     lines += [
         "",
-        f"<b>روز {focus_n}</b> — {reward_short(focus)}",
-        "",
-        "<b>روزهای ویژه</b>",
+        f"<b>هفته {week + 1} از {WEEKS}</b>  ·  روزهای {start} تا {end}",
+        "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
     ]
+    for day_n in range(start, end + 1):
+        d = days_by_n.get(day_n) or preview_day(day_n, factor)
+        mark = _day_status(day_n, progress, nxt)
+        # Don't double the gift emoji when the status mark is already 🎁.
+        gift = " 🎁" if day_n in MILESTONE_DAYS and mark != "🎁" else ""
+        if 0 < day_n <= progress:
+            lines.append(f"{mark} روز {day_n}{gift} — گرفته شد")
+        elif day_n == nxt and progress < LOGIN_CALENDAR_DAYS:
+            lines.append(f"{mark} <b>روز {day_n}{gift}</b> — {reward_short(d)}")
+        else:
+            lines.append(f"{mark} روز {day_n}{gift} — {reward_short(d)}")
+
+    lines += ["", "<b>روزهای ویژهٔ کل دوره</b>"]
     for n in MILESTONE_DAYS:
-        d = days_by_n.get(n) or preview_day(n, float(factor))
-        lines.append(f"🎁 {n}: {reward_short(d)}")
-    lines.append("")
-    lines.append(
-        "<i>الماس و بلیت اساطیری برای همه یکسان است؛ طلا/DNA با قدرت اسکیل می‌شود.</i>"
-    )
+        d = days_by_n.get(n) or preview_day(n, factor)
+        mark = "✓" if 0 < n <= progress else ("▸" if n == nxt else "🎁")
+        lines.append(f"{mark} روز {n} — {reward_short(d)}")
+
+    weak_k = GOLD_TOTAL_WEAK // 1000
+    max_k = int(GOLD_TOTAL_WEAK * GOLD_DNA_FACTOR_MAX) // 1000
+    lines += [
+        "",
+        f"ضریب قدرت تو: <code>×{factor:g}</code>",
+        f"<i>طلا و دی‌ان‌ای با قدرت هیولات بیشتر می‌شه "
+        f"(حدود {_num(weak_k)} هزار تا {_num(max_k // 1000)} میلیون طلا در کل دوره). "
+        f"الماس و بلیت اساطیری برای همه یکسانه.</i>",
+    ]
     return "\n".join(lines)
 
 

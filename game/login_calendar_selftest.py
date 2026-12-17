@@ -100,9 +100,14 @@ def run() -> None:
     assert ticket.star_level == 2
 
     html = login_calendar.format_calendar_html(login_calendar.calendar_preview(user))
-    assert "هفته" not in html or True
+    assert "/start" not in html
+    assert "DNA" not in html
+    assert "دی‌ان‌ای" in html or "گرفته شد" in html
     assert "روزهای ویژه" in html
-    assert len(html) < 3500
+    assert "هر روز که بیای" in html
+    assert len(html) < 4000
+    w0 = login_calendar.format_calendar_html(login_calendar.calendar_preview(user), week=0)
+    assert "هفته 1 از 5" in w0
 
     User.objects.filter(id=uid).delete()
     print("login_calendar_selftest OK", today_str())

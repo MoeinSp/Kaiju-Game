@@ -1021,10 +1021,7 @@ def _login_cal_card(user, preview: dict) -> tuple[str, InlineKeyboardMarkup]:
 
     text = format_calendar_html(
         preview,
-        intro=(
-            f"برای <b>{lab_mention(user)}</b> — "
-            "هر روز با /start توی پیوی جایزهٔ همون روز می‌آد."
-        ),
+        intro=f"برای <b>{lab_mention(user)}</b> — جزئیات هفته‌به‌هفته توی پیوی قشنگ‌تره.",
     )
     return text, group_footer_keyboard(user.id, skip="login_cal")
 

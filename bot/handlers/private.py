@@ -3474,20 +3474,57 @@ def _login_cal_sync(tg_user):
     return login_calendar.calendar_preview(user)
 
 
-def _login_cal_render(preview: dict) -> tuple[str, InlineKeyboardMarkup]:
-    from game.login_calendar import format_calendar_html
+def _login_cal_render(preview: dict, week: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    from game.login_calendar import (
+        LOGIN_CALENDAR_DAYS,
+        WEEKS,
+        focus_day,
+        format_calendar_html,
+        week_index_for_day,
+    )
 
-    text = format_calendar_html(preview)
-    kb = InlineKeyboardMarkup([
-        [back_btn("menu:hub_city", "بازگشت به شهر")],
-    ])
-    return text, kb
+    progress = int(preview.get("day") or 0)
+    if week is None:
+        week = week_index_for_day(
+            LOGIN_CALENDAR_DAYS if progress >= LOGIN_CALENDAR_DAYS else focus_day(progress)
+        )
+    week = max(0, min(WEEKS - 1, int(week)))
+    text = format_calendar_html(preview, week=week)
+    nav: list = []
+    if week > 0:
+        nav.append(btn("◀️ هفته قبل", style=PRIMARY, callback_data=f"lcal:w:{week - 1}"))
+    if week < WEEKS - 1:
+        nav.append(btn("هفته بعد ▶️", style=PRIMARY, callback_data=f"lcal:w:{week + 1}"))
+    rows = []
+    if nav:
+        rows.append(nav)
+    chips = [
+        btn(
+            f"{'●' if i == week else '○'}{i + 1}",
+            style=CONFIRM if i == week else PRIMARY,
+            callback_data=f"lcal:w:{i}",
+        )
+        for i in range(WEEKS)
+    ]
+    rows.append(chips)
+    rows.append([back_btn("menu:hub_city", "بازگشت به شهر")])
+    return text, InlineKeyboardMarkup(rows)
 
 
 async def login_calendar_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     preview = await run_db(_login_cal_sync, update.effective_user)
     text, keyboard = _login_cal_render(preview)
     await send_screen(update, text, parse_mode="HTML", reply_markup=keyboard)
+
+
+async def login_calendar_week_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    parts = (query.data or "").split(":")
+    week = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+    preview = await run_db(_login_cal_sync, update.effective_user)
+    text, keyboard = _login_cal_render(preview, week=week)
+    await query.answer()
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 async def missions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -7400,6 +7437,7 @@ def register(application) -> None:
     application.add_handler(CommandHandler("on", transfer_notify_on_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("me", me, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(story_claim_callback, pattern=r"^story_claim$"))
+    application.add_handler(CallbackQueryHandler(login_calendar_week_callback, pattern=r"^lcal:w:\d+$"))
     application.add_handler(CallbackQueryHandler(onboarding_hatch_callback, pattern=r"^onboarding:hatch$"))
     application.add_handler(CallbackQueryHandler(onboarding_hunt_callback, pattern=r"^onboarding:hunt$"))
     application.add_handler(CallbackQueryHandler(onboarding_upgrade_callback, pattern=r"^onboarding:upgrade$"))
