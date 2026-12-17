@@ -575,15 +575,48 @@ def loot_nav_rows(user, *, skip: set[str] | None = None, backpack: bool = True) 
     return rows
 
 
+def _format_speedup_total(cards: list[tuple[int, int]]) -> str:
+    """Sum every speed-up card into one readable span (ماه / روز / ساعت / دقیقه)."""
+    total_min = sum(int(m) * int(n) for m, n in (cards or []))
+    if total_min <= 0:
+        return "—"
+    months, rem = divmod(total_min, 30 * 24 * 60)
+    days, rem = divmod(rem, 24 * 60)
+    hours, minutes = divmod(rem, 60)
+    parts: list[str] = []
+    if months:
+        parts.append(f"{months} ماه")
+    if days:
+        parts.append(f"{days} روز")
+    if hours:
+        parts.append(f"{hours} ساعت")
+    if minutes or not parts:
+        parts.append(f"{minutes} دقیقه")
+    return " و ".join(parts)
+
+
 def _bp_sync(tg_user):
     from bio_lab.models import SerumLab
     from game import alchemy as alchemy_mod
     from game import creature_pick, forge_mats, reward_chests
+    from game.arena_chests import ARENA_CHEST_TIERS, get_user_chests
     from game.buildings import list_speedup_cards
 
     user, _ = get_or_create_user(tg_user)
     row = SerumLab.objects.filter(user_id=user.id).first()
     tickets = alchemy_mod.ticket_balance(user)
+    # Timers advance inside get_user_chests — ready = unlock finished, waiting to claim.
+    arena_ready = []
+    for c in get_user_chests(user):
+        if c.status != "ready":
+            continue
+        cfg = ARENA_CHEST_TIERS.get(c.chest_type) or {}
+        arena_ready.append({
+            "id": c.id,
+            "slot": c.slot,
+            "name": cfg.get("name") or "جعبه آرنا",
+            "type": c.chest_type,
+        })
     return {
         "boss": reward_chests.unopened(user, "worldboss").count(),
         "cup": reward_chests.unopened(user, "tournament").count(),
@@ -601,6 +634,7 @@ def _bp_sync(tg_user):
             for size in alchemy_mod.TICKET_SIZES
             if tickets[size] > 0
         ],
+        "arena_ready": arena_ready,
     }
 
 
@@ -608,29 +642,37 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     """Loot waiting to be opened + materials. No cross-links to arena/serum/lab hubs."""
     in_group = bool(v.get("group"))
     wide = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [
-        f"{get_emoji('backpack')} <b>انبار</b>",
-        wide,
-    ]
+    lines = [f"{get_emoji('backpack')} <b>انبار</b>"]
     mats = v.get("mats") or {}
     has_mats = any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments"))
     if has_mats:
         lines += [
+            "",
             "<b>مواد کوره</b>",
             f"{get_emoji('metal_dust')} خاکه  <code>{mats.get('metal_dust', 0):,}</code>",
             f"{get_emoji('star_shard')} خرده  <code>{mats.get('star_shards', 0):,}</code>",
             f"{get_emoji('star_core')} هسته  <code>{mats.get('star_cores', 0):,}</code>",
             f"{get_emoji('cosmic_fragment')} تکه  <code>{mats.get('cosmic_fragments', 0):,}</code>",
-            wide,
         ]
 
     alchemy = v.get("alchemy") or []
-    openable = bool(v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"])
+    arena_ready = v.get("arena_ready") or []
+    openable = bool(
+        arena_ready or v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"]
+    )
     rows: list[list] = []
 
-    lines.append("<b>آمادهٔ باز کردن</b>")
+    lines += ["", "<b>آمادهٔ باز کردن</b>"]
     if not openable:
         lines.append("<i>چیزی نداری</i>")
+    for chest in arena_ready:
+        lines.append(f"🏟 {chest['name']}  ·  جایگاه <code>{chest['slot']}</code>")
+        rows.append([btn(
+            f"باز کردن {chest['name']}",
+            emoji_key="btn_chest_open",
+            style=CONFIRM,
+            callback_data=f"arena_chest_open:{chest['id']}",
+        )])
     if v["boss"]:
         lines.append(f"🐉 غول  ·  <code>{v['boss']}</code>")
         rows.append([btn(f"باز کردن غول ({v['boss']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
@@ -658,11 +700,8 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
             callback_data="cpick:open",
         )])
 
-    lines += [wide, "<b>موجودی</b>"]
-    if v["cards"]:
-        lines.append("⏱ کارت سرعت  ·  " + "، ".join(f"<code>{m}</code>د ×<code>{n}</code>" for m, n in v["cards"]))
-    else:
-        lines.append("⏱ کارت سرعت  ·  <i>—</i>")
+    lines += ["", wide, "<b>موجودی</b>"]
+    lines.append(f"⏱ کارت سرعت  ·  {_format_speedup_total(v.get('cards') or [])}")
     if v["serums"]:
         lines.append(
             f"{get_emoji('serum_lab')} سرم  ·  "
@@ -720,6 +759,9 @@ async def backpack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     v = await run_db(_bp_sync, update.effective_user)
     v["group"] = in_group
     v["back"] = _backpack_back(update, context)
+    # So opening a ready arena chest from here returns to انبار, not آرنا.
+    if v.get("arena_ready"):
+        nav.remember(context, "arena_chests", "bp")
     text, kb = _bp_render(v)
     await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
 
