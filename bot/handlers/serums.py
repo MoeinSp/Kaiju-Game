@@ -125,7 +125,7 @@ def _fx_short(k: dict) -> str:
 def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
     kinds = st["kinds"]
     brew = [btn(
-                f"ساخت {k['label']} · {k.get('brew_cost', st['brew_cost']):,}",
+                f"{k['label']} · {k.get('brew_cost', st['brew_cost']):,}",
                 emoji_key="btn_serum_brew", style=BUILD, callback_data=f"sr:b:{k['key']}",
             )
             for k in kinds if k["unlocked"]]
@@ -135,28 +135,30 @@ def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
             acts.append(btn(f"برداشتن {k['label']}", emoji_key="btn_cancel", style=NAV, callback_data=f"sr:c:{k['key']}"))
         elif k["unlocked"] and k["stock"] and not k["moment"]:
             acts.append(btn(f"مصرف {k['label']}", emoji_key="btn_serum_use", style=CONFIRM, callback_data=f"sr:u:{k['key']}"))
-    rows = [brew[i:i + 2] for i in range(0, len(brew), 2)] + [acts[i:i + 2] for i in range(0, len(acts), 2)]
+    rows = [brew[i:i + 3] for i in range(0, len(brew), 3)] + [acts[i:i + 3] for i in range(0, len(acts), 3)]
     if st.get("finish"):
         f = st["finish"]
         rows.append([btn(f"همه · {f['cost']} الماس", emoji_key="btn_instant", style=SHOP, callback_data="sr:f")])
-    manage = [btn("ارتقای سرم‌ها", emoji_key="btn_serum_up", style=PRIMARY, callback_data="sr:up")]
+    mid = []
     if st["queue"] or st["stock_total"]:
-        manage.append(btn("حذف سرم", emoji_key="btn_delete", style=NAV, callback_data="sr:d"))
-    rows.append(manage)
-    back = st.get("back")
+        mid.append(btn("حذف سرم", emoji_key="btn_delete", style=NAV, callback_data="sr:d"))
     if not st.get("group"):
-        rows.append([btn("اعلان آماده‌شدن: " + ("روشن" if st.get("notify") else "خاموش"), emoji_key="btn_notify", style=NAV, callback_data="sr:n")])
-        # back to wherever the lab was opened from (bot/nav.py); opened from «انبار», the
-        # back button IS the way to the backpack, so no second «انبار» button
-        back_cb, back_label = back or ORIGINS["hub"]
-        if back_cb == "bp:home":
-            rows.append([back_btn("bp:home", "انبار")])
-        else:
-            rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home:sr"),
-                         back_btn(back_cb, back_label)])
-    elif back is not None:
-        # Group: only a group-safe parent (almost always انبار via sr:home:bp).
-        rows.append([back_btn(back[0], back[1])])
+        mid.append(btn(
+            "اعلان آماده‌شدن: " + ("روشن" if st.get("notify") else "خاموش"),
+            emoji_key="btn_notify", style=NAV, callback_data="sr:n",
+        ))
+    if mid:
+        rows.append(mid)
+    # Last row (DM + group): ارتقا | انبار
+    if st.get("group"):
+        back = st.get("back") or ("bp:home", "انبار")
+        bag = back_btn(back[0], "انبار" if back[0].startswith("bp:") else back[1])
+    else:
+        bag = btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home:sr")
+    rows.append([
+        btn("ارتقای سرم‌ها", emoji_key="btn_serum_up", style=PRIMARY, callback_data="sr:up"),
+        bag,
+    ])
     return InlineKeyboardMarkup(rows)
 
 
@@ -177,9 +179,7 @@ def _lab_render(st: dict, note: str = "") -> tuple[str | RichHtml, InlineKeyboar
     caption += (
         f"🧪 <b>آزمایشگاه سرم</b> · سطح {st['level']}<br/>"
         f"🧴 قفسه <code>{st['stock_total']}/{st['capacity']}</code> · "
-        f"⏱ هر سرم <code>{st['brew_minutes']}</code> دقیقه<br/>"
-        f"🧬 ساخت از <code>{st['brew_cost']:,}</code> دی‌ان‌ای "
-        f"(سطح ۱ — با سطح سرم بیشتر می‌شه)"
+        f"⏱ هر سرم <code>{st['brew_minutes']}</code> دقیقه"
     )
     if st["all_in"] is not None and st["all_in"] > 0 and st["queue"]:
         first = (
@@ -242,10 +242,6 @@ def _lab_render(st: dict, note: str = "") -> tuple[str | RichHtml, InlineKeyboar
         blocks.append("<p>⚗️ در صف ساخت:</p>")
         blocks.append(html_table(["سرم", "وضعیت", "مانده"], q_rows))
 
-    blocks.append(
-        "<p><i>خشم، ردیاب، جنگاور و غول‌کش خودبه‌خود خرج نمی‌شن؛ "
-        "همون لحظه توی صفحه‌ی حمله، شکار یا غول انتخابشون می‌کنی.</i></p>"
-    )
     return rich_page(caption, *blocks), _lab_keyboard(st)
 
 
@@ -702,93 +698,98 @@ def _bp_sync(tg_user):
     }
 
 
-def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
+def _bp_render(v: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
     """Loot waiting to be opened + materials. No cross-links to arena/serum/lab hubs."""
     in_group = bool(v.get("group"))
-    wide = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [f"{get_emoji('backpack')} <b>انبار</b>"]
     mats = v.get("mats") or {}
-    has_mats = any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments"))
-    if has_mats:
-        lines += [
-            "",
-            "<b>مواد کوره</b>",
-            f"{get_emoji('metal_dust')} خاکه  <code>{mats.get('metal_dust', 0):,}</code>",
-            f"{get_emoji('star_shard')} خرده  <code>{mats.get('star_shards', 0):,}</code>",
-            f"{get_emoji('star_core')} هسته  <code>{mats.get('star_cores', 0):,}</code>",
-            f"{get_emoji('cosmic_fragment')} تکه  <code>{mats.get('cosmic_fragments', 0):,}</code>",
-        ]
-
     alchemy = v.get("alchemy") or []
     arena_ready = v.get("arena_ready") or []
     openable = bool(
         arena_ready or v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"]
     )
-    rows: list[list] = []
+    kb_rows: list[list] = []
+    blocks: list[str] = []
 
-    lines += ["", "<b>آمادهٔ باز کردن</b>"]
-    if not openable:
-        lines.append("<i>چیزی نداری</i>")
+    mat_rows = [
+        [f"{get_emoji('metal_dust')} خاکه", f"{mats.get('metal_dust', 0):,}"],
+        [f"{get_emoji('star_shard')} خرده", f"{mats.get('star_shards', 0):,}"],
+        [f"{get_emoji('star_core')} هسته", f"{mats.get('star_cores', 0):,}"],
+        [f"{get_emoji('cosmic_fragment')} تکه", f"{mats.get('cosmic_fragments', 0):,}"],
+    ]
+    if any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments")):
+        blocks.append("<p><b>مواد کوره</b></p>")
+        blocks.append(html_table(["ماده", "تعداد"], mat_rows))
+
+    open_rows: list[list[str]] = []
     for chest in arena_ready:
-        lines.append(f"🏟 {chest['name']}  ·  جایگاه <code>{chest['slot']}</code>")
-        rows.append([btn(
+        open_rows.append([f"🏟 {chest['name']}", f"جایگاه {chest['slot']}"])
+        kb_rows.append([btn(
             f"باز کردن {chest['name']}",
             emoji_key="btn_chest_open",
             style=CONFIRM,
             callback_data=f"arena_chest_open:{chest['id']}",
         )])
     if v["boss"]:
-        lines.append(f"🐉 غول  ·  <code>{v['boss']}</code>")
-        rows.append([btn(f"باز کردن غول ({v['boss']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
+        open_rows.append(["🐉 غول", str(v["boss"])])
+        kb_rows.append([btn(f"باز کردن غول ({v['boss']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
     if v["cup"]:
-        lines.append(f"🏟 جام  ·  <code>{v['cup']}</code>")
-        rows.append([btn(f"باز کردن جام ({v['cup']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open:bp")])
+        open_rows.append(["🏟 جام", str(v["cup"])])
+        kb_rows.append([btn(f"باز کردن جام ({v['cup']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open:bp")])
     if v["war"]:
-        lines.append(f"⚔️ جنگ اتحاد  ·  <code>{v['war']}</code>")
-        rows.append([btn(f"باز کردن جنگ ({v['war']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="ally_war_open:bp")])
+        open_rows.append(["⚔️ جنگ اتحاد", str(v["war"])])
+        kb_rows.append([btn(f"باز کردن جنگ ({v['war']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="ally_war_open:bp")])
     if v["offer"]:
-        lines.append(f"🎁 بستهٔ خریدنی  ·  <code>{v['offer']}</code>")
-        rows.append([btn(f"باز کردن بسته ({v['offer']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:offer")])
+        open_rows.append(["🎁 بستهٔ خریدنی", str(v["offer"])])
+        kb_rows.append([btn(f"باز کردن بسته ({v['offer']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:offer")])
     if v.get("pass"):
-        lines.append(f"👑 پاس سلطنتی  ·  <code>{v['pass']}</code>")
-        rows.append([btn(f"باز کردن پاس ({v['pass']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:pass")])
+        open_rows.append(["👑 پاس سلطنتی", str(v["pass"])])
+        kb_rows.append([btn(f"باز کردن پاس ({v['pass']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:pass")])
     if v["picks"]:
         from game import constants as _c
 
-        lines.append(f"🦕 بلیت دلخواه  ·  <code>{v['picks']}</code>")
+        open_rows.append(["🦕 بلیت دلخواه", str(v["picks"])])
         nxt = v.get("next_rarity") or "mythic"
         rar_key = f"btn_rarity_{nxt}" if nxt in _c.RARITY_ORDER else "btn_rarity_mythic"
-        rows.append([btn(
+        kb_rows.append([btn(
             v.get("pick_label") or f"انتخاب هیولا ({v['picks']})",
             emoji_key=rar_key, style=PRIMARY,
             callback_data="cpick:open",
         )])
 
-    lines += ["", wide, "<b>موجودی</b>"]
-    lines.append(f"⏱ کارت سرعت  ·  {_format_speedup_total(v.get('cards') or [])}")
+    blocks.append("<p><b>آمادهٔ باز کردن</b></p>")
+    if openable:
+        blocks.append(html_table(["آیتم", "تعداد"], open_rows))
+    else:
+        blocks.append("<p><i>چیزی نداری</i></p>")
+
+    stock_rows = [
+        ["⏱ کارت سرعت", _format_speedup_total(v.get("cards") or [])],
+    ]
     if v["serums"]:
-        lines.append(
-            f"{get_emoji('serum_lab')} سرم  ·  "
-            + "، ".join(f"{label} ×<code>{n}</code>" for _k, label, n in v["serums"])
-        )
+        stock_rows.append([
+            f"{get_emoji('serum_lab')} سرم",
+            "، ".join(f"{label} ×{n}" for _k, label, n in v["serums"]),
+        ])
     else:
-        lines.append(f"{get_emoji('serum_lab')} سرم  ·  <i>—</i>")
+        stock_rows.append([f"{get_emoji('serum_lab')} سرم", "—"])
     if alchemy:
-        lines.append(
-            "🧪 مُهر کیمیا  ·  "
-            + " · ".join(f"{label} ×<code>{n}</code>" for _size, label, n in alchemy)
-        )
+        stock_rows.append([
+            "🧪 مُهر کیمیا",
+            " · ".join(f"{label} ×{n}" for _size, label, n in alchemy),
+        ])
     else:
-        lines.append("🧪 مُهر کیمیا  ·  <i>—</i>")
+        stock_rows.append(["🧪 مُهر کیمیا", "—"])
+    blocks.append("<p><b>موجودی</b></p>")
+    blocks.append(html_table(["آیتم", "مقدار"], stock_rows))
 
     # Seals are usable in alchemy — DM only (group menu:blackmarket is blocked).
     if alchemy and not in_group:
-        rows.append([btn("کیمیاگری", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")])
+        kb_rows.append([btn("کیمیاگری", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")])
 
     back = v.get("back")
     if back is not None:
-        rows.append([back_btn(back[0], back[1])])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+        kb_rows.append([back_btn(back[0], back[1])])
+    return rich_page("🎒 <b>انبار</b>", *blocks), InlineKeyboardMarkup(kb_rows)
 
 
 def _backpack_back(update: Update, context) -> tuple[str, str] | None:
