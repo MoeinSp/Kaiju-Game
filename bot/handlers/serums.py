@@ -605,75 +605,86 @@ def _bp_sync(tg_user):
 
 
 def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
-    """Every box button carries «:bp», so the box screen comes back here, not to its own section."""
+    """Loot waiting to be opened + materials. No cross-links to arena/serum/lab hubs."""
     in_group = bool(v.get("group"))
+    wide = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
-        f"{get_emoji('backpack')} <b>انبار</b>", _DIV,
-        "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم، مُهر کیمیاگری و مواد کوره — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
+        f"{get_emoji('backpack')} <b>انبار</b>",
+        wide,
     ]
     mats = v.get("mats") or {}
-    if any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments")):
-        lines.append(
-            f"{get_emoji('metal_dust')} خاکه <code>{mats.get('metal_dust', 0):,}</code> · "
-            f"{get_emoji('star_shard')} خرده <code>{mats.get('star_shards', 0):,}</code> · "
-            f"{get_emoji('star_core')} هسته <code>{mats.get('star_cores', 0):,}</code> · "
-            f"{get_emoji('cosmic_fragment')} تکه <code>{mats.get('cosmic_fragments', 0):,}</code>"
-        )
-        lines.append(_DIV)
+    has_mats = any(mats.get(k) for k in ("metal_dust", "star_shards", "star_cores", "cosmic_fragments"))
+    if has_mats:
+        lines += [
+            "<b>مواد کوره</b>",
+            f"{get_emoji('metal_dust')} خاکه  <code>{mats.get('metal_dust', 0):,}</code>",
+            f"{get_emoji('star_shard')} خرده  <code>{mats.get('star_shards', 0):,}</code>",
+            f"{get_emoji('star_core')} هسته  <code>{mats.get('star_cores', 0):,}</code>",
+            f"{get_emoji('cosmic_fragment')} تکه  <code>{mats.get('cosmic_fragments', 0):,}</code>",
+            wide,
+        ]
+
     alchemy = v.get("alchemy") or []
-    rows = []
-    if not (v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"]):
-        lines.append("📦 چیزی برای باز کردن: <i>نداری</i>")
+    openable = bool(v["boss"] or v["cup"] or v["war"] or v["offer"] or v.get("pass") or v["picks"])
+    rows: list[list] = []
+
+    lines.append("<b>آمادهٔ باز کردن</b>")
+    if not openable:
+        lines.append("<i>چیزی نداری</i>")
     if v["boss"]:
-        lines.append(f"🐉 جعبه‌های غول: <code>{v['boss']}</code>")
-        rows.append([btn("جعبه‌های غول", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
+        lines.append(f"🐉 غول  ·  <code>{v['boss']}</code>")
+        rows.append([btn(f"باز کردن غول ({v['boss']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="wboss:open:all:bp")])
     if v["cup"]:
-        lines.append(f"🏟 جعبه‌های جام: <code>{v['cup']}</code>")
-        rows.append([btn("جعبه‌های جام", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open:bp")])
+        lines.append(f"🏟 جام  ·  <code>{v['cup']}</code>")
+        rows.append([btn(f"باز کردن جام ({v['cup']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open:bp")])
     if v["war"]:
-        lines.append(f"⚔️ جعبه‌های جنگ اتحاد: <code>{v['war']}</code>")
-        rows.append([btn("جعبه‌های جنگ", emoji_key="btn_chest_open", style=CONFIRM, callback_data="ally_war_open:bp")])
+        lines.append(f"⚔️ جنگ اتحاد  ·  <code>{v['war']}</code>")
+        rows.append([btn(f"باز کردن جنگ ({v['war']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="ally_war_open:bp")])
     if v["offer"]:
-        lines.append(f"🎁 جعبه‌های بسته‌ی خریدنی: <code>{v['offer']}</code>")
-        rows.append([btn("باز کردن جعبه‌ها", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:offer")])
+        lines.append(f"🎁 بستهٔ خریدنی  ·  <code>{v['offer']}</code>")
+        rows.append([btn(f"باز کردن بسته ({v['offer']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:offer")])
     if v.get("pass"):
-        lines.append(f"👑 جعبه‌های مسیر سلطنتی پاس: <code>{v['pass']}</code>")
-        rows.append([btn("جعبه‌های پاس", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:pass")])
+        lines.append(f"👑 پاس سلطنتی  ·  <code>{v['pass']}</code>")
+        rows.append([btn(f"باز کردن پاس ({v['pass']})", emoji_key="btn_chest_open", style=CONFIRM, callback_data="rc:open:pass")])
     if v["picks"]:
         from game import constants as _c
 
-        lines.append(f"🦕 هیولای دلخواه: <code>{v['picks']}</code> بلیت")
+        lines.append(f"🦕 بلیت دلخواه  ·  <code>{v['picks']}</code>")
         nxt = v.get("next_rarity") or "mythic"
         rar_key = f"btn_rarity_{nxt}" if nxt in _c.RARITY_ORDER else "btn_rarity_mythic"
         rows.append([btn(
-            v.get("pick_label") or f"انتخاب هیولای دلخواه ({v['picks']})",
+            v.get("pick_label") or f"انتخاب هیولا ({v['picks']})",
             emoji_key=rar_key, style=PRIMARY,
             callback_data="cpick:open",
         )])
-    lines.append("⏱ کارت سرعت: " + ("، ".join(f"{m} دقیقه ×{n}" for m, n in v["cards"]) if v["cards"] else "<i>نداری</i>"))
-    lines.append(f"{get_emoji('serum_lab')} سرم‌ها: " + ("، ".join(f"{label} ×{n}" for _k, label, n in v["serums"]) if v["serums"] else "<i>نداری</i>"))
-    lines.append(
-        "🧪 مُهر کیمیاگری: "
-        + (" · ".join(f"{label} ×{n}" for _size, label, n in alchemy) if alchemy else "<i>نداری</i>")
-    )
-    back = v.get("back")  # None in group root — never jump to private menu:me
-    arena = btn("جعبه‌های آرنا", emoji_key="btn_chests", style=PRIMARY, callback_data="arena_chests:bp")
-    if back and back[0] == "sr:home":
-        rows.append([arena])
+
+    lines += [wide, "<b>موجودی</b>"]
+    if v["cards"]:
+        lines.append("⏱ کارت سرعت  ·  " + "، ".join(f"<code>{m}</code>د ×<code>{n}</code>" for m, n in v["cards"]))
     else:
-        rows.append([btn("آزمایشگاه سرم", emoji_key="btn_serums", style=PRIMARY, callback_data="sr:home:bp"), arena])
-    # menu:blackmarket is DM-only; in a group it alerts and locks the card.
+        lines.append("⏱ کارت سرعت  ·  <i>—</i>")
+    if v["serums"]:
+        lines.append(
+            f"{get_emoji('serum_lab')} سرم  ·  "
+            + "، ".join(f"{label} ×<code>{n}</code>" for _k, label, n in v["serums"])
+        )
+    else:
+        lines.append(f"{get_emoji('serum_lab')} سرم  ·  <i>—</i>")
+    if alchemy:
+        lines.append(
+            "🧪 مُهر کیمیا  ·  "
+            + " · ".join(f"{label} ×<code>{n}</code>" for _size, label, n in alchemy)
+        )
+    else:
+        lines.append("🧪 مُهر کیمیا  ·  <i>—</i>")
+
+    # Seals are usable in alchemy — DM only (group menu:blackmarket is blocked).
     if alchemy and not in_group:
         rows.append([btn("کیمیاگری", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")])
+
+    back = v.get("back")
     if back is not None:
         rows.append([back_btn(back[0], back[1])])
-    elif in_group:
-        from bot.handlers.group_words import group_footer_keyboard
-
-        owner_id = int(v.get("owner_id") or 0)
-        if owner_id:
-            for row in group_footer_keyboard(owner_id).inline_keyboard:
-                rows.append(list(row))
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -708,7 +719,6 @@ async def backpack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     in_group = chat is not None and chat.type in ("group", "supergroup")
     v = await run_db(_bp_sync, update.effective_user)
     v["group"] = in_group
-    v["owner_id"] = int(update.effective_user.id) if update.effective_user else 0
     v["back"] = _backpack_back(update, context)
     text, kb = _bp_render(v)
     await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
