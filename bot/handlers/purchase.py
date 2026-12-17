@@ -942,7 +942,14 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"])
         name = sub["name"] if sub else res["subscription_tier"]
         badge = sub["badge"] if sub else f"{get_emoji('star')}"
-        bits.append(f"{badge} <b>{name} (۳۰ روزه)</b> فعال شد! 🎉")
+        if res.get("gift_to_id"):
+            lab = html.escape(str(res.get("gift_to_lab") or res["gift_to_id"]))
+            bits.append(
+                f"{badge} <b>{html.escape(str(name))} (۳۰ روزه)</b> به‌عنوان هدیه برای "
+                f"<b>{lab}</b> فعال شد! 🎉"
+            )
+        else:
+            bits.append(f"{badge} <b>{name} (۳۰ روزه)</b> فعال شد! 🎉")
     if res["coins"]:
         bits.append(f"{res['coins']:,} {get_emoji('coin')}")
     if res["dna"]:
@@ -983,6 +990,27 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home")])
     markup = InlineKeyboardMarkup(rows) if rows else None
     await _notify_user(context, res["user_id"], notify_text, markup)
+    if res.get("gift_to_id") and res.get("subscription_tier"):
+        from bio_lab.repository import lab_plain
+        from bio_lab.models import User as _U
+        from game.subscription import SUBSCRIPTION_TIERS as _ST
+
+        sub = _ST.get(res["subscription_tier"]) or {}
+        badge = sub.get("badge") or get_emoji("star")
+        name = sub.get("name") or res["subscription_tier"]
+        buyer_id = int(res["user_id"])
+
+        def _buyer_lab() -> str:
+            buyer = _U.objects.filter(id=buyer_id).first()
+            return lab_plain(buyer) if buyer else "یک دوست"
+
+        buyer_lab = await run_db(_buyer_lab)
+        gift_text = (
+            f"{get_emoji('gift')} <b>هدیه گرفتی!</b>\n"
+            f"{badge} <b>{html.escape(str(name))} (۳۰ روزه)</b> از طرف "
+            f"<b>{html.escape(buyer_lab)}</b> برات فعال شد."
+        )
+        await _notify_user(context, int(res["gift_to_id"]), gift_text, None)
     if query.message is not None and query.message.caption is not None:
         await query.edit_message_caption(
             caption=(query.message.caption_html or "") + f"\n\n{get_emoji('confirm')} <b>تأیید شد.</b>", parse_mode="HTML"

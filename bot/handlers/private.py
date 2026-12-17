@@ -6207,6 +6207,11 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         await message.reply_text(text_pad, parse_mode="HTML", reply_markup=kb)
         return True
 
+    if action == "sub_gift_lookup":
+        from bot.handlers.subscription import handle_sub_gift_text
+
+        return await handle_sub_gift_text(update, context, awaiting)
+
     return True
 
 

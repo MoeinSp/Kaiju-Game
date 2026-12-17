@@ -79,14 +79,20 @@ def create_pending(user: User, coins: int, dna: int, diamonds: int) -> PurchaseR
     )
 
 
-def create_subscription_pending(user: User, tier: str) -> PurchaseRequest:
-    """Create an awaiting-receipt request for a 30-day VIP subscription."""
+def create_subscription_pending(user: User, tier: str, gift_to: User | None = None) -> PurchaseRequest:
+    """Create an awaiting-receipt request for a 30-day VIP subscription.
+
+    When ``gift_to`` is set, the buyer pays and approval activates the tier on that
+    recipient instead (cannot gift yourself).
+    """
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
     from game.subscription import SUBSCRIPTION_TIERS
     cfg = SUBSCRIPTION_TIERS.get(tier)
     if not cfg:
         raise GameError("سطح اشتراک نامعتبر است.")
+    if gift_to is not None and gift_to.id == user.id:
+        raise GameError("نمی‌تونی اشتراک رو به خودت هدیه بدی — همون دکمه‌ی خرید معمولی رو بزن.")
     from game.subscription import effective_price
 
     price, _list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
@@ -97,6 +103,7 @@ def create_subscription_pending(user: User, tier: str) -> PurchaseRequest:
         dna=0,
         diamonds=0,
         subscription_tier=tier,
+        gift_to=gift_to,
         price_toman=price,
         status="awaiting_receipt",
     )
@@ -497,7 +504,14 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
         sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"])
         name = sub["name"] if sub else res["subscription_tier"]
         badge = sub["badge"] if sub else get_emoji("star")
-        bits.append(f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
+        if res.get("gift_to_id"):
+            lab = _html.escape(str(res.get("gift_to_lab") or res["gift_to_id"]))
+            bits.append(
+                f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> به‌عنوان هدیه برای "
+                f"<b>{lab}</b> فعال شد! 🎉"
+            )
+        else:
+            bits.append(f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
     if res.get("coins"):
         bits.append(f"{int(res['coins']):,} {get_emoji('coin')}")
     if res.get("dna"):
@@ -604,6 +618,7 @@ def announce_purchase_approved(
     player_text = player_approved_html(res, ref=ref, method=method)
     ops_text = ops_approved_html(res, ref=ref, method=method, card_masked=card_masked)
     user_id = int(res.get("user_id") or 0)
+    gift_to_id = int(res.get("gift_to_id") or 0)
 
     # Player DM always goes through the bot outbox (inline keyboard for chests/picks).
     # Owner / ops / buy-channel: try immediately from web, bot retries whatever fails.
@@ -628,6 +643,38 @@ def announce_purchase_approved(
             channel_ok = tg_notify.send_html(int(channel_id), ops_text)
     except Exception:
         log.exception("purchase approved buy-channel notify failed")
+
+    # Gift recipient: separate DM (best-effort now + durable outbox as mail-style dm).
+    if gift_to_id and res.get("subscription_tier"):
+        import html as _html
+        from bio_lab.repository import lab_plain
+        from game.emoji import get_emoji
+        from game.subscription import SUBSCRIPTION_TIERS
+
+        sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"]) or {}
+        badge = sub.get("badge") or get_emoji("star")
+        name = sub.get("name") or res["subscription_tier"]
+        buyer_lab = lab_plain(User.objects.filter(id=user_id).first()) if user_id else "یک دوست"
+        gift_title = "هدیه گرفتی!"
+        gift_body = (
+            f"{badge} {name} (۳۰ روزه) از طرف {buyer_lab} برات فعال شد."
+        )
+        try:
+            tg_notify.send_html(
+                gift_to_id,
+                f"{get_emoji('gift')} <b>{_html.escape(gift_title)}</b>\n"
+                f"{_html.escape(gift_body)}",
+            )
+        except Exception:
+            log.exception("gift recipient notify failed")
+        try:
+            outbox.push("dm", {
+                "user_id": gift_to_id,
+                "title": gift_title,
+                "body": gift_body,
+            })
+        except Exception:
+            log.exception("gift recipient outbox failed")
 
     try:
         outbox.push("purchase_approved", {
@@ -963,9 +1010,16 @@ def approve(req_id: int) -> dict:
     if req.status != "pending":
         raise GameError(f"این درخواست قبلاً رسیدگی شده (وضعیت: {req.status}).")
     user = User.objects.select_for_update().get(id=req.user_id)
+    gift_to = None
+    gift_to_id = getattr(req, "gift_to_id", None)
     if req.subscription_tier:
         from game.subscription import activate_subscription
-        activate_subscription(user, req.subscription_tier, days=30)
+
+        if gift_to_id:
+            gift_to = User.objects.select_for_update().get(id=gift_to_id)
+            activate_subscription(gift_to, req.subscription_tier, days=30)
+        else:
+            activate_subscription(user, req.subscription_tier, days=30)
     notes, chests, picks = [], False, 0
     snap = item_snapshot(req)
     if snap:
@@ -1021,6 +1075,8 @@ def approve(req_id: int) -> dict:
             if c.get("type") == "creature_pick":
                 pick_rarity = c.get("rarity") or "mythic"
                 break
+    from bio_lab.repository import lab_plain
+
     return {
         "req_id": req.id,
         "user_id": user.id,
@@ -1029,6 +1085,8 @@ def approve(req_id: int) -> dict:
         "dna": req.dna,
         "diamonds": req.diamonds,
         "subscription_tier": req.subscription_tier,
+        "gift_to_id": gift_to.id if gift_to else None,
+        "gift_to_lab": lab_plain(gift_to) if gift_to else "",
         "price": req.price_toman,
         "channel_chat_id": req.channel_chat_id,
         "channel_message_id": req.channel_message_id,
@@ -1172,10 +1230,15 @@ def request_summary(req: PurchaseRequest) -> str:
         return f"🎁 {snap['title']}: {itemshop.content_summary(snap['contents'])}"
     if getattr(req, "subscription_tier", None):
         from game.subscription import SUBSCRIPTION_TIERS
+        from bio_lab.repository import lab_plain
+
         sub = SUBSCRIPTION_TIERS.get(req.subscription_tier)
         name = sub["name"] if sub else req.subscription_tier
         badge = sub["badge"] if sub else "⭐"
-        return f"{badge} {name} (۳۰ روزه)"
+        base = f"{badge} {name} (۳۰ روزه)"
+        if getattr(req, "gift_to_id", None):
+            return f"{base} · هدیه برای {lab_plain(req.gift_to)}"
+        return base
     parts = []
     for res in ("coins", "dna", "diamonds"):
         amount = getattr(req, res if res != "coins" else "coins")

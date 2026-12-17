@@ -2182,6 +2182,10 @@ class PurchaseRequest(models.Model):
     channel_chat_id = models.BigIntegerField(null=True, blank=True)
     channel_message_id = models.BigIntegerField(null=True, blank=True)
     subscription_tier = models.CharField(max_length=16, default="", blank=True)
+    # When set, a paid VIP subscription is activated for this player instead of the buyer.
+    gift_to = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="gift_purchases",
+    )
     # a real-money ShopItem («پیشنهاد ویژه» / بسته‌ی ویژه): what it held when ordered, as
     # {"id", "title", "contents"} — approval grants this snapshot even if the item is edited later
     shop_item = models.ForeignKey("ShopItem", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
