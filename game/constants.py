@@ -836,21 +836,26 @@ BIOCRATE_TIERS = {
         "speedup_choices": ((5, 35), (15, 40), (30, 25)),
     },
     "legendary": {
+        # Price = 5× حماسی. Good drops (epic/legendary/mythic kaiju + gear) target ≈7×
+        # حماسی overall. Ordinary/common (and rare) removed — only حماسی+ tiers.
+        # Equip: full 7× on mythic (19.6%) + as much legendary as the band allows
+        # (~50%; 7× of حماسی's 8% would be 56%). Epic-gear 7× of 20% can't fit beside that.
         "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
-        "creature_chance": 0.30,
-        # mythic overall 0.44% (old): 30% × 1.4667%
-        "weights": {"common": 34.533, "rare": 44, "epic": 13, "legendary": 7, "mythic": 1.467},
-        "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
-        "equip_chance": 0.38,
+        "creature_chance": 0.24,
+        # overall ≈ epic 14.7% · legendary 6.8% · mythic 2.2%  (= 7× حماسی)
+        "weights": {"epic": 61.27, "legendary": 28.17, "mythic": 9.13},
+        # overall ≈ legendary 50.4% · mythic 19.6%  (mythic = 7× حماسی; legendary ≈6.3×)
+        "equip_weights": {"legendary": 72.0, "mythic": 28.0},
+        "equip_chance": 0.70,
         "side_prizes": {
-            "coins": 8, "dna": 4, "dust": 5, "ticket": 3, "shards": 1,
-            "alchemy_t2": 8, "alchemy_t4": 16, "alchemy_t6": 14, "speedup": 24,
+            "coins": 6, "dna": 3, "dust": 4, "ticket": 2, "shards": 1,
+            "alchemy_t2": 6, "alchemy_t4": 14, "alchemy_t6": 16, "speedup": 28,
         },
         "gold_range": (0.5, 1.4),
         "dna_range": (0.15, 0.4),
         "dust": (60, 150),
         "shards": (4, 8),
-        "speedup_choices": ((5, 25), (15, 40), (30, 35)),
+        "speedup_choices": ((5, 20), (15, 40), (30, 40)),
     },
 }
 # Side prizes: gold/DNA cut down (owner 2026-12-17); speedup cards fill the gap.

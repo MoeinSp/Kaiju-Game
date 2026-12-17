@@ -56,32 +56,66 @@ def test_odds_and_value():
     for tier in constants.BIOCRATE_TIER_ORDER:
         cfg = constants.BIOCRATE_TIERS[tier]
         side = 1 - cfg["creature_chance"] - cfg["equip_chance"]
-        _ok(f"{tier}: shares add up", 0.3 < side < 0.6, f"creature {cfg['creature_chance']} gear {cfg['equip_chance']} side {side:.2f}")
+        # legendary box shrinks the side band so gear/kaiju can hit ~7× حماسی
+        side_lo, side_hi = (0.04, 0.20) if tier == "legendary" else (0.25, 0.55)
+        _ok(
+            f"{tier}: shares add up",
+            side_lo < side < side_hi,
+            f"creature {cfg['creature_chance']} gear {cfg['equip_chance']} side {side:.2f}",
+        )
         _ok(f"{tier}: no diamonds / energy", not ({"diamonds", "energy"} & set(cfg["side_prizes"])))
-        n, gold, dust, shards = 20000, 0, 0, 0
+        _ok(f"{tier}: has speedup", "speedup" in cfg["side_prizes"])
+        _ok(f"{tier}: kaiju ≥ 8%", cfg["creature_chance"] >= 0.08)
+        n, gold, dust, shards, speedups = 20000, 0, 0, 0, 0
         for _ in range(n):
             p = _side_prize(cfg, tier)
             gold += p["amount"] if p["prize"] == "coins" else 0
             dust += p["amount"] if p["prize"] == "dust" else 0
             shards += p["amount"] if p["prize"] == "shards" else 0
+            speedups += 1 if p["prize"] == "speedup" else 0
         per_box_gold = side * gold / n
         ew = cfg["equip_weights"]
         gear_val = cfg["equip_chance"] * sum(constants.EQUIP_RECYCLE_GOLD[r] * w for r, w in ew.items()) / sum(ew.values())
         ticket = side * cfg["side_prizes"].get("ticket", 0) / sum(cfg["side_prizes"].values()) * cfg["gold"]
         back = (per_box_gold + gear_val + ticket) / cfg["gold"]
-        _ok(f"{tier}: return {back * 100:.0f}% of the price (< 60%)", 0.3 < back < 0.6)
-        per10k = 10000 / cfg["gold"]   # rich players buy by gold, not by box count
-        _ok(f"{tier}: dust tiny ({side * dust / n:.2f}/box)", side * dust / n * per10k < 1.0)
-        _ok(f"{tier}: shards tiny ({side * shards / n * 100:.2f}%/box)", side * shards / n * per10k < 0.006)
+        # Gold/DNA cut (2026-12-17); cash return is intentionally lower — speedup fills the side band.
+        # Legendary box value is in epic+/mythic drops, not recycle gold — allow a thinner cash floor.
+        cash_lo = 0.005 if tier == "legendary" else 0.04
+        _ok(f"{tier}: cash return {back * 100:.0f}% of the price (< 45%)", cash_lo < back < 0.45)
+        _ok(f"{tier}: speedup ~common in side ({100 * speedups / n:.0f}%)", speedups / n > 0.2)
+        # dust/shards stay side-band niche; absolute/box can tick up a bit with lower gold weight
+        per10k = 10000 / cfg["gold"]
+        _ok(f"{tier}: dust not a faucet ({side * dust / n:.2f}/box)", side * dust / n * per10k < 2.0)
+        if cfg["side_prizes"].get("shards"):
+            _ok(
+                f"{tier}: shards not a faucet ({side * shards / n * 100:.2f}%/box)",
+                side * shards / n * per10k < 0.05,
+            )
         RET[tier] = back
     random.setstate(rng_state)
-    lift = RET["legendary"] / RET["epic"] - 1
-    _ok(f"5x box returns {lift * 100:.0f}% more per gold than epic (10-20%)", 0.08 <= lift <= 0.25)
+    # cash-per-gold gap is soft now that gold sides are tiny; just ensure both positive
+    _ok("epic+legendary cash return > 0", RET["epic"] > 0 and RET["legendary"] > 0)
     e, l = constants.BIOCRATE_TIERS["epic"], constants.BIOCRATE_TIERS["legendary"]
     _ok("5x box price", l["gold"] == 5 * e["gold"] and l["dna"] == 5 * e["dna"])
-    hi = lambda c, w: c * (w["legendary"] + w["mythic"]) / sum(w.values())  # noqa: E731
-    cl = hi(l["creature_chance"], l["weights"]) / hi(e["creature_chance"], e["weights"]) - 1
-    _ok(f"legendary+mythic creature odds +{cl * 100:.0f}%", 0.1 <= cl <= 0.6)
+    _ok("legendary: no common/rare kaiju", not ({"common", "rare"} & set(l["weights"])))
+    _ok("legendary: no common/rare gear", not ({"common", "rare"} & set(l["equip_weights"])))
+
+    def _overall(chance: float, weights: dict, key: str) -> float:
+        return chance * weights.get(key, 0) / sum(weights.values())
+
+    for key in ("epic", "legendary", "mythic"):
+        ratio = _overall(l["creature_chance"], l["weights"], key) / max(
+            1e-12, _overall(e["creature_chance"], e["weights"], key)
+        )
+        _ok(f"legendary kaiju {key} ≈7× حماسی ({ratio:.1f}×)", 6.5 <= ratio <= 7.5)
+    myth_eq = _overall(l["equip_chance"], l["equip_weights"], "mythic") / max(
+        1e-12, _overall(e["equip_chance"], e["equip_weights"], "mythic")
+    )
+    leg_eq = _overall(l["equip_chance"], l["equip_weights"], "legendary") / max(
+        1e-12, _overall(e["equip_chance"], e["equip_weights"], "legendary")
+    )
+    _ok(f"legendary mythic gear ≈7× ({myth_eq:.1f}×)", 6.5 <= myth_eq <= 7.5)
+    _ok(f"legendary legendary-gear ≥6× ({leg_eq:.1f}×)", leg_eq >= 6.0)
 
 
 def test_open_and_grant():
