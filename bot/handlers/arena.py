@@ -1500,20 +1500,45 @@ def _chests_panel_sync(tg_user):
     return user, chests, has_sub, rem
 
 
-def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = None) -> str:
+def _arena_chests_help_text(cup: int = 0) -> str:
+    """Odds / unlock / contents — moved off the main panel into an inline Help screen."""
+    from game.arena_chests import contents as chest_contents
+
     lines = [
-        f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
+        f"📖 <b>راهنمای جعبه‌های آرنا</b>",
         _ARENA_DIV,
-        "هر برد آرنا یه جعبه می‌ده (اگه جایگاه خالی داشته باشی). هرچی کمیاب‌تر، پُرتر:",
+        "هر برد آرنا یه جعبه می‌ده (اگه جایگاه خالی داشته باشی).",
+        "کمیاب‌تر = جایزه بیشتر و زمان باز شدن طولانی‌تر.",
+        "",
+        "<b>انواع و شانس برد</b>",
     ]
     total = sum(t["weight"] for t in ARENA_CHEST_TIERS.values())
     for key, t in ARENA_CHEST_TIERS.items():
         share = f"{t['weight'] * 100 / total:g}"
-        name = t["name"].replace("جعبه‌ی ", "").replace("جعبه ", "")
-        lines.append(f"{get_emoji(f'chest_{key}', t['emoji'])} <b>{name}</b> · "
-                     f"<code>{t['unlock_hours']}</code> ساعت · <code>{share}%</code> بردها")
+        lines.append("")
+        lines.append(
+            f"{get_emoji(f'chest_{key}', t['emoji'])} <b>{t['name']}</b>\n"
+            f"⏱ <code>{t['unlock_hours']}</code> ساعت · شانس برد <code>{share}٪</code>"
+        )
+        box = chest_contents(key, int(cup or 0))
+        for row in _chest_content_lines(box):
+            lines.append(f"   {row}")
     lines += [
-        "<i>روی هر جعبه بزنی می‌بینی دقیقاً چی توشه.</i>",
+        "",
+        _ARENA_DIV,
+        "<b>قواعد</b>",
+        "• در هر لحظه فقط ۱ جعبه باز می‌شه؛ با اشتراک ویژه می‌تونی ۱ جعبه هم توی صف بذاری.",
+        "• لیگِ لحظه‌ی برد روی طلا، دی‌ان‌ای و کیفیت اثر داره — نه لیگِ الان.",
+        "• جزئیات جوایز هر لیگ رو از دکمهٔ «جوایز لیگ‌ها» ببین.",
+    ]
+    return "\n".join(lines)
+
+
+def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = None) -> str:
+    lines = [
+        f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
+        _ARENA_DIV,
+        "<i>برای درصدها و محتویات هر نوع جعبه، دکمهٔ راهنما رو بزن.</i>",
         _ARENA_DIV,
         f"<b>جایگاه‌های تو (حداکثر {ARENA_CHEST_MAX_SLOTS} جعبه):</b>\n",
     ]
@@ -1557,7 +1582,11 @@ def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = No
     return "\n".join(lines)
 
 
-def _render_chests_keyboard(chests: list, rem: dict | None = None, back: tuple[str, str] = ("menu:arena", "آرنا")) -> InlineKeyboardMarkup:
+def _render_chests_keyboard(
+    chests: list,
+    rem: dict | None = None,
+    back: tuple[str, str] | None = ("menu:arena", "آرنا"),
+) -> InlineKeyboardMarkup:
     rows = []
     slots_map = {c.slot: c for c in chests}
     for slot in range(1, 5):
@@ -1579,27 +1608,60 @@ def _render_chests_keyboard(chests: list, rem: dict | None = None, back: tuple[s
                 label = f"جایگاه {slot}: {name} ({st})"
                 rows.append([btn(label, emoji_key=emoji_key, style=NAV, callback_data=f"arena_chest_detail:{c.id}")])
 
-    rows.append([btn("جوایز لیگ‌ها", emoji_key="btn_chest_rewards", style=NAV, callback_data="arena_chest_rewards:silver")])
-    rows.append([back_btn(back[0], f"بازگشت به {back[1]}")])
+    rows.append([
+        btn("راهنما", emoji_key="btn_report", style=NAV, callback_data="arena_chest_help"),
+        btn("جوایز لیگ‌ها", emoji_key="btn_chest_rewards", style=NAV, callback_data="arena_chest_rewards:silver"),
+    ])
+    if back is not None:
+        rows.append([back_btn(back[0], f"بازگشت به {back[1]}")])
     return InlineKeyboardMarkup(rows)
 
 
-async def arena_chests_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+def _chests_panel_back(update: Update, context) -> tuple[str, str] | None:
+    """Parent for the chests screen — never a private-menu jump inside a group."""
     from bot import nav
 
+    q = update.callback_query
     chat = update.effective_chat
-    if chat is None or chat.type == "private":
-        # «arena_chests:ar» (arena) / «arena_chests:bp» («انبار») / «menu:arena_chests» («نبرد»);
-        # the plain «arena_chests» from the chest screens keeps the last one (bot/nav.py)
-        q = update.callback_query
-        nav.remember(context, "arena_chests", nav.origin_of(q.data if q else None, "arena_chests", "arena_chests", "bt"))
+    in_group = chat is not None and chat.type in ("group", "supergroup")
+    # Always stamp origin (including groups): «arena_chests:bp» must return to انبار.
+    nav.remember(
+        context,
+        "arena_chests",
+        nav.origin_of(q.data if q else None, "arena_chests", "arena_chests", "bt"),
+    )
+    if in_group:
+        return nav.group_safe_back(context, "arena_chests", "bp")
+    return nav.back_of(context, "arena_chests", "ar")
+
+
+async def arena_chests_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user, chests, has_sub, rem = await run_db(_chests_panel_sync, update.effective_user)
     text = _render_chests_text(user, chests, has_sub, rem)
-    keyboard = _render_chests_keyboard(chests, rem, nav.back_of(context, "arena_chests", "ar"))
+    keyboard = _render_chests_keyboard(chests, rem, _chests_panel_back(update, context))
 
     from game.media import get_feature_image_path
     photo = get_feature_image_path("arena_chests")
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+
+
+def _chest_help_cup_sync(tg_user) -> int:
+    user, _ = get_or_create_user(tg_user)
+    return int(user.cup or 0)
+
+
+async def arena_chest_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    cup = await run_db(_chest_help_cup_sync, update.effective_user)
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        _arena_chests_help_text(cup),
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [back_btn("arena_chests", "بازگشت به جعبه‌ها")],
+        ]),
+    )
 
 
 def _chest_detail_sync(tg_user, chest_id: int):
@@ -1785,11 +1847,20 @@ def _chest_open_sync(tg_user, chest_id: int):
     return open_chest(user, chest_id)
 
 
-def _chests_back(context) -> tuple[str, str]:
+def _chests_back_row(update: Update, context) -> list:
     from bot import nav
 
-    cb, label = nav.back_of(context, "arena_chests", "ar")
-    return cb, f"بازگشت به {label}"
+    chat = update.effective_chat
+    in_group = chat is not None and chat.type in ("group", "supergroup")
+    parent = (
+        nav.group_safe_back(context, "arena_chests", "bp")
+        if in_group else
+        nav.back_of(context, "arena_chests", "ar")
+    )
+    row = [btn("جعبه‌های آرنا", emoji_key="btn_chests", style=SHOP, callback_data="arena_chests")]
+    if parent is not None:
+        row.append(back_btn(parent[0], f"بازگشت به {parent[1]}"))
+    return row
 
 
 async def arena_chest_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1815,12 +1886,7 @@ async def arena_chest_open_callback(update: Update, context: ContextTypes.DEFAUL
     lines = [chest_card(res, sub=f"جایگاه <code>{res['slot']}</code>", footer=footer)]
 
     photo = get_arena_chest_image_path(tier, "open")
-    kb = InlineKeyboardMarkup([
-        [
-            btn("جعبه‌های آرنا", emoji_key="btn_chests", style=SHOP, callback_data="arena_chests"),
-            back_btn(*_chests_back(context)),
-        ],
-    ])
+    kb = InlineKeyboardMarkup([_chests_back_row(update, context)])
     await send_screen(update, "\n".join(lines), photo=photo, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1920,6 +1986,7 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
 def register(application) -> None:
     application.add_handler(CommandHandler("arena", arena_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(arena_chests_panel, pattern=r"^arena_chests(?::[a-z]+)?$"))
+    application.add_handler(CallbackQueryHandler(arena_chest_help_callback, pattern=r"^arena_chest_help$"))
     application.add_handler(CallbackQueryHandler(arena_chest_detail_callback, pattern=r"^arena_chest_detail:\d+$"))
     application.add_handler(CallbackQueryHandler(arena_chest_start_callback, pattern=r"^arena_chest_start:\d+$"))
     application.add_handler(CallbackQueryHandler(arena_chest_queue_callback, pattern=r"^arena_chest_queue:\d+$"))

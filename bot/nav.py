@@ -33,12 +33,37 @@ def remember(context, screen: str, origin: str | None) -> None:
         context.user_data.setdefault(_KEY, {})[screen] = origin
 
 
+def clear(context, screen: str) -> None:
+    """Drop a stored origin (e.g. group backpack must not keep a private-menu back)."""
+    if context is None:
+        return
+    store = context.user_data.get(_KEY)
+    if isinstance(store, dict):
+        store.pop(screen, None)
+
+
 def back_of(context, screen: str, default: str) -> tuple[str, str]:
     """(callback, label) of the back button for `screen`."""
     origin = None
     if context is not None:
         origin = (context.user_data.get(_KEY) or {}).get(screen)
     return ORIGINS[origin if origin in ORIGINS else default]
+
+
+def group_safe_back(context, screen: str, default: str = "bp") -> tuple[str, str] | None:
+    """Back target that never opens the private menu inside a group.
+
+    Returns None when the only known parent is a ``menu:…`` hub — callers should
+    omit the back button rather than alert «فقط توی پیوی».
+    """
+    cb, label = back_of(context, screen, default)
+    if cb.startswith("menu:"):
+        # Prefer انبار over a dead private-menu jump when something was opened
+        # from the group backpack flow.
+        if default in ORIGINS and not ORIGINS[default][0].startswith("menu:"):
+            return ORIGINS[default]
+        return None
+    return cb, label
 
 
 def origin_of(data: str | None, plain: str, menu_key: str | None = None, menu_origin: str = "hub") -> str | None:
@@ -49,5 +74,8 @@ def origin_of(data: str | None, plain: str, menu_key: str | None = None, menu_or
     if menu_key and data == f"menu:{menu_key}":
         return menu_origin
     if data.startswith(plain + ":"):
-        return data[len(plain) + 1:]
+        code = data[len(plain) + 1:]
+        # Only first segment is the origin code (``sr:home:bp`` → handled by caller
+        # passing plain=``sr:home``; ``arena_chests:bp`` → ``bp``).
+        return code.split(":")[0] if code else None
     return None

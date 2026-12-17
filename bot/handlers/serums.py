@@ -168,16 +168,20 @@ def _lab_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     if st["queue"] or st["stock_total"]:
         manage.append(btn("حذف سرم", emoji_key="btn_delete", style=NAV, callback_data="sr:d"))
     rows.append(manage)
+    back = st.get("back")
     if not st.get("group"):
         rows.append([btn("اعلان آماده‌شدن: " + ("روشن" if st.get("notify") else "خاموش"), emoji_key="btn_notify", style=NAV, callback_data="sr:n")])
         # back to wherever the lab was opened from (bot/nav.py); opened from «انبار», the
         # back button IS the way to the backpack, so no second «انبار» button
-        back_cb, back_label = st.get("back") or ORIGINS["hub"]
+        back_cb, back_label = back or ORIGINS["hub"]
         if back_cb == "bp:home":
             rows.append([back_btn("bp:home", "انبار")])
         else:
             rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home:sr"),
                          back_btn(back_cb, back_label)])
+    elif back is not None:
+        # Group: only a group-safe parent (almost always انبار via sr:home:bp).
+        rows.append([back_btn(back[0], back[1])])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -444,14 +448,20 @@ async def serum_lab(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     elif action == "xk":           # sr:xk:<kind>:<n>
         arg = int(parts[3])
     kind = parts[2] if len(parts) > 2 and parts[2] in SR.KINDS else None
-    if not _in_group(update):   # «sr:home:<origin>» / «menu:serums» / a typed word → where «بازگشت» goes
-        nav.remember(context, "serums", nav.origin_of(q.data if q else None, "sr:home", "serums"))
-    if q and q.data.startswith("sr:"):   # «menu:serums» was answered by the menu router
+    # Stamp origin even in groups when the callback carries it (``sr:home:bp`` from انبار).
+    # Plain ``sr:home`` keeps the previous origin; typed DM word (data=None) → «m».
+    origin = nav.origin_of(q.data if q else None, "sr:home", "serums")
+    if origin is not None:
+        nav.remember(context, "serums", origin)
+    if q and q.data and q.data.startswith("sr:"):   # «menu:serums» was answered by the menu router
         await q.answer()
     act = action if action in ("b", "u", "c", "x", "ug", "n", "dq", "dy", "dx", "dax", "fy", "xk", "xq") else ""
     st, note = await run_db(_lab_sync, update.effective_user, act, kind, arg)
     st["group"] = _in_group(update)
-    st["back"] = nav.back_of(context, "serums", "hub")
+    if st["group"]:
+        st["back"] = nav.group_safe_back(context, "serums", "bp")
+    else:
+        st["back"] = nav.back_of(context, "serums", "hub")
     if action in ("mini", "xk", "xq") or (st["group"] and action in ("fy", "dx", "dax")):
         text, kb = _mini_render(st, note)
     elif action in ("up", "ug"):
@@ -596,6 +606,7 @@ def _bp_sync(tg_user):
 
 def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     """Every box button carries «:bp», so the box screen comes back here, not to its own section."""
+    in_group = bool(v.get("group"))
     lines = [
         f"{get_emoji('backpack')} <b>انبار</b>", _DIV,
         "<i>جعبه‌ها، بلیت اساطیری دلخواه، کارت سرعت، سرم، مُهر کیمیاگری و مواد کوره — اینجا می‌مونن تا بازشون کنی.</i>", _DIV,
@@ -645,25 +656,60 @@ def _bp_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
         "🧪 مُهر کیمیاگری: "
         + (" · ".join(f"{label} ×{n}" for _size, label, n in alchemy) if alchemy else "<i>نداری</i>")
     )
-    back_cb, back_label = v.get("back") or ORIGINS["hub"]
+    back = v.get("back")  # None in group root — never jump to private menu:me
     arena = btn("جعبه‌های آرنا", emoji_key="btn_chests", style=PRIMARY, callback_data="arena_chests:bp")
-    if back_cb == "sr:home":
+    if back and back[0] == "sr:home":
         rows.append([arena])
     else:
         rows.append([btn("آزمایشگاه سرم", emoji_key="btn_serums", style=PRIMARY, callback_data="sr:home:bp"), arena])
-    if alchemy:
+    # menu:blackmarket is DM-only; in a group it alerts and locks the card.
+    if alchemy and not in_group:
         rows.append([btn("کیمیاگری", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")])
-    rows.append([back_btn(back_cb, back_label)])
+    if back is not None:
+        rows.append([back_btn(back[0], back[1])])
+    elif in_group:
+        from bot.handlers.group_words import group_footer_keyboard
+
+        owner_id = int(v.get("owner_id") or 0)
+        if owner_id:
+            for row in group_footer_keyboard(owner_id).inline_keyboard:
+                rows.append(list(row))
     return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+def _backpack_back(update: Update, context) -> tuple[str, str] | None:
+    """Where «بازگشت» on انبار goes — never the private root menu inside a group."""
+    q = update.callback_query
+    chat = update.effective_chat
+    in_group = chat is not None and chat.type in ("group", "supergroup")
+    data = q.data if q else None
+
+    if in_group:
+        # Typed «انبار» / plain bp:home: clear any stale menu:me origin from a prior DM visit.
+        if data is None or data == "bp:home":
+            if data is None:
+                nav.clear(context, "backpack")
+            return None
+        origin = nav.origin_of(data, "bp:home", "backpack")
+        if origin in nav.ORIGINS and not nav.ORIGINS[origin][0].startswith("menu:"):
+            nav.remember(context, "backpack", origin)
+            return nav.ORIGINS[origin]
+        return None
+
+    nav.remember(context, "backpack", nav.origin_of(data, "bp:home", "backpack"))
+    return nav.back_of(context, "backpack", "hub")
 
 
 async def backpack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
-    if q and q.data.startswith("bp:"):
+    if q and q.data and q.data.startswith("bp:"):
         await q.answer()
-    nav.remember(context, "backpack", nav.origin_of(q.data if q else None, "bp:home", "backpack"))
+    chat = update.effective_chat
+    in_group = chat is not None and chat.type in ("group", "supergroup")
     v = await run_db(_bp_sync, update.effective_user)
-    v["back"] = nav.back_of(context, "backpack", "hub")
+    v["group"] = in_group
+    v["owner_id"] = int(update.effective_user.id) if update.effective_user else 0
+    v["back"] = _backpack_back(update, context)
     text, kb = _bp_render(v)
     await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
 
