@@ -50,7 +50,9 @@ class User(models.Model):
     # level — see game/lab.py, which owns the curve and the award table
     lab_xp = models.IntegerField(default=0)
 
-    login_streak = models.IntegerField(default=0)
+    login_streak = models.IntegerField(default=0)  # consecutive logins (achievements); NOT the calendar
+    # Position in the 30-day login calendar (0 = not started this cycle). Independent of login_streak.
+    login_calendar_day = models.IntegerField(default=0)
     last_login_day = models.CharField(max_length=10, null=True, blank=True)  # "YYYY-MM-DD" in the game timezone (game.daily.today_str)
 
     cup = models.IntegerField(default=0)  # arena rating; drives PvP matchmaking

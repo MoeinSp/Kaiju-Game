@@ -15,6 +15,7 @@ _KIND_EMOJI_KEY = {
     "speedup": "speedup",
     "xp_capsule": "potion",
     "creature": "creature",
+    "equipment": "equipment",
     "jackpot": "wheel",
 }
 

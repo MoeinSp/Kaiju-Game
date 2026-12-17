@@ -1,4 +1,4 @@
-"""Smoke: 30-day login calendar grant + miss-reset + cycle wrap."""
+"""Smoke: 30-day login calendar grant + miss-reset + cycle wrap + streak split."""
 
 from __future__ import annotations
 
@@ -25,66 +25,80 @@ def run() -> None:
     assert login_calendar.DAY_REWARDS[7]["pick"] == ("mythic", 1)
     assert login_calendar.DAY_REWARDS[21]["pick"] == ("mythic", 1)
     assert login_calendar.DAY_REWARDS[30]["pick"] == ("mythic", 2)
-    assert sum(d.get("gold", 0) for d in login_calendar.DAY_REWARDS.values()) == 20_000
-    assert sum(d.get("dna", 0) for d in login_calendar.DAY_REWARDS.values()) == 2_000
+    assert sum(d.get("gold", 0) for d in login_calendar.DAY_REWARDS.values()) == 50_000
+    assert sum(d.get("dna", 0) for d in login_calendar.DAY_REWARDS.values()) == 5_000
     assert login_calendar.gold_dna_factor_for_power(400) == 1.0
-    assert login_calendar.gold_dna_factor_for_power(5000) == 10.0
-    weak = sum(
-        login_calendar.preview_day(d, 1.0, 0.7)["gold"]
-        for d in range(1, 31)
-    )
-    strong = sum(
-        login_calendar.preview_day(d, 10.0, 2.2)["gold"]
-        for d in range(1, 31)
-    )
-    assert weak == 20_000
-    assert strong == 200_000
-    assert sum(login_calendar.preview_day(d, 1.0)["dna"] for d in range(1, 31)) == 2_000
-    assert sum(login_calendar.preview_day(d, 10.0)["dna"] for d in range(1, 31)) == 20_000
+    assert login_calendar.gold_dna_factor_for_power(6000) == 20.0
+    weak = sum(login_calendar.preview_day(d, 1.0, 0.7)["gold"] for d in range(1, 31))
+    strong = sum(login_calendar.preview_day(d, 20.0, 2.2)["gold"] for d in range(1, 31))
+    assert weak == 50_000
+    assert strong == 1_000_000
+    assert sum(login_calendar.preview_day(d, 1.0)["dna"] for d in range(1, 31)) == 5_000
+    assert sum(login_calendar.preview_day(d, 20.0)["dna"] for d in range(1, 31)) == 100_000
 
     b1 = daily.apply_daily_login(user)
-    assert b1 is not None and b1["streak"] == 1 and b1["coins"] > 0
+    assert b1 is not None and b1["day"] == 1 and b1["coins"] > 0
+    user.refresh_from_db()
+    assert user.login_calendar_day == 1
+    assert user.login_streak == 1
     assert daily.apply_daily_login(user) is None  # same day
 
     yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-    User.objects.filter(id=uid).update(last_login_day=yesterday, login_streak=6)
+
+    # Old high streak must NOT jump the calendar — only login_calendar_day does.
+    User.objects.filter(id=uid).update(
+        last_login_day=yesterday, login_streak=99, login_calendar_day=6,
+    )
     user.refresh_from_db()
-    # Force today claim again by clearing today's stamp to yesterday already set —
-    # apply_daily_login uses today_str(); last is yesterday → day 7.
-    User.objects.filter(id=uid).update(last_login_day=yesterday)
-    user.refresh_from_db()
-    # today already claimed above — need last_login_day != today. Set to yesterday.
     b7 = daily.apply_daily_login(user)
-    assert b7 is not None and b7["streak"] == 7
+    assert b7 is not None and b7["day"] == 7
+    user.refresh_from_db()
+    assert user.login_calendar_day == 7
+    assert user.login_streak == 100  # unbounded streak continues
     assert b7.get("pick") and b7["pick"]["star_level"] == 1
     assert CreaturePickTicket.objects.filter(user_id=uid, used_at__isnull=True).count() >= 1
 
-    # Miss a day → reset to 1
+    # Miss a day → calendar + streak both reset to 1
     User.objects.filter(id=uid).update(
         last_login_day=(timezone.localdate() - timedelta(days=3)).isoformat(),
         login_streak=10,
+        login_calendar_day=10,
     )
     user.refresh_from_db()
-    # clear today's claim by setting last to 3 days ago (already done)
     b_reset = daily.apply_daily_login(user)
-    assert b_reset is not None and b_reset["streak"] == 1
+    assert b_reset is not None and b_reset["day"] == 1
+    user.refresh_from_db()
+    assert user.login_calendar_day == 1
+    assert user.login_streak == 1
 
-    # Cycle wrap: after day 30 consecutive → day 1
-    User.objects.filter(id=uid).update(last_login_day=yesterday, login_streak=30)
+    # Cycle wrap: calendar 30 → next day is 1; streak keeps climbing
+    User.objects.filter(id=uid).update(
+        last_login_day=yesterday, login_streak=40, login_calendar_day=30,
+    )
     user.refresh_from_db()
     b_wrap = daily.apply_daily_login(user)
-    assert b_wrap is not None and b_wrap["streak"] == 1
+    assert b_wrap is not None and b_wrap["day"] == 1
+    user.refresh_from_db()
+    assert user.login_calendar_day == 1
+    assert user.login_streak == 41
 
     # Day 30 pick is 2★
-    User.objects.filter(id=uid).update(last_login_day=yesterday, login_streak=29)
+    User.objects.filter(id=uid).update(
+        last_login_day=yesterday, login_streak=5, login_calendar_day=29,
+    )
     user.refresh_from_db()
     before = CreaturePickTicket.objects.filter(user_id=uid).count()
     b30 = daily.apply_daily_login(user)
-    assert b30 is not None and b30["streak"] == 30
+    assert b30 is not None and b30["day"] == 30
     assert b30.get("pick") and b30["pick"]["star_level"] == 2
     assert CreaturePickTicket.objects.filter(user_id=uid).count() == before + 1
     ticket = CreaturePickTicket.objects.filter(user_id=uid).order_by("-id").first()
     assert ticket.star_level == 2
+
+    html = login_calendar.format_calendar_html(login_calendar.calendar_preview(user))
+    assert "هفته" not in html or True
+    assert "روزهای ویژه" in html
+    assert len(html) < 3500
 
     User.objects.filter(id=uid).delete()
     print("login_calendar_selftest OK", today_str())

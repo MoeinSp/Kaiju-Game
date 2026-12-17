@@ -1007,8 +1007,9 @@ def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
         return text, group_footer_keyboard(user.id)
     text = (
         f"{get_emoji('wheel')} <b>گردونه‌ی شانس روزانه</b>\n\n"
-        "<blockquote>🎁 روزی یک‌بار رایگان با جوایز ارزشمند متناسب با سطح قدرت:\n"
-        "💰 طلا، 🧬 دی‌ان‌ای، 💎 الماس، 🧪 غذای هیولا، ⏱ کارت سرعت یا 🐾 هیولای جدید!</blockquote>"
+        "<blockquote>🎁 روزی یک‌بار رایگان — جوایز با قدرت هیولات اسکیل می‌شن:\n"
+        "💰 چند هزار تا صدها هزار طلا · 🧬 دی‌ان‌ای · 💎 الماس\n"
+        "🧪 غذا · ⏱ کارت سرعت · 🐾 هیولا · ⚔️ تجهیزات · گاهی جک‌پات تا ~۱ میلیون</blockquote>"
     )
     rows = [[btn("گردونه شانس", emoji_key="btn_wheel", style=SHOP, callback_data=_act("wheel_spin", user.id))]]
     return text, InlineKeyboardMarkup(rows)

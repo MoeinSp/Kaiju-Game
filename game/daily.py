@@ -329,8 +329,11 @@ def check_missions(user: User, action: str) -> list[dict]:
 def apply_daily_login(user: User) -> dict | None:
     """Call on /start. Grants the 30-day login-calendar reward once per Tehran day.
 
-    Returns None if today's slot was already claimed. Missing a day resets to day 1.
-    After day 30, the next consecutive login starts a fresh cycle at day 1.
+    ``login_streak`` (unbounded consecutive days) stays for achievements/profile.
+    Calendar progress is ``login_calendar_day`` only — old streak never advances it.
+
+    Returns None if today's slot was already claimed. Missing a day resets the
+    calendar to day 1. After day 30, the next consecutive login starts day 1 again.
     """
     today = today_str()
     if user.last_login_day == today:
@@ -340,19 +343,21 @@ def apply_daily_login(user: User) -> dict | None:
 
     yesterday = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
     if user.last_login_day == yesterday:
-        nxt = int(user.login_streak or 0) + 1
-        if nxt > login_calendar.LOGIN_CALENDAR_DAYS:
-            nxt = 1
+        user.login_streak = int(user.login_streak or 0) + 1
+        cal = int(getattr(user, "login_calendar_day", 0) or 0) + 1
+        if cal > login_calendar.LOGIN_CALENDAR_DAYS:
+            cal = 1
     else:
-        nxt = 1
-    user.login_streak = nxt
+        user.login_streak = 1
+        cal = 1
+    user.login_calendar_day = cal
     user.last_login_day = today
-    user.save(update_fields=["login_streak", "last_login_day"])
+    user.save(update_fields=["login_streak", "login_calendar_day", "last_login_day"])
 
-    bonus = login_calendar.grant_day(user, nxt)
+    bonus = login_calendar.grant_day(user, cal)
     # Refresh wallet fields after grant_day's own saves.
     user.refresh_from_db(
-        fields=["coins", "dna_fragments", "diamonds", "login_streak", "last_login_day"]
+        fields=["coins", "dna_fragments", "diamonds", "login_streak", "login_calendar_day", "last_login_day"]
     )
 
     # a healthy daily chunk of Battle Pass points, so even a login-only player

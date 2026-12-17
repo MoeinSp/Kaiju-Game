@@ -1,14 +1,15 @@
-"""30-day consecutive login calendar.
+"""30-day login calendar (separate from User.login_streak).
 
-Miss a Tehran calendar day → streak resets to day 1.
+Progress lives on ``User.login_calendar_day`` (0…30). The old consecutive
+``login_streak`` is achievements-only and must never drive calendar rewards.
 
-Gold / DNA: base amounts = weak-power totals (20k gold / 2k DNA over 30 days).
-Factor runs 1.0 (power 400) → 10.0 (power 5000+), so max earns 200k gold / 20k DNA.
-
-Dust / star-shards: milder legacy curve (×0.7…×2.2) on the same day bases as before.
-Diamonds and mythic creature-pick tickets are flat (same for everyone).
-
+Miss a Tehran day → calendar resets to day 1.
 After day 30, the next consecutive login starts a fresh cycle at day 1.
+
+Gold / DNA: base totals = weak-power (50k gold / 5k DNA over 30 days).
+Factor 1.0 (power 400) → 20.0 (power 6000+) → max ≈ 1M gold / 100k DNA.
+
+Dust / shards: mild curve (×0.7…×2.2). Diamonds and mythic picks are flat.
 """
 
 from __future__ import annotations
@@ -18,52 +19,50 @@ import math
 from bio_lab.models import User
 
 LOGIN_CALENDAR_DAYS = 30
+MILESTONE_DAYS = (7, 14, 21, 30)
 
-# 30-day gold/DNA totals at factor 1.0 (weakest). Max factor 10 → 200k / 20k.
-GOLD_TOTAL_WEAK = 20_000
-DNA_TOTAL_WEAK = 2_000
+GOLD_TOTAL_WEAK = 50_000
+DNA_TOTAL_WEAK = 5_000
 GOLD_DNA_FACTOR_MIN = 1.0
-GOLD_DNA_FACTOR_MAX = 10.0
+GOLD_DNA_FACTOR_MAX = 20.0
 POWER_FLOOR = 400
-POWER_CEIL = 5_000
+POWER_CEIL = 6_000
 
-# Dust/shards keep the old mild curve so mid-game mats stay in the prior band.
 MAT_FACTOR_MIN = 0.7
 MAT_FACTOR_MAX = 2.2
 
 # Base amounts before scaling. Flat: diamonds, pick=(rarity, star_level).
-# gold/dna scaled by gold_dna_factor; dust/shards by mat_factor.
 DAY_REWARDS: dict[int, dict] = {
-    1: {"gold": 196, "dust": 80},
-    2: {"gold": 235, "dna": 37},
-    3: {"gold": 275, "dust": 100, "diamonds": 5},
-    4: {"gold": 314, "dna": 49, "shards": 1},
-    5: {"gold": 392, "dna": 61, "dust": 120},
-    6: {"gold": 353, "diamonds": 8},
-    7: {"gold": 490, "dna": 91, "dust": 150, "shards": 2, "diamonds": 15, "pick": ("mythic", 1)},
-    8: {"gold": 392, "dust": 100},
-    9: {"gold": 431, "dna": 61},
-    10: {"gold": 549, "dna": 73, "dust": 150, "shards": 2, "diamonds": 10},
-    11: {"gold": 471},
-    12: {"gold": 510, "dna": 73, "dust": 120, "diamonds": 8},
-    13: {"gold": 549, "shards": 2},
-    14: {"gold": 686, "dna": 122, "dust": 200, "shards": 3, "diamonds": 20, "pick": ("mythic", 1)},
-    15: {"gold": 588, "dust": 150},
-    16: {"gold": 627, "dna": 91, "diamonds": 10},
-    17: {"gold": 667, "dust": 160, "shards": 2},
-    18: {"gold": 706, "dna": 110},
-    19: {"gold": 745, "dust": 180, "diamonds": 12},
-    20: {"gold": 882, "dna": 152, "dust": 220, "shards": 4, "diamonds": 15},
-    21: {"gold": 980, "dna": 183, "dust": 250, "shards": 4, "diamonds": 25, "pick": ("mythic", 1)},
-    22: {"gold": 784, "dust": 180},
-    23: {"gold": 824, "dna": 122, "shards": 3, "diamonds": 10},
-    24: {"gold": 863, "dust": 200},
-    25: {"gold": 980, "dna": 152, "dust": 250, "shards": 4, "diamonds": 15},
-    26: {"gold": 902, "diamonds": 12},
-    27: {"gold": 941, "dna": 134, "dust": 220, "shards": 3},
-    28: {"gold": 1020, "dust": 250, "diamonds": 15},
-    29: {"gold": 1078, "dna": 183, "dust": 280, "shards": 5, "diamonds": 20},
-    30: {"gold": 1570, "dna": 306, "dust": 400, "shards": 8, "diamonds": 50, "pick": ("mythic", 2)},
+    1: {"gold": 490, "dust": 80},
+    2: {"gold": 588, "dna": 92},
+    3: {"gold": 688, "dust": 100, "diamonds": 5},
+    4: {"gold": 785, "dna": 122, "shards": 1},
+    5: {"gold": 980, "dna": 152, "dust": 120},
+    6: {"gold": 882, "diamonds": 8},
+    7: {"gold": 1225, "dna": 228, "dust": 150, "shards": 2, "diamonds": 20, "pick": ("mythic", 1)},
+    8: {"gold": 980, "dust": 100},
+    9: {"gold": 1078, "dna": 152},
+    10: {"gold": 1372, "dna": 182, "dust": 150, "shards": 2, "diamonds": 12},
+    11: {"gold": 1178},
+    12: {"gold": 1275, "dna": 182, "dust": 120, "diamonds": 10},
+    13: {"gold": 1372, "shards": 2},
+    14: {"gold": 1715, "dna": 305, "dust": 200, "shards": 3, "diamonds": 30, "pick": ("mythic", 1)},
+    15: {"gold": 1470, "dust": 150},
+    16: {"gold": 1568, "dna": 228, "diamonds": 12},
+    17: {"gold": 1668, "dust": 160, "shards": 2},
+    18: {"gold": 1765, "dna": 275},
+    19: {"gold": 1862, "dust": 180, "diamonds": 15},
+    20: {"gold": 2205, "dna": 380, "dust": 220, "shards": 4, "diamonds": 18},
+    21: {"gold": 2450, "dna": 458, "dust": 250, "shards": 4, "diamonds": 40, "pick": ("mythic", 1)},
+    22: {"gold": 1960, "dust": 180},
+    23: {"gold": 2060, "dna": 305, "shards": 3, "diamonds": 12},
+    24: {"gold": 2158, "dust": 200},
+    25: {"gold": 2450, "dna": 380, "dust": 250, "shards": 4, "diamonds": 18},
+    26: {"gold": 2255, "diamonds": 15},
+    27: {"gold": 2352, "dna": 335, "dust": 220, "shards": 3},
+    28: {"gold": 2550, "dust": 250, "diamonds": 18},
+    29: {"gold": 2695, "dna": 458, "dust": 280, "shards": 5, "diamonds": 25},
+    30: {"gold": 3924, "dna": 766, "dust": 400, "shards": 8, "diamonds": 80, "pick": ("mythic", 2)},
 }
 
 
@@ -78,7 +77,7 @@ def _user_power(user: User) -> int:
 
 
 def gold_dna_factor_for_power(power: int) -> float:
-    """1.0 at power 400 → 10.0 at power 5000+ (log interpolation)."""
+    """1.0 at power 400 → 20.0 at power 6000+ (log interpolation)."""
     p = max(POWER_FLOOR, int(power or POWER_FLOOR))
     if p >= POWER_CEIL:
         return GOLD_DNA_FACTOR_MAX
@@ -87,13 +86,11 @@ def gold_dna_factor_for_power(power: int) -> float:
 
 
 def mat_factor_for_power(power: int) -> float:
-    """Legacy mild curve for dust/shards (×0.7…×2.2)."""
     p = max(POWER_FLOOR, int(power or POWER_FLOOR))
     return max(MAT_FACTOR_MIN, min(MAT_FACTOR_MAX, (p / 1000.0) ** 0.55))
 
 
 def power_factor(user: User) -> float:
-    """Primary factor shown in UI (gold/DNA)."""
     return gold_dna_factor_for_power(_user_power(user))
 
 
@@ -115,7 +112,7 @@ def preview_day(
     if mat_factor is None:
         mat_factor = max(MAT_FACTOR_MIN, min(MAT_FACTOR_MAX, float(gold_factor)))
     day = max(1, min(LOGIN_CALENDAR_DAYS, int(day)))
-    base = DAY_REWARDS.get(day) or {"gold": 196}
+    base = DAY_REWARDS.get(day) or {"gold": 490}
     out: dict = {
         "day": day,
         "gold": _scale(base.get("gold", 0), gold_factor),
@@ -132,12 +129,19 @@ def preview_day(
     return out
 
 
+def calendar_day(user: User) -> int:
+    """Last claimed day in the current 30-day cycle (0 = not started)."""
+    return max(0, min(LOGIN_CALENDAR_DAYS, int(getattr(user, "login_calendar_day", 0) or 0)))
+
+
 def calendar_preview(user: User) -> dict:
-    """Full 30-day table + streak state for the panel."""
+    """Full cycle state for the panel (does not read login_streak)."""
     gf, mf = factors_for_user(user)
     days = [preview_day(d, gf, mf) for d in range(1, LOGIN_CALENDAR_DAYS + 1)]
+    progress = calendar_day(user)
     return {
-        "streak": int(user.login_streak or 0),
+        "day": progress,
+        "streak": progress,  # alias for older call sites
         "last_login_day": user.last_login_day or "",
         "factor": round(gf, 2),
         "mat_factor": round(mf, 2),
@@ -146,12 +150,10 @@ def calendar_preview(user: User) -> dict:
 
 
 def reward_short(day: dict) -> str:
-    """One-line reward summary for calendar UIs."""
-    bits = []
-    if day.get("gold"):
-        bits.append(f"{day['gold']:,} طلا")
-    if day.get("dna"):
-        bits.append(f"{day['dna']:,} DNA")
+    """Uniform one-line reward: always طلا · DNA · extras (— when zero)."""
+    gold = int(day.get("gold") or 0)
+    dna = int(day.get("dna") or 0)
+    bits = [f"{gold:,} طلا", f"{dna:,} DNA" if dna else "— DNA"]
     if day.get("diamonds"):
         bits.append(f"{day['diamonds']}💎")
     if day.get("dust"):
@@ -161,44 +163,77 @@ def reward_short(day: dict) -> str:
     pick = day.get("pick")
     if pick:
         bits.append(f"اساطیری {'⭐' * int(pick['star_level'])}")
-    return " · ".join(bits) if bits else "—"
+    return " · ".join(bits)
+
+
+def _day_cell(day_n: int, progress: int) -> str:
+    if 0 < day_n <= progress:
+        mark = "✓"
+    elif day_n == progress + 1 or (progress == 0 and day_n == 1):
+        mark = "▸"
+    else:
+        mark = "·"
+    gift = "🎁" if day_n in MILESTONE_DAYS else ""
+    return f"{mark}{day_n}{gift}"
 
 
 def format_calendar_html(preview: dict, *, intro: str | None = None) -> str:
-    """Full 30-day calendar body (HTML). Shared by DM and group cards."""
-    streak = int(preview.get("streak") or 0)
-    lines = [
-        "📅 <b>تقویم ورود ۳۰ روزه</b>",
-        "",
-    ]
+    """Compact cycle view — week rows + focus + milestones (not a 30-line wall)."""
+    progress = int(preview.get("day") if preview.get("day") is not None else preview.get("streak") or 0)
+    progress = max(0, min(LOGIN_CALENDAR_DAYS, progress))
+    factor = preview.get("factor", 1)
+    days_by_n = {int(d["day"]): d for d in (preview.get("days") or [])}
+
+    lines = ["📅 <b>تقویم ورود · ۳۰ روز</b>", ""]
     if intro:
         lines.append(intro)
         lines.append("")
-    else:
-        lines.append("هر روز با /start جایزهٔ همون روز می‌آد.")
-        lines.append("یه روز جا بمونی از <b>روز ۱</b> شروع می‌شه.")
     lines += [
-        f"ضریب طلا/DNA: <code>×{preview.get('factor', 1)}</code> "
-        "(ضعیف ×۱ ≈ ۲۰هزار طلا · مکس ×۱۰ ≈ ۲۰۰هزار)",
+        "هر روز با /start جایزهٔ همان روز می‌آید.",
+        "یه روز جا بمانی از <b>روز ۱</b> شروع می‌شود. بعد از ۳۰، دوره از نو.",
+        f"ضریب طلا/DNA: <code>×{factor}</code>  "
+        f"(ضعیف ≈ {GOLD_TOTAL_WEAK // 1000}هزار · مکس ≈ ۱ میلیون طلا)",
         "",
-        f"🔥 پیشرفت: <b>روز {streak}/۳۰</b>",
-        "",
+        f"پیشرفت این دوره: <b>{progress}/۳۰</b>",
     ]
-    for d in preview.get("days") or []:
-        day_n = int(d["day"])
-        mark = "✅" if 0 < day_n <= streak else ("👉" if day_n == streak + 1 else "⬜")
-        if streak == 0 and day_n == 1:
-            mark = "👉"
-        lines.append(f"{mark} <b>روز {day_n}</b> — {reward_short(d)}")
+    if progress == 0:
+        lines.append("ورود بعدی ← <b>روز ۱</b>")
+    elif progress >= LOGIN_CALENDAR_DAYS:
+        lines.append("دوره کامل شد — ورود بعدی از <b>روز ۱</b>")
+    else:
+        lines.append(f"ورود بعدی ← <b>روز {progress + 1}</b>")
+
+    lines.append("")
+    for week in range(5):
+        start = week * 7 + 1
+        if start > LOGIN_CALENDAR_DAYS:
+            break
+        end = min(start + 6, LOGIN_CALENDAR_DAYS)
+        cells = [_day_cell(d, progress) for d in range(start, end + 1)]
+        lines.append(" ".join(cells))
+
+    focus_n = 1 if progress == 0 else (
+        1 if progress >= LOGIN_CALENDAR_DAYS else progress + 1
+    )
+    focus = days_by_n.get(focus_n) or preview_day(focus_n, float(factor))
+    lines += [
+        "",
+        f"<b>روز {focus_n}</b> — {reward_short(focus)}",
+        "",
+        "<b>روزهای ویژه</b>",
+    ]
+    for n in MILESTONE_DAYS:
+        d = days_by_n.get(n) or preview_day(n, float(factor))
+        lines.append(f"🎁 {n}: {reward_short(d)}")
     lines.append("")
     lines.append(
-        "<i>الماس و بلیت اساطیری برای همه یکسانه؛ بقیه با قدرت هیولات اسکیل می‌شه.</i>"
+        "<i>الماس و بلیت اساطیری برای همه یکسان است؛ طلا/DNA با قدرت اسکیل می‌شود.</i>"
     )
     return "\n".join(lines)
 
 
 def grant_day(user: User, day: int) -> dict:
-    """Apply one calendar day's rewards. Caller owns streak / last_login_day / save."""
+    """Apply one calendar day's rewards. Caller owns calendar day / streak / save."""
     gf, mf = factors_for_user(user)
     reward = preview_day(day, gf, mf)
     coins = int(reward["gold"] or 0)
@@ -240,7 +275,8 @@ def grant_day(user: User, day: int) -> dict:
         pick_note = pick
 
     return {
-        "streak": day,
+        "day": day,
+        "streak": day,  # alias
         "coins": coins,
         "dna": dna,
         "diamonds": diamonds,

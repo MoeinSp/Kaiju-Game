@@ -1962,7 +1962,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if login_bonus:
         streak_line = (
-            f"🔥 <b>روز {login_bonus['streak']}/۳۰</b> تقویم ورود!\n"
+            f"📅 <b>روز {login_bonus.get('day', login_bonus.get('streak'))}/۳۰</b> تقویم ورود!\n"
         )
         if login_bonus.get("coins"):
             streak_line += f"{get_emoji('coin')} <b>{login_bonus['coins']:,}</b> طلا\n"
