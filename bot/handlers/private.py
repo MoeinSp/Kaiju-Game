@@ -5435,13 +5435,14 @@ async def alliance_dep_edit_callback(update: Update, context: ContextTypes.DEFAU
 
 async def alliance_top_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()  # ack first — ranking + flag board can take a moment
-    ranked, photo = await run_db(_alliance_board_sync)
+    await query.answer()
+    ranked = await run_db(_alliance_top_sync)
     keyboard = InlineKeyboardMarkup([[back_btn("menu:alliance_info")]])
     if not ranked:
         await safe_edit_message_text(query, "هنوز هیچ اتحادی ساخته نشده.", reply_markup=keyboard)
         return
-    await send_screen(query, _alliance_top_text(ranked), photo=photo, parse_mode="HTML", reply_markup=keyboard)
+    # Rich table — no flag-board photo (tables need sendRichMessage).
+    await send_screen(query, _alliance_top_text(ranked), parse_mode="HTML", reply_markup=keyboard)
 
 
 async def alliance_leave_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -6213,17 +6214,22 @@ def _alliance_top_sync():
     return top_alliances(10)
 
 
-def _alliance_top_text(ranked) -> str:
+def _alliance_top_text(ranked) -> str | RichHtml:
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
-    lines = [f"{get_emoji('trophy')} <b>برترین اتحادها</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    caption = f"{get_emoji('trophy')} <b>برترین اتحادها</b>"
+    table_rows = []
     for i, r in enumerate(ranked, start=1):
-        rank = medals[i - 1] if i <= 3 else f"<code>{i}.</code>"
-        lines.append(
-            f"{rank} <b>{r['alliance'].name}</b>\n"
-            f"   💪 قدرت: <code>{r['power']:,}</code>\n"
-            f"   👥 اعضا: <code>{r['member_count']}</code>"
-        )
-    return "\n".join(lines)
+        rank = medals[i - 1] if i <= 3 else str(i)
+        table_rows.append([
+            rank,
+            f"<b>{html.escape(r['alliance'].name)}</b>",
+            f"{r['power']:,}",
+            str(r["member_count"]),
+        ])
+    return rich_page(
+        caption,
+        html_table(["#", "اتحاد", "قدرت", "اعضا"], table_rows, compact=False),
+    )
 
 
 def _alliance_board_sync():
@@ -6235,13 +6241,13 @@ def _alliance_board_sync():
 
 
 async def alliance_top(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    ranked, photo = await run_db(_alliance_board_sync)
+    ranked = await run_db(_alliance_top_sync)
     if not ranked:
         await update.effective_message.reply_text(
             "هنوز هیچ اتحادی ساخته نشده. با /alliance_create اولیش رو بساز!"
         )
         return
-    await send_screen(update, _alliance_top_text(ranked), photo=photo, parse_mode="HTML")
+    await send_screen(update, _alliance_top_text(ranked), parse_mode="HTML")
 
 
 async def alliance_league_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

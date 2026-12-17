@@ -10,11 +10,13 @@ treasury wins a bonus at week's end (settled by the notification job).
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
+import html
+
 from bot.utils import alert_text
 from bio_lab.models import Alliance
 from bio_lab.repository import creature_name, get_or_create_user
 from bot.buttons import BATTLE, BUILD, CONFIRM, DANGER, SHOP, back_btn, btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import alliance, alliance_boosts
 from game.creature import GameError
 
@@ -31,33 +33,47 @@ def _perks_sync(tg_user):
     return info
 
 
-def _perks_render(info: dict) -> tuple[str, InlineKeyboardMarkup]:
-    lines = [
-        f"🏰 <b>ساختمون‌های اتحاد {info['name']}</b>",
-        f"<blockquote>💰 خزانه: <b>{info['treasury']:,}</b> طلا\n"
-        "ساختمون‌ها از خزانه ارتقا می‌گیرن و مزایاشون برای <b>همه‌ی اعضا</b>ست.</blockquote>",
-    ]
-    rows = []
+def _perks_render(info: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    name = html.escape(info["name"])
+    caption = (
+        f"🏰 <b>ساختمون‌های اتحاد {name}</b><br/>"
+        f"💰 خزانه: <code>{info['treasury']:,}</code> طلا — ارتقا از خزانه، مزایا برای همه"
+    )
+    table_rows = []
+    kb_rows = []
     for b in info["buildings"]:
-        cap = " (تکمیل)" if b["maxed"] else ""
         b_max = b.get("max_level", info["max_level"])
-        lines.append(
-            f"\n{b['emoji']} <b>{b['title']}</b> — سطح <b>{b['level']}</b>/{b_max}{cap}\n"
-            f"   <i>{b['desc']}: {b['effect']}</i>"
-        )
-        if not b["maxed"]:   # what the next level gives lives in the text, so the button stays short
-            lines.append(f"   ⬆️ بعدی: {b['next_effect']} · {b['cost']:,} طلا")
+        lvl = f"{b['level']}/{b_max}"
+        if b["maxed"]:
+            nxt = "تکمیل"
+        else:
+            nxt = f"{b['next_effect']} · {b['cost']:,}"
+        table_rows.append([
+            f"{b['emoji']} <b>{html.escape(b['title'])}</b>",
+            lvl,
+            b["effect"],
+            nxt,
+        ])
         if info["is_manager"] and not b["maxed"]:
-            rows.append([btn(
+            kb_rows.append([btn(
                 f"{b['emoji']} ارتقای {b['title']} · {b['cost']:,}",
                 style=BUILD, callback_data=f"ally_perk_buy:{b['key']}",
             )])
     if info["vault_income"] > 0:
-        rows.append([btn(f"درآمد خزانه · {info['vault_income']:,}", emoji_key="btn_vault", style=BUILD, callback_data="ally_vault_collect")])
+        kb_rows.append([btn(
+            f"درآمد خزانه · {info['vault_income']:,}",
+            emoji_key="btn_vault", style=BUILD, callback_data="ally_vault_collect",
+        )])
+    footer = ""
     if not info["is_manager"]:
-        lines.append("\n<i>فقط رهبر یا قائم‌مقام اتحاد می‌تونه ساختمون ارتقا بده.</i>")
-    rows.append([back_btn("menu:alliance_info")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+        footer = "<p><i>فقط رهبر یا قائم‌مقام اتحاد می‌تونه ساختمون ارتقا بده.</i></p>"
+    text = rich_page(
+        caption,
+        html_table(["ساختمون", "سطح", "اثر", "بعدی"], table_rows, compact=False),
+        footer,
+    )
+    kb_rows.append([back_btn("menu:alliance_info")])
+    return text, InlineKeyboardMarkup(kb_rows)
 
 
 async def perks_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -68,11 +84,8 @@ async def perks_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await safe_edit_message_text(query, "توی هیچ اتحادی نیستی.", reply_markup=InlineKeyboardMarkup([[back_btn("menu:alliance_info", "بازگشت به اتحاد")]]))
         return
     text, keyboard = _perks_render(info)
-    from game.media import get_alliance_building_image_path
-    hall_b = next((b for b in info["buildings"] if b["key"] == "hall"), None)
-    hall_lvl = hall_b["level"] if hall_b else 1
-    photo_path = get_alliance_building_image_path("hall", hall_lvl)
-    await safe_edit_message_text(query, text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
+    # Rich table — no photo (tables need sendRichMessage, not a caption).
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _vault_collect_sync(tg_user):
@@ -90,9 +103,7 @@ async def vault_collect_callback(update: Update, context: ContextTypes.DEFAULT_T
         return
     await query.answer(f"🏦 {result['income']} طلا به خزانه اضافه شد!")
     text, keyboard = _perks_render(info)
-    from game.media import get_alliance_building_image_path
-    photo_path = get_alliance_building_image_path("vault", next((b["level"] for b in info["buildings"] if b["key"] == "vault"), 1))
-    await safe_edit_message_text(query, text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _buy_sync(tg_user, perk_key):
@@ -140,10 +151,7 @@ async def perk_buy_confirm_callback(update: Update, context: ContextTypes.DEFAUL
         return
     await query.answer("✅ ساختمون ارتقا پیدا کرد!")
     text, keyboard = _perks_render(info)
-    from game.media import get_alliance_building_image_path
-    b_lvl = next((b["level"] for b in info["buildings"] if b["key"] == perk_key), 1)
-    photo_path = get_alliance_building_image_path(perk_key, b_lvl)
-    await safe_edit_message_text(query, text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _war_sync(tg_user):
