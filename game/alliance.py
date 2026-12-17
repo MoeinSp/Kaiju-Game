@@ -977,14 +977,20 @@ def _assert_has_room(alliance: Alliance) -> None:
 # machinery; each maps to one integer level field on Alliance. `unit` describes
 # how the effect reads in the panel.
 PERKS = {
+    # effect_label is what bare "+N٪" is about — without it the buildings table
+    # just shows percentages and nobody knows what they do.
     "xp": {"emoji": "🎓", "title": "آکادمی", "field": "xp_perk_level", "per_level": XP_PERK_PER_LEVEL,
-           "desc": "بونوس XP آزمایشگاه برای همه‌ی اعضا", "unit": "pct"},
+           "desc": "بونوس XP آزمایشگاه برای همه‌ی اعضا", "unit": "pct",
+           "effect_label": "XP آزمایشگاه"},
     "pass": {"emoji": "⛩", "title": "معبد", "field": "pass_perk_level", "per_level": PASS_PERK_PER_LEVEL,
-             "desc": "بونوس امتیاز پاس ماهانه برای همه", "unit": "pct"},
+             "desc": "بونوس امتیاز پاس ماهانه برای همه", "unit": "pct",
+             "effect_label": "امتیاز پاس"},
     "fortress": {"emoji": "🏯", "title": "دژ", "field": "fortress_level", "per_level": FORTRESS_PER_LEVEL,
-                 "desc": "کاهش طلای دزدیده‌شده در شبیخون", "unit": "pct"},
+                 "desc": "کاهش طلای دزدیده‌شده در شبیخون", "unit": "pct",
+                 "effect_label": "غارت شبیخون", "effect_sign": "−"},
     "barracks": {"emoji": "🪖", "title": "پادگان", "field": "barracks_level", "per_level": BARRACKS_PER_LEVEL,
-                 "desc": "افزایش قدرت اتحاد در جنگ یک‌روزه", "unit": "pct"},
+                 "desc": "افزایش قدرت اتحاد در جنگ یک‌روزه", "unit": "pct",
+                 "effect_label": "قدرت جنگ"},
     "vault": {"emoji": "🏦", "title": "خزانه", "field": "vault_level", "per_level": VAULT_INCOME_PER_LEVEL,
               "desc": "درآمد روزانه‌ی طلا به خزانه", "unit": "gold"},
     "hall": {"emoji": "🏰", "title": "تالار اتحاد", "field": "hall_level", "per_level": CAPACITY_PER_LEVEL,
@@ -1103,9 +1109,12 @@ def _building_effect_text(key: str, level: int) -> str:
     """Human-readable current effect of a building at `level`."""
     spec = PERKS[key]
     if spec["unit"] == "pct":
-        return f"+{round(level * spec['per_level'] * 100)}٪"
+        pct = round(level * spec["per_level"] * 100)
+        sign = spec.get("effect_sign", "+")
+        label = spec.get("effect_label", "")
+        return f"{sign}{pct}٪ {label}".rstrip() if label else f"{sign}{pct}٪"
     if spec["unit"] == "capacity":
-        cap = min(ALLIANCE_MAX_CAPACITY, ALLIANCE_BASE_CAPACITY + level * spec['per_level'])
+        cap = min(ALLIANCE_MAX_CAPACITY, ALLIANCE_BASE_CAPACITY + level * spec["per_level"])
         return f"ظرفیت {cap} نفر"
     return f"{level * spec['per_level']} طلا/روز"
 

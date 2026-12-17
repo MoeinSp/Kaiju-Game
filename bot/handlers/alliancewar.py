@@ -48,9 +48,10 @@ def _perks_render(info: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
             nxt = "تکمیل"
         else:
             nxt = f"{b['next_effect']} · {b['cost']:,}"
-        # Title + what the perk actually does (without this, "+3٪" is meaningless).
+        # Title + purpose. Use <br> (not <br/>) — rich table cells are inline-only
+        # and some clients drop everything after a self-closing break.
         name_cell = (
-            f"{b['emoji']} <b>{html.escape(b['title'])}</b><br/>"
+            f"{b['emoji']} <b>{html.escape(b['title'])}</b><br>"
             f"<i>{html.escape(b.get('desc') or '')}</i>"
         )
         table_rows.append([name_cell, lvl, b["effect"], nxt])
