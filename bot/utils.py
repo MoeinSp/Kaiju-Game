@@ -1,9 +1,61 @@
 import html
+from dataclasses import dataclass
+
 from asgiref.sync import sync_to_async
 from telegram.error import BadRequest
 
 from game import constants
 from game.emoji import get_emoji, premiumize_html
+
+
+@dataclass(frozen=True)
+class RichHtml:
+    """Body for Telegram ``sendRichMessage`` / ``editMessageText(rich_message=...)``.
+
+    Ordinary ``parse_mode=HTML`` cannot render ``<table>``; rich messages can.
+    """
+
+    html: str
+
+    def __str__(self) -> str:
+        return self.html
+
+
+def prepend_to_body(prefix: str, body: str | RichHtml) -> str | RichHtml:
+    """Stick an HTML note in front of a normal or rich card body."""
+    if not prefix:
+        return body
+    if isinstance(body, RichHtml):
+        frag = prefix.strip().replace("\n", "<br/>")
+        return RichHtml(f"<p>{frag}</p>\n{body.html}")
+    return prefix + body
+
+
+async def bot_send_rich(
+    bot, chat_id: int, rich: RichHtml, *, reply_markup=None, reply_to_message_id: int | None = None,
+):
+    data: dict = {
+        "chat_id": chat_id,
+        "rich_message": {"html": rich.html, "is_rtl": True},
+    }
+    if reply_markup is not None:
+        data["reply_markup"] = reply_markup
+    if reply_to_message_id:
+        data["reply_parameters"] = {"message_id": reply_to_message_id}
+    return await bot._post("sendRichMessage", data)
+
+
+async def bot_edit_rich(
+    bot, chat_id: int, message_id: int, rich: RichHtml, *, reply_markup=None,
+):
+    data: dict = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "rich_message": {"html": rich.html, "is_rtl": True},
+    }
+    if reply_markup is not None:
+        data["reply_markup"] = reply_markup
+    return await bot._post("editMessageText", data)
 
 
 def mission_reward_text(m: dict) -> str:
@@ -873,7 +925,47 @@ def _lock_group_personal_panel(update, sent, reply_markup=None, callback_data=No
         remember_card_owner(chat.id, mid, uid)
 
 
+def _update_bot(update):
+    if hasattr(update, "get_bot"):
+        try:
+            return update.get_bot()
+        except Exception:
+            pass
+    q = getattr(update, "callback_query", None)
+    if q is not None and hasattr(q, "get_bot"):
+        return q.get_bot()
+    msg = getattr(update, "effective_message", None) or getattr(q, "message", None)
+    if msg is not None and hasattr(msg, "get_bot"):
+        return msg.get_bot()
+    return None
+
+
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
+    if isinstance(text, RichHtml):
+        q = getattr(update, "callback_query", None)
+        msg = getattr(update, "effective_message", None) or getattr(q, "message", None)
+        chat = getattr(update, "effective_chat", None) or getattr(msg, "chat", None)
+        bot = _update_bot(update)
+        if q is not None and getattr(q, "message", None) is not None:
+            try:
+                sent = await bot_edit_rich(
+                    bot, q.message.chat_id, q.message.message_id, text, reply_markup=reply_markup,
+                )
+            except Exception:
+                sent = await bot_send_rich(
+                    bot, q.message.chat_id, text, reply_markup=reply_markup,
+                    reply_to_message_id=q.message.message_id,
+                )
+        else:
+            reply_to = getattr(msg, "message_id", None)
+            sent = await bot_send_rich(
+                bot, chat.id, text, reply_markup=reply_markup, reply_to_message_id=reply_to,
+            )
+        _lock_group_personal_panel(
+            update, sent, reply_markup=reply_markup, callback_data=getattr(q, "data", None),
+        )
+        return sent
+
     sent = await _send_screen_impl(
         update, text, photo=photo, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
     )
@@ -884,6 +976,35 @@ async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode
 
 async def safe_edit_message_text(query, text, **kwargs):
     reply_markup = kwargs.get("reply_markup")
+    if isinstance(text, RichHtml):
+        bot = query.get_bot()
+        msg = getattr(query, "message", None)
+        try:
+            sent = await bot_edit_rich(
+                bot, msg.chat_id, msg.message_id, text, reply_markup=reply_markup,
+            )
+        except BadRequest as exc:
+            if "Message is not modified" in str(exc):
+                sent = msg
+            else:
+                # Fallback: send a fresh rich message if the old one wasn't rich-editable.
+                sent = await bot_send_rich(
+                    bot, msg.chat_id, text, reply_markup=reply_markup,
+                    reply_to_message_id=msg.message_id,
+                )
+        except Exception:
+            sent = await bot_send_rich(
+                bot, msg.chat_id, text, reply_markup=reply_markup,
+                reply_to_message_id=getattr(msg, "message_id", None),
+            )
+        class _U:
+            callback_query = query
+            effective_chat = getattr(msg, "chat", None)
+            effective_user = getattr(query, "from_user", None) or getattr(msg, "from_user", None)
+        _lock_group_personal_panel(_U(), sent or msg,
+                                   reply_markup=reply_markup, callback_data=getattr(query, "data", None))
+        return sent
+
     sent = await _safe_edit_message_text_impl(query, text, **kwargs)
     # fabricate a tiny update-like object so lock helpers can read chat/user/query
     class _U:

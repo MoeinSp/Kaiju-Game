@@ -22,7 +22,7 @@ from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes,
 from bot.utils import alert_text
 from bio_lab.repository import creature_name, display_name, get_active_creature, get_or_create_group, get_or_create_user, lab_display, lab_mention, lab_titled, mention
 from bot.buttons import BACK, BATTLE, BUILD, CONFIRM, NAV, PRIMARY, SHOP, btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import RichHtml, prepend_to_body, run_db, safe_edit_message_text, send_screen
 from config import BOT_USERNAME
 from game import constants, keywords, word_reward
 from game.creature import GameError, combat_rating, effective_stats
@@ -152,70 +152,82 @@ def _equipment_card(user, creature, slots) -> tuple[str, InlineKeyboardMarkup]:
 _COLLECTION_PAGE = 8
 
 
-def _collection_card(user, creatures, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
-    # paginated, 3 buttons only: ◀️ / ▶️ on one row, then «انتخاب کایجو فعال»
+def _roster_table_html(
+    creatures, *, powers: dict | None = None, caption: str, include_power: bool = False,
+) -> RichHtml:
+    """Compact rich-message table — one row per kaiju instead of a wall of lines."""
+    import html as _html
+
+    head = ["", "نام", "★", "سطح", "رده"]
+    if include_power:
+        head.append("قدرت")
+    rows = ["".join(f"<th>{_html.escape(h)}</th>" if h else "<th></th>" for h in head)]
+    for c in creatures:
+        rarity = constants.RARITY_LABELS.get(c.rarity, c.rarity).split()[-1]
+        cells = [
+            "🟢" if c.is_active else "",
+            f"<b>{_html.escape(creature_name(c))}</b>",
+            str(c.star_level),
+            str(c.level),
+            _html.escape(rarity),
+        ]
+        if include_power:
+            cells.append(f"{(powers or {}).get(c.id, 0):,}")
+        rows.append("".join(f"<td>{cell}</td>" for cell in cells))
+    body = "".join(f"<tr>{r}</tr>" for r in rows)
+    return RichHtml(
+        f"<p>{caption}</p>"
+        f"<table bordered striped compact>{body}</table>"
+    )
+
+
+def _collection_card(
+    user, creatures, page: int = 0, powers: dict | None = None,
+) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    # Same buttons as before; caption is a rich table (not a multi-line wall).
     total_pages = max(1, (len(creatures) + _COLLECTION_PAGE - 1) // _COLLECTION_PAGE)
     page = max(0, min(page, total_pages - 1))
     chunk = creatures[page * _COLLECTION_PAGE:(page + 1) * _COLLECTION_PAGE]
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [
-        f"{get_emoji('collection')} <b>کلکسیون {lab_display(user)}</b> (<code>{len(creatures)}</code> هیولا)"
-        + (f"\n📄 صفحه <code>{page + 1}</code> از <code>{total_pages}</code>" if total_pages > 1 else ""),
-        div,
-    ]
-    for creature in chunk:
-        tag = "🟢 " if creature.is_active else ""
-        lines.append(
-            f"{tag}<b>{creature_name(creature)}</b> {'⭐' * creature.star_level}\n"
-            f"  ▫️ رده: <b>{constants.RARITY_LABELS[creature.rarity]}</b>\n"
-            f"  ▫️ سطح: <code>{creature.level}</code>"
-        )
+    page_note = f" · صفحه {page + 1}/{total_pages}" if total_pages > 1 else ""
+    caption = (
+        f"📦 <b>کلکسیون {lab_display(user)}</b> — "
+        f"<code>{len(creatures)}</code> هیولا{page_note}"
+    )
+    text = _roster_table_html(chunk, powers=powers, caption=caption, include_power=True)
     rows = [
-        # row 1: prev / next
         [
             btn("قبلی", emoji_key="btn_prev", style=NAV, callback_data=_scoped_pg("collection", user.id, page - 1)),
             btn("بعدی", emoji_key="btn_next", style=NAV, callback_data=_scoped_pg("collection", user.id, page + 1)),
         ],
-        # row 2: activate a creature (premium icon)
         [btn("هیولای فعال", emoji_key="btn_creature", style=NAV, callback_data=_scoped("select", user.id))],
     ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
-def _select_card(user, creatures, powers) -> tuple[str, InlineKeyboardMarkup]:
-    """Group-side «انتخاب کایجو»: pick which creature is active, strongest first,
-    right in the chat — no need to open the DM."""
+def _select_card(user, creatures, powers) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    """Group-side «انتخاب کایجو»: same buttons as before; table caption for the list."""
     if not creatures:
         return (
             "هنوز هیولایی نداری. توی پیوی بات /start بزن تا اولین هیولات رو بگیری.",
             group_footer_keyboard(user.id),
         )
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [
-        f"{get_emoji('creature')} <b>انتخاب هیولای فعال</b> (قوی‌ترین‌ها اول):",
-        div,
-    ]
+    shown = creatures[:8]
+    caption = f"🦕 <b>انتخاب هیولای فعال</b> — قوی‌ترین‌ها اول"
+    text = _roster_table_html(shown, powers=powers, caption=caption, include_power=True)
     pick_btns = []
-    for c in creatures[:8]:
-        active = c.is_active
-        lines.append(
-            f"{'🟢 ' if active else ''}<b>{creature_name(c)}</b> {'⭐' * c.star_level}\n"
-            f"  ▫️ رده: <b>{constants.RARITY_LABELS[c.rarity]}</b>\n"
-            f"  ▫️ سطح: <code>{c.level}</code>\n"
-            f"  ▫️ قدرت: <code>{powers.get(c.id, 0):,}</code>"
-        )
-        if not active:
-            label = creature_name(c)
-            if len(label) > 14:
-                label = label[:13] + "…"
-            pick_btns.append(btn(
-                label,
-                emoji_key="btn_confirm", style=CONFIRM,
-                callback_data=_act("setactive", user.id, str(c.id)),
-            ))
-    lines.append(f"\n{div}\n<i>هیولای فعال توی همه‌ی نبردها (اتک، شکار، نبرد) می‌جنگه.</i>")
+    for c in shown:
+        if c.is_active:
+            continue
+        label = creature_name(c)
+        if len(label) > 14:
+            label = label[:13] + "…"
+        pick_btns.append(btn(
+            label,
+            emoji_key="btn_confirm", style=CONFIRM,
+            callback_data=_act("setactive", user.id, str(c.id)),
+        ))
     rows = [pick_btns[i:i + 2] for i in range(0, len(pick_btns), 2)]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
 def _profile_card(user, creature_count, energy) -> tuple[str, InlineKeyboardMarkup]:
@@ -1016,14 +1028,46 @@ def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
     return text, InlineKeyboardMarkup(rows)
 
 
-def _login_cal_card(user, preview: dict) -> tuple[str, InlineKeyboardMarkup]:
-    from game.login_calendar import format_calendar_html
+def _login_cal_card(user, preview: dict, week: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    """Same week nav/chips as private calendar — no back, no group footer."""
+    from game.login_calendar import (
+        LOGIN_CALENDAR_DAYS,
+        WEEKS,
+        focus_day,
+        format_calendar_html,
+        week_index_for_day,
+    )
 
+    progress = int(preview.get("day") or 0)
+    if week is None:
+        week = week_index_for_day(
+            LOGIN_CALENDAR_DAYS if progress >= LOGIN_CALENDAR_DAYS else focus_day(progress)
+        )
+    week = max(0, min(WEEKS - 1, int(week)))
     text = format_calendar_html(
         preview,
-        intro=f"برای <b>{lab_mention(user)}</b> — جزئیات هفته‌به‌هفته توی پیوی قشنگ‌تره.",
+        intro=f"برای <b>{lab_mention(user)}</b>",
+        week=week,
     )
-    return text, group_footer_keyboard(user.id, skip="login_cal")
+    nav: list = []
+    if week > 0:
+        nav.append(btn("◀️ هفته قبل", style=PRIMARY,
+                       callback_data=_scoped_pg("login_cal", user.id, week - 1)))
+    if week < WEEKS - 1:
+        nav.append(btn("هفته بعد ▶️", style=PRIMARY,
+                       callback_data=_scoped_pg("login_cal", user.id, week + 1)))
+    rows: list[list] = []
+    if nav:
+        rows.append(nav)
+    rows.append([
+        btn(
+            f"{'●' if i == week else '○'}{i + 1}",
+            style=CONFIRM if i == week else PRIMARY,
+            callback_data=_scoped_pg("login_cal", user.id, i),
+        )
+        for i in range(WEEKS)
+    ])
+    return text, InlineKeyboardMarkup(rows)
 
 
 def _casino_card(user) -> tuple[str, InlineKeyboardMarkup]:
@@ -1350,9 +1394,12 @@ def _card_sync(tg_user, chat, action):
         data["equipped"] = get_equipped_items(creature)
         data["slots"] = slot_loadout(user, creature)
     elif action == "collection":
+        from bot.handlers.group import creature_powers
         from game.creature import list_creatures
 
-        data["creatures"] = list_creatures(user)
+        creatures = list(list_creatures(user))
+        data["creatures"] = creatures
+        data["powers"] = creature_powers(creatures)
     elif action == "select":
         from bot.handlers.group import creature_powers
         from game.creature import list_creatures
@@ -1484,14 +1531,16 @@ def _card_sync(tg_user, chat, action):
     return data
 
 
-def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+def _render(action: str, data: dict, page: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
     user = data["user"]
     if action == "creature":
         return _creature_card(user, data["creature"], data["equipped"], data["slots"])
     if action == "equipment":
         return _equipment_card(user, data["creature"], data["slots"])
     if action == "collection":
-        return _collection_card(user, data["creatures"], page)
+        return _collection_card(
+            user, data["creatures"], page or 0, powers=data.get("powers"),
+        )
     if action == "select":
         return _select_card(user, data["creatures"], data.get("powers", {}))
     if action == "lab":
@@ -1519,7 +1568,8 @@ def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboard
     if action == "wheel":
         return _wheel_card(user, data.get("spun_today", False))
     if action == "login_cal":
-        return _login_cal_card(user, data.get("preview") or {})
+        # None = focus week (first open); an int is an explicit chip/prev/next week.
+        return _login_cal_card(user, data.get("preview") or {}, week=page)
     if action == "fusion":
         return _fusion_card(user, data.get("pairs", []), data.get("built", False), data.get("cap", 1))
     if action == "breeding":
@@ -2091,7 +2141,8 @@ async def group_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     query = update.callback_query
     parts = query.data.split(":")
     action, owner_id = parts[1], parts[2]
-    page = int(parts[3]) if len(parts) > 3 else 0  # optional pagination (collection)
+    # Optional trailing int: collection/select page, or login_cal week index.
+    page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else None
     if update.effective_user.id != int(owner_id):
         await query.answer("این کارت مال تو نیست — خودت کلمه‌ش رو بفرست.", show_alert=True)
         return
@@ -2790,7 +2841,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
     else:
         text, keyboard = _render(card_action, payload["card"])
     await safe_edit_message_text(
-        query, _action_note(payload) + text, parse_mode="HTML", reply_markup=keyboard
+        query, prepend_to_body(_action_note(payload), text), parse_mode="HTML", reply_markup=keyboard
     )
 
 
