@@ -4,7 +4,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
 from bot.buttons import CONFIRM, NAV, SHOP, back_btn, btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import constants
 from game.creature import GameError
 from game.emoji import get_emoji
@@ -105,7 +105,38 @@ def _side_labels() -> dict[str, str]:
     }
 
 
+def _side_prize_table(cfg: dict) -> str:
+    side = cfg.get("side_prizes")
+    if not side:
+        return ""
+    share = 1 - cfg["creature_chance"] - cfg.get("equip_chance", 1.0)
+    total = sum(side.values())
+    lo, hi = cfg.get("gold_range", constants.BIOCRATE_SIDE_GOLD)
+    dlo, dhi = cfg.get("dna_range", constants.BIOCRATE_SIDE_DNA)
+    slo, shi = cfg.get("shards", (1, 1))
+    su = cfg.get("speedup_choices", ((5, 55), (15, 35), (30, 10)))
+    su_label = "/".join(str(m) for m, _w in su) + " دقیقه"
+    amounts = {
+        "coins": f"{int(cfg['gold'] * lo):,} تا {int(cfg['gold'] * hi):,}",
+        "dna": f"{int(cfg['dna'] * dlo):,} تا {int(cfg['dna'] * dhi):,}",
+        "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))),
+        "shards": f"{slo} تا {shi}" if shi > slo else str(slo), "ticket": "1",
+        "speedup": su_label,
+        "alchemy_t2": "۱–۳", "alchemy_t4": "۱–۳", "alchemy_t6": "۱–۳",
+    }
+    labels = _side_labels()
+    rows = [
+        [labels.get(key, key), amounts.get(key, "1"), f"{share * weight / total * 100:.2g}٪"]
+        for key, weight in side.items()
+    ]
+    return (
+        f"<p>🎁 <b>سایر جوایز</b> · مجموعاً <code>{share * 100:g}٪</code></p>"
+        + html_table(["جایزه", "مقدار", "شانس"], rows)
+    )
+
+
 def _side_prize_lines(cfg: dict) -> list[str]:
+    """Plain-text fallback kept for any non-rich callers."""
     side = cfg.get("side_prizes")
     if not side:
         return []
@@ -267,30 +298,33 @@ def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
     ])
 
 
-def _biocrate_help_text(tier: str, cfg: dict | None = None) -> str:
+def _biocrate_help_text(tier: str, cfg: dict | None = None) -> RichHtml:
     """Odds / side-prize breakdown for the genetic box help button."""
     cfg = cfg or constants.BIOCRATE_TIERS[tier]
     cc = cfg["creature_chance"]
     gear_share = cfg.get("equip_chance", 1 - cc)
     weights = cfg["weights"]
     total = sum(weights.values())
-    lines = [
-        f"📖 <b>راهنمای {cfg['label']}</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"🎒 <b>تجهیزات</b> (مجموعاً <code>{gear_share * 100:g}٪</code>):",
-    ]
     ew = cfg.get("equip_weights", constants.LOOTBOX_RARITY_WEIGHTS)
     et = sum(ew.values())
-    for rarity, weight in ew.items():
-        pct = gear_share * weight / et * 100
-        lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{pct:.2g}٪</code>")
-    lines.append("")
-    lines.append(f"🧬 <b>هیولا</b> (مجموعاً <code>{cc * 100:g}٪</code>):")
-    for rarity, weight in weights.items():
-        pct = cc * weight / total * 100
-        lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{pct:.2g}٪</code>")
-    lines += _side_prize_lines(cfg)
-    return "\n".join(lines)
+    gear_rows = [
+        [constants.RARITY_LABELS[r], f"{gear_share * w / et * 100:.2g}٪"]
+        for r, w in ew.items()
+    ]
+    creature_rows = [
+        [constants.RARITY_LABELS[r], f"{cc * w / total * 100:.2g}٪"]
+        for r, w in weights.items()
+    ]
+    blocks = [
+        f"<p>🎒 <b>تجهیزات</b> · مجموعاً <code>{gear_share * 100:g}٪</code></p>",
+        html_table(["رده", "شانس"], gear_rows),
+        f"<p>🧬 <b>هیولا</b> · مجموعاً <code>{cc * 100:g}٪</code></p>",
+        html_table(["رده", "شانس"], creature_rows),
+    ]
+    side_block = _side_prize_table(cfg)
+    if side_block:
+        blocks.append(side_block)
+    return rich_page(f"📖 <b>راهنمای {cfg['label']}</b>", *blocks)
 
 
 def _biocrate_detail_keyboard(tier: str, tickets: int = 0) -> InlineKeyboardMarkup:
@@ -527,33 +561,28 @@ def _diamond_box_detail_text(tier: str, is_free: bool = False, pity_left: int | 
     return "\n".join(lines)
 
 
-def _diamond_box_help_text(tier: str, pity_left: int | None = None) -> str:
+def _diamond_box_help_text(tier: str, pity_left: int | None = None) -> RichHtml:
     cfg = constants.DIAMOND_BOX_TIERS[tier]
-    lines = [
-        f"📖 <b>راهنمای {cfg['label']}</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"{get_emoji('stats')} <b>احتمال هر رده:</b>",
+    rows = [
+        [constants.RARITY_LABELS[rarity], f"{weight:g}٪"]
+        for rarity, weight in cfg["weights"].items()
     ]
-    for rarity, weight in cfg["weights"].items():
-        lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{weight:g}٪</code>")
+    caption = f"📖 <b>راهنمای {cfg['label']}</b>"
+    footer_parts = ["<p>این باکس همیشه یه هیولای جدید می‌ده — نه تجهیزات.</p>"]
     if cfg.get("pity"):
         target = constants.RARITY_LABELS[cfg["pity"]]
-        lines += [
-            "",
-            f"🎯 <b>تضمین:</b> از هر <code>{constants.DIAMOND_BOX_PITY}</code> باکس "
-            f"حداقل یکی {target} یا بهتره.",
-        ]
+        pity = (
+            f"<p>🎯 <b>تضمین:</b> از هر <code>{constants.DIAMOND_BOX_PITY}</code> باکس "
+            f"حداقل یکی {target} یا بهتره."
+        )
         if pity_left is not None:
-            lines.append(
-                "✨ باکس بعدی حتماً " + target + " یا بهتره!"
-                if pity_left <= 1
-                else f"⏳ حداکثر <code>{pity_left}</code> باکس دیگه تا {target} تضمینی."
-            )
-    lines += [
-        "",
-        "<blockquote>این باکس همیشه یه هیولای جدید می‌ده — نه تجهیزات.</blockquote>",
-    ]
-    return "\n".join(lines)
+            if pity_left <= 1:
+                pity += f"<br/>✨ باکس بعدی حتماً {target} یا بهتره!"
+            else:
+                pity += f"<br/>⏳ حداکثر <code>{pity_left}</code> باکس دیگه تا {target} تضمینی."
+        pity += "</p>"
+        footer_parts.insert(0, pity)
+    return rich_page(caption, html_table(["رده", "شانس"], rows), *footer_parts)
 
 
 def _diamond_box_detail_keyboard(tier: str, is_free: bool = False) -> InlineKeyboardMarkup:

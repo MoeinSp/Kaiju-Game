@@ -58,6 +58,24 @@ async def bot_edit_rich(
     return await bot._post("editMessageText", data)
 
 
+def html_table(headers: list[str], rows: list[list[str]], *, compact: bool = True) -> str:
+    """Build a Rich Message ``<table>``. Cell contents may already contain inline HTML."""
+    attrs = " bordered striped" + (" compact" if compact else "")
+    head = "".join(f"<th>{h}</th>" for h in headers)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>"
+        for row in rows
+    )
+    return f"<table{attrs}><tr>{head}</tr>{body}</table>"
+
+
+def rich_page(caption_html: str, *blocks: str) -> RichHtml:
+    """Caption paragraph + zero or more blocks (usually ``html_table``)."""
+    parts = [f"<p>{caption_html}</p>"] if caption_html else []
+    parts.extend(b for b in blocks if b)
+    return RichHtml("\n".join(parts))
+
+
 def mission_reward_text(m: dict) -> str:
     """One mission's payout, formatted. Lives here rather than in a handler so
     every screen that shows missions (private/group/battle) renders the same

@@ -1,3 +1,5 @@
+import html
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
@@ -6,7 +8,7 @@ from bot.utils import alert_text
 from bio_lab.models import Equipment
 from bio_lab.repository import get_active_creature, get_or_create_user
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import constants
 from game.blacksmith import forge, forge_preview
 from game.creature import GameError
@@ -249,18 +251,31 @@ def _rarity_tab_rows(slot, counts, filt):
 
 
 def _inv_cat_render(slot, counts: dict, chunk: list[Equipment], filt: str, page: int,
-                    total_pages: int) -> tuple[str, InlineKeyboardMarkup]:
-    label = constants.EQUIPMENT_SLOT_LABELS[slot]
-    lines = [f"{get_emoji('diamond_box')} <b>{label}</b>\n━━━━━━━━━━━━━━━━━━━━"]
-    if not counts:
-        lines.append("<i>هیچ تجهیزاتی در این جایگاه نداری.</i>")
-        return "\n".join(lines), InlineKeyboardMarkup(
-            [[back_btn("menu:inventory", "بازگشت به دسته‌ها")]]
-        )
+                    total_pages: int) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    from game.equipment import equipment_power
 
+    label = constants.EQUIPMENT_SLOT_LABELS[slot]
+    back_kb = InlineKeyboardMarkup([[back_btn("menu:inventory", "بازگشت به دسته‌ها")]])
+    if not counts:
+        return rich_page(
+            f"🎒 <b>{label}</b>",
+            "<p><i>هیچ تجهیزاتی در این جایگاه نداری.</i></p>",
+        ), back_kb
+
+    table_rows = []
     for item in chunk:
-        lines.append(_item_line(item))
-        lines.append("")
+        status = "✓" if item.equipped_on_id else ""
+        cap = constants.equip_level_cap(item.rarity)
+        table_rows.append([
+            f"<b>{html.escape(item.name)}</b>{' ' + status if status else ''}",
+            constants.equip_rarity_label(item.rarity),
+            f"+{item.level}/{cap}",
+            f"+{equipment_power(item):,}",
+        ])
+    caption = f"🎒 <b>{label}</b>"
+    if total_pages > 1:
+        caption += f" · صفحه <code>{page + 1}/{total_pages}</code>"
+    text = rich_page(caption, html_table(["آیتم", "رده", "سطح", "توان"], table_rows))
 
     tab_rows = _rarity_tab_rows(slot, counts, filt)
     pick_rows = [
@@ -279,7 +294,7 @@ def _inv_cat_render(slot, counts: dict, chunk: list[Equipment], filt: str, page:
     if nav_row:
         rows.append(nav_row)
     rows.append([back_btn("menu:inventory", "بازگشت به دسته‌ها")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
 async def inventory_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -30,7 +30,7 @@ from bio_lab.repository import (
 )
 from bot.buttons import BATTLE, BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn, details_btn
 from bot.handlers.group_words import group_footer_keyboard
-from bot.utils import mission_reward_text, run_db, safe_edit_message_text
+from bot.utils import html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text
 from game import constants
 from game.buildings import building_level, maybe_award_speedup_card
 from game.combat import battle_report, resolve_battle, resolve_duel_detailed
@@ -1313,28 +1313,31 @@ def _raid_rank_label(i: int) -> str:
     return f"{i + 1}."
 
 
-def _raid_leaderboard_text(lb: dict) -> str:
-    """The «📊 جدول رید» board — boss HP + total damage, then each attacker with their
-    damage share and دی‌ان‌ای reward."""
+def _raid_leaderboard_text(lb: dict):
+    """The «📊 جدول رید» board — boss HP summary + a rich table of attackers."""
     pct = round(100 * max(lb["hp"], 0) / max(1, lb["max_hp"]))
-    lines = [
-        f"📊 <b>جدول رید: {lb['boss_name']}</b> (سطح <code>{lb['boss_level']}</code>)",
-        _RULE,
-        f"{get_emoji('hp')} سلامت باس: {constants.render_bar(lb['hp'], lb['max_hp'], width=10)} (<code>{pct}%</code>)",
-        f"{get_emoji('crit')} کل آسیب: <code>{lb['total_damage']:,}</code>",
-        _RULE,
-    ]
+    caption = (
+        f"📊 <b>جدول رید: {html.escape(str(lb['boss_name']))}</b> · سطح "
+        f"<code>{lb['boss_level']}</code><br/>"
+        f"❤️ HP <code>{pct}%</code> · کل آسیب <code>{lb['total_damage']:,}</code>"
+    )
     if not lb["rows"]:
-        lines.append("<i>هنوز کسی به این باس ضربه نزده.</i>")
-    else:
-        for i, r in enumerate(lb["rows"][:15]):
-            lines.append(
-                f"{_raid_rank_label(i)} <b>{r.get('mention') or r['name']}</b>\n"
-                f"💥 آسیب: <code>{r['damage']:,}</code> (<code>{r['share_pct']}%</code>)\n"
-                f"{get_emoji('coin')} طلا: <code>+{r['coins']:,}</code>\n"
-                f"{get_emoji('dna')} پاداش دی‌ان‌ای: <code>+{r['dna']:,}</code>"
-            )
-    return "\n".join(lines)
+        return rich_page(caption, "<p><i>هنوز کسی به این باس ضربه نزده.</i></p>")
+    rows = []
+    for i, r in enumerate(lb["rows"][:15]):
+        name = html.escape(str(r.get("name") or "—"))
+        rows.append([
+            _raid_rank_label(i) if i >= 3 else ["🥇", "🥈", "🥉"][i],
+            f"<b>{name}</b>",
+            f"{r['damage']:,}",
+            f"{r['share_pct']}%",
+            f"+{r['coins']:,}",
+            f"+{r['dna']:,}",
+        ])
+    return rich_page(
+        caption,
+        html_table(["#", "بازیکن", "آسیب", "سهم", "طلا", "DNA"], rows),
+    )
 
 
 def _raid_overall_rank_sync():

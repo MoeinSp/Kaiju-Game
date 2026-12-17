@@ -56,7 +56,9 @@ from bot.handlers.wheel import wheel_cmd
 from bot.buttons import (ADMIN, BACK, BATTLE, BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY,
                          SHOP, back_btn, back_only_keyboard, btn, enforce_keyboard_symmetry,
                          get_main_reply_keyboard, symmetric_markup)
-from bot.utils import mission_reward_text, run_db, safe_edit_message_text, send_screen
+from bot.utils import (
+    RichHtml, html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text, send_screen,
+)
 from config import BOT_USERNAME, OWNER_TELEGRAM_ID
 from game import botconfig, constants, dividers, keywords
 
@@ -602,30 +604,30 @@ def upgrade_panel_keyboard(creature_id: int, is_active: bool = True, step: int =
     return InlineKeyboardMarkup(rows)
 
 
-def equip_panel_text(user, creature, slots: list[dict]) -> str:
+def equip_panel_text(user, creature, slots: list[dict]) -> RichHtml:
+    from game.equipment import equipment_power
+
     filled = sum(1 for row in slots if not row["is_empty"])
-    lines = [
-        f"🎒 <b>تجهیزات {creature_name(creature)}</b>",
-        f"<blockquote><code>{filled}/{len(slots)}</code> جایگاه پر است — روی هر جایگاه بزن تا عوضش کنی.</blockquote>",
-        "",
-    ]
+    rows = []
     for row in slots:
         if row["is_empty"]:
             spare = len(row["candidates"])
-            lines.append(
-                f"{row['label']}: <i>خالی</i>"
-                + (
-                    f" — <i><code>{spare}</code> گزینه برای تجهیز</i>" if spare
-                    else " — <i>چیزی برای این جایگاه نداری</i>"
-                )
-            )
+            note = f"{spare} گزینه" if spare else "نداری"
+            rows.append([html.escape(row["label"]), "<i>خالی</i>", "—", note])
         else:
             item = row["item"]
-            bonus = bonus_text(item)
-            lines.append(f"{row['label']}: <b>{item.name}</b> <code>+{item.level}</code>" + (f"\n    <i>{bonus}</i>" if bonus else ""))
-    lines.append("")
-    lines.append(wallet_line(user))
-    return "\n".join(lines)
+            rows.append([
+                html.escape(row["label"]),
+                f"<b>{html.escape(item.name)}</b>",
+                f"+{item.level}",
+                f"+{equipment_power(item):,}",
+            ])
+    wallet = wallet_line(user).replace("\n", "<br/>")
+    return rich_page(
+        f"🎒 <b>تجهیزات {creature_name(creature)}</b> — "
+        f"<code>{filled}/{len(slots)}</code> پر<br/>{wallet}",
+        html_table(["جایگاه", "آیتم", "سطح", "توان"], rows),
+    )
 
 
 def equip_panel_keyboard(creature_id: int, slots: list[dict]) -> InlineKeyboardMarkup:
@@ -3407,64 +3409,116 @@ def _open_missions(missions: list[dict]) -> list[str]:
     return lines
 
 
-def _missions_render(status: dict, tab: str = "d", note: str = "") -> tuple[str, InlineKeyboardMarkup]:
-    """The missions screen, three tabs: today's missions, this week's missions, and the
-    weekly box track (points → boxes, the last one is the Omega box)."""
-    div = "━━━━━━━━━━━━━━━━━━━━"
+def _mission_reward_short(m: dict) -> str:
+    parts = []
+    if m.get("coins"):
+        parts.append(f"🪙{m['coins']:,}")
+    if m.get("dna"):
+        parts.append(f"🧬{m['dna']:,}")
+    if m.get("diamonds"):
+        parts.append(f"💎{m['diamonds']}")
+    if m.get("capsule"):
+        tier, count = m["capsule"]
+        parts.append(f"{count}×{constants.XP_CAPSULES[tier]['emoji']}")
+    if m.get("speedup"):
+        parts.append(f"⏱{constants.speedup_plain_label(m['speedup'])}")
+    return " · ".join(parts) or "—"
+
+
+def _missions_table(missions: list[dict]) -> str:
+    todo = [m for m in missions if not m["done"]]
+    done = len(missions) - len(todo)
+    if not todo:
+        extra = f"<p>🎉 <b>همه رو انجام دادی!</b></p>"
+        if done:
+            extra = f"<p>🎉 همه انجام شد · ✅ {done} تا از فهرست برداشته شد.</p>"
+        return extra
+    rows = [
+        [
+            html.escape(m["label"]),
+            f"{m['progress']}/{m['target']}",
+            _mission_reward_short(m),
+            str(m["points"]),
+        ]
+        for m in todo
+    ]
+    table = html_table(["مأموریت", "پیشرفت", "پاداش", "⭐"], rows)
+    if done:
+        table += f"<p><i>✅ {done} مأموریت انجام‌شده از فهرست برداشته شد.</i></p>"
+    return table
+
+
+def _missions_render(status: dict, tab: str = "d", note: str = "") -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    """The missions screen, three tabs — list body is a rich table."""
     points, max_points = status["points"], status["max_points"]
     boxes = status["boxes"]
     next_box = next((b for b in boxes if not b["reached"]), None)
     ready = [b for b in boxes if b["reached"] and not b["opened"]]
-    lines = [f"{get_emoji('mission')} <b>مأموریت‌ها</b>", ""]
-    if note:
-        lines = [note, ""] + lines
     target = next_box["need"] if next_box else boxes[-1]["need"]
-    lines.append(f"⭐ امتیاز این هفته: <b>{points:,}</b>")
-    lines.append(f"      <code>{constants.render_bar(min(points, target), target, width=10)}</code>")
-    lines.append(f"🎯 {next_box['need'] - points:,} امتیاز تا باکس {_BOX_LABEL[next_box['tier']]}"
-                 if next_box else "🎉 همه‌ی باکس‌ها باز شدن")
+    head = ""
+    if note:
+        head = note.strip().replace("\n", "<br/>") + "<br/>"
+    head += (
+        f"📋 <b>مأموریت‌ها</b><br/>"
+        f"⭐ امتیاز هفته <b>{points:,}</b> "
+        f"<code>{constants.render_bar(min(points, target), target, width=10)}</code><br/>"
+    )
+    if next_box:
+        head += f"🎯 {next_box['need'] - points:,} تا باکس {_BOX_LABEL[next_box['tier']]}"
+    else:
+        head += "🎉 همه‌ی باکس‌ها باز شدن"
     if ready:
-        lines.append(f"🎁 <b>{len(ready)} باکس آماده‌ی باز شدنه!</b>")
-    lines += [div, ""]
+        head += f"<br/>🎁 <b>{len(ready)} باکس آماده!</b>"
 
-    rows = []
+    rows_kb = []
     if tab == "w":
-        lines.append("📅 <b>مأموریت‌های هفتگی</b>")
-        lines.append("")
-        lines += _open_missions(status["weekly"])
-        lines.append(f"<i>ریست هفتگی: {_fmt_reset(status['reset_in'])} دیگه (دوشنبه، نیمه‌شب تهران).</i>")
+        body = (
+            f"<p>📅 <b>مأموریت‌های هفتگی</b></p>"
+            + _missions_table(status["weekly"])
+            + f"<p><i>ریست: {_fmt_reset(status['reset_in'])} (دوشنبه، نیمه‌شب تهران).</i></p>"
+        )
     elif tab == "b":
-        lines.append("🎁 <b>مسیر باکس‌های هفته</b>")
-        lines.append("<blockquote>با هر مأموریت امتیاز می‌گیری؛ به هر پله که برسی یه باکس باز می‌کنی. "
-                     "آخرین پله باکس 👑 امگاست: برای کسی که تقریباً همه‌ی مأموریت‌های هفته رو انجام بده.</blockquote>")
-        lines.append("")
+        box_rows = []
         for b in boxes:
             if b["opened"]:
-                state = "✅ باز شد"
+                state = "✅"
             elif b["reached"]:
-                state = "🎁 <b>آماده!</b>"
+                state = "🎁 آماده"
             else:
-                state = f"🔒 <code>{b['need'] - points}</code> امتیاز مونده"
-            lines.append(f"{b['index']}. <code>{b['need']}</code> امتیاز ← باکس {_BOX_LABEL[b['tier']]} — {state}")
+                state = f"🔒 {b['need'] - points}"
+            box_rows.append([
+                str(b["index"]),
+                str(b["need"]),
+                _BOX_LABEL[b["tier"]],
+                state,
+            ])
             if b["reached"] and not b["opened"]:
-                rows.append([btn(f"باز کردن باکس {b['index']}", emoji_key="btn_chests", style=CONFIRM,
-                                 callback_data=f"mission_box:{b['index']}")])
-        lines += ["", f"<i>سقف امتیاز هفته: {max_points} · ریست: {_fmt_reset(status['reset_in'])} دیگه.</i>"]
+                rows_kb.append([btn(
+                    f"باز کردن باکس {b['index']}", emoji_key="btn_chests", style=CONFIRM,
+                    callback_data=f"mission_box:{b['index']}",
+                )])
+        body = (
+            "<p>🎁 <b>مسیر باکس‌های هفته</b><br/>"
+            "به هر پله که برسی یه باکس باز می‌کنی؛ آخری 👑 امگاست.</p>"
+            + html_table(["#", "نیاز", "باکس", "وضعیت"], box_rows)
+            + f"<p><i>سقف {max_points} · ریست {_fmt_reset(status['reset_in'])}</i></p>"
+        )
     else:
         tab = "d"
-        lines.append(f"☀️ <b>مأموریت‌های امروز</b> — <code>{status['today_points']}/{status['today_max']}</code> امتیاز")
-        lines.append("")
-        lines += _open_missions(status["daily"])
-        lines.append("<i>مأموریت‌های روزانه نیمه‌شب تهران ریست می‌شن.</i>")
+        body = (
+            f"<p>☀️ <b>امروز</b> — <code>{status['today_points']}/{status['today_max']}</code> امتیاز</p>"
+            + _missions_table(status["daily"])
+            + "<p><i>ریست روزانه: نیمه‌شب تهران.</i></p>"
+        )
 
     def _tab(label, key, emoji_key):
         return btn(("• " if tab == key else "") + label, emoji_key=emoji_key,
                    style=(CONFIRM if tab == key else NAV), callback_data=f"mission_tab:{key}")
 
     box_label = f"باکس‌ها ({len(ready)})" if ready else "باکس‌ها"
-    rows.append([_tab("روزانه", "d", "btn_missions"), _tab("هفتگی", "w", "btn_missions"), _tab(box_label, "b", "btn_chests")])
-    rows.append([back_btn("menu:hub_city", "بازگشت به شهر")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    rows_kb.append([_tab("روزانه", "d", "btn_missions"), _tab("هفتگی", "w", "btn_missions"), _tab(box_label, "b", "btn_chests")])
+    rows_kb.append([back_btn("menu:hub_city", "بازگشت به شهر")])
+    return RichHtml(f"<p>{head}</p>\n{body}"), InlineKeyboardMarkup(rows_kb)
 
 
 def _login_cal_sync(tg_user):

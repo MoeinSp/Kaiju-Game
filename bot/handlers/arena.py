@@ -8,7 +8,7 @@ from bot.utils import alert_text
 from bio_lab.models import AttackLog
 from bio_lab.repository import creature_name, get_or_create_user, lab_display, lock_row, mention
 from bot.buttons import BATTLE, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn, details_btn, revenge_btn
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import constants, dividers
 import datetime
 
@@ -1410,28 +1410,33 @@ async def arena_top_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         _top_sync, update.effective_user.id, page,
     )
     await query.answer()
-    medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
     lo = (page - 1) * ARENA_TOP_PAGE_SIZE + 1
     hi = lo + ARENA_TOP_PAGE_SIZE - 1
-    lines = [
-        f"{get_emoji('trophy')} <b>جدول فصل <code>{week}</code></b>",
-        f"⏳ <b>{_format_remaining(season_secs)}</b> تا ریست",
-        f"<i>رتبه‌های <code>{lo}</code>–<code>{hi}</code> · صفحه <code>{page}/{total_pages}</code></i>",
-        _ARENA_DIV,
-    ]
-    if not ranked:
-        lines.append("<i>هنوز کسی کاپ نگرفته — اولین نفر باش!</i>")
-    for row in ranked:
-        rank = medals[row["rank"] - 1] if row["rank"] <= 3 else f"{row['rank']}."
-        lines.append(f"{rank} {mention(row['user'])}\n  🏆 کاپ: <code>{row['cup']:,}</code>")
+    caption = (
+        f"🏆 <b>جدول فصل <code>{week}</code></b><br/>"
+        f"⏳ <b>{_format_remaining(season_secs)}</b> تا ریست · "
+        f"رتبه <code>{lo}</code>–<code>{hi}</code> · صفحه <code>{page}/{total_pages}</code>"
+    )
     if me is not None:
-        lines.append(_ARENA_DIV)
-        lines.append(
-            f"📍 رتبه تو: <b><code>{me['rank']}</code></b> · "
-            f"{get_emoji('trophy')} کاپ: <code>{me['cup']:,}</code>"
+        caption += (
+            f"<br/>📍 رتبه تو: <b><code>{me['rank']}</code></b> · "
+            f"کاپ <code>{me['cup']:,}</code>"
         )
+    if not ranked:
+        text = rich_page(caption, "<p><i>هنوز کسی کاپ نگرفته — اولین نفر باش!</i></p>")
+    else:
+        medals = ["🥇", "🥈", "🥉"]
+        rows = []
+        for row in ranked:
+            rank = medals[row["rank"] - 1] if row["rank"] <= 3 else str(row["rank"])
+            rows.append([
+                rank,
+                f"<b>{lab_display(row['user'])}</b>",
+                f"{row['cup']:,}",
+            ])
+        text = rich_page(caption, html_table(["#", "آزمایشگاه", "کاپ"], rows))
     await safe_edit_message_text(
-        query, "\n".join(lines), parse_mode="HTML",
+        query, text, parse_mode="HTML",
         reply_markup=_arena_top_keyboard(page, total_pages),
     )
 

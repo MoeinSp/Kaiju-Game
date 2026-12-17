@@ -22,7 +22,9 @@ from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes,
 from bot.utils import alert_text
 from bio_lab.repository import creature_name, display_name, get_active_creature, get_or_create_group, get_or_create_user, lab_display, lab_mention, lab_titled, mention
 from bot.buttons import BACK, BATTLE, BUILD, CONFIRM, NAV, PRIMARY, SHOP, btn
-from bot.utils import RichHtml, prepend_to_body, run_db, safe_edit_message_text, send_screen
+from bot.utils import (
+    RichHtml, html_table, prepend_to_body, rich_page, run_db, safe_edit_message_text, send_screen,
+)
 from config import BOT_USERNAME
 from game import constants, keywords, word_reward
 from game.creature import GameError, combat_rating, effective_stats
@@ -124,29 +126,35 @@ def _creature_card(user, creature, equipped, slots) -> tuple[str, InlineKeyboard
     return "\n".join(lines), None
 
 
-def _equipment_card(user, creature, slots) -> tuple[str, InlineKeyboardMarkup]:
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [f"{get_emoji('diamond_box')} <b>تجهیزات {creature_name(creature)}</b>", div]
+def _equipment_card(user, creature, slots) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    from game.equipment import equipment_power
+    import html as _html
+
+    filled = sum(1 for row in slots if not row["is_empty"])
+    table_rows = []
     for row in slots:
         if row["is_empty"]:
-            lines.append(f"{row['label']}: <i>خالی</i>")
+            table_rows.append([_html.escape(row["label"]), "<i>خالی</i>", "—", "—"])
         else:
             item = row["item"]
-            bonus = bonus_text(item)
-            from game.equipment import equipment_power
-
-            lines.append(
-                f"▫️ {row['label']}: <b>{item.name}</b> +<code>{item.level}</code>\n"
-                f"   {get_emoji('atk')} قدرت: <code>{equipment_power(item):,}</code>"
-                + (f"\n   <i>{bonus}</i>" if bonus else "")
-            )
+            table_rows.append([
+                _html.escape(row["label"]),
+                f"<b>{_html.escape(item.name)}</b>",
+                f"+{item.level}",
+                f"+{equipment_power(item):,}",
+            ])
+    text = rich_page(
+        f"🎒 <b>تجهیزات {_html.escape(creature_name(creature))}</b> — "
+        f"<code>{filled}/{len(slots)}</code> پر",
+        html_table(["جایگاه", "آیتم", "سطح", "توان"], table_rows),
+    )
     rows = [
         [
             btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user.id)),
             btn("کلکسیون", emoji_key="btn_collection", style=NAV, callback_data=_scoped("collection", user.id)),
         ],
     ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
 _COLLECTION_PAGE = 8
@@ -158,10 +166,10 @@ def _roster_table_html(
     """Compact rich-message table — one row per kaiju instead of a wall of lines."""
     import html as _html
 
-    head = ["", "نام", "★", "سطح", "رده"]
+    headers = ["", "نام", "★", "سطح", "رده"]
     if include_power:
-        head.append("قدرت")
-    rows = ["".join(f"<th>{_html.escape(h)}</th>" if h else "<th></th>" for h in head)]
+        headers.append("قدرت")
+    rows = []
     for c in creatures:
         rarity = constants.RARITY_LABELS.get(c.rarity, c.rarity).split()[-1]
         cells = [
@@ -173,12 +181,8 @@ def _roster_table_html(
         ]
         if include_power:
             cells.append(f"{(powers or {}).get(c.id, 0):,}")
-        rows.append("".join(f"<td>{cell}</td>" for cell in cells))
-    body = "".join(f"<tr>{r}</tr>" for r in rows)
-    return RichHtml(
-        f"<p>{caption}</p>"
-        f"<table bordered striped compact>{body}</table>"
-    )
+        rows.append(cells)
+    return rich_page(caption, html_table(headers, rows))
 
 
 def _collection_card(
@@ -531,35 +535,34 @@ def _upgrade_card(user, creature, energy, step: int = 1, max_energy: int | None 
     from game.creature import part_bulk_cost, total_capsules
     from game.energy import get_max_energy
 
+    import html as _html
+
     max_energy = get_max_energy(user) if max_energy is None else max_energy
     step = step if step in _GRP_UPG_STEPS else 1
     cap = constants.part_upgrade_cap(creature.rarity, creature.star_level, creature.element)
     max_level = constants.creature_max_level(creature.rarity, creature.star_level)
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [
-        f"{get_emoji('settings')} <b>ارتقای {creature_name(creature)}</b>",
-        f"🎖 سطح: <code>{creature.level}</code>/<code>{max_level}</code>",
-        f"✨ تجربه: <code>{creature.xp:,}</code>/<code>{constants.xp_for_creature_level(creature.level):,}</code> XP",
-        div,
-        f"🧩 <b>اعضای بدن</b> (هر دکمه = +<code>{step}</code> سطح):",
-    ]
+    part_rows = []
     for part, cfg in constants.BODY_PARTS.items():
         lvl = getattr(creature, f"{part}_lvl")
         if lvl >= cap:
-            lines.append(f"▫️ {cfg['label']}: <code>{lvl}</code>/<code>{cap}</code> 🔒")
+            part_rows.append([cfg["label"], f"{lvl}/{cap}", "🔒", "—"])
         else:
-            n = min(step, cap - lvl)  # can't buy past the cap
-            lines.append(
-                f"▫️ {cfg['label']}: <code>{lvl}</code>/<code>{cap}</code>\n"
-                f"   هزینه +<code>{n}</code>: <code>{part_bulk_cost(lvl, n, creature.rarity):,}</code> {get_emoji('coin')}"
-            )
-    lines += [
-        div,
-        f"🍽 غذای هیولا برای تغذیه: <code>{total_capsules(user)}</code>",
-        f"{get_emoji('coin')} موجودی طلا: <code>{user.coins:,}</code>",
-        f"{get_emoji('energy')} انرژی: <code>{energy}</code>/<code>{max_energy}</code>",
-    ]
-    # ×1/×5/×10 selector — the active step gets a ✅
+            n = min(step, cap - lvl)
+            part_rows.append([
+                cfg["label"],
+                f"{lvl}/{cap}",
+                f"+{n}",
+                f"{part_bulk_cost(lvl, n, creature.rarity):,}",
+            ])
+    text = rich_page(
+        f"🔧 <b>ارتقای {_html.escape(creature_name(creature))}</b><br/>"
+        f"🎖 سطح <code>{creature.level}</code>/<code>{max_level}</code> · "
+        f"هر دکمه = +<code>{step}</code> سطح<br/>"
+        f"🍽 غذا <code>{total_capsules(user)}</code> · "
+        f"🪙 <code>{user.coins:,}</code> · "
+        f"⚡ <code>{energy}</code>/<code>{max_energy}</code>",
+        html_table(["عضو", "سطح", "خرید", "هزینه"], part_rows),
+    )
     step_row = [
         btn(("• " if s == step else "") + f"×{s}", style=(CONFIRM if s == step else NAV),
             callback_data=_act("upgstep", user.id, str(s)))
@@ -573,7 +576,7 @@ def _upgrade_card(user, creature, energy, step: int = 1, max_energy: int | None 
         *part_upgrade_rows(creature, step, lambda part: _act(f"up_{part}", user.id, str(step))),
         [btn("هیولا", emoji_key="btn_creature", style=NAV, callback_data=_scoped("creature", user.id))],
     ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
 def _feedcap_group_card(user, creature, caps: dict, maxed: bool) -> tuple[str, InlineKeyboardMarkup]:
@@ -777,35 +780,31 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
     n = mine.get("dna_lab", {})
     dust = mine.get("dust_mine", {})
 
-    def _lvl(x):
-        return f"سطح <code>{x.get('level', 0)}</code>" if x.get("level", 0) > 0 else "🔒 ساخته‌نشده"
-
-    div = "━━━━━━━━━━━━━━━━━━━━"
     alert_txt = ""
     alert_gold = mine.get("alert_gold", 0)
     alert_dna = mine.get("alert_dna", 0)
     if alert_gold > 0 or alert_dna > 0:
         alert_txt = (
-            f"⚠️ <b>هشدار غارت معدن:</b>\n"
-            f"در حمله اخیر در آرنا، بخشی از طلا و دی‌ان‌ای ذخیره‌شده شما شامل "
-            f"<b><code>{alert_gold:,}</code></b> طلا و <b><code>{alert_dna:,}</code></b> دی‌ان‌ای به غارت رفت!\n{div}\n"
+            f"⚠️ <b>هشدار غارت:</b> "
+            f"<code>{alert_gold:,}</code> طلا و <code>{alert_dna:,}</code> دی‌ان‌ای غارت شد.<br/>"
         )
 
-    lines = [
-        f"{alert_txt}⛏ <b>بخش معدن و استخراج</b>",
-        div,
-        f"💎 جمع‌کننده الماس: {_lvl(d)}",
-        f"🏭 جمع‌کننده طلا: {_lvl(g)}",
-        f"🧬 آزمایشگاه دی‌ان‌ای: {_lvl(n)}",
-        f"⛏ معدن خاکه: {_lvl(dust)}",
-        div,
-        "📦 <b>آماده‌ی جمع‌آوری:</b>",
-        "",
-        f"🏭 طلا: <code>{g.get('pending', 0):,}</code>",
-        f"🧬 دی‌ان‌ای: <code>{n.get('pending', 0):,}</code>",
-        f"💎 الماس: <code>{d.get('pending', 0):,}</code>",
-        f"⛏ خاکه: <code>{dust.get('pending', 0):,}</code>",
-    ]
+    def _lvl_cell(x):
+        return str(x.get("level", 0)) if x.get("level", 0) > 0 else "🔒"
+
+    caption = f"{alert_txt}⛏ <b>معدن و استخراج</b>"
+    text = rich_page(
+        caption,
+        html_table(
+            ["معدن", "سطح", "آماده"],
+            [
+                ["🏭 طلا", _lvl_cell(g), f"{g.get('pending', 0):,}"],
+                ["🧬 دی‌ان‌ای", _lvl_cell(n), f"{n.get('pending', 0):,}"],
+                ["💎 الماس", _lvl_cell(d), f"{d.get('pending', 0):,}"],
+                ["⛏ خاکه", _lvl_cell(dust), f"{dust.get('pending', 0):,}"],
+            ],
+        ),
+    )
     rows = [
         [btn("جمع‌آوری همه", emoji_key="btn_vault", style=CONFIRM, callback_data=_act("collect_all", user.id))],
         [
@@ -817,7 +816,7 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
             btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
         ],
     ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
 
 
 def _box_card(user) -> tuple[str, InlineKeyboardMarkup]:
@@ -1148,24 +1147,35 @@ def _casino_result(owner_id: int, tier: str, prize: dict, coins: int, diamonds: 
     return text, InlineKeyboardMarkup(rows)
 
 
-def _fusion_card(user, pairs, built, cap) -> tuple[str, InlineKeyboardMarkup | None]:
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [f"{get_emoji('lab')} <b>ترکیب هیولا</b>"]
+def _fusion_card(user, pairs, built, cap) -> tuple[str | RichHtml, InlineKeyboardMarkup | None]:
+    import html as _html
+
     if not built:
-        lines.append("\n🔒 اول باید 🔮 تالار ادغام رو توی پیوی بسازی.")
-    elif pairs:
-        lines.append(f"⭐ سقف ستاره‌ی تو: <code>{cap}</code>\n")
-        lines.append(div)
-        lines.append("این جفت‌ها آماده‌ان (<b>هر کدوم <code>100٪</code> موفقه</b>):")
-        for pair in pairs[:6]:
-            rarity = constants.RARITY_LABELS[pair["rarity"]].split()[0]
-            lines.append(f"▫️ {rarity} <b>{pair['name']}</b> {'⭐' * pair['star']} (تعداد: <code>{pair['count']}</code>) → {'⭐' * (pair['star'] + 1)}")
-    else:
-        lines.append(
-            "\n<blockquote>الان جفت آماده‌ای نداری. برای ترکیب به <b>دو هیولای هم‌نام، "
-            "هم‌نایابی و هم‌ستاره</b> نیاز داری.</blockquote>"
+        return (
+            f"{get_emoji('lab')} <b>ترکیب هیولا</b>\n\n🔒 اول باید 🔮 تالار ادغام رو توی پیوی بسازی.",
+            None,
         )
-    return "\n".join(lines), None
+    if not pairs:
+        return (
+            f"{get_emoji('lab')} <b>ترکیب هیولا</b>\n"
+            "<blockquote>الان جفت آماده‌ای نداری. برای ترکیب به <b>دو هیولای هم‌نام، "
+            "هم‌نایابی و هم‌ستاره</b> نیاز داری.</blockquote>",
+            None,
+        )
+    rows = []
+    for pair in pairs[:8]:
+        rarity = constants.RARITY_LABELS[pair["rarity"]].split()[0]
+        rows.append([
+            _html.escape(rarity),
+            f"<b>{_html.escape(pair['name'])}</b>",
+            f"{pair['star']}★",
+            str(pair["count"]),
+            f"{pair['star'] + 1}★",
+        ])
+    return rich_page(
+        f"🧬 <b>ترکیب هیولا</b> — سقف ⭐<code>{cap}</code> · جفت‌ها <b>۱۰۰٪</b> موفق",
+        html_table(["رده", "گونه", "★", "تعداد", "→"], rows),
+    ), None
 
 
 def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> tuple[str, InlineKeyboardMarkup | None]:
@@ -1584,24 +1594,24 @@ def _render(action: str, data: dict, page: int | None = None) -> tuple[str, Inli
     return _help_card(user.id)
 
 
-def _leaderboard_card(user, ranked, powers) -> tuple[str, InlineKeyboardMarkup]:
+def _leaderboard_card(user, ranked, powers) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
     footer = group_footer_keyboard(user.id, skip="leaderboard")
     if not ranked:
         return "هنوز هیچ موجودی توی این گروه ثبت نشده.", footer
-    medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [
-        f"{get_emoji('trophy')} <b>برترین بازیکن‌های این گروه</b>",
-        div,
-    ]
+    medals = ["🥇", "🥈", "🥉"]
+    rows = []
     for i, c in enumerate(ranked, start=1):
-        rank = medals[i - 1] if i <= 3 else f"<b>{i}.</b>"
-        lines.append(
-            f"{rank}  <b>{lab_display(c.owner)}</b>\n"
-            f"  ▫️ قدرت: <code>{powers.get(c.id, 0):,}</code>\n"
-            f"  ▫️ سطح: <code>{c.level}</code>"
-        )
-    return "\n".join(lines), footer
+        rank = medals[i - 1] if i <= 3 else str(i)
+        rows.append([
+            rank,
+            f"<b>{lab_display(c.owner)}</b>",
+            f"{powers.get(c.id, 0):,}",
+            str(c.level),
+        ])
+    return rich_page(
+        "🏆 <b>برترین بازیکن‌های این گروه</b>",
+        html_table(["#", "آزمایشگاه", "قدرت", "سطح"], rows),
+    ), footer
 
 
 # NOTE: "arena" is deliberately NOT here — «نبرد» is removed from groups (arena is
