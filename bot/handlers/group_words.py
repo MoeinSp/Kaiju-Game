@@ -1637,7 +1637,7 @@ def _reward_text(user, result: dict) -> str:
 # Player free-text flows that are allowed to consume a reply-to-bot in a group.
 # Everything else (buy amount, alliance name, shop qty, …) is DM-only — capturing
 # those here used to spam «فقط یه عدد بفرست» into public chats.
-_GROUP_PLAYER_AWAIT_ACTIONS = frozenset({"bank_in", "bank_out"})
+_GROUP_PLAYER_AWAIT_ACTIONS = frozenset({"bank_in", "bank_out", "exchange_custom"})
 _GROUP_AWAIT_OWNER_KEYS = (
     "awaiting_emoji_key",
     "awaiting_force_join",

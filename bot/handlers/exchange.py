@@ -270,11 +270,17 @@ async def exchange_nav_callback(update: Update, context: ContextTypes.DEFAULT_TY
             return
         # remember what the next number this user types is for (works in PV, and in a
         # group when they REPLY to this prompt — see group_words._maybe_capture...)
+        import time
+
         from bot.handlers.private import AWAITING_PLAYER_KEY
 
         unit = "gold" if direction == "buy_gold" else "dna"
         context.user_data[AWAITING_PLAYER_KEY] = {
-            "action": "exchange_custom", "direction": direction, "oid": str(oid), "unit": unit,
+            "action": "exchange_custom",
+            "direction": direction,
+            "oid": str(oid),
+            "unit": unit,
+            "started_at": time.time(),
         }
         await query.answer()
         buying, _paying = _dir_labels(direction)
