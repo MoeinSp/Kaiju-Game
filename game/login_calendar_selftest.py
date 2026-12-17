@@ -27,14 +27,18 @@ def run() -> None:
     assert login_calendar.DAY_REWARDS[30]["pick"] == ("mythic", 2)
     assert sum(d.get("gold", 0) for d in login_calendar.DAY_REWARDS.values()) == 50_000
     assert sum(d.get("dna", 0) for d in login_calendar.DAY_REWARDS.values()) == 5_000
+    assert login_calendar.GOLD_DNA_TABLE_MULT == 2.0
+    assert login_calendar.GOLD_TOTAL_WEAK == 100_000
     assert login_calendar.gold_dna_factor_for_power(400) == 1.0
-    assert login_calendar.gold_dna_factor_for_power(6000) == 20.0
+    assert login_calendar.gold_dna_factor_for_power(6000) == 40.0
     weak = sum(login_calendar.preview_day(d, 1.0, 0.7)["gold"] for d in range(1, 31))
-    strong = sum(login_calendar.preview_day(d, 20.0, 2.2)["gold"] for d in range(1, 31))
-    assert weak == 50_000
-    assert strong == 1_000_000
-    assert sum(login_calendar.preview_day(d, 1.0)["dna"] for d in range(1, 31)) == 5_000
-    assert sum(login_calendar.preview_day(d, 20.0)["dna"] for d in range(1, 31)) == 100_000
+    strong = sum(login_calendar.preview_day(d, 40.0, 2.2)["gold"] for d in range(1, 31))
+    assert weak == 100_000
+    assert strong == 4_000_000
+    assert sum(login_calendar.preview_day(d, 1.0)["dna"] for d in range(1, 31)) == 10_000
+    assert sum(login_calendar.preview_day(d, 40.0)["dna"] for d in range(1, 31)) == 400_000
+    # Day 1 at max power must clear the old ~10k ceiling.
+    assert login_calendar.preview_day(1, 40.0)["gold"] >= 35_000
 
     b1 = daily.apply_daily_login(user)
     assert b1 is not None and b1["day"] == 1 and b1["coins"] > 0

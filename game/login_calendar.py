@@ -6,8 +6,9 @@ Progress lives on ``User.login_calendar_day`` (0…30). The old consecutive
 Miss a Tehran day → calendar resets to day 1.
 After day 30, the next consecutive login starts a fresh cycle at day 1.
 
-Gold / DNA: base totals = weak-power (50k gold / 5k DNA over 30 days).
-Factor 1.0 (power 400) → 20.0 (power 6000+) → max ≈ 1M gold / 100k DNA.
+Gold / DNA: table totals 50k / 5k; ``GOLD_DNA_TABLE_MULT`` lifts the table,
+then power factor 1.0 (power 400) → 40.0 (power 6000+) scales further.
+Effective weak ≈ 100k gold / 10k DNA; max ≈ 4M gold / 400k DNA.
 
 Dust / shards: mild curve (×0.7…×2.2). Diamonds and mythic picks are flat.
 """
@@ -21,10 +22,14 @@ from bio_lab.models import User
 LOGIN_CALENDAR_DAYS = 30
 MILESTONE_DAYS = (7, 14, 21, 30)
 
-GOLD_TOTAL_WEAK = 50_000
-DNA_TOTAL_WEAK = 5_000
+# Table units (sum of DAY_REWARDS gold/dna). Display/weak totals multiply by TABLE_MULT.
+GOLD_TABLE_TOTAL = 50_000
+DNA_TABLE_TOTAL = 5_000
+GOLD_DNA_TABLE_MULT = 2.0
+GOLD_TOTAL_WEAK = int(GOLD_TABLE_TOTAL * GOLD_DNA_TABLE_MULT)  # 100_000
+DNA_TOTAL_WEAK = int(DNA_TABLE_TOTAL * GOLD_DNA_TABLE_MULT)  # 10_000
 GOLD_DNA_FACTOR_MIN = 1.0
-GOLD_DNA_FACTOR_MAX = 20.0
+GOLD_DNA_FACTOR_MAX = 40.0
 POWER_FLOOR = 400
 POWER_CEIL = 6_000
 
@@ -77,7 +82,7 @@ def _user_power(user: User) -> int:
 
 
 def gold_dna_factor_for_power(power: int) -> float:
-    """1.0 at power 400 → 20.0 at power 6000+ (log interpolation)."""
+    """1.0 at power 400 → 40.0 at power 6000+ (log interpolation)."""
     p = max(POWER_FLOOR, int(power or POWER_FLOOR))
     if p >= POWER_CEIL:
         return GOLD_DNA_FACTOR_MAX
@@ -113,10 +118,11 @@ def preview_day(
         mat_factor = max(MAT_FACTOR_MIN, min(MAT_FACTOR_MAX, float(gold_factor)))
     day = max(1, min(LOGIN_CALENDAR_DAYS, int(day)))
     base = DAY_REWARDS.get(day) or {"gold": 490}
+    gd = float(gold_factor) * GOLD_DNA_TABLE_MULT
     out: dict = {
         "day": day,
-        "gold": _scale(base.get("gold", 0), gold_factor),
-        "dna": _scale(base.get("dna", 0), gold_factor),
+        "gold": _scale(base.get("gold", 0), gd),
+        "dna": _scale(base.get("dna", 0), gd),
         "dust": _scale(base.get("dust", 0), mat_factor),
         "shards": _scale(base.get("shards", 0), mat_factor),
         "diamonds": int(base.get("diamonds", 0) or 0),
@@ -192,7 +198,8 @@ def format_calendar_html(preview: dict, *, intro: str | None = None) -> str:
         "هر روز با /start جایزهٔ همان روز می‌آید.",
         "یه روز جا بمانی از <b>روز ۱</b> شروع می‌شود. بعد از ۳۰، دوره از نو.",
         f"ضریب طلا/DNA: <code>×{factor}</code>  "
-        f"(ضعیف ≈ {GOLD_TOTAL_WEAK // 1000}هزار · مکس ≈ ۱ میلیون طلا)",
+        f"(ضعیف ≈ {GOLD_TOTAL_WEAK // 1000}هزار · "
+        f"مکس ≈ {int(GOLD_TOTAL_WEAK * GOLD_DNA_FACTOR_MAX) // 1000}هزار طلا)",
         "",
         f"پیشرفت این دوره: <b>{progress}/۳۰</b>",
     ]

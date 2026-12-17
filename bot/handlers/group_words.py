@@ -331,7 +331,8 @@ _CMD_CATS: dict[str, dict] = {
         ("موجودی", "دارایی‌هات"),
         ("فروشگاه", "فروشگاه روزانه"),
         ("کیمیاگری", "مُهر خرد/آذر/سیمرغ و قربانی"),
-        ("انبار", "کوله و آیتم‌هات"),
+        ("کوله", "تجهیزات و آیتم‌هات"),
+        ("انبار", "جعبه‌ها و بلیت‌های ذخیره‌شده"),
         ("کازینو", "بازی‌های شانسی"),
         ("پاس", "پاس ماهانه"),
         ("دستاورد", "دستاوردها و جایزه‌هاشون"),
@@ -2015,6 +2016,11 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if action == "inventory":
         from bot.handlers.inventory import inventory_cmd
         await inventory_cmd(update, context)
+        return
+
+    if action == "backpack":
+        from bot.handlers.serums import backpack
+        await backpack(update, context)
         return
 
     if action == "subscription":

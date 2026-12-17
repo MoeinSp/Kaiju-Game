@@ -1618,6 +1618,7 @@ def _axfer_phrase_prompt(phrase: str) -> str:
 
 
 def _axfer_phrase_keyboard(code: str) -> InlineKeyboardMarkup:
+    code = (code or "").strip().upper()
     return InlineKeyboardMarkup([
         [btn(
             "✅ پاک کردن و انتقال",
@@ -1639,6 +1640,7 @@ async def _axfer_arm_phrase(
     """Store overwrite confirm in user_data AND DB (survives bot restart)."""
     from game.account_transfer import set_pending_overwrite
 
+    code = (code or "").strip().upper()
     context.user_data[AWAITING_PLAYER_KEY] = {
         "action": "axfer_phrase",
         "code": code,
@@ -1705,12 +1707,19 @@ async def _offer_axfer_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.effective_message.reply_text(f"❌ {exc}", parse_mode="HTML")
         return True
     overwrite = bool(dest_info.get("overwrite_dest"))
+    code = (info.get("code") or "").strip().upper()
+    if overwrite:
+        # Arm phrase early so typed «پاککن-<id>» works even before «ادامه».
+        from game.account_transfer import overwrite_confirm_phrase as _ocp
+
+        phrase = dest_info.get("confirm_phrase") or _ocp(buyer_id)
+        await _axfer_arm_phrase(context, buyer_id=buyer_id, code=code, phrase=phrase)
     ok_label = "ادامه" if overwrite else "✅ دریافت اکانت"
     ok_style = DANGER if overwrite else CONFIRM
     kb = InlineKeyboardMarkup([
         [
             btn(ok_label, emoji_key="btn_confirm", style=ok_style,
-                callback_data=f"axfer_ok:{info['code']}"),
+                callback_data=f"axfer_ok:{code}"),
             btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no"),
         ],
     ])
@@ -1743,7 +1752,6 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
 
     from game.account_transfer import (
         clear_pending_overwrite,
-        get_pending_overwrite,
         overwrite_confirm_phrase,
         preview_token,
         preview_transfer,
@@ -1752,18 +1760,18 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
     from game.creature import GameError as _GE
 
     if data.startswith("axfer_phrase_ok:"):
-        code = data.split(":", 1)[1]
-        awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
-        phrase = awaiting.get("phrase") if awaiting.get("action") == "axfer_phrase" else ""
-        if not phrase or awaiting.get("code") != code:
-            pending = await run_db(get_pending_overwrite, buyer_id)
-            if pending and pending.get("code") == code:
-                phrase = pending.get("phrase") or ""
-        if not phrase:
-            phrase = overwrite_confirm_phrase(buyer_id)
+        # Green button = explicit wipe confirm for THIS telegram id.
+        # Always rebuild the phrase from buyer_id so stale/awaiting/DB drift
+        # cannot block the tap (chat path still requires the typed phrase).
+        code = data.split(":", 1)[1].strip().upper()
+        phrase = overwrite_confirm_phrase(buyer_id)
         try:
             res = await run_db(redeem_token, code, buyer_id, confirm=phrase)
         except _GE as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+            return
+        except Exception as exc:  # noqa: BLE001 — never leave the spinner spinning
+            logging.getLogger(__name__).exception("axfer_phrase_ok failed code=%s", code)
             await query.answer(alert_text(exc), show_alert=True)
             return
         context.user_data.pop(AWAITING_PLAYER_KEY, None)
@@ -1782,11 +1790,15 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
     if not data.startswith("axfer_ok:"):
         await query.answer()
         return
-    code = data.split(":", 1)[1]
+    code = data.split(":", 1)[1].strip().upper()
     try:
         tok = await run_db(preview_token, code)
         dest = await run_db(preview_transfer, tok["from_id"], buyer_id)
     except _GE as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).exception("axfer_ok preview failed code=%s", code)
         await query.answer(alert_text(exc), show_alert=True)
         return
 
@@ -1807,6 +1819,10 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
     try:
         res = await run_db(redeem_token, code, buyer_id)
     except _GE as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).exception("axfer_ok redeem failed code=%s", code)
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer("اکانت منتقل شد")
@@ -5568,24 +5584,30 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
     message = update.effective_message
     text = (override_text if override_text is not None else ((message.text if message else None) or "")).strip()
 
-    # Recover overwrite-confirm after bot restart (user_data is empty, phrase lives in DB).
-    if awaiting is None and update.effective_user is not None and text:
+    # Overwrite-confirm recovery: prefer axfer even if another awaiting was armed,
+    # and after bot restart when only User.axfer_pending remains.
+    if update.effective_user is not None and text:
         from game.account_transfer import (
             get_pending_overwrite,
             looks_like_overwrite_confirm,
+            overwrite_confirm_phrase,
         )
 
-        pending = await run_db(get_pending_overwrite, int(update.effective_user.id))
-        if pending and looks_like_overwrite_confirm(text):
-            awaiting = {
-                "action": "axfer_phrase",
-                "code": pending["code"],
-                "phrase": pending["phrase"],
-                "to_id": pending["to_id"],
-            }
-        else:
-            return False
-    elif awaiting is None:
+        if looks_like_overwrite_confirm(text):
+            buyer_id = int(update.effective_user.id)
+            pending = await run_db(get_pending_overwrite, buyer_id)
+            if pending:
+                awaiting = {
+                    "action": "axfer_phrase",
+                    "code": pending["code"],
+                    "phrase": pending["phrase"] or overwrite_confirm_phrase(buyer_id),
+                    "to_id": pending["to_id"],
+                }
+            elif awaiting and awaiting.get("action") == "axfer_phrase":
+                awaiting["phrase"] = awaiting.get("phrase") or overwrite_confirm_phrase(buyer_id)
+                awaiting["code"] = (awaiting.get("code") or "").strip().upper()
+
+    if awaiting is None:
         return False
 
     action = awaiting["action"]
@@ -5611,15 +5633,27 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         from game.account_transfer import (
             clear_pending_overwrite,
             confirm_phrases_match,
+            overwrite_confirm_phrase,
             redeem_token,
         )
         from game.creature import GameError as _GE
 
-        expected = awaiting.get("phrase") or ""
-        code = awaiting.get("code") or ""
         buyer_id = int(update.effective_user.id)
-        if not confirm_phrases_match(text, expected):
+        expected = awaiting.get("phrase") or overwrite_confirm_phrase(buyer_id)
+        code = (awaiting.get("code") or "").strip().upper()
+        if not code:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            await message.reply_text(
+                "❌ کد توکن پیدا نشد. دوباره از لینک یا /transfer شروع کن.",
+                parse_mode="HTML",
+            )
+            return True
+        if not confirm_phrases_match(text, expected):
+            context.user_data[AWAITING_PLAYER_KEY] = {
+                **awaiting,
+                "code": code,
+                "phrase": expected,
+            }
             await message.reply_text(
                 "❌ عبارت درست نیست.\n\n" + _axfer_phrase_prompt(expected),
                 parse_mode="HTML",
@@ -5629,10 +5663,26 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         try:
             res = await run_db(redeem_token, code, buyer_id, confirm=expected)
         except _GE as exc:
-            context.user_data[AWAITING_PLAYER_KEY] = awaiting
+            context.user_data[AWAITING_PLAYER_KEY] = {
+                **awaiting,
+                "code": code,
+                "phrase": expected,
+            }
             await message.reply_text(
                 f"❌ {exc}",
                 parse_mode="HTML",
+                reply_markup=_axfer_phrase_keyboard(code),
+            )
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).exception("axfer_phrase chat redeem failed")
+            context.user_data[AWAITING_PLAYER_KEY] = {
+                **awaiting,
+                "code": code,
+                "phrase": expected,
+            }
+            await message.reply_text(
+                f"❌ {alert_text(exc, 500)}",
                 reply_markup=_axfer_phrase_keyboard(code),
             )
             return True
@@ -7342,7 +7392,7 @@ def register(application) -> None:
     application.add_handler(
         CallbackQueryHandler(
             axfer_confirm_callback,
-            pattern=r"^axfer_(ok:[A-Z0-9]+|phrase_ok:[A-Z0-9]+|no)$",
+            pattern=r"^axfer_(?:ok|phrase_ok):[A-Za-z0-9]+$|^axfer_no$",
         )
     )
     application.add_handler(CommandHandler("start", start, filters.ChatType.PRIVATE))

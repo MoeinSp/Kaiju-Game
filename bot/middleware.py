@@ -182,7 +182,12 @@ async def enforce_ban(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     else:
         banned = await run_db(_is_banned_sync, user.id)
     if banned:
-        if update.effective_message is not None:
+        if update.callback_query is not None:
+            try:
+                await update.callback_query.answer("🚫 دسترسیت به این بات مسدود شده.", show_alert=True)
+            except Exception:  # noqa: BLE001
+                pass
+        elif update.effective_message is not None:
             await update.effective_message.reply_text("🚫 دسترسیت به این بات مسدود شده.")
         raise ApplicationHandlerStop
 
@@ -305,9 +310,17 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
         # otherwise be lost across a deploy and the invite would never count.
         await run_db(_create_user_and_bind_referral, user, context.user_data.get("pending_referrer"))
         context.user_data["force_join_passed_ids"] = frozenset()
+        if update.callback_query is not None:
+            try:
+                await update.callback_query.answer(
+                    "هنوز عضو همه‌ی کانال‌ها نشدی!" if is_check_callback else "اول عضویت اجباری رو کامل کن.",
+                    show_alert=True,
+                )
+            except Exception:  # noqa: BLE001
+                pass
         if is_check_callback:
-            await update.callback_query.answer("هنوز عضو همه‌ی کانال‌ها نشدی!", show_alert=True)
-        elif update.effective_message is not None:
+            raise ApplicationHandlerStop
+        if update.effective_message is not None:
             try:
                 await update.effective_message.reply_text(
                     _join_gate_text(missing), parse_mode="HTML", reply_markup=_join_gate_keyboard(missing)

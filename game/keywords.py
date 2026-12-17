@@ -470,12 +470,21 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         ),
     ),
     "inventory": (
-        "انبار",
+        "کوله",
         "inventory",
-        "کوله و انبار آیتم‌ها و تجهیزات",
+        "کوله تجهیزات و آیتم‌ها",
         (
             "مشاهده تجهیزات، کارت‌های تسریع، بلیط‌های ژنتیک و آیتم‌های کسب شده.",
             "مدیریت و استفاده مستقیم از آیتم‌ها.",
+        ),
+    ),
+    "backpack": (
+        "انبار",
+        "backpack",
+        "انبار جعبه‌ها، بلیت‌ها و جایزه‌ها",
+        (
+            "جعبه‌های آرنا، غول، جام، بلیت انتخاب و بسته‌های ذخیره‌شده اینجان.",
+            "همون «انبار» منوی اصلی — جدا از کوله‌ی تجهیزات.",
         ),
     ),
     "subscription": (
@@ -600,7 +609,7 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         "coin",
         "اقتصاد و جایزه",
         "منبع درآمد ثابت و جایزه‌های رایگان.",
-        ("mine", "box", "wheel", "fortune", "reward", "mission", "login_cal", "exchange", "bank", "balance", "blackmarket", "auctions_gone", "shop", "inventory"),
+        ("mine", "box", "wheel", "fortune", "reward", "mission", "login_cal", "exchange", "bank", "balance", "blackmarket", "auctions_gone", "shop", "inventory", "backpack"),
     ),
     (
         "group",
@@ -732,13 +741,16 @@ ALIASES: dict[str, str] = {
     # City & Rewards
     "شهر و جوایز": "reward",
     "جوایز": "reward",
-    # Inventory
-    "کوله": "inventory",
+    # Inventory (کوله) vs backpack warehouse (انبار) — separate screens
     "آیتم": "inventory",
     "آیتم ها": "inventory",
     "آیتم‌ها": "inventory",
     "تجهیزات من": "inventory",
     "inventory": "inventory",
+    "کوله پشتی": "inventory",
+    "کوله‌پشتی": "inventory",
+    "backpack": "backpack",
+    "انبار جوایز": "backpack",
     # Subscription
     "اشتراک نقره ای": "subscription",
     "اشتراک نقره‌ای": "subscription",
