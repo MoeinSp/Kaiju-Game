@@ -3,7 +3,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
-from bot.buttons import CONFIRM, SHOP, back_btn, btn
+from bot.buttons import CONFIRM, NAV, SHOP, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import constants
 from game.creature import GameError
@@ -67,13 +67,9 @@ async def biocrate_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     lines = [
         f"{get_emoji('biocrate')} <b>باکس ژنتیکی</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>یه باکس شانسی حاوی تجهیزات و هیولاهای کمیاب.\n"
-        "هرچه سطح باکس بالاتر باشد، شانس دریافت هیولا و نایابی آن بیشتر خواهد بود.</blockquote>",
+        f"💰 طلا: <code>{coins:,}</code> · 🧬 دی‌ان‌ای: <code>{dna:,}</code>{ticket_line}",
         "",
-        f"💰 موجودی طلا: <code>{coins:,}</code>",
-        f"🧬 موجودی دی‌ان‌ای: <code>{dna:,}</code>{ticket_line}",
-        "",
-        "<i>یکی از باکس‌های زیر را انتخاب کنید:</i>",
+        "<i>باکس رو انتخاب کن — درصدها توی راهنمای هر باکسه.</i>",
     ]
     text = "\n".join(lines)
     from game.media import get_feature_image_path
@@ -102,6 +98,7 @@ def _side_labels() -> dict[str, str]:
     return {
         "coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
         "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان",
+        "speedup": "کارت سرعت",
         "alchemy_t2": alchemy_mod.TICKET_LABEL[2],
         "alchemy_t4": alchemy_mod.TICKET_LABEL[4],
         "alchemy_t6": alchemy_mod.TICKET_LABEL[6],
@@ -117,11 +114,14 @@ def _side_prize_lines(cfg: dict) -> list[str]:
     lo, hi = cfg.get("gold_range", constants.BIOCRATE_SIDE_GOLD)
     dlo, dhi = cfg.get("dna_range", constants.BIOCRATE_SIDE_DNA)
     slo, shi = cfg.get("shards", (1, 1))
+    su = cfg.get("speedup_choices", ((5, 55), (15, 35), (30, 10)))
+    su_label = "/".join(str(m) for m, _w in su) + " دقیقه"
     amounts = {
         "coins": f"{int(cfg['gold'] * lo):,} تا {int(cfg['gold'] * hi):,}",
         "dna": f"{int(cfg['dna'] * dlo):,} تا {int(cfg['dna'] * dhi):,}",
         "dust": "{} تا {}".format(*cfg.get("dust", (2, 6))),
         "shards": f"{slo} تا {shi}" if shi > slo else str(slo), "ticket": "1",
+        "speedup": su_label,
         "alchemy_t2": "۱–۳", "alchemy_t4": "۱–۳", "alchemy_t6": "۱–۳",
     }
     labels = _side_labels()
@@ -245,26 +245,36 @@ async def biocrate_melt_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 
 def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
+    """Short open screen: cost + one-liner. Odds live in ``_biocrate_help_text``."""
     cfg = cfg or constants.BIOCRATE_TIERS[tier]
-    cc = cfg["creature_chance"]
-    gear_share = cfg.get("equip_chance", 1 - cc)
-    weights = cfg["weights"]
-    total = sum(weights.values())
     hall_note = ""
     if cfg.get("hall") is not None and cfg.get("full_gold") is not None:
         hall_note = (
             f"\n<i>قیمت با سطح تالار مِهر ({cfg['hall']}) — "
             f"لیست کامل: {cfg['full_gold']:,} طلا / {cfg['full_dna']:,} دی‌ان‌ای</i>"
         )
-    lines = [
+    return "\n".join([
         f"{cfg['label']}",
         "━━━━━━━━━━━━━━━━━━━━",
         f"<blockquote>💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
         f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}{hall_note}</blockquote>",
         "",
+        "<i>برای دیدن درصدها و جزئیات، دکمهٔ راهنما رو بزن.</i>",
+    ])
+
+
+def _biocrate_help_text(tier: str, cfg: dict | None = None) -> str:
+    """Odds / side-prize breakdown for the genetic box help button."""
+    cfg = cfg or constants.BIOCRATE_TIERS[tier]
+    cc = cfg["creature_chance"]
+    gear_share = cfg.get("equip_chance", 1 - cc)
+    weights = cfg["weights"]
+    total = sum(weights.values())
+    lines = [
+        f"📖 <b>راهنمای {cfg['label']}</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
         f"🎒 <b>تجهیزات</b> (مجموعاً <code>{gear_share * 100:g}٪</code>):",
     ]
-    # equipment rarity breakdown (this tier's own gear table)
     ew = cfg.get("equip_weights", constants.LOOTBOX_RARITY_WEIGHTS)
     et = sum(ew.values())
     for rarity, weight in ew.items():
@@ -285,7 +295,14 @@ def _biocrate_detail_keyboard(tier: str, tickets: int = 0) -> InlineKeyboardMark
             btn("باز کردن (۱×)", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"bc_open:{tier}:1"),
             btn("باز کردن (۱۰×)", emoji_key="btn_biocrate", style=SHOP, callback_data=f"bc_open:{tier}:10"),
         ],
+        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=f"bc_help:{tier}")],
         [back_btn("menu:biocrate", "بازگشت به لیست")],
+    ])
+
+
+def _biocrate_help_keyboard(tier: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [back_btn(f"bc_pick:{tier}", "بازگشت به باکس")],
     ])
 
 
@@ -317,6 +334,22 @@ async def biocrate_pick_callback(update: Update, context: ContextTypes.DEFAULT_T
         query,
         _biocrate_detail_text(tier, cfg) + _biocrate_ticket_note(tier, tickets),
         parse_mode="HTML", reply_markup=_biocrate_detail_keyboard(tier, tickets),
+    )
+
+
+async def biocrate_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    tier = query.data.split(":")[1]
+    if tier not in constants.BIOCRATE_TIERS:
+        await query.answer("این باکس پیدا نشد.", show_alert=True)
+        return
+    cfg, _tickets = await run_db(_biocrate_detail_sync, update.effective_user, tier)
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        _biocrate_help_text(tier, cfg),
+        parse_mode="HTML",
+        reply_markup=_biocrate_help_keyboard(tier),
     )
 
 
@@ -448,10 +481,7 @@ async def diamond_box_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [
         f"{get_emoji('diamond_box')} <b>باکس هیولا</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>این باکس‌ها همیشه یک موجود جدید به شما می‌دهند.\n"
-        "هرچه سطح باکس بالاتر باشد، شانس نایاب‌بودن آن بیشتر است.</blockquote>",
-        "",
-        f"{free_banner}<i>یکی از باکس‌های زیر را برای مشاهده جزئیات انتخاب کنید:</i>",
+        f"{free_banner}<i>باکس رو انتخاب کن — درصدها توی راهنمای هر باکسه.</i>",
     ]
     await send_screen(
         update,
@@ -462,31 +492,63 @@ async def diamond_box_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
 
 
-def _diamond_box_detail_text(tier: str, is_free: bool = False, pity_left: int | None = None) -> str:
+def _diamond_box_cost_line(tier: str, is_free: bool = False) -> str:
     cfg = constants.DIAMOND_BOX_TIERS[tier]
     if tier in ("bronze", "silver"):
         if is_free:
-            cost_line = f"<blockquote>{get_emoji('diamond')} هزینه: <b>رایگان! 🎁</b> (۱ بار در روز — آماده باز کردن)</blockquote>"
-        else:
-            cost_line = f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس <i>(رایگان امروز مصرف شده)</i></blockquote>"
-    else:
-        cost_line = f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس</blockquote>"
+            return (
+                f"<blockquote>{get_emoji('diamond')} هزینه: <b>رایگان! 🎁</b> "
+                "(۱ بار در روز — آماده باز کردن)</blockquote>"
+            )
+        return (
+            f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس "
+            "<i>(رایگان امروز مصرف شده)</i></blockquote>"
+        )
+    return f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس</blockquote>"
 
+
+def _diamond_box_detail_text(tier: str, is_free: bool = False, pity_left: int | None = None) -> str:
+    """Short open screen. Odds / pity live in ``_diamond_box_help_text``."""
+    cfg = constants.DIAMOND_BOX_TIERS[tier]
     lines = [
         f"{cfg['label']}",
         "━━━━━━━━━━━━━━━━━━━━",
-        cost_line,
+        _diamond_box_cost_line(tier, is_free),
         "",
+        "<i>برای دیدن درصدها و تضمین، دکمهٔ راهنما رو بزن.</i>",
+    ]
+    if pity_left is not None and pity_left <= 1 and cfg.get("pity"):
+        target = constants.RARITY_LABELS[cfg["pity"]]
+        lines.append(f"\n✨ باکس بعدی حتماً {target} یا بهتره!")
+    return "\n".join(lines)
+
+
+def _diamond_box_help_text(tier: str, pity_left: int | None = None) -> str:
+    cfg = constants.DIAMOND_BOX_TIERS[tier]
+    lines = [
+        f"📖 <b>راهنمای {cfg['label']}</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
         f"{get_emoji('stats')} <b>احتمال هر رده:</b>",
     ]
     for rarity, weight in cfg["weights"].items():
         lines.append(f"  • {constants.RARITY_LABELS[rarity]}: <code>{weight:g}٪</code>")
     if cfg.get("pity"):
         target = constants.RARITY_LABELS[cfg["pity"]]
-        lines += ["", f"🎯 <b>تضمین:</b> از هر <code>{constants.DIAMOND_BOX_PITY}</code> باکس حداقل یکی {target} یا بهتره."]
+        lines += [
+            "",
+            f"🎯 <b>تضمین:</b> از هر <code>{constants.DIAMOND_BOX_PITY}</code> باکس "
+            f"حداقل یکی {target} یا بهتره.",
+        ]
         if pity_left is not None:
-            lines.append("✨ باکس بعدی حتماً " + target + " یا بهتره!" if pity_left <= 1
-                         else f"⏳ حداکثر <code>{pity_left}</code> باکس دیگه تا {target} تضمینی.")
+            lines.append(
+                "✨ باکس بعدی حتماً " + target + " یا بهتره!"
+                if pity_left <= 1
+                else f"⏳ حداکثر <code>{pity_left}</code> باکس دیگه تا {target} تضمینی."
+            )
+    lines += [
+        "",
+        "<blockquote>این باکس همیشه یه هیولای جدید می‌ده — نه تجهیزات.</blockquote>",
+    ]
     return "\n".join(lines)
 
 
@@ -501,9 +563,16 @@ def _diamond_box_detail_keyboard(tier: str, is_free: bool = False) -> InlineKeyb
                 btn(open_label, emoji_key="btn_confirm", style=CONFIRM, callback_data=f"dbox_buy:{tier}"),
                 btn("بسته‌ی 10+1", emoji_key="btn_diamond_box", style=SHOP, callback_data=f"dbox_bulk:{tier}"),
             ],
+            [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=f"dbox_help:{tier}")],
             [back_btn("menu:diamond_box", "بازگشت به لیست")],
         ]
     )
+
+
+def _diamond_box_help_keyboard(tier: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [back_btn(f"dbox_pick:{tier}", "بازگشت به باکس")],
+    ])
 
 
 async def diamond_box_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -519,6 +588,22 @@ async def diamond_box_pick_callback(update: Update, context: ContextTypes.DEFAUL
     left = await run_db(_pity_left_sync, update.effective_user, tier)
     await safe_edit_message_text(
         query, _diamond_box_detail_text(tier, is_free, left), parse_mode="HTML", reply_markup=_diamond_box_detail_keyboard(tier, is_free)
+    )
+
+
+async def diamond_box_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    tier = query.data.split(":")[1]
+    if tier not in constants.DIAMOND_BOX_TIERS:
+        await query.answer("این جعبه پیدا نشد.", show_alert=True)
+        return
+    left = await run_db(_pity_left_sync, update.effective_user, tier)
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        _diamond_box_help_text(tier, left),
+        parse_mode="HTML",
+        reply_markup=_diamond_box_help_keyboard(tier),
     )
 
 
@@ -664,10 +749,12 @@ async def diamond_box_do_bulk_callback(update: Update, context: ContextTypes.DEF
 def register(application) -> None:
     application.add_handler(CommandHandler("biocrate", biocrate_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(biocrate_pick_callback, pattern=r"^bc_pick:"))
+    application.add_handler(CallbackQueryHandler(biocrate_help_callback, pattern=r"^bc_help:"))
     application.add_handler(CallbackQueryHandler(biocrate_open_callback, pattern=r"^bc_open:"))
     application.add_handler(CallbackQueryHandler(biocrate_melt_callback, pattern=r"^(bc_melt|bc_mt|bc_mdo|bc_mback):"))
     application.add_handler(CommandHandler("diamondbox", diamond_box_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(diamond_box_pick_callback, pattern=r"^dbox_pick:"))
+    application.add_handler(CallbackQueryHandler(diamond_box_help_callback, pattern=r"^dbox_help:"))
     application.add_handler(CallbackQueryHandler(diamond_box_buy_callback, pattern=r"^dbox_buy:"))
     application.add_handler(CallbackQueryHandler(diamond_box_do_buy_callback, pattern=r"^dbox_do_buy:"))
     application.add_handler(CallbackQueryHandler(diamond_box_bulk_callback, pattern=r"^dbox_bulk:"))

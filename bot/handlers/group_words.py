@@ -811,9 +811,8 @@ def _box_card(user) -> tuple[str, InlineKeyboardMarkup]:
     """The box chooser: both kinds open right here in the group (scoped to the summoner)."""
     text = (
         f"{get_emoji('diamond')} <b>باکس‌ها</b>\n\n"
-        "<blockquote>🧬 <b>باکس ژنتیکی</b>: با طلا/دی‌ان‌ای باز می‌شه، شانسی هیولا یا تجهیزات می‌ده.\n"
-        "👹 <b>باکس هیولا</b>: با الماس، همیشه هیولا می‌ده و شانس درجه‌ی بالا بیشتره.</blockquote>\n"
-        "کدوم رو می‌خوای؟"
+        "🧬 ژنتیکی (طلا/DNA) یا 👹 هیولا (الماس) — کدوم؟\n"
+        "<i>درصدها توی راهنمای هر باکسه.</i>"
     )
     rows = [
         [
@@ -836,9 +835,7 @@ def _mbox_list_card(user) -> tuple[str, InlineKeyboardMarkup]:
     div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
         f"{get_emoji('diamond_box')} <b>باکس هیولا</b>",
-        f"<blockquote>{get_emoji('diamond')} الماس تو: <code>{user.diamonds:,}</code>\n"
-        "هر باکس همیشه یه هیولای جدید می‌ده؛ هرچی باکس بالاتر، شانس نایاب‌بودن بیشتر.</blockquote>"
-        + free_line,
+        f"{get_emoji('diamond')} الماس: <code>{user.diamonds:,}</code>{free_line}",
         div,
         "یه باکس انتخاب کن:",
     ]
@@ -883,30 +880,15 @@ def _mbox_result_card(user, tier: str, kind: str, result: dict) -> tuple[str, In
 
 
 def _mbox_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
-    from game.lootbox import BULK_PAY, can_claim_free_diamond_box
+    from bot.handlers.lootbox import _diamond_box_detail_text
+    from game.lootbox import BULK_PAY, can_claim_free_diamond_box, pity_left
 
-    cfg = constants.DIAMOND_BOX_TIERS[tier]
     is_free = (tier in ("bronze", "silver") and can_claim_free_diamond_box(user, tier))
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    if tier in ("bronze", "silver"):
-        if is_free:
-            cost_line = f"{get_emoji('diamond')} هزینه: <b>رایگان! 🎁</b> (<code>1</code> بار در روز)\n💎 موجودی: <code>{user.diamonds:,}</code>"
-        else:
-            cost_line = f"{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']}</code> الماس <i>(رایگان امروز مصرف شده)</i>\n💎 موجودی: <code>{user.diamonds:,}</code>"
-    else:
-        cost_line = f"{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']}</code> الماس\n💎 موجودی: <code>{user.diamonds:,}</code>"
-
-    lines = [
-        f"<b>باکس {cfg['label']}</b>",
-        f"<blockquote>{cost_line}</blockquote>",
-        div,
-        "📊 <b>احتمال هر رده:</b>",
-        "<blockquote>",
-    ]
-    for rarity, weight in cfg["weights"].items():
-        lines.append(f"▫️ {constants.RARITY_LABELS[rarity]}: <code>{weight:g}٪</code>")
-    lines.append("</blockquote>")
-
+    left = pity_left(user, tier)
+    text = (
+        _diamond_box_detail_text(tier, is_free, left)
+        + f"\n\n💎 موجودی: <code>{user.diamonds:,}</code>"
+    )
     buy_label = "دریافت رایگان" if is_free else "خرید تکی"
     rows = [
         [
@@ -914,26 +896,32 @@ def _mbox_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
             btn(f"خرید بسته ×{BULK_PAY}", emoji_key="btn_diamond_box", style=SHOP,
                  callback_data=_act("mbox_open", user.id, f"{tier}:bulk")),
         ],
+        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=_act("mbox_help", user.id, tier))],
         [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("mbox", user.id))],
     ]
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return text, InlineKeyboardMarkup(rows)
+
+
+def _mbox_help_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
+    from bot.handlers.lootbox import _diamond_box_help_text
+    from game.lootbox import pity_left
+
+    text = _diamond_box_help_text(tier, pity_left(user, tier))
+    rows = [[btn("بازگشت به باکس", emoji_key="btn_back", style=BACK, callback_data=_act("mbox_pick", user.id, tier))]]
+    return text, InlineKeyboardMarkup(rows)
 
 
 def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
     """Genetic-box TIER list — same tiers/prices as the DM (basic/rare/epic)."""
     tickets = getattr(user, "biocrate_tickets", 0)
-    ticket_line = f"\n🎟 بلیط باکس: <code>{tickets}</code>" if tickets else ""
+    ticket_line = f" · 🎟 بلیط: <code>{tickets}</code>" if tickets else ""
     div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
         f"{get_emoji('biocrate')} <b>باکس ژنتیکی</b>",
-        "<blockquote>بیشترش تجهیزاته و گاهی هیولای تازه می‌ده. هرچی گرون‌تر، شانس هیولا و "
-        "نایابی بیشتر.</blockquote>",
+        f"{get_emoji('coin')} طلا: <code>{user.coins:,}</code> · "
+        f"{get_emoji('dna')} دی‌ان‌ای: <code>{user.dna_fragments:,}</code>{ticket_line}",
         div,
-        "💰 <b>موجودی:</b>",
-        f"{get_emoji('coin')} طلا: <code>{user.coins:,}</code>",
-        f"{get_emoji('dna')} دی‌ان‌ای: <code>{user.dna_fragments:,}</code>" + ticket_line,
-        div,
-        "یه باکس انتخاب کن:",
+        "یه باکس انتخاب کن — درصدها توی راهنما:",
     ]
     rows = []
     from game.lootbox import priced_biocrate_cfg
@@ -949,7 +937,7 @@ def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
 
 
 def _bgx_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
-    """Genetic-box tier detail (odds) + ×1/×10 open buttons, reusing the DM's text/labels."""
+    """Short open screen + help button (odds on a separate card)."""
     from bot.handlers.lootbox import _biocrate_detail_text, _biocrate_ticket_note
     from game.lootbox import priced_biocrate_cfg
 
@@ -962,8 +950,18 @@ def _bgx_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
             btn("باز کردن ×۱۰", emoji_key="btn_biocrate", style=SHOP,
                  callback_data=_act("bgx_open", user.id, f"{tier}:10")),
         ],
+        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=_act("bgx_help", user.id, tier))],
         [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("box_genetic", user.id))],
     ]
+    return text, InlineKeyboardMarkup(rows)
+
+
+def _bgx_help_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
+    from bot.handlers.lootbox import _biocrate_help_text
+    from game.lootbox import priced_biocrate_cfg
+
+    text = _biocrate_help_text(tier, priced_biocrate_cfg(user, tier))
+    rows = [[btn("بازگشت به باکس", emoji_key="btn_back", style=BACK, callback_data=_act("bgx_pick", user.id, tier))]]
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -2587,6 +2585,16 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await query.answer()
         await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
+    if action == "bgx_help":
+        if arg not in constants.BIOCRATE_TIERS:
+            await query.answer("این باکس پیدا نشد.", show_alert=True)
+            return
+        text, keyboard = await run_db(
+            lambda tg, t=arg: _bgx_help_card(_casino_home_sync(tg), t), update.effective_user
+        )
+        await query.answer()
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+        return
     if action == "bgx_open":
         tier, _, cnt = arg.partition(":")
         if tier not in constants.BIOCRATE_TIERS:
@@ -2614,6 +2622,14 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             await query.answer("این باکس پیدا نشد.", show_alert=True)
             return
         text, keyboard = await run_db(lambda tg: _mbox_detail_card(_casino_home_sync(tg), arg), update.effective_user)
+        await query.answer()
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+        return
+    if action == "mbox_help":
+        if arg not in constants.DIAMOND_BOX_TIERS:
+            await query.answer("این باکس پیدا نشد.", show_alert=True)
+            return
+        text, keyboard = await run_db(lambda tg: _mbox_help_card(_casino_home_sync(tg), arg), update.effective_user)
         await query.answer()
         await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
