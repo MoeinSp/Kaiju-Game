@@ -1470,6 +1470,58 @@ def _check_pvp_daily(attacker_id: int, target_id: int) -> None:
                         f"به هر نفر روزی فقط {PVP_DAILY_PER_TARGET} بار می‌شه. فردا دوباره!")
 
 
+def _fmt_pvp_wait(seconds: int) -> str:
+    m, s = divmod(max(0, int(seconds)), 60)
+    if m and s:
+        return f"{m} دقیقه و {s} ثانیه"
+    if m:
+        return f"{m} دقیقه"
+    return f"{s} ثانیه"
+
+
+def _pvp_cooldown_left(attacker_id: int) -> int:
+    """Seconds until this attacker may start another group PvP «اتک» (0 = ready)."""
+    from bio_lab.models import AttackLog
+
+    last = (
+        AttackLog.objects.filter(attacker_id=attacker_id, from_group=True)
+        .order_by("-created_at")
+        .values_list("created_at", flat=True)
+        .first()
+    )
+    if last is None:
+        return 0
+    elapsed = int((timezone.now() - last).total_seconds())
+    return max(0, constants.GROUP_PVP_COOLDOWN_SECONDS - elapsed)
+
+
+def _pvp_tired_text(seconds_left: int) -> str:
+    wait = _fmt_pvp_wait(seconds_left)
+    return (
+        "😮‍💨 <b>هیولات هنوز خسته‌ست!</b>\n"
+        f"{_RULE}\n"
+        "تازه از یه نبرد گروهی برگشته و هنوز نفس نگرفته.\n"
+        "تا وقتی استراحتش تموم نشه نمی‌تونی دوباره به کسی توی گروه حمله کنی.\n\n"
+        f"⏳ زمان تا اتک بعدی: <b>{wait}</b>\n\n"
+        "<blockquote>"
+        "هر ۵ دقیقه فقط یه اتک گروهی به بازیکن‌ها.\n"
+        "اتک به باس رید جداست و این محدودیت روش اعمال نمی‌شه."
+        "</blockquote>"
+    )
+
+
+def _pvp_tired_keyboard(attacker_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        btn("تف‌بازی", emoji_key="btn_spit", style=BATTLE, callback_data=f"gatk_spit:{attacker_id}"),
+    ]])
+
+
+def _check_pvp_cooldown(attacker_id: int) -> None:
+    left = _pvp_cooldown_left(attacker_id)
+    if left > 0:
+        raise GameError(_pvp_tired_text(left))
+
+
 def _pvp_preview_sync(attacker_tg, target_tg):
     """Read-only power comparison before a reply-attack is confirmed."""
     if target_tg.id == attacker_tg.id or target_tg.is_bot:
@@ -1479,6 +1531,7 @@ def _pvp_preview_sync(attacker_tg, target_tg):
     if target is None:
         raise GameError("این بازیکن هنوز بازی رو شروع نکرده — نمی‌شه بهش حمله کرد.")
     _check_pvp_daily(attacker.id, target.id)
+    _check_pvp_cooldown(attacker.id)
     a_creature = ensure_attack_fighter(attacker)   # only the attack team's strongest two (game/defense.py)
     t_creature = _group_defender(target, a_creature) if a_creature else None
     if a_creature is None:
@@ -1686,6 +1739,16 @@ async def _pvp_attack_prompt(update, context, target_tg, via: str = "reply", han
 
     chat = update.effective_chat
     left_at = None
+
+    # flat 5-minute rest after any group PvP «اتک» — show the tired card with a spit shortcut
+    tired_left = await run_db(_pvp_cooldown_left, update.effective_user.id)
+    if tired_left > 0:
+        await update.message.reply_text(
+            _pvp_tired_text(tired_left),
+            parse_mode="HTML",
+            reply_markup=_pvp_tired_keyboard(update.effective_user.id),
+        )
+        return
 
     async def preview():
         try:
@@ -1918,6 +1981,7 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
     if target is None:
         raise GameError("این بازیکن دیگه پیدا نشد.")
     _check_pvp_daily(attacker.id, target.id)   # under the attacker's row lock: no double-tap race
+    _check_pvp_cooldown(attacker.id)
     from game import group_presence
 
     from bio_lab.models import GroupMembership
@@ -2100,6 +2164,26 @@ def _pvp_attack_unless_shielded_sync(chat, tg_user, target_id):
     return "done", _pvp_attack_sync(chat, tg_user, target_id)
 
 
+async def gatk_spit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«تف‌بازی» under the tired card — starts an open group invite (same as typing تف‌بازی)."""
+    query = update.callback_query
+    owner_id = int(query.data.split(":")[1])
+    if update.effective_user.id != owner_id:
+        await query.answer("این دکمه مال تو نیست 🙂", show_alert=True)
+        return
+    from bot.handlers.spit import _invite_sync
+
+    try:
+        _match_id, _rev, (text, markup) = await run_db(
+            _invite_sync, update.effective_user, update.effective_chat.id, None, "",
+        )
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=markup)
+
+
 async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     _, attacker_id, target_id = query.data.split(":")
@@ -2112,6 +2196,14 @@ async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         kind, payload = await run_db(_pvp_attack_unless_shielded_sync, update.effective_chat,
                                      update.effective_user, int(target_id))
     except (RaidError, GameError) as exc:
+        msg = str(exc)
+        if "هیولات هنوز خسته‌ست" in msg:
+            await query.answer()
+            await safe_edit_message_text(
+                query, msg, parse_mode="HTML",
+                reply_markup=_pvp_tired_keyboard(int(attacker_id)),
+            )
+            return
         await query.answer(alert_text(exc), show_alert=True)
         return
     if kind == "shield":
@@ -2154,6 +2246,14 @@ async def _pvp_attack_execute(update, context, query, attacker_id: int, target_i
     try:
         result = await run_db(_pvp_attack_sync, update.effective_chat, update.effective_user, int(target_id))
     except (RaidError, GameError) as exc:
+        msg = str(exc)
+        if "هیولات هنوز خسته‌ست" in msg:
+            await query.answer()
+            await safe_edit_message_text(
+                query, msg, parse_mode="HTML",
+                reply_markup=_pvp_tired_keyboard(attacker_id),
+            )
+            return
         await query.answer(alert_text(exc), show_alert=True)
         return
     await _pvp_attack_show(update, context, query, result)
@@ -2817,6 +2917,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(gatk_serum_callback, pattern=r"^gsrm:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(gatk_swap_callback, pattern=r"^gatk_swap:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(gatk_swap_pick_callback, pattern=r"^gatk_swap_pick:\d+:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(gatk_spit_callback, pattern=r"^gatk_spit:\d+$"))
 
     job_queue = application.job_queue
     if job_queue is not None:

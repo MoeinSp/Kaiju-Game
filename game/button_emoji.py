@@ -126,6 +126,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_codex": ("دانشنامه", "📖", "features"),
     "btn_referral": ("دعوت دوستان", "🎁", "features"),
     "btn_friends": ("دوستان", "🤝", "features"),
+    "btn_spit": ("تف‌بازی", "💦", "features"),
     "btn_spit_hide": ("تف‌بازی: قایم‌باشک تفی", "🙈", "features"),
     "btn_spit_far": ("تف‌بازی: تف دوربرد", "🎯", "features"),
     "btn_spit_luck": ("تف‌بازی: تف شانسی", "🦆", "features"),

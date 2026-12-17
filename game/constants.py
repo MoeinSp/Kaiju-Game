@@ -461,6 +461,8 @@ HUNT_ENERGY_COST = 1
 GROUP_ATTACK_LOOT_PERCENT = 0.10
 GROUP_ATTACK_LOOT_CAP = 100_000  # gold taken from one group «اتک», on top of the 10% wallet slice
 GROUP_ATTACK_DNA_CAP = 5_000
+# flat rest between group PvP «اتک»s (attacker-scoped; raid-boss hits use RAID_COOLDOWN_SECONDS)
+GROUP_PVP_COOLDOWN_SECONDS = 300
 
 # consecutive daily /start streak — resets if a day is missed, capped so late-game
 # players don't snowball into absurd payouts
