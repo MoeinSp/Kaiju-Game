@@ -125,7 +125,11 @@ def _side_prize_lines(cfg: dict) -> list[str]:
         "alchemy_t2": "۱–۳", "alchemy_t4": "۱–۳", "alchemy_t6": "۱–۳",
     }
     labels = _side_labels()
-    lines = ["", f"{get_emoji('gift')} <b>جایزه‌ی فرعی</b> (مجموعاً <code>{share * 100:g}٪</code>):"]
+    lines = [
+        "",
+        f"{get_emoji('gift')} <b>سایر جوایز</b> "
+        f"(کارت سرعت، کیمیاگری، طلا/دی‌ان‌ای، … — مجموعاً <code>{share * 100:g}٪</code>):",
+    ]
     for key, weight in side.items():
         lines.append(
             f"  • {labels.get(key, key)} ({amounts.get(key, '1')}): "

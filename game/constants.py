@@ -779,25 +779,26 @@ EQUIP_RECYCLE_GOLD = {"common": 40, "rare": 100, "epic": 250, "legendary": 450, 
 EQUIP_RECYCLE_LEVEL_BONUS = 0.5
 BIOCRATE_CREATURE_CHANCE = 0.08  # 8% yields a creature (was 4%; owner 2026-12-17)
 
-# Rarity split used ONLY when the crate rolls a creature. Common still dominates the
-# creature slice so a gold-crate kaiju is usually a starter; diamond boxes stay the
-# chase for rare creatures. epic/legendary/mythic stay a steep tail.
+# Rarity split when the crate rolls a creature. Mythic *overall* odds match the
+# pre-2026-12-17 tables (owner 2026-12-17: keep higher kaiju chance, restore mythic).
+# basic: 8% × 0.15% = 0.012% overall mythic kaiju (same as old 4% × 0.3%).
 BIOCRATE_CREATURE_RARITY_WEIGHTS = {
-    "common": 80,
-    "rare": 15,
-    "epic": 2.5,
-    "legendary": 1.5,
-    "mythic": 1.0,
+    "common": 83.15,
+    "rare": 14,
+    "epic": 1.7,
+    "legendary": 0.7,
+    "mythic": 0.15,
 }
 
 # Bio-Crate tiers (owner 2026-12-17): less gold/DNA side loot, more speedup cards,
-# higher kaiju chance. Side band still holds مهر خرد / آذر / سیمرغ.
+# higher kaiju chance. Mythic kaiju/equip overall % restored 2026-12-17 (equip_chance
+# back to pre-tune so mythic gear lines match; creature mythic weights scaled).
 BIOCRATE_TIERS = {
     "basic": {
         "label": "📦 باکس ژنتیکی معمولی", "gold": BIOCRATE_GOLD_COST, "dna": BIOCRATE_DNA_COST,
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
-        "equip_chance": 0.45,
+        "equip_chance": 0.50,  # mythic gear overall = old (0.50 × 0.5%)
         # alchemy_t*: «کیمیاگری» tickets (2/4/6); speedup = 5/15/30-min cards
         "side_prizes": {
             "coins": 12, "dna": 6, "dust": 5, "ticket": 3,
@@ -809,9 +810,10 @@ BIOCRATE_TIERS = {
     "rare": {
         "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 550,
         "creature_chance": 0.16,
-        "weights": {"common": 50, "rare": 38, "epic": 7, "legendary": 3.5, "mythic": 1.5},
+        # mythic overall 0.10% (old): 16% × 0.625%
+        "weights": {"common": 53.375, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 0.625},
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
-        "equip_chance": 0.40,
+        "equip_chance": 0.45,
         "side_prizes": {
             "coins": 12, "dna": 6, "dust": 5, "ticket": 3, "shards": 0.5,
             "alchemy_t2": 18, "alchemy_t4": 12, "speedup": 28,
@@ -822,9 +824,10 @@ BIOCRATE_TIERS = {
     "epic": {
         "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 1_100,
         "creature_chance": 0.24,
-        "weights": {"common": 36, "rare": 44, "epic": 11, "legendary": 6, "mythic": 3},
+        # mythic overall ≈0.311% (old 18% × 1.7/98.4): 24% × 1.296%
+        "weights": {"common": 40.404, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.296},
         "equip_weights": {"common": 3, "rare": 20, "epic": 50, "legendary": 20, "mythic": 7},
-        "equip_chance": 0.36,
+        "equip_chance": 0.40,
         "side_prizes": {
             "coins": 10, "dna": 5, "dust": 5, "ticket": 3, "shards": 1,
             "alchemy_t2": 12, "alchemy_t4": 16, "alchemy_t6": 8, "speedup": 26,
@@ -835,9 +838,10 @@ BIOCRATE_TIERS = {
     "legendary": {
         "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
         "creature_chance": 0.30,
-        "weights": {"common": 32, "rare": 44, "epic": 13, "legendary": 7, "mythic": 4},
+        # mythic overall 0.44% (old): 30% × 1.4667%
+        "weights": {"common": 34.533, "rare": 44, "epic": 13, "legendary": 7, "mythic": 1.467},
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
-        "equip_chance": 0.34,
+        "equip_chance": 0.38,
         "side_prizes": {
             "coins": 8, "dna": 4, "dust": 5, "ticket": 3, "shards": 1,
             "alchemy_t2": 8, "alchemy_t4": 16, "alchemy_t6": 14, "speedup": 24,
