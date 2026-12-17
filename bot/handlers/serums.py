@@ -18,13 +18,23 @@ from bio_lab.repository import get_or_create_user
 from bot import nav
 from bot.buttons import BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn
 from bot.nav import ORIGINS
-from bot.utils import run_db, safe_edit_message_text, send_screen
+from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import serums as SR
 from game.blackmarket import format_time_remaining as _left
 from game.creature import GameError
 from game.emoji import get_emoji
 
 _DIV = "──────────"
+
+# Short «کجا» labels for the lab table (full where-text is too wide for a cell).
+_WHERE_SHORT = {
+    "rage": "آرنا",
+    "tracker": "شکار",
+    "warrior": "اتک گروه",
+    "shell": "دفاع آرنا",
+    "heal": "دانجن",
+    "slayer": "غول",
+}
 
 
 class _Icons:
@@ -95,60 +105,25 @@ def _counts(kinds_in_order: list[str]) -> list[tuple[str, int]]:
     return list(out.items())
 
 
-def _queue_lines(st: dict) -> list[str]:
-    if not st["queue"]:
-        return ["⚗️ در حال ساخت: <i>هیچی</i>"]
-    labels = {k["key"]: k["label"] for k in st["kinds"]}
-    parts = [f"{_ICON[k]} {labels[k]}" + (f" ×{n}" if n > 1 else "") for k, n in _counts(st["queue"])]
-    out = [f"⚗️ در حال ساخت <code>{len(st['queue'])}</code> (همه با هم): " + "  ·  ".join(parts)]
-    if st["all_in"] is not None and st["all_in"] > 0:
-        first = f"اولی تا {_left(st['next_in'])} · " if len(st["queue"]) > 1 and st["next_in"] != st["all_in"] else ""
-        out.append(f"      ⏳ {first}همه تا {_left(st['all_in'])}")
-    elif st["queue"]:
-        out.append("      ⏸ <i>آماده‌ست ولی قفسه جا نداره؛ یه سرم مصرف کن یا دور بریز.</i>")
-    return out
+def _fx_short(k: dict) -> str:
+    """Compact effect for a table cell (full sentence is too wide)."""
+    if not k["unlocked"]:
+        return "—"
+    v = SR.effect(k["key"], k["level"])
+    key = k["key"]
+    if key == "tracker":
+        return f"×{v:g} جایزه"
+    if key == "heal":
+        return f"+{v:g}٪ جون"
+    if key == "slayer":
+        return f"+{v:g}٪ آسیب"
+    if key == "shell":
+        return f"+{v:g}٪ دفاع"
+    return f"+{v:g}٪ قدرت"
 
 
-def _lab_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
-    if not st["level"]:
-        text = "\n".join([
-            f"{get_emoji('serum_lab')} <b>آزمایشگاه سرم</b>", _DIV,
-            "🔒 هنوز ساخته نشده.",
-            "از سطح ۲ تالار مِهر توی «ساختمان‌ها» می‌سازیش.", _DIV,
-            "<i>سرم‌ها مثل اسپل‌ها هستن: می‌سازی، صبر می‌کنی و سر بزنگاه مصرف می‌کنی.</i>",
-        ])
-        return text, InlineKeyboardMarkup([[btn("ساختمان‌ها", emoji_key="btn_buildings", style=PRIMARY, callback_data="menu:buildings")]])
+def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
     kinds = st["kinds"]
-    lines = [f"{get_emoji('serum_lab')} <b>آزمایشگاه سرم</b> · سطح {st['level']}", _DIV]
-    if note:   # the result of the last tap goes on top, where it is seen
-        lines += [note, _DIV]
-    lines.append(f"🧴 قفسه <code>{st['stock_total']}/{st['capacity']}</code> · ⏱ هر سرم <code>{st['brew_minutes']}</code> دقیقه")
-    lines.append(
-        f"🧬 هزینه‌ی ساخت از <code>{st['brew_cost']:,}</code> دی‌ان‌ای "
-        f"(سطح ۱) — با سطح هر سرم بیشتر می‌شه"
-    )
-    shelf = [f"{_ICON[k['key']]} {k['label']} ×{k['stock']}" for k in kinds if k["stock"]]
-    lines.append("📦 روی قفسه: " + ("  ·  ".join(shelf) if shelf else "<i>خالی</i>"))
-    lines += _queue_lines(st)
-    if st["upgrading"]:
-        lines.append(f"⏫ ارتقای «{st['upgrading']['label']}»: {_left(st['upgrading']['left'])} مونده")
-    for k in kinds:
-        if not k["armed"]:
-            continue
-        if k["key"] == "shell" and st.get("shell_left"):
-            lines.append(f"✅ فعال: {_ICON['shell']} <b>{k['label']}</b> · {_left(st['shell_left'])} برای دفاع بعدی")
-        else:
-            lines.append(f"📌 انتخاب شده: {_ICON[k['key']]} <b>{k['label']}</b> · برای {k['where']}")
-    lines += [_DIV, "<b>سرم‌ها</b>"]
-    for k in kinds:
-        if k["unlocked"]:
-            lines.append(f"{_ICON[k['key']]} <b>{k['label']}</b> · سطح {k['level']}")
-            lines.append(f"      <i>{k['effect']}</i>")
-    locked = [f"{k['label']} (سطح {k['unlock']})" for k in kinds if not k["unlocked"]]
-    if locked:
-        lines.append("🔒 قفل: " + "، ".join(locked))
-    lines += [_DIV, "<i>خشم، ردیاب، جنگاور و غول‌کش خودبه‌خود خرج نمی‌شن؛ همون لحظه توی صفحه‌ی حمله، شکار یا غول انتخابشون می‌کنی.</i>"]
-
     brew = [btn(
                 f"ساخت {k['label']} · {k.get('brew_cost', st['brew_cost']):,}",
                 emoji_key="btn_serum_brew", style=BUILD, callback_data=f"sr:b:{k['key']}",
@@ -182,7 +157,96 @@ def _lab_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     elif back is not None:
         # Group: only a group-safe parent (almost always انبار via sr:home:bp).
         rows.append([back_btn(back[0], back[1])])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return InlineKeyboardMarkup(rows)
+
+
+def _lab_render(st: dict, note: str = "") -> tuple[str | RichHtml, InlineKeyboardMarkup]:
+    if not st["level"]:
+        text = "\n".join([
+            f"{get_emoji('serum_lab')} <b>آزمایشگاه سرم</b>", _DIV,
+            "🔒 هنوز ساخته نشده.",
+            "از سطح ۲ تالار مِهر توی «ساختمان‌ها» می‌سازیش.", _DIV,
+            "<i>سرم‌ها مثل اسپل‌ها هستن: می‌سازی، صبر می‌کنی و سر بزنگاه مصرف می‌کنی.</i>",
+        ])
+        return text, InlineKeyboardMarkup([[btn("ساختمان‌ها", emoji_key="btn_buildings", style=PRIMARY, callback_data="menu:buildings")]])
+
+    kinds = st["kinds"]
+    caption = ""
+    if note:
+        caption += note.strip().replace("\n", "<br/>") + "<br/>"
+    caption += (
+        f"🧪 <b>آزمایشگاه سرم</b> · سطح {st['level']}<br/>"
+        f"🧴 قفسه <code>{st['stock_total']}/{st['capacity']}</code> · "
+        f"⏱ هر سرم <code>{st['brew_minutes']}</code> دقیقه<br/>"
+        f"🧬 ساخت از <code>{st['brew_cost']:,}</code> دی‌ان‌ای "
+        f"(سطح ۱ — با سطح سرم بیشتر می‌شه)"
+    )
+    if st["all_in"] is not None and st["all_in"] > 0 and st["queue"]:
+        first = (
+            f"اولی {_left(st['next_in'])} · "
+            if len(st["queue"]) > 1 and st["next_in"] != st["all_in"] else ""
+        )
+        caption += f"<br/>⏳ صف: {first}همه {_left(st['all_in'])}"
+    elif st["queue"]:
+        caption += "<br/>⏸ آماده‌ست ولی قفسه جا نداره"
+    if st["upgrading"]:
+        caption += f"<br/>⏫ ارتقای «{st['upgrading']['label']}»: {_left(st['upgrading']['left'])}"
+    for k in kinds:
+        if not k["armed"]:
+            continue
+        if k["key"] == "shell" and st.get("shell_left"):
+            caption += (
+                f"<br/>✅ فعال: {_ICON['shell']} <b>{k['label']}</b> · "
+                f"{_left(st['shell_left'])} دفاع"
+            )
+        else:
+            caption += (
+                f"<br/>📌 انتخاب‌شده: {_ICON[k['key']]} <b>{k['label']}</b> · "
+                f"{_WHERE_SHORT.get(k['key'], k['where'])}"
+            )
+
+    serum_rows = []
+    for k in kinds:
+        if k["unlocked"]:
+            lvl = str(k["level"])
+            stock = f"×{k['stock']}" if k["stock"] else "—"
+        else:
+            lvl = f"🔒{k['unlock']}"
+            stock = "—"
+        serum_rows.append([
+            f"{_ICON[k['key']]} {k['label']}",
+            lvl,
+            stock,
+            _fx_short(k),
+            _WHERE_SHORT.get(k["key"], k["where"]),
+        ])
+    blocks = [html_table(["سرم", "سطح", "قفسه", "اثر", "کجا"], serum_rows)]
+
+    if st["queue"]:
+        labels = {k["key"]: k["label"] for k in kinds}
+        lefts = st.get("queue_left") or []
+        q_rows = []
+        for i, kind in enumerate(st["queue"]):
+            left = lefts[i] if i < len(lefts) else None
+            if left is None:
+                status, remain = "در صف", "—"
+            elif left <= 0:
+                status, remain = "آماده", "قفسه پر"
+            else:
+                status, remain = "در حال ساخت", _left(left)
+            q_rows.append([
+                f"{_ICON[kind]} {labels.get(kind, kind)}",
+                status,
+                remain,
+            ])
+        blocks.append("<p>⚗️ در صف ساخت:</p>")
+        blocks.append(html_table(["سرم", "وضعیت", "مانده"], q_rows))
+
+    blocks.append(
+        "<p><i>خشم، ردیاب، جنگاور و غول‌کش خودبه‌خود خرج نمی‌شن؛ "
+        "همون لحظه توی صفحه‌ی حمله، شکار یا غول انتخابشون می‌کنی.</i></p>"
+    )
+    return rich_page(caption, *blocks), _lab_keyboard(st)
 
 
 def _mini_render(st: dict, note: str = "", just: tuple[str, int] | None = None) -> tuple[str, InlineKeyboardMarkup]:
