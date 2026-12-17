@@ -48,12 +48,12 @@ def _perks_render(info: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
             nxt = "تکمیل"
         else:
             nxt = f"{b['next_effect']} · {b['cost']:,}"
-        table_rows.append([
-            f"{b['emoji']} <b>{html.escape(b['title'])}</b>",
-            lvl,
-            b["effect"],
-            nxt,
-        ])
+        # Title + what the perk actually does (without this, "+3٪" is meaningless).
+        name_cell = (
+            f"{b['emoji']} <b>{html.escape(b['title'])}</b><br/>"
+            f"<i>{html.escape(b.get('desc') or '')}</i>"
+        )
+        table_rows.append([name_cell, lvl, b["effect"], nxt])
         if info["is_manager"] and not b["maxed"]:
             kb_rows.append([btn(
                 f"{b['emoji']} ارتقای {b['title']} · {b['cost']:,}",
@@ -69,7 +69,7 @@ def _perks_render(info: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
         footer = "<p><i>فقط رهبر یا قائم‌مقام اتحاد می‌تونه ساختمون ارتقا بده.</i></p>"
     text = rich_page(
         caption,
-        html_table(["ساختمون", "سطح", "اثر", "بعدی"], table_rows, compact=False),
+        html_table(["ساختمون", "سطح", "فعلی", "بعدی"], table_rows, compact=False),
         footer,
     )
     kb_rows.append([back_btn("menu:alliance_info")])
