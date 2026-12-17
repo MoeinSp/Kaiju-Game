@@ -49,7 +49,7 @@ _RES_TITLE = {"coins": f"{get_emoji('coin')} طلا", "dna": f"{get_emoji('dna')
 _RES_UNIT_WORD = {"coins": "طلا", "dna": "عدد", "diamonds": "عدد"}
 
 
-def _amount_screen(context, is_sub: bool = True) -> tuple[str, InlineKeyboardMarkup]:
+def _amount_screen(context, is_sub: bool = True, is_group: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     from game import globalsale
 
     prices = botconfig.get_buy_prices()
@@ -100,7 +100,7 @@ def _amount_screen(context, is_sub: bool = True) -> tuple[str, InlineKeyboardMar
         rows.append([btn("صفر کردن", emoji_key="btn_reset", style=DANGER, callback_data="buy_reset")])
     if is_sub:
         rows.append([back_btn("menu:buy_open", "بازگشت")])
-    else:
+    elif not is_group:
         rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -113,7 +113,13 @@ def _fmt_ends(sec: int) -> str:
     return f"{h}س و {m}د" if h else f"{m} دقیقه"
 
 
-def _store_screen(packs: list[dict], custom_ok: bool, deals: dict | None = None) -> tuple[str, InlineKeyboardMarkup]:
+def _store_screen(
+    packs: list[dict],
+    custom_ok: bool,
+    deals: dict | None = None,
+    *,
+    is_group: bool = False,
+) -> tuple[str, InlineKeyboardMarkup]:
     """Buy-store home: daily/weekly deals, owner packs, optional custom amount."""
     from game import globalsale
     from game.paid_offers import CADENCE_DAILY, CADENCE_EMOJI, CADENCE_LABEL, CADENCE_WEEKLY
@@ -179,7 +185,8 @@ def _store_screen(packs: list[dict], custom_ok: bool, deals: dict | None = None)
         lines.append("مقدار مورد نظرت رو بساز و پرداخت کن:")
     if custom_ok:
         rows.append([btn("مقدار دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data="buy_custom_home")])
-    rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
+    if not is_group:
+        rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -195,8 +202,14 @@ def _store_state_for(tg_user):
     )
 
 
+def _purchase_is_group(update: Update) -> bool:
+    chat = update.effective_chat
+    return bool(chat is not None and chat.type in ("group", "supergroup"))
+
+
 async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    is_group = _purchase_is_group(update)
     buy_link = botconfig.get_buy_link()
     card_ok = bool(botconfig.get_buy_card()[0])
     pay_ok = card_ok or botconfig.zibal_ready()
@@ -206,14 +219,14 @@ async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if buy_link is not None:
             burl, btitle = buy_link
             await query.answer()
+            rows = [[btn(btitle or "ورود به درگاه خرید", emoji_key="btn_buy", style=PRIMARY, url=burl)]]
+            if not is_group:
+                rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
             await safe_edit_message_text(
                 query,
                 f"💎 <b>خرید طلا و الماس</b>\n\nجهت خرید بسته‌ها و الماس به درگاه رسمی زیر مراجعه کنید:\n\n{burl}",
                 parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup([
-                    [btn(btitle or "ورود به درگاه خرید", emoji_key="btn_buy", style=PRIMARY, url=burl)],
-                    [back_btn("menu:hub_shop", "بازگشت به فروشگاه")],
-                ]),
+                reply_markup=InlineKeyboardMarkup(rows),
             )
             return
         await query.answer("💎 بخش خرید طلا و الماس در حال راه‌اندازی است.", show_alert=True)
@@ -227,9 +240,9 @@ async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     await query.answer()
     if packs or has_deals:
-        text, kb = _store_screen(packs, custom_ok, deals)
+        text, kb = _store_screen(packs, custom_ok, deals, is_group=is_group)
     else:
-        text, kb = _amount_screen(context, is_sub=False)
+        text, kb = _amount_screen(context, is_sub=False, is_group=is_group)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -242,37 +255,74 @@ async def buy_custom_home_callback(update: Update, context: ContextTypes.DEFAULT
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     await query.answer()
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(context, is_sub=bool(packs))
+    text, kb = _amount_screen(
+        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
+    )
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
-def _deal_go_sync(tg_user, item_id: int):
+def _deal_preview_sync(tg_user, item_id: int) -> dict:
+    """Validate a deal is buyable and return title/price — no PurchaseRequest yet."""
+    from django.utils import timezone
+
+    from bio_lab.models import PurchaseRequest, ShopItem, ShopItemPurchase
+    from game import globalsale, paid_offers
+
     user, _ = get_or_create_user(tg_user)
-    return purchase.create_item_pending(user, item_id)
+    if user.receipt_blocked:
+        raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    item = ShopItem.objects.filter(id=item_id, is_active=True).first()
+    if item is None or not item.price_toman:
+        raise GameError("این بسته دیگه در دسترس نیست.")
+    cadence = (getattr(item, "offer_cadence", "") or "").strip()
+    if cadence:
+        paid_offers.cleanup_stale_awaiting(user)
+        paid_offers.assert_buyable(user, item)
+    elif item.is_offer and item.offer_ends_at and item.offer_ends_at <= timezone.now():
+        raise GameError("زمان این پیشنهاد ویژه تموم شده.")
+    if item.max_per_user:
+        bought = ShopItemPurchase.objects.filter(user=user, item=item).values_list("count", flat=True).first() or 0
+        waiting = PurchaseRequest.objects.filter(user=user, shop_item=item, status="pending").count()
+        if bought + waiting >= item.max_per_user:
+            raise GameError(
+                f"این بسته رو هر نفر حداکثر {item.max_per_user} بار می‌تونه بخره و تو سقفت رو زدی"
+                + (" (یکی هم در انتظار تأییده)." if waiting else ".")
+            )
+    sale = globalsale.active_sync()
+    return {
+        "title": item.title,
+        "price": globalsale.apply(item.price_toman, sale),
+    }
 
 
 async def buy_deal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Daily/weekly paid deal → same receipt flow as a ShopItem Toman pack.
+    """Daily/weekly paid deal → who-step (self / gift), then receipt flow.
 
     A tap on yesterday's store message after the daily rotation must not look like a
     successful buy: show why it failed and redraw today's deals so the dead button goes."""
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
     try:
-        req = await run_db(_deal_go_sync, update.effective_user, item_id)
+        preview = await run_db(_deal_preview_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         try:
             packs, custom_ok, deals = await run_db(_store_state_for, update.effective_user)
-            body, kb = _store_screen(packs, custom_ok, deals)
+            body, kb = _store_screen(
+                packs, custom_ok, deals, is_group=_purchase_is_group(update),
+            )
             await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
         except Exception:  # noqa: BLE001 — alert already shown; redraw is best-effort
             pass
         return
-    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
-    await query.answer()
-    text, kb = await run_db(_open_receipt_screen, req.id)
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    await show_gift_who_step(query, context, {
+        "kind": "item",
+        "item_id": item_id,
+        "label": preview["title"],
+        "price": preview["price"],
+        "cancel_cb": "menu:buy_open",
+        "group_back": "menu:buy_open",
+    })
 
 
 def _deal_done_sync(tg_user, item_id: int):
@@ -303,7 +353,10 @@ async def buy_deal_done_callback(update: Update, context: ContextTypes.DEFAULT_T
     await query.answer(text, show_alert=True)
     if state is None:
         return
-    body, kb = _store_screen(*state)
+    packs, custom_ok, deals = state
+    body, kb = _store_screen(
+        packs, custom_ok, deals, is_group=_purchase_is_group(update),
+    )
     await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
 
 
@@ -340,23 +393,40 @@ async def buy_pack_detail_callback(update: Update, context: ContextTypes.DEFAULT
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
-def _create_pack_pending_sync(tg_user, pack_id):
+def _pack_preview_sync(tg_user, pack_id: int) -> dict:
+    from bio_lab.models import PurchasePack
+    from game import globalsale
+
     user, _ = get_or_create_user(tg_user)
-    return purchase.create_pack_pending(user, pack_id)
+    if user.receipt_blocked:
+        raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    p = PurchasePack.objects.filter(id=pack_id, active=True).first()
+    if p is None:
+        raise GameError("این پک دیگه در دسترس نیست.")
+    sale = globalsale.active_sync()
+    return {
+        "title": p.title,
+        "price": globalsale.apply(p.price_toman, sale),
+        "emoji": p.emoji or "🎁",
+    }
 
 
 async def buy_pack_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     pack_id = int(query.data.split(":")[1])
     try:
-        req = await run_db(_create_pack_pending_sync, update.effective_user, pack_id)
+        preview = await run_db(_pack_preview_sync, update.effective_user, pack_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
-    await query.answer()
-    text, kb = await run_db(_open_receipt_screen, req.id)
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    await show_gift_who_step(query, context, {
+        "kind": "pack",
+        "pack_id": pack_id,
+        "label": f"{preview['emoji']} {preview['title']}",
+        "price": preview["price"],
+        "cancel_cb": f"buy_pack:{pack_id}",
+        "group_back": "menu:buy_open",
+    })
 
 
 async def buy_noop_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -372,7 +442,9 @@ async def buy_adjust_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     amounts[res] = max(0, min(purchase.MAX_UNITS.get(res, 0), amounts.get(res, 0) + delta))
     await query.answer()
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(context, is_sub=bool(packs))
+    text, kb = _amount_screen(
+        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
+    )
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -380,7 +452,9 @@ async def buy_reset_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     await update.callback_query.answer("صفر شد.")
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(context, is_sub=bool(packs))
+    text, kb = _amount_screen(
+        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
+    )
     await safe_edit_message_text(update.callback_query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -422,9 +496,34 @@ async def handle_custom_amount(update: Update, context: ContextTypes.DEFAULT_TYP
     await message.reply_text(text, parse_mode="HTML", reply_markup=kb)
 
 
-def _create_pending_sync(tg_user, coins, dna, diamonds):
+def _create_pending_sync(tg_user, coins, dna, diamonds, gift_to_id=None):
+    from bio_lab.models import User as U
+
     user, _ = get_or_create_user(tg_user)
-    return purchase.create_pending(user, coins, dna, diamonds)
+    gift_to = U.objects.filter(id=int(gift_to_id)).first() if gift_to_id else None
+    return purchase.create_pending(user, coins, dna, diamonds, gift_to=gift_to)
+
+
+def _custom_preview_sync(tg_user, coins, dna, diamonds) -> dict:
+    """Validate custom amounts; return payable price (no draft)."""
+    user, _ = get_or_create_user(tg_user)
+    if user.receipt_blocked:
+        raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    prices = botconfig.get_buy_prices()
+    coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
+    for res, amount in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
+        if amount > 0 and prices[res] <= 0:
+            raise GameError(f"{purchase.RES_LABEL[res]} الان برای فروش نیست — مقدارش رو صفر کن.")
+    price = purchase.price_for(coins, dna, diamonds)
+    if price <= 0:
+        raise GameError("اول مقدار چیزی که می‌خوای بخری رو انتخاب کن.")
+    minimum = botconfig.get_buy_min()
+    if minimum > 0 and price < minimum:
+        raise GameError(
+            f"حداقل مبلغ خرید {minimum:,} تومان است. الان سبد تو {price:,} تومانه — "
+            f"مقدارِ بیشتری انتخاب کن."
+        )
+    return {"price": price}
 
 
 def _zibal_pay_btn(req_id: int, *, url: str | None = None):
@@ -522,6 +621,496 @@ def _open_receipt_screen(req_id: int) -> tuple[str, InlineKeyboardMarkup]:
     return _receipt_screen(req, zibal_url=zibal_url)
 
 
+_GROUP_PAYMENT_NOTICE = (
+    "💳 مراحل خرید پیوی شما فرستاده شد.\n"
+    "لطفاً از ربات ادامه دهید."
+)
+_GROUP_PAYMENT_NEED_START = (
+    "اول توی پیوی ربات /start بزن، بعد دوباره خرید رو از گروه بزن "
+    "تا مراحل پرداخت برات فرستاده بشه."
+)
+
+
+def _resolve_payment_chat(target):
+    if hasattr(target, "data") and hasattr(target, "message"):
+        return getattr(target.message, "chat", None)
+    chat = getattr(target, "chat", None)
+    if chat is not None:
+        return chat
+    q = getattr(target, "callback_query", None)
+    if q is not None:
+        return getattr(getattr(q, "message", None), "chat", None)
+    return getattr(target, "effective_chat", None)
+
+
+def _resolve_payment_user(target, tg_user=None):
+    if tg_user is not None:
+        return tg_user
+    user = getattr(target, "from_user", None) or getattr(target, "effective_user", None)
+    if user is not None:
+        return user
+    q = getattr(target, "callback_query", None)
+    return getattr(q, "from_user", None) if q is not None else None
+
+
+def _resolve_payment_query(target):
+    if hasattr(target, "data") and hasattr(target, "answer"):
+        return target
+    return getattr(target, "callback_query", None)
+
+
+def _is_group_payment_chat(chat) -> bool:
+    return chat is not None and getattr(chat, "type", None) in ("group", "supergroup")
+
+
+def _arm_await_receipt(context: ContextTypes.DEFAULT_TYPE, user_id: int, req_id: int) -> None:
+    context.user_data[_AWAIT_RECEIPT_KEY] = req_id
+    try:
+        context.application.user_data[user_id][_AWAIT_RECEIPT_KEY] = req_id
+    except Exception:
+        pass
+
+
+async def deliver_payment_ui(
+    target,
+    context: ContextTypes.DEFAULT_TYPE,
+    req_id: int,
+    text: str,
+    kb: InlineKeyboardMarkup,
+    *,
+    tg_user=None,
+    group_back: str | None = None,
+) -> None:
+    """Show a payment screen. Private: edit/reply in place. Group: DM the screen and
+    leave a short notice in the group (never posts card / gateway details there).
+
+    ``group_back`` is a menu callback (e.g. ``menu:subscription``) so the player can
+    return to the group root panel they came from; that root has no further back.
+    """
+    from telegram.error import TelegramError
+
+    from config import BOT_USERNAME
+
+    user = _resolve_payment_user(target, tg_user)
+    chat = _resolve_payment_chat(target)
+    query = _resolve_payment_query(target)
+    if user is None:
+        if query is not None:
+            await query.answer("کاربر پیدا نشد.", show_alert=True)
+        return
+
+    _arm_await_receipt(context, user.id, req_id)
+
+    if not _is_group_payment_chat(chat):
+        if query is not None:
+            try:
+                await query.answer()
+            except Exception:
+                pass
+            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+            return
+        msg = getattr(target, "effective_message", None) or target
+        await msg.reply_text(text, parse_mode="HTML", reply_markup=kb)
+        return
+
+    dm_ok = False
+    try:
+        await context.bot.send_message(
+            chat_id=user.id, text=text, parse_mode="HTML", reply_markup=kb,
+        )
+        dm_ok = True
+    except TelegramError:
+        try:
+            await context.bot.send_message(chat_id=user.id, text=text, parse_mode="HTML")
+            dm_ok = True
+        except TelegramError:
+            dm_ok = False
+
+    if not dm_ok:
+        if query is not None:
+            await query.answer(_GROUP_PAYMENT_NEED_START, show_alert=True)
+        return
+
+    notice_rows = []
+    if group_back:
+        notice_rows.append([back_btn(group_back, "بازگشت")])
+    uname = (BOT_USERNAME or "").lstrip("@")
+    if uname:
+        notice_rows.append([
+            btn("ادامه در ربات", emoji_key="btn_buy", style=PRIMARY, url=f"https://t.me/{uname}"),
+        ])
+    notice_kb = InlineKeyboardMarkup(notice_rows) if notice_rows else None
+    if query is not None:
+        try:
+            await query.answer()
+        except Exception:
+            pass
+        await safe_edit_message_text(
+            query, _GROUP_PAYMENT_NOTICE, parse_mode="HTML", reply_markup=notice_kb,
+        )
+    else:
+        await context.bot.send_message(
+            chat_id=chat.id, text=_GROUP_PAYMENT_NOTICE, parse_mode="HTML", reply_markup=notice_kb,
+        )
+
+
+async def deliver_payment_screen(
+    target,
+    context: ContextTypes.DEFAULT_TYPE,
+    req_id: int,
+    *,
+    tg_user=None,
+    group_back: str | None = None,
+) -> None:
+    """Build the receipt/payment keyboard and deliver it (DM if the tap was in a group)."""
+    text, kb = await run_db(_open_receipt_screen, req_id)
+    await deliver_payment_ui(
+        target, context, req_id, text, kb, tg_user=tg_user, group_back=group_back,
+    )
+
+
+# ── gift: «برای خودم» / «برای شخص دیگه» (all paid flows) ───────────────────────
+GIFT_PENDING_KEY = "purchase_gift_pending"
+AWAITING_PLAYER_KEY = "awaiting_player_input"  # same key as private.py
+
+
+def set_gift_pending(context: ContextTypes.DEFAULT_TYPE, pending: dict) -> None:
+    context.user_data[GIFT_PENDING_KEY] = pending
+
+
+def get_gift_pending(context: ContextTypes.DEFAULT_TYPE) -> dict | None:
+    pending = context.user_data.get(GIFT_PENDING_KEY)
+    return pending if isinstance(pending, dict) else None
+
+
+def clear_gift_pending(context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop(GIFT_PENDING_KEY, None)
+
+
+def gift_who_text(pending: dict) -> str:
+    label = html.escape(str(pending.get("label") or "خرید"))
+    price = int(pending.get("price") or 0)
+    price_line = f"\n💰 مبلغ: <b>{price:,} تومان</b>" if price > 0 else ""
+    return (
+        f"{get_emoji('gift')} <b>این خرید برای کیه؟</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"📦 {label}{price_line}\n\n"
+        "یکی رو انتخاب کن:"
+    )
+
+
+def gift_who_keyboard(pending: dict | None = None) -> InlineKeyboardMarkup:
+    cancel = (pending or {}).get("cancel_cb") or "menu:hub_shop"
+    return InlineKeyboardMarkup([
+        [btn("برای خودم", emoji_key="btn_confirm", style=CONFIRM, callback_data="gift_self")],
+        [btn("برای شخص دیگه", emoji_key="btn_gift", style=SHOP, callback_data="gift_other")],
+        [back_btn(cancel, "انصراف")],
+    ])
+
+
+async def show_gift_who_step(
+    query, context: ContextTypes.DEFAULT_TYPE, pending: dict, *, answer: bool = True,
+) -> None:
+    set_gift_pending(context, pending)
+    if answer:
+        try:
+            await query.answer()
+        except Exception:
+            pass
+    await safe_edit_message_text(
+        query, gift_who_text(pending), parse_mode="HTML", reply_markup=gift_who_keyboard(pending),
+    )
+
+
+def _gift_method_text(pending: dict) -> str:
+    label = html.escape(str(pending.get("label") or "خرید"))
+    return (
+        f"{get_emoji('gift')} <b>هدیه برای کی؟</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"📦 {label}\n\n"
+        "• <b>آیدی عددی</b> — عدد تلگرام (مثلاً <code>123456789</code>)\n"
+        "• <b>آیدی اکانت</b> — یوزرنیم با یا بدون @\n"
+        "• <b>هم‌اتحادی</b> — از اعضای اتحادت\n\n"
+        "<i>بعدش اسم آزمایشگاه رو می‌بینی و با منشن می‌تونی پروفایلش رو باز کنی.</i>"
+    )
+
+
+def _gift_method_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [btn("آیدی عددی", emoji_key="btn_profile", style=PRIMARY, callback_data="gift_m:id")],
+        [btn("آیدی اکانت (@username)", emoji_key="btn_profile", style=PRIMARY, callback_data="gift_m:user")],
+        [btn("انتخاب هم‌اتحادی", emoji_key="btn_alliance", style=CONFIRM, callback_data="gift_m:ally")],
+        [btn("◀️ مرحله قبل", style=NAV, callback_data="gift_who_back")],
+    ])
+
+
+def _gift_lookup_sync(buyer_tg, raw: str, mode: str):
+    from bio_lab.repository import lab_mention, lab_plain, resolve_user
+
+    buyer, _ = get_or_create_user(buyer_tg)
+    text = (raw or "").strip()
+    if mode == "id":
+        digits = text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")).lstrip("@")
+        if not digits.isdigit():
+            raise GameError("فقط آیدی عددی بفرست (مثلاً 123456789).")
+        target = resolve_user(digits)
+    else:
+        target = resolve_user(text)
+    if target is None:
+        raise GameError("بازیکنی با این مشخصات پیدا نشد. باید حداقل یک‌بار ربات رو استارت زده باشه.")
+    if target.id == buyer.id:
+        raise GameError("نمی‌تونی خرید رو به خودت هدیه بدی.")
+    return {
+        "target_id": target.id,
+        "mention": lab_mention(target),
+        "lab": lab_plain(target),
+    }
+
+
+def _gift_target_sync(buyer_tg, target_id: int):
+    from bio_lab.models import User as U
+    from bio_lab.repository import lab_mention, lab_plain
+
+    buyer, _ = get_or_create_user(buyer_tg)
+    target = U.objects.filter(id=int(target_id)).first()
+    if target is None:
+        raise GameError("گیرنده پیدا نشد.")
+    if target.id == buyer.id:
+        raise GameError("نمی‌تونی خرید رو به خودت هدیه بدی.")
+    return {
+        "target_id": target.id,
+        "mention": lab_mention(target),
+        "lab": lab_plain(target),
+    }
+
+
+def _gift_ally_list_sync(buyer_tg) -> list[dict]:
+    buyer, _ = get_or_create_user(buyer_tg)
+    if not buyer.alliance_id:
+        raise GameError("عضو هیچ اتحادی نیستی — از آیدی عددی یا یوزرنیم استفاده کن.")
+    from game.alliance import member_roster
+
+    rows = []
+    for row in member_roster(buyer.alliance):
+        if row["id"] == buyer.id:
+            continue
+        label = (row.get("lab_name") or row.get("name") or str(row["id"]))[:28]
+        if row.get("is_leader"):
+            label = f"👑 {label}"
+        elif row.get("is_deputy"):
+            label = f"⭐ {label}"
+        rows.append({"id": row["id"], "label": label})
+    if not rows:
+        raise GameError("هم‌اتحادی دیگه‌ای نداری که بشه هدیه داد.")
+    return rows
+
+
+def _gift_confirm_text(pending: dict, target: dict) -> str:
+    label = html.escape(str(pending.get("label") or "خرید"))
+    price = int(pending.get("price") or 0)
+    price_line = f"\n💰 مبلغ: <b>{price:,} تومان</b>" if price > 0 else ""
+    return (
+        f"{get_emoji('gift')} <b>تأیید هدیه</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"گیرنده: <b>{target['mention']}</b>\n"
+        f"آزمایشگاه: <b>{html.escape(target['lab'])}</b>\n"
+        f"آیدی: <code>{target['target_id']}</code>\n\n"
+        f"📦 {label}{price_line}\n\n"
+        "<blockquote>روی اسم گیرنده بزن تا پروفایل تلگرامش باز بشه و مطمئن شو درست انتخاب کردی.</blockquote>\n"
+        "اگه درسته، تأیید و پرداخت رو بزن."
+    )
+
+
+def _gift_confirm_keyboard(target_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [btn("تأیید و پرداخت", emoji_key="btn_confirm", style=CONFIRM,
+             callback_data=f"gift_ok:{target_id}")],
+        [btn("عوض کردن گیرنده", emoji_key="btn_cancel", style=DANGER, callback_data="gift_other")],
+        [btn("◀️ مرحله قبل", style=NAV, callback_data="gift_who_back")],
+    ])
+
+
+def _create_gift_req_sync(tg_user, pending: dict, gift_to_id: int | None):
+    from bio_lab.models import User as U
+
+    user, _ = get_or_create_user(tg_user)
+    gift_to = U.objects.filter(id=int(gift_to_id)).first() if gift_to_id else None
+    if gift_to_id and gift_to is None:
+        raise GameError("گیرنده پیدا نشد.")
+    kind = pending.get("kind")
+    if kind == "sub":
+        return purchase.create_subscription_pending(user, pending["tier"], gift_to=gift_to)
+    if kind == "pack":
+        return purchase.create_pack_pending(user, int(pending["pack_id"]), gift_to=gift_to)
+    if kind == "item":
+        return purchase.create_item_pending(user, int(pending["item_id"]), gift_to=gift_to)
+    if kind == "custom":
+        return purchase.create_pending(
+            user,
+            int(pending.get("coins") or 0),
+            int(pending.get("dna") or 0),
+            int(pending.get("diamonds") or 0),
+            gift_to=gift_to,
+        )
+    raise GameError("نوع خرید نامعتبره.")
+
+
+async def _finish_gift_purchase(query, context, gift_to_id: int | None = None) -> None:
+    pending = get_gift_pending(context)
+    if not pending:
+        await query.answer("سفارش پیدا نشد — دوباره از اول شروع کن.", show_alert=True)
+        return
+    if not (botconfig.get_buy_card()[0] or botconfig.zibal_ready()):
+        await query.answer("سیستم پرداخت موقتاً در دسترس نیست.", show_alert=True)
+        return
+    try:
+        req = await run_db(_create_gift_req_sync, query.from_user, pending, gift_to_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    clear_gift_pending(context)
+    await deliver_payment_screen(
+        query, context, req.id,
+        group_back=pending.get("group_back") or pending.get("cancel_cb"),
+    )
+
+
+async def gift_self_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _finish_gift_purchase(update.callback_query, context, gift_to_id=None)
+
+
+async def gift_who_back_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    pending = get_gift_pending(context)
+    if not pending:
+        await query.answer("سفارش منقضی شده.", show_alert=True)
+        return
+    context.user_data.pop(AWAITING_PLAYER_KEY, None)
+    await show_gift_who_step(query, context, pending)
+
+
+async def gift_other_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    pending = get_gift_pending(context)
+    if not pending:
+        await query.answer("سفارش منقضی شده — دوباره از اول شروع کن.", show_alert=True)
+        return
+    context.user_data.pop(AWAITING_PLAYER_KEY, None)
+    await query.answer()
+    await safe_edit_message_text(
+        query, _gift_method_text(pending), parse_mode="HTML", reply_markup=_gift_method_keyboard(),
+    )
+
+
+async def gift_method_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    pending = get_gift_pending(context)
+    if not pending:
+        await query.answer("سفارش منقضی شده.", show_alert=True)
+        return
+    mode = query.data.split(":")[1]
+    if mode not in ("id", "user", "ally"):
+        await query.answer("درخواست نامعتبر.", show_alert=True)
+        return
+    if mode == "ally":
+        try:
+            rows = await run_db(_gift_ally_list_sync, update.effective_user)
+        except GameError as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+            return
+        kb_rows = [[btn(r["label"], style=PRIMARY, callback_data=f"gift_ally:{r['id']}")]
+                   for r in rows[:40]]
+        kb_rows.append([btn("◀️ روش دیگه", style=NAV, callback_data="gift_other")])
+        await query.answer()
+        await safe_edit_message_text(
+            query,
+            f"{get_emoji('gift')} <b>هم‌اتحادی رو انتخاب کن</b>\n"
+            f"📦 {html.escape(str(pending.get('label') or 'خرید'))}\n\n"
+            "بعد از انتخاب، اسم آزمایشگاه تأیید می‌شه.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(kb_rows),
+        )
+        return
+
+    prompt = (
+        "آیدی عددی تلگرام گیرنده رو بفرست (فقط عدد):"
+        if mode == "id"
+        else "یوزرنیم گیرنده رو بفرست (با یا بدون @):"
+    )
+    context.user_data[AWAITING_PLAYER_KEY] = {"action": "purchase_gift_lookup", "mode": mode}
+    await query.answer()
+    await safe_edit_message_text(
+        query,
+        f"{get_emoji('gift')} <b>هدیه</b>\n━━━━━━━━━━━━━━━━━━━━\n{prompt}\n\n"
+        "<i>بعدش اسم آزمایشگاه رو می‌بینی تا تأیید کنی.</i>",
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data="gift_other")],
+        ]),
+    )
+
+
+async def gift_ally_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    pending = get_gift_pending(context)
+    if not pending:
+        await query.answer("سفارش منقضی شده.", show_alert=True)
+        return
+    target_id = int(query.data.split(":")[1])
+    try:
+        target = await run_db(_gift_target_sync, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    await safe_edit_message_text(
+        query, _gift_confirm_text(pending, target), parse_mode="HTML",
+        reply_markup=_gift_confirm_keyboard(target_id),
+    )
+
+
+async def gift_ok_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    target_id = int(query.data.split(":")[1])
+    try:
+        await run_db(_gift_target_sync, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await _finish_gift_purchase(query, context, gift_to_id=target_id)
+
+
+async def handle_purchase_gift_text(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, awaiting: dict,
+) -> bool:
+    """Called from private.capture_player_text_reply for action=purchase_gift_lookup."""
+    from bot.handlers.private import AWAITING_PLAYER_KEY as _AW
+
+    message = update.effective_message
+    text = (message.text if message else "") or ""
+    pending = get_gift_pending(context)
+    mode = awaiting.get("mode") or "id"
+    if not pending:
+        await message.reply_text("سفارش منقضی شده — دوباره از منوی خرید شروع کن.")
+        return True
+    try:
+        target = await run_db(_gift_lookup_sync, update.effective_user, text, mode)
+    except GameError as exc:
+        context.user_data[_AW] = awaiting
+        await message.reply_text(
+            alert_text(exc, 3500), parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data="gift_other")],
+            ]),
+        )
+        return True
+    await message.reply_text(
+        _gift_confirm_text(pending, target), parse_mode="HTML",
+        reply_markup=_gift_confirm_keyboard(target["target_id"]),
+    )
+    return True
+
+
 def _start_zibal_sync(tg_user, req_id: int):
     user, _ = get_or_create_user(tg_user)
     return purchase.start_zibal(req_id, user_id=user.id)
@@ -577,9 +1166,7 @@ async def buy_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    context.user_data[_AWAIT_RECEIPT_KEY] = owned_id
-    await query.answer()
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    await deliver_payment_ui(query, context, owned_id, text, kb)
 
 
 async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -591,12 +1178,10 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.answer("سفارش نامعتبر.", show_alert=True)
         return
     try:
-        text, kb = await run_db(_open_receipt_screen, req_id)
+        await deliver_payment_screen(query, context, req_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    await query.answer()
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 def _pay_credit_sync(tg_user, req_id: int):
@@ -622,9 +1207,14 @@ async def buy_credit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data.pop(_AWAIT_RECEIPT_KEY, None)
     await query.answer("✅ با اعتبار پرداخت شد", show_alert=True)
     text = purchase.player_approved_html(res, method="credit")
+    back = (
+        back_btn("menu:buy_open", "بازگشت")
+        if _purchase_is_group(update)
+        else back_btn("menu:hub_shop", "بازگشت به فروشگاه")
+    )
     await safe_edit_message_text(
         query, text, parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[back_btn("menu:hub_shop", "بازگشت به فروشگاه")]]),
+        reply_markup=InlineKeyboardMarkup([[back]]),
     )
 
 
@@ -642,26 +1232,40 @@ async def buy_cancel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     packs, custom_ok, deals = await run_db(_store_state_for, update.effective_user)
     has_deals = bool((deals or {}).get("daily") or (deals or {}).get("weekly"))
+    is_group = _purchase_is_group(update)
     if packs or has_deals:
-        text, kb = _store_screen(packs, custom_ok, deals)
+        text, kb = _store_screen(packs, custom_ok, deals, is_group=is_group)
     else:
-        text, kb = _amount_screen(context, is_sub=False)
+        text, kb = _amount_screen(context, is_sub=False, is_group=is_group)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 async def buy_submit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     amounts = _amounts(context)
+    coins, dna, diamonds = amounts["coins"], amounts["dna"], amounts["diamonds"]
     try:
-        req = await run_db(_create_pending_sync, update.effective_user,
-                           amounts["coins"], amounts["dna"], amounts["diamonds"])
+        preview = await run_db(_custom_preview_sync, update.effective_user, coins, dna, diamonds)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
-    await query.answer()
-    text, kb = await run_db(_open_receipt_screen, req.id)
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    bits = []
+    if coins:
+        bits.append(f"{coins:,} طلا")
+    if dna:
+        bits.append(f"{dna:,} دی‌ان‌ای")
+    if diamonds:
+        bits.append(f"{diamonds:,} الماس")
+    await show_gift_who_step(query, context, {
+        "kind": "custom",
+        "coins": coins,
+        "dna": dna,
+        "diamonds": diamonds,
+        "label": " · ".join(bits) or "خرید دلخواه",
+        "price": preview["price"],
+        "cancel_cb": "buy_custom_home",
+        "group_back": "menu:buy_open",
+    })
 
 
 # ── player: receipt photo upload ──────────────────────────────────────────────
@@ -936,44 +1540,9 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer("✅ تأیید شد و اعمال شد.")
-    bits = []
-    if res.get("subscription_tier"):
-        from game.subscription import SUBSCRIPTION_TIERS
-        sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"])
-        name = sub["name"] if sub else res["subscription_tier"]
-        badge = sub["badge"] if sub else f"{get_emoji('star')}"
-        if res.get("gift_to_id"):
-            lab = html.escape(str(res.get("gift_to_lab") or res["gift_to_id"]))
-            bits.append(
-                f"{badge} <b>{html.escape(str(name))} (۳۰ روزه)</b> به‌عنوان هدیه برای "
-                f"<b>{lab}</b> فعال شد! 🎉"
-            )
-        else:
-            bits.append(f"{badge} <b>{name} (۳۰ روزه)</b> فعال شد! 🎉")
-    if res["coins"]:
-        bits.append(f"{res['coins']:,} {get_emoji('coin')}")
-    if res["dna"]:
-        bits.append(f"{res['dna']:,} {get_emoji('dna')}")
-    if res["diamonds"]:
-        bits.append(f"{res['diamonds']:,} {get_emoji('diamond')}")
-    notify_text = f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n{get_emoji('gift')} " + ("\n".join(bits) if res.get("subscription_tier") else ("به حسابت اضافه شد: " + " · ".join(bits)))
+    notify_text = purchase.player_approved_html(res, method="card")
     rows = []
-    if res.get("item"):   # a pack: only THIS pack's warehouse bits (chests / pick tickets)
-        stash = []
-        if res.get("chests"):
-            stash.append("جعبه‌ها")
-        if res.get("picks"):
-            stash.append("بلیت انتخاب هیولا")
-        note = (
-            f"\n\n<i>{' و '.join(stash)} توی «انبار»ت ذخیره شدن — همین الان باز کن یا بعداً از انبار.</i>"
-            if stash else ""
-        )
-        notify_text = (
-            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
-            f"{get_emoji('gift')} <b>{html.escape(res['item'])}</b>\n"
-            + "\n".join(f"• {html.escape(n)}" for n in res["notes"])
-            + note
-        )
+    if res.get("item") and not res.get("gift_to_id"):
         if res.get("chests"):
             rows.append([btn("باز کردن جعبه‌ها", emoji_key="btn_chest_open", style=CONFIRM,
                              callback_data="rc:open:offer")])
@@ -986,18 +1555,14 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 res.get("pick_label") or f"انتخاب هیولای دلخواه ({res['picks']})",
                 emoji_key=rar_key, style=PRIMARY, callback_data="cpick:open",
             )])
-    if rows or res.get("item"):
+    if rows or (res.get("item") and not res.get("gift_to_id")):
         rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home")])
     markup = InlineKeyboardMarkup(rows) if rows else None
     await _notify_user(context, res["user_id"], notify_text, markup)
-    if res.get("gift_to_id") and res.get("subscription_tier"):
+    if res.get("gift_to_id"):
         from bio_lab.repository import lab_plain
         from bio_lab.models import User as _U
-        from game.subscription import SUBSCRIPTION_TIERS as _ST
 
-        sub = _ST.get(res["subscription_tier"]) or {}
-        badge = sub.get("badge") or get_emoji("star")
-        name = sub.get("name") or res["subscription_tier"]
         buyer_id = int(res["user_id"])
 
         def _buyer_lab() -> str:
@@ -1005,11 +1570,35 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             return lab_plain(buyer) if buyer else "یک دوست"
 
         buyer_lab = await run_db(_buyer_lab)
-        gift_text = (
-            f"{get_emoji('gift')} <b>هدیه گرفتی!</b>\n"
-            f"{badge} <b>{html.escape(str(name))} (۳۰ روزه)</b> از طرف "
-            f"<b>{html.escape(buyer_lab)}</b> برات فعال شد."
-        )
+        if res.get("subscription_tier"):
+            from game.subscription import SUBSCRIPTION_TIERS as _ST
+
+            sub = _ST.get(res["subscription_tier"]) or {}
+            badge = sub.get("badge") or get_emoji("star")
+            name = sub.get("name") or res["subscription_tier"]
+            gift_body = (
+                f"{badge} <b>{html.escape(str(name))} (۳۰ روزه)</b> از طرف "
+                f"<b>{html.escape(buyer_lab)}</b> برات فعال شد."
+            )
+        elif res.get("item"):
+            gift_body = (
+                f"<b>{html.escape(str(res['item']))}</b> از طرف "
+                f"<b>{html.escape(buyer_lab)}</b> برات اومد.\n"
+                + "\n".join(f"• {html.escape(str(n))}" for n in (res.get("notes") or [])[:6])
+            )
+        else:
+            bits = []
+            if res.get("coins"):
+                bits.append(f"{res['coins']:,} {get_emoji('coin')}")
+            if res.get("dna"):
+                bits.append(f"{res['dna']:,} {get_emoji('dna')}")
+            if res.get("diamonds"):
+                bits.append(f"{res['diamonds']:,} {get_emoji('diamond')}")
+            gift_body = (
+                f"از طرف <b>{html.escape(buyer_lab)}</b>: "
+                + (" · ".join(bits) if bits else "هدیه خرید")
+            )
+        gift_text = f"{get_emoji('gift')} <b>هدیه گرفتی!</b>\n{gift_body}"
         await _notify_user(context, int(res["gift_to_id"]), gift_text, None)
     if query.message is not None and query.message.caption is not None:
         await query.edit_message_caption(
@@ -1246,6 +1835,12 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(buy_custom_callback, pattern=r"^buy_custom:(coins|dna|diamonds)$"))
     application.add_handler(CallbackQueryHandler(buy_reset_callback, pattern=r"^buy_reset$"))
     application.add_handler(CallbackQueryHandler(buy_submit_callback, pattern=r"^buy_submit$"))
+    application.add_handler(CallbackQueryHandler(gift_self_callback, pattern=r"^gift_self$"))
+    application.add_handler(CallbackQueryHandler(gift_other_callback, pattern=r"^gift_other$"))
+    application.add_handler(CallbackQueryHandler(gift_who_back_callback, pattern=r"^gift_who_back$"))
+    application.add_handler(CallbackQueryHandler(gift_method_callback, pattern=r"^gift_m:(id|user|ally)$"))
+    application.add_handler(CallbackQueryHandler(gift_ally_callback, pattern=r"^gift_ally:\d+$"))
+    application.add_handler(CallbackQueryHandler(gift_ok_callback, pattern=r"^gift_ok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_card_callback, pattern=r"^buy_card:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_credit_callback, pattern=r"^buy_credit:\d+$"))

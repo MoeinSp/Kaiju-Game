@@ -329,7 +329,10 @@ def attack(request, user, data):
         user.save(update_fields=["energy", "energy_updated_at"])
 
         result = hunt.resolve_hunt(user, creature, card["tier"], card["seed"], bench=card.get("b"))
-        record_action(user, "hunt")  # ← advances the nonce: this card is spent
+        from game.daily import record_play_action
+
+        _, early = record_play_action(user, "hunt")  # ← advances the nonce: this card is spent
+        result["early_play_diamonds"] = early
         completed = check_missions(user, "hunt")
     # resolve_hunt() fought with this very object (research attached, XP added): one gear
     # query gives the card of the fighter as it is now
@@ -347,6 +350,7 @@ def attack(request, user, data):
         "missions": missions_out(completed),
         "me": creature_dict(creature, gear),
         "scout_cost": hunt.scout_cost(creature, power=creature_power(creature, gear)),
+        "early_play_diamonds": int(result.get("early_play_diamonds") or 0),
     }
 
 
@@ -431,7 +435,9 @@ def auto_run(request, user, data):
         user.save(update_fields=["energy", "energy_updated_at"])
 
         res = hunt.resolve_auto_hunt(user, creature, hunts)
-        record_action_bulk(user, "hunt", hunts)  # counts toward missions; also spends any open card
+        from game.daily import record_play_bulk
+
+        _, early = record_play_bulk(user, "hunt", hunts)  # counts toward missions; spends open card
         completed = check_missions(user, "hunt")
     return {
         "hunts": res["hunts"], "wins": res["wins"], "losses": res["losses"],
@@ -443,6 +449,7 @@ def auto_run(request, user, data):
         "bonus_coins": res["bonus_coins"], "bonus_dna": res["bonus_dna"],
         "energy_left": user.energy, "max_energy": max_en,
         "missions": missions_out(completed),
+        "early_play_diamonds": early,
         # the prompt for the next batch, so «شکار خودکار مجدد» needs no second request
         "panel": _auto_state(user),
     }

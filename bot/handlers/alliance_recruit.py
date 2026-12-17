@@ -14,7 +14,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 from bio_lab.models import AllianceInvite
 from bio_lab.repository import get_or_create_user
 from bot.buttons import CONFIRM, DANGER, NAV, PRIMARY, back_btn, btn
-from bot.utils import alert_text, run_db, safe_edit_message_text
+from bot.utils import RichHtml, alert_text, html_table, rich_page, run_db, safe_edit_message_text
 from game import alliance_recruit as R
 from game.creature import GameError
 from game.emoji import get_emoji
@@ -63,34 +63,68 @@ def _browse_sync(tg_user, st: dict) -> dict:
     return data
 
 
-def _card_lines(i: int, c: dict) -> list[str]:
-    tags = (" 🆕" if c["is_new"] else "") + (" 📣" if c["recruiting"] else "")
-    mode = "🔓 ورود فوری" if c["auto_accept"] else "📝 با تأیید رهبر"
+def _browse_join_cell(c: dict) -> str:
+    if c["auto_accept"]:
+        mode = "🔓 فوری"
+    else:
+        mode = "📝 تأیید"
     if c["min_power"]:
-        mode += f" · حداقل قدرت <code>{c['min_power']:,}</code>"
-    out = [f"<b>{i}. {_e(c['name'])}</b>{tags}",
-           f"👥 <code>{c['members']}/{c['capacity']}</code> · 🟢 <code>{c['active']}</code> فعال · 💪 میانگین <code>{c['avg_power']:,}</code>",
-           mode]
-    if c["note"]:
-        out.append(f"<i>«{_e(c['note'])}»</i>")
-    return out
+        mode += f"<br>حداقل {c['min_power']:,}"
+    return mode
 
 
-def browse_render(data: dict, st: dict) -> tuple[str, InlineKeyboardMarkup]:
+def _browse_name_cell(c: dict) -> str:
+    tags = (" 🆕" if c["is_new"] else "") + (" 📣" if c["recruiting"] else "")
+    cell = f"<b>{_e(c['name'])}</b>{tags}"
+    note = (c.get("note") or "").strip()
+    if note:
+        short = note if len(note) <= 40 else note[:37] + "…"
+        cell += f"<br><i>«{_e(short)}»</i>"
+    return cell
+
+
+def browse_render(data: dict, st: dict) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
     tab_fa = dict(TABS)[st["t"]]
-    lines = [f"🤝 <b>پیدا کردن اتحاد</b> · {tab_fa}", _DIV,
-             f"<i>قدرت تو: {data['my_power']:,} · ورود: {JOIN_FA[st['j']]} · اندازه: {SIZE_FA[st['z']]}"
-             f"{' · فقط قابل‌ورود' if st['r'] else ''}{' · فقط دنبال عضو' if st['c'] else ''}</i>", ""]
+    filters = (
+        f"قدرت تو: <b>{data['my_power']:,}</b> · ورود: {JOIN_FA[st['j']]} · اندازه: {SIZE_FA[st['z']]}"
+        f"{' · فقط قابل‌ورود' if st['r'] else ''}{' · فقط دنبال عضو' if st['c'] else ''}"
+    )
+    caption = f"🤝 <b>پیدا کردن اتحاد</b> · {tab_fa}<br/>{filters}"
     if st["t"] == "suggested":
-        lines.append("<i>اتحادهای زنده‌ای که جا دارن و به سطح تو می‌خورن — ترتیبش هر روز عوض می‌شه.</i>\n")
+        caption += "<br/><i>اتحادهای زنده‌ای که جا دارن و به سطح تو می‌خورن — ترتیبش هر روز عوض می‌شه.</i>"
+
     rows = []
+    table_rows: list[list[str]] = []
     if not data["cards"]:
-        lines.append("هیچ اتحادی با این فیلترها پیدا نشد. فیلترها رو عوض کن یا با اسم جستجو کن.")
-    base = data["page"] * data["page_size"]
-    for i, c in enumerate(data["cards"], start=base + 1):
-        lines += _card_lines(i, c) + [""]
-        rows.append([btn(f"{i}. پیوستن به {c['name'][:24]}", emoji_key="btn_ally_join", style=PRIMARY,
-                         callback_data=f"ally_browse_join:{c['id']}")])
+        body = rich_page(
+            caption,
+            "<p>هیچ اتحادی با این فیلترها پیدا نشد. فیلترها رو عوض کن یا با اسم جستجو کن.</p>",
+        )
+    else:
+        base = data["page"] * data["page_size"]
+        for i, c in enumerate(data["cards"], start=base + 1):
+            table_rows.append([
+                str(i),
+                _browse_name_cell(c),
+                f"{c['members']}/{c['capacity']}",
+                str(c["active"]),
+                f"{c['avg_power']:,}",
+                _browse_join_cell(c),
+            ])
+            rows.append([btn(
+                f"{i}. پیوستن به {c['name'][:24]}",
+                emoji_key="btn_ally_join", style=PRIMARY,
+                callback_data=f"ally_browse_join:{c['id']}",
+            )])
+        body = rich_page(
+            caption,
+            html_table(
+                ["#", "اتحاد", "اعضا", "فعال", "قدرت", "ورود"],
+                table_rows,
+                compact=False,
+            ),
+        )
+
     rows.append([btn(fa + (" ✔" if st["t"] == k else ""), emoji_key="btn_ally_tab", style=PRIMARY if st["t"] == k else NAV,
                      callback_data=f"ab:t:{k}") for k, fa in TABS])
     rows.append([btn(f"ورود: {JOIN_FA[st['j']]}", emoji_key="btn_filter", style=NAV, callback_data="ab:j"),
@@ -109,7 +143,7 @@ def browse_render(data: dict, st: dict) -> tuple[str, InlineKeyboardMarkup]:
     rows.append([btn("جستجو با اسم", emoji_key="btn_search", style=NAV, callback_data="ally_search"),
                  btn(f"نامه‌ها{unread}", emoji_key="btn_inbox", style=NAV, callback_data="inbox")])
     rows.append([back_btn("menu:alliance_info", "بازگشت")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    return body, InlineKeyboardMarkup(rows)
 
 
 async def browse_open(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

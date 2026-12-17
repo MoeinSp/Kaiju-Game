@@ -4,15 +4,56 @@ import html
 from bio_lab.models import Creature, Group, GroupMembership, User
 
 
+def normalize_username(raw) -> str | None:
+    """Telegram @handle without ``@``; empty / missing → None (clears a stale DB value)."""
+    if raw is None:
+        return None
+    s = str(raw).strip().lstrip("@")
+    return s or None
+
+
+def normalize_first_name(raw) -> str | None:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    return s or None
+
+
+def sync_user_profile(user: User, *, username=None, first_name=None) -> User:
+    """Write Telegram profile fields onto ``user`` when they differ (in-place + save).
+
+    Call this whenever we see a live Telegram identity (bot update or Mini App
+    initData). Numeric Telegram ids never change; usernames and first names do —
+    without this, gift / اتک /admin lookup by @handle keep hitting the old name.
+    """
+    new_u = normalize_username(username)
+    new_f = normalize_first_name(first_name)
+    fields: list[str] = []
+    # Store whatever Telegram sent (including clearing a removed @handle → None).
+    if user.username != new_u:
+        user.username = new_u
+        fields.append("username")
+    if user.first_name != new_f:
+        user.first_name = new_f
+        fields.append("first_name")
+    if fields:
+        user.save(update_fields=fields)
+    return user
+
+
 def get_or_create_user(tg_user) -> tuple[User, bool]:
+    username = normalize_username(getattr(tg_user, "username", None))
+    first_name = normalize_first_name(getattr(tg_user, "first_name", None))
     user, created = User.objects.get_or_create(
-        id=tg_user.id, defaults={"username": tg_user.username, "first_name": tg_user.first_name,
-                                 "newbie_eligible": True}   # «تقویم تازه‌وارد» for every new player (game/newbie.py)
+        id=tg_user.id,
+        defaults={
+            "username": username,
+            "first_name": first_name,
+            "newbie_eligible": True,  # «تقویم تازه‌وارد» for every new player (game/newbie.py)
+        },
     )
-    if not created and (user.username != tg_user.username or user.first_name != tg_user.first_name):
-        user.username = tg_user.username
-        user.first_name = tg_user.first_name
-        user.save(update_fields=["username", "first_name"])
+    if not created:
+        sync_user_profile(user, username=username, first_name=first_name)
     return user, created
 
 
@@ -181,10 +222,11 @@ def resolve_user(identifier: str) -> User | None:
         return None
     if identifier.isdigit():
         return User.objects.filter(id=int(identifier)).first()
+    handle = normalize_username(identifier) or identifier
     # usernames aren't unique and can be stale → the most recently active match wins,
     # in a stable order (an unordered .first() could pick a different row each time)
     return (
-        User.objects.filter(username__iexact=identifier).order_by("-energy_updated_at", "id").first()
+        User.objects.filter(username__iexact=handle).order_by("-energy_updated_at", "id").first()
         or User.objects.filter(lab_name__iexact=identifier).order_by("id").first()
     )
 

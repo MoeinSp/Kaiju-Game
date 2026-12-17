@@ -139,6 +139,11 @@ def prize_line(key: str, amount: int) -> str:
         return f"{get_emoji('star_shard')} خرده‌ی ستاره: <code>+{amount}</code>"
     if key == "ticket":
         return f"🎟 بلیط باکس رایگان: <code>+{amount}</code>"
+    if key == "speedup":
+        # single reveal: amount = minutes; batch totals: amount = card count
+        if amount in constants.SPEEDUP_MINUTES:
+            return f"⏱ کارت سرعت: <code>+{constants.speedup_plain_label(amount)}</code>"
+        return f"⏱ کارت سرعت: <code>+{amount}</code>"
     size = _ALCHEMY_PRIZE.get(key)
     if size is not None:
         from game.alchemy import TICKET_LABEL
@@ -155,6 +160,8 @@ def roll_short(r: dict) -> str:
             from game.alchemy import TICKET_LABEL
 
             return f"{amount}× {TICKET_LABEL[_ALCHEMY_PRIZE[key]]}"
+        if key == "speedup":
+            return f"کارت سرعت {constants.speedup_plain_label(amount)}"
         return {
             "coins": f"{amount:,} طلا", "dna": f"{amount:,} دی‌ان‌ای",
             "dust": f"{amount:,} خاکه", "shards": f"{amount} خرده‌ی ستاره",
@@ -167,7 +174,10 @@ def roll_short(r: dict) -> str:
 
 
 def prize_block(prizes: dict) -> list[str]:
-    keys = ("coins", "dna", "dust", "shards", "ticket", "alchemy_t2", "alchemy_t4", "alchemy_t6")
+    keys = (
+        "coins", "dna", "dust", "shards", "ticket", "speedup",
+        "alchemy_t2", "alchemy_t4", "alchemy_t6",
+    )
     lines = [prize_line(k, prizes.get(k, 0)) for k in keys if prizes.get(k)]
     return ([f"{get_emoji('gift')} <b>جایزه‌ها</b>"] + lines) if lines else []
 

@@ -511,7 +511,10 @@ def _attack_tx(user, pending: dict):
     _fresh_research(user, target)
     result = A.attack(user, opponent)
     user.refresh_from_db()
-    record_action(user, "arena_attack")
+    from game.daily import record_play_action
+
+    _, early = record_play_action(user, "arena_attack")
+    result["early_play_diamonds"] = early
     missions = check_missions(user, "arena_attack")
     _queue_defense_report(result)
     return result, missions
@@ -564,6 +567,7 @@ def _result(result: dict, missions) -> dict:
         "me": _side(result.get("sa"), result.get("attacker_creature_name", "موجود شما"), won),
         "foe": _side(result.get("sb"), result.get("defender_creature_name") or "موجود حریف", not won),
         "detail": _txt(result.get("detail_log", "")),
+        "early_play_diamonds": int(result.get("early_play_diamonds") or 0),
     }
 
 
@@ -705,7 +709,10 @@ def _revenge_tx(user, log_id: int):
         "loot_pool": target.coins,
     }
     result = A.attack(user, opponent, revenge=True)
-    record_action(user, "arena_attack")
+    from game.daily import record_play_action
+
+    _, early = record_play_action(user, "arena_attack")
+    result["early_play_diamonds"] = early
     missions = check_missions(user, "arena_attack")
     _queue_defense_report(result)
     return result, missions

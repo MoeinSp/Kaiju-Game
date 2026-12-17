@@ -50,11 +50,22 @@ def price_for(coins: int, dna: int, diamonds: int, *, apply_sale: bool = True) -
     return globalsale.apply(raw) if apply_sale else raw
 
 
-def create_pending(user: User, coins: int, dna: int, diamonds: int) -> PurchaseRequest:
+def _validate_gift_to(buyer: User, gift_to: User | None) -> User | None:
+    if gift_to is None:
+        return None
+    if gift_to.id == buyer.id:
+        raise GameError("نمی‌تونی خرید رو به خودت هدیه بدی — «برای خودم» رو بزن.")
+    return gift_to
+
+
+def create_pending(
+    user: User, coins: int, dna: int, diamonds: int, gift_to: User | None = None,
+) -> PurchaseRequest:
     """Create an awaiting-receipt request for the chosen amounts. Raises if the player
     is receipt-blocked, picked nothing, or picked a resource that isn't for sale."""
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    gift_to = _validate_gift_to(user, gift_to)
     prices = botconfig.get_buy_prices()
     coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
     for res, amount in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
@@ -75,7 +86,8 @@ def create_pending(user: User, coins: int, dna: int, diamonds: int) -> PurchaseR
     # keep only one live draft per user — drop any older unfinished ones
     PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
-        user=user, coins=coins, dna=dna, diamonds=diamonds, price_toman=price, status="awaiting_receipt"
+        user=user, coins=coins, dna=dna, diamonds=diamonds, price_toman=price,
+        gift_to=gift_to, status="awaiting_receipt",
     )
 
 
@@ -91,8 +103,7 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
     cfg = SUBSCRIPTION_TIERS.get(tier)
     if not cfg:
         raise GameError("سطح اشتراک نامعتبر است.")
-    if gift_to is not None and gift_to.id == user.id:
-        raise GameError("نمی‌تونی اشتراک رو به خودت هدیه بدی — همون دکمه‌ی خرید معمولی رو بزن.")
+    gift_to = _validate_gift_to(user, gift_to)
     from game.subscription import effective_price
 
     price, _list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
@@ -255,13 +266,14 @@ def delete_pack(pack_id: int) -> bool:
     return deleted > 0
 
 
-def create_pack_pending(user: User, pack_id: int) -> PurchaseRequest:
+def create_pack_pending(user: User, pack_id: int, gift_to: User | None = None) -> PurchaseRequest:
     """Create an awaiting-receipt request for a fixed-price pack. Raises if the player
     is receipt-blocked or the pack is gone/inactive."""
     from bio_lab.models import PurchasePack
 
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    gift_to = _validate_gift_to(user, gift_to)
     from game import globalsale
 
     p = PurchasePack.objects.filter(id=pack_id, active=True).first()
@@ -271,11 +283,12 @@ def create_pack_pending(user: User, pack_id: int) -> PurchaseRequest:
     PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user, coins=p.coins, dna=p.dna, diamonds=p.diamonds,
-        price_toman=globalsale.apply(p.price_toman, sale), status="awaiting_receipt",
+        price_toman=globalsale.apply(p.price_toman, sale), gift_to=gift_to,
+        status="awaiting_receipt",
     )
 
 
-def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
+def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -> PurchaseRequest:
     """An awaiting-receipt request for a real-money shop item («پیشنهاد ویژه» / بسته‌ی ویژه).
     Its contents are snapshotted now; the per-player limit counts orders under review too."""
     import json
@@ -284,6 +297,7 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
 
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    gift_to = _validate_gift_to(user, gift_to)
     from game import globalsale
 
     item = ShopItem.objects.filter(id=item_id, is_active=True).first()
@@ -300,6 +314,10 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
         .first()
     )
     if existing is not None:
+        want_id = gift_to.id if gift_to else None
+        if existing.gift_to_id != want_id:
+            existing.gift_to = gift_to
+            existing.save(update_fields=["gift_to"])
         return existing
 
     if cadence:
@@ -327,7 +345,7 @@ def create_item_pending(user: User, item_id: int) -> PurchaseRequest:
         snapshot["period_key"] = paid_offers.period_key(cadence)
     return PurchaseRequest.objects.create(
         user=user, price_toman=globalsale.apply(item.price_toman, sale), status="awaiting_receipt",
-        shop_item=item, item_json=json.dumps(snapshot, ensure_ascii=False),
+        shop_item=item, item_json=json.dumps(snapshot, ensure_ascii=False), gift_to=gift_to,
     )
 
 
@@ -497,6 +515,8 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
 
     from game.emoji import get_emoji
 
+    gift_lab = _html.escape(str(res.get("gift_to_lab") or res.get("gift_to_id") or ""))
+    is_gift = bool(res.get("gift_to_id"))
     bits = []
     if res.get("subscription_tier"):
         from game.subscription import SUBSCRIPTION_TIERS
@@ -504,11 +524,10 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
         sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"])
         name = sub["name"] if sub else res["subscription_tier"]
         badge = sub["badge"] if sub else get_emoji("star")
-        if res.get("gift_to_id"):
-            lab = _html.escape(str(res.get("gift_to_lab") or res["gift_to_id"]))
+        if is_gift:
             bits.append(
                 f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> به‌عنوان هدیه برای "
-                f"<b>{lab}</b> فعال شد! 🎉"
+                f"<b>{gift_lab}</b> فعال شد! 🎉"
             )
         else:
             bits.append(f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
@@ -527,19 +546,33 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
             stash.append("بلیت انتخاب هیولا")
         note = (
             f"\n\n<i>{' و '.join(stash)} توی «انبار»ت ذخیره شدن — همین الان باز کن یا بعداً از انبار.</i>"
-            if stash else ""
+            if stash and not is_gift else ""
         )
         notes = res.get("notes") or []
-        body = (
-            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
-            f"{get_emoji('gift')} <b>{_html.escape(str(res['item']))}</b>\n"
-            + "\n".join(f"• {_html.escape(str(n))}" for n in notes)
-            + note
-        )
+        if is_gift:
+            body = (
+                f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+                f"{get_emoji('gift')} <b>{_html.escape(str(res['item']))}</b> "
+                f"به‌عنوان هدیه برای <b>{gift_lab}</b> ارسال شد!\n"
+                + "\n".join(f"• {_html.escape(str(n))}" for n in notes)
+            )
+        else:
+            body = (
+                f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+                f"{get_emoji('gift')} <b>{_html.escape(str(res['item']))}</b>\n"
+                + "\n".join(f"• {_html.escape(str(n))}" for n in notes)
+                + note
+            )
     elif res.get("subscription_tier"):
         body = (
             f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
             f"{get_emoji('gift')} " + "\n".join(bits)
+        )
+    elif is_gift:
+        body = (
+            f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
+            f"{get_emoji('gift')} برای <b>{gift_lab}</b> ارسال شد: "
+            + (" · ".join(bits) if bits else "—")
         )
     else:
         body = (
@@ -645,20 +678,35 @@ def announce_purchase_approved(
         log.exception("purchase approved buy-channel notify failed")
 
     # Gift recipient: separate DM (best-effort now + durable outbox as mail-style dm).
-    if gift_to_id and res.get("subscription_tier"):
+    if gift_to_id:
         import html as _html
         from bio_lab.repository import lab_plain
         from game.emoji import get_emoji
-        from game.subscription import SUBSCRIPTION_TIERS
 
-        sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"]) or {}
-        badge = sub.get("badge") or get_emoji("star")
-        name = sub.get("name") or res["subscription_tier"]
         buyer_lab = lab_plain(User.objects.filter(id=user_id).first()) if user_id else "یک دوست"
         gift_title = "هدیه گرفتی!"
-        gift_body = (
-            f"{badge} {name} (۳۰ روزه) از طرف {buyer_lab} برات فعال شد."
-        )
+        if res.get("subscription_tier"):
+            from game.subscription import SUBSCRIPTION_TIERS
+
+            sub = SUBSCRIPTION_TIERS.get(res["subscription_tier"]) or {}
+            badge = sub.get("badge") or get_emoji("star")
+            name = sub.get("name") or res["subscription_tier"]
+            gift_body = f"{badge} {name} (۳۰ روزه) از طرف {buyer_lab} برات فعال شد."
+        elif res.get("item"):
+            gift_body = f"«{res['item']}» از طرف {buyer_lab} برات اومد."
+            for n in (res.get("notes") or [])[:6]:
+                gift_body += f"\n• {n}"
+        else:
+            bits = []
+            if res.get("coins"):
+                bits.append(f"{int(res['coins']):,} طلا")
+            if res.get("dna"):
+                bits.append(f"{int(res['dna']):,} دی‌ان‌ای")
+            if res.get("diamonds"):
+                bits.append(f"{int(res['diamonds']):,} الماس")
+            gift_body = (
+                f"از طرف {buyer_lab}: " + (" · ".join(bits) if bits else "هدیه خرید")
+            )
         try:
             tg_notify.send_html(
                 gift_to_id,
@@ -1012,14 +1060,14 @@ def approve(req_id: int) -> dict:
     user = User.objects.select_for_update().get(id=req.user_id)
     gift_to = None
     gift_to_id = getattr(req, "gift_to_id", None)
+    if gift_to_id:
+        gift_to = User.objects.select_for_update().get(id=gift_to_id)
+    # Buyer pays; contents / resources / VIP go to the giftee when set.
+    beneficiary = gift_to or user
     if req.subscription_tier:
         from game.subscription import activate_subscription
 
-        if gift_to_id:
-            gift_to = User.objects.select_for_update().get(id=gift_to_id)
-            activate_subscription(gift_to, req.subscription_tier, days=30)
-        else:
-            activate_subscription(user, req.subscription_tier, days=30)
+        activate_subscription(beneficiary, req.subscription_tier, days=30)
     notes, chests, picks = [], False, 0
     snap = item_snapshot(req)
     if snap:
@@ -1027,7 +1075,7 @@ def approve(req_id: int) -> dict:
         from game import itemshop
 
         contents = snap["contents"] or []
-        notes = itemshop.grant_contents(user, contents, ref=snap.get("id"))
+        notes = itemshop.grant_contents(beneficiary, contents, ref=snap.get("id"))
         # only THIS pack — never bleed prior warehouse tickets into the confirm buttons
         chests = any(c.get("type") == "chest" for c in contents)
         picks = sum(
@@ -1036,6 +1084,7 @@ def approve(req_id: int) -> dict:
             if c.get("type") == "creature_pick"
         )
         if req.shop_item_id:
+            # Purchase limit / deal cadence stays on the buyer (who paid).
             row, _ = ShopItemPurchase.objects.select_for_update().get_or_create(user=user, item_id=req.shop_item_id)
             row.count += 1
             row.save(update_fields=["count"])
@@ -1046,16 +1095,16 @@ def approve(req_id: int) -> dict:
                 paid_offers.record_purchase(
                     user, item, period_key_override=(snap or {}).get("period_key"),
                 )
-    user.coins += req.coins
-    user.dna_fragments += req.dna
-    user.diamonds += req.diamonds
-    user.save(update_fields=["coins", "dna_fragments", "diamonds"])
+    beneficiary.coins += req.coins
+    beneficiary.dna_fragments += req.dna
+    beneficiary.diamonds += req.diamonds
+    beneficiary.save(update_fields=["coins", "dna_fragments", "diamonds"])
     req.status = "approved"
     req.reviewed_at = timezone.now()
     req.save(update_fields=["status", "reviewed_at"])
     from game.ledger import record_gain
 
-    record_gain(user, "purchase", coins=req.coins, dna=req.dna, diamonds=req.diamonds)
+    record_gain(beneficiary, "purchase", coins=req.coins, dna=req.dna, diamonds=req.diamonds)
     try:
         from game import referral
 
@@ -1066,7 +1115,7 @@ def approve(req_id: int) -> dict:
 
         logging.getLogger(__name__).exception("referral commission failed for request %s", req.id)
     pick_label, pick_rarity = None, None
-    if picks and snap:
+    if picks and snap and gift_to is None:
         from game import creature_pick as _cpick
 
         pick_label = _cpick.pick_button_text(user, count=picks)
@@ -1090,8 +1139,10 @@ def approve(req_id: int) -> dict:
         "price": req.price_toman,
         "channel_chat_id": req.channel_chat_id,
         "channel_message_id": req.channel_message_id,
-        "item": snap["title"] if snap else None, "notes": notes, "chests": chests,
-        "picks": picks,
+        "item": snap["title"] if snap else None, "notes": notes,
+        # Warehouse open buttons only for self-buy — giftee gets a separate DM.
+        "chests": chests if gift_to is None else False,
+        "picks": picks if gift_to is None else 0,
         "pick_label": pick_label,
         "pick_rarity": pick_rarity,
         "summary": request_summary(req),

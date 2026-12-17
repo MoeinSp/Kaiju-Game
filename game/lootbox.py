@@ -75,6 +75,11 @@ def _side_prize(cfg: dict, tier: str) -> dict:
         amount = random.randint(*cfg.get("dust", (2, 6)))
     elif key == "shards":
         amount = random.randint(*cfg.get("shards", (1, 1)))
+    elif key == "speedup":
+        choices = cfg.get("speedup_choices", ((5, 55), (15, 35), (30, 10)))
+        amount = random.choices(
+            [m for m, _w in choices], weights=[w for _m, w in choices], k=1
+        )[0]
     elif key in _ALCHEMY_PRIZE_KEYS:
         amount = random.randint(1, 3)
     else:  # ticket (biocrate)
@@ -86,10 +91,17 @@ def prize_totals(rolls: list[dict]) -> dict:
     out = {
         "coins": 0, "dna": 0, "dust": 0, "shards": 0, "ticket": 0,
         "alchemy_t2": 0, "alchemy_t4": 0, "alchemy_t6": 0,
+        # speedup: number of cards (minutes live on each roll's amount for the reveal)
+        "speedup": 0,
     }
     for r in rolls:
-        if r.get("kind") == "prize":
-            out[r["prize"]] = out.get(r["prize"], 0) + int(r["amount"])
+        if r.get("kind") != "prize":
+            continue
+        key = r["prize"]
+        if key == "speedup":
+            out["speedup"] += 1
+        else:
+            out[key] = out.get(key, 0) + int(r["amount"])
     return out
 
 
@@ -117,6 +129,14 @@ def _grant_side_prizes(user: User, rolls: list[dict]) -> dict:
         n = int(tot.get(prize_key, 0) or 0)
         if n:
             alchemy_mod.grant_tickets(user, size, n)
+    # Each speedup roll stores minutes in `amount`; grant one card per roll.
+    from game.buildings import grant_speedup_card
+
+    for r in rolls:
+        if r.get("kind") == "prize" and r.get("prize") == "speedup":
+            mins = int(r.get("amount") or 0)
+            if mins > 0:
+                grant_speedup_card(user, mins, count=1)
     return tot
 
 

@@ -147,21 +147,59 @@ def _mark_active_day(user_id: int) -> None:
         _ACTIVE_SEEN.add(user_id)   # no row yet (a brand-new player) → try again on the next update
 
 
-def _is_banned_sync(user_id: int) -> bool:
+def _is_banned_sync(user_id: int, username=None, first_name=None) -> bool:
     now = time.monotonic()
     cached = _BAN_CACHE.get(user_id)
     if cached is not None and now < cached[1]:
+        # Still refresh the Telegram handle when we already have a DB hop skipped —
+        # a cheap UPDATE IF CHANGED so @username stays current even on cache hits.
+        # (Done only every ~60s via a side cache key below would miss renames; instead
+        # profile sync runs on the miss path + in get_or_create_user handlers.)
         return cached[0]
     try:
         _mark_active_day(user_id)
     except Exception:  # noqa: BLE001 — day counting must never block an update
         pass
-    banned = User.objects.filter(id=user_id, is_banned=True).exists()
+    # Keep @username / first_name current whenever we already pay for a DB round-trip.
+    try:
+        from bio_lab.repository import sync_user_profile
+
+        row = User.objects.filter(id=user_id).first()
+        if row is not None:
+            sync_user_profile(row, username=username, first_name=first_name)
+            banned = bool(row.is_banned)
+        else:
+            banned = False
+    except Exception:  # noqa: BLE001 — profile sync must never block the ban gate
+        banned = User.objects.filter(id=user_id, is_banned=True).exists()
     if len(_BAN_CACHE) >= 20_000:   # bounded: drop the oldest quarter (a miss just re-checks)
         for key in list(_BAN_CACHE)[:5_000]:
             _BAN_CACHE.pop(key, None)
     _BAN_CACHE[user_id] = (banned, now + 60.0)
     return banned
+
+
+# Throttle profile sync on ban-cache hits so a rename still lands within ~2 minutes
+# without a DB write on every button tap.
+_PROFILE_SYNC_AT: dict[int, float] = {}
+_PROFILE_SYNC_EVERY = 120.0  # seconds
+
+
+def _maybe_sync_profile_sync(user_id: int, username=None, first_name=None) -> None:
+    now = time.monotonic()
+    last = _PROFILE_SYNC_AT.get(user_id, 0.0)
+    if now - last < _PROFILE_SYNC_EVERY:
+        return
+    _PROFILE_SYNC_AT[user_id] = now
+    if len(_PROFILE_SYNC_AT) > 20_000:
+        for key in list(_PROFILE_SYNC_AT)[:5_000]:
+            _PROFILE_SYNC_AT.pop(key, None)
+    row = User.objects.filter(id=user_id).first()
+    if row is None:
+        return
+    from bio_lab.repository import sync_user_profile
+
+    sync_user_profile(row, username=username, first_name=first_name)
 
 
 async def enforce_ban(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -179,8 +217,19 @@ async def enforce_ban(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     cached = _BAN_CACHE.get(user.id)
     if cached is not None and time.monotonic() < cached[1]:
         banned = cached[0]
+        # Periodic profile refresh even on a warm ban cache (username renames).
+        try:
+            await run_db(
+                _maybe_sync_profile_sync, user.id,
+                getattr(user, "username", None), getattr(user, "first_name", None),
+            )
+        except Exception:  # noqa: BLE001
+            pass
     else:
-        banned = await run_db(_is_banned_sync, user.id)
+        banned = await run_db(
+            _is_banned_sync, user.id,
+            getattr(user, "username", None), getattr(user, "first_name", None),
+        )
     if banned:
         if update.callback_query is not None:
             try:

@@ -656,27 +656,59 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await item_do_buy_callback(update, context)
 
 
-def _item_pay_sync(tg_user, item_id):
-    from game import purchase
+def _item_who_preview_sync(tg_user, item_id: int) -> dict:
+    """Validate a toman shop item and return label/price for the who-step."""
+    from django.utils import timezone
+
+    from bio_lab.models import PurchaseRequest, ShopItem, ShopItemPurchase
+    from game import globalsale, paid_offers
 
     user, _ = get_or_create_user(tg_user)
-    return purchase.create_item_pending(user, item_id)
+    if user.receipt_blocked:
+        raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    item = ShopItem.objects.filter(id=item_id, is_active=True).first()
+    if item is None or not item.price_toman:
+        raise GameError("این بسته دیگه در دسترس نیست.")
+    cadence = (getattr(item, "offer_cadence", "") or "").strip()
+    if cadence:
+        paid_offers.cleanup_stale_awaiting(user)
+        paid_offers.assert_buyable(user, item)
+    elif item.is_offer and item.offer_ends_at and item.offer_ends_at <= timezone.now():
+        raise GameError("زمان این پیشنهاد ویژه تموم شده.")
+    if item.max_per_user:
+        bought = ShopItemPurchase.objects.filter(user=user, item=item).values_list("count", flat=True).first() or 0
+        waiting = PurchaseRequest.objects.filter(user=user, shop_item=item, status="pending").count()
+        if bought + waiting >= item.max_per_user:
+            raise GameError(
+                f"این بسته رو هر نفر حداکثر {item.max_per_user} بار می‌تونه بخره و تو سقفت رو زدی"
+                + (" (یکی هم در انتظار تأییده)." if waiting else ".")
+            )
+    sale = globalsale.active_sync()
+    return {
+        "title": f"{item.emoji} {item.title}".strip(),
+        "price": globalsale.apply(item.price_toman, sale),
+    }
 
 
 async def item_pay_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A real-money pack: open the order and show the payment buttons (gateway URL ready)."""
-    from bot.handlers.purchase import _AWAIT_RECEIPT_KEY, _open_receipt_screen
+    """A real-money pack: who-step (self / gift), then payment buttons."""
+    from bot.handlers.purchase import show_gift_who_step
 
     query = update.callback_query
+    item_id = int(query.data.split(":")[1])
     try:
-        req = await run_db(_item_pay_sync, update.effective_user, int(query.data.split(":")[1]))
+        preview = await run_db(_item_who_preview_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    context.user_data[_AWAIT_RECEIPT_KEY] = req.id
-    await query.answer()
-    text, kb = await run_db(_open_receipt_screen, req.id)
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+    await show_gift_who_step(query, context, {
+        "kind": "item",
+        "item_id": item_id,
+        "label": preview["title"],
+        "price": preview["price"],
+        "cancel_cb": "menu:shop",
+        "group_back": "menu:shop",
+    })
 
 
 async def item_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

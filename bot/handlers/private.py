@@ -6207,10 +6207,10 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         await message.reply_text(text_pad, parse_mode="HTML", reply_markup=kb)
         return True
 
-    if action == "sub_gift_lookup":
-        from bot.handlers.subscription import handle_sub_gift_text
+    if action == "purchase_gift_lookup":
+        from bot.handlers.purchase import handle_purchase_gift_text
 
-        return await handle_sub_gift_text(update, context, awaiting)
+        return await handle_purchase_gift_text(update, context, awaiting)
 
     return True
 
@@ -7239,23 +7239,37 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     context.user_data.pop(AWAITING_PLAYER_KEY, None)
     if action in ("upgrade", "collection"):  # entering a list from the menu starts at page 1
         context.user_data.pop("upg_loc" if action == "upgrade" else "coll_loc", None)
-    # The full DM menu must never open inside a group — walking up categories/root there
-    # would expose the whole private menu. But group-reachable panels (alliance sub-panels,
-    # the ticket exchange) legitimately have «بازگشت» buttons. So in a group we resolve
-    # ONLY the alliance menu (the one safe in-group destination) and block everything else.
+    # The full DM menu must never open inside a group — walking up hubs/root would
+    # expose the private menu. Leaf panels that group words already open (اشتراک،
+    # فروشگاه، …) may be reopened in-place so nested «بازگشت» returns to that root
+    # (which itself has no further back button in groups).
     chat = update.effective_chat
     if chat is not None and chat.type in ("group", "supergroup"):
-        if action in ("alliance_info", "cat_social", "hub_battle"):
-            from bot.gates import tap_refusal
+        from bot.gates import tap_refusal
 
-            refusal = tap_refusal(update)
-            if refusal:
-                await query.answer(refusal, show_alert=True)
-                return
+        refusal = tap_refusal(update)
+        if refusal:
+            await query.answer(refusal, show_alert=True)
+            return
+        if action in ("alliance_info", "cat_social", "hub_battle"):
             await query.answer()
             await _show_group_alliance(update, edit=True)
             return
-        await query.answer("منوی کامل ربات فقط توی پیوی ربات بازه — همون‌جا /start بزن.", show_alert=True)
+        if action.startswith(("hub_", "cat_")) or action in ("me", "today"):
+            await query.answer(
+                "منوی کامل ربات فقط توی پیوی ربات بازه — همون‌جا /start بزن.",
+                show_alert=True,
+            )
+            return
+        handler = _MENU_ACTIONS.get(action)
+        if handler is not None:
+            await query.answer()
+            await handler(update, context)
+            return
+        await query.answer(
+            "منوی کامل ربات فقط توی پیوی ربات بازه — همون‌جا /start بزن.",
+            show_alert=True,
+        )
         return
     # one cheap read drives BOTH the lock gate and the lock icons in submenus
     hall_level, story_action = await run_db(_hall_gate_sync, update.effective_user)

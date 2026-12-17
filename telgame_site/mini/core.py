@@ -145,8 +145,10 @@ def own_equipment(user: User, equip_id: int) -> Equipment:
 def player(request) -> User | None:
     data = verify_init_data(request.headers.get("X-Tg-Init-Data", ""))
     user_id = None
+    tg_profile = None
     if data and isinstance(data.get("user"), dict):
-        user_id = data["user"].get("id")
+        tg_profile = data["user"]
+        user_id = tg_profile.get("id")
     elif settings.DEBUG and request.GET.get("dev_user", "").isdigit():
         host = request.get_host().split(":")[0]
         if host in {"127.0.0.1", "localhost"}:  # never on a public tunnel
@@ -155,8 +157,21 @@ def player(request) -> User | None:
         return None
     # `_started` (does the player own a creature?) rides on the same query: the wrapper used
     # to spend a second query on it for every request
-    return (User.objects.filter(id=user_id, is_banned=False)
+    user = (User.objects.filter(id=user_id, is_banned=False)
             .annotate(_started=Exists(Creature.objects.filter(owner_id=OuterRef("pk")))).first())
+    if user is None:
+        return None
+    # initData carries the live @username / first_name — keep the row in sync so bot
+    # lookups by handle (@gift / اتک / admin) don't keep the player's old name forever.
+    if tg_profile is not None:
+        from bio_lab.repository import sync_user_profile
+
+        sync_user_profile(
+            user,
+            username=tg_profile.get("username"),
+            first_name=tg_profile.get("first_name"),
+        )
+    return user
 
 
 def resources(user: User) -> dict:

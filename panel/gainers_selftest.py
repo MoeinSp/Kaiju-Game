@@ -75,6 +75,7 @@ def check_rows():
     _ok("exchange at end", [s["src"] for s in one["sources"][-2:]] == ["exchange_in", "exchange_out"],
         [s["src"] for s in one["sources"]])
     _ok("player exchange dna out", next(s["dna"] for s in one["sources"] if s["src"] == "exchange_out") == 40)
+    _ok("player exchange dna in spent", next(s["dna"] for s in one["sources"] if s["src"] == "exchange_in") == -90)
 
     # only DNA→gold still keeps a zero طلا→دی‌ان‌ای line at the end
     DailyResourceGain.objects.filter(user=user, day=yday.isoformat(), source="exchange").update(coins=900, dna=0)
