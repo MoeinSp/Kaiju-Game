@@ -676,6 +676,51 @@ def _hunt_card(
             f"{get_emoji('hunt')} حریفی پیدا نشد — دوباره امتحان کن.",
             group_footer_keyboard(user.id),
         )
+
+    scout_price = target.get("scout_cost", 0)
+    nxt = btn("حریف بعدی", emoji_key="btn_scout_next", style=NAV,
+              callback_data=_act("hunt_next", user.id))
+
+    # Same special events as DM hunt — group used to render them as a 0-power wild
+    # and «حمله» ran resolve_hunt, so thief/fork/spring never paid correctly.
+    if target.get("is_encounter"):
+        enc = target.get("enc_type") or ""
+        lines = [
+            "✨ <b>رویداد غیرمنتظره در شکار!</b>",
+            div,
+            f"📌 <b>{target.get('title') or target.get('name')}</b>",
+            f"<blockquote>{target.get('desc', '')}</blockquote>",
+            f"{get_emoji('energy')} انرژی شما: <code>{energy}</code>/<code>{max_energy}</code>",
+            f"🔍 حریف بعدی: <code>{scout_price:,}</code> طلا",
+        ]
+        rows = []
+        if enc == "chest":
+            rows.append([btn("باز کردن صندوق", emoji_key="btn_confirm", style=CONFIRM,
+                             callback_data=_act("henc", user.id, "chest:open"))])
+            rows.append([btn("رها کردن", emoji_key="btn_cancel", style=NAV,
+                             callback_data=_act("henc", user.id, "chest:leave")), nxt])
+        elif enc == "thief":
+            rows.append([btn("حمله به دزد", emoji_key="btn_attack", style=BATTLE,
+                             callback_data=_act("henc", user.id, "thief:fight"))])
+            rows.append([btn("صرف‌نظر", emoji_key="btn_cancel", style=NAV,
+                             callback_data=_act("henc", user.id, "thief:leave")), nxt])
+        elif enc == "fork":
+            rows.append([
+                btn("غار کریستالی", emoji_key="btn_diamond", style=PRIMARY,
+                    callback_data=_act("henc", user.id, "fork:crystal")),
+                btn("دشت آتشفشانی", emoji_key="btn_charge", style=SHOP,
+                    callback_data=_act("henc", user.id, "fork:volcano")),
+            ])
+            rows.append([nxt])
+        elif enc == "spring":
+            rows.append([btn("نوشیدن از چشمه", emoji_key="btn_energy", style=CONFIRM,
+                             callback_data=_act("henc", user.id, "spring:drink"))])
+            rows.append([btn("عبور", emoji_key="btn_cancel", style=NAV,
+                             callback_data=_act("henc", user.id, "spring:leave")), nxt])
+        else:
+            rows.append([nxt])
+        return "\n".join(lines), InlineKeyboardMarkup(rows)
+
     from bot.handlers.private import element_advantage_line
 
     coin_reward = target["reward"]
@@ -698,13 +743,13 @@ def _hunt_card(
         f"🎁 جایزه برد: {get_emoji('coin')} <code>+{coin_reward:,}</code> · {get_emoji('dna')} <code>+{dna_reward:,}</code>",
         f"{get_emoji('energy')} هزینه حمله: <code>{constants.HUNT_ENERGY_COST}</code> انرژی "
         f"(داری <code>{energy}</code>/<code>{max_energy}</code>)",
-        f"🔍 حریف بعدی: <code>{target.get('scout_cost', 0):,}</code> طلا",
+        f"🔍 حریف بعدی: <code>{scout_price:,}</code> طلا",
     ]
     rows = [
         [
             btn("حمله", emoji_key="btn_attack", style=BATTLE,
                 callback_data=_act("hunt_go", user.id, f"{target['tier']}:{target['seed']}")),
-            btn("حریف بعدی", emoji_key="btn_scout_next", style=NAV, callback_data=_act("hunt_next", user.id)),
+            nxt,
         ],
         # no confirm step in the group: one tap spends ALL energy, so the label says so
         # (the exact amount is on the cost line above)
@@ -1445,20 +1490,24 @@ def _card_sync(tg_user, chat, action):
         if data["energy"] > 0:
             my_power = creature_power(creature, get_equipped_items(creature))
             target = scout_one(user, creature)
-            # scout_one returns the raw roll; the card needs it labelled and priced.
-            # a single seed-based prize (not a range) — matches the actual payout
-            target["tier_label"] = HUNT_TIERS[target["tier"]]["label"]
-            from game import events as _events
-
-            coin_reward, dna_reward = hunt_reward_roll(
-                my_power, target["tier"], target.get("seed"), _events.hunt_loot_mult(creature.element)
-            )
-            target["reward"] = coin_reward
-            target["dna_reward"] = dna_reward
             target["scout_cost"] = scout_cost(creature)
             target["my_power"] = my_power
             target["my_element"] = creature.element
-            data["target"] = target
+            if target.get("is_encounter"):
+                # Special events (chest/thief/fork/spring) — not a wild fight card.
+                data["target"] = target
+            else:
+                # scout_one returns the raw roll; the card needs it labelled and priced.
+                # a single seed-based prize (not a range) — matches the actual payout
+                target["tier_label"] = HUNT_TIERS[target["tier"]]["label"]
+                from game import events as _events
+
+                coin_reward, dna_reward = hunt_reward_roll(
+                    my_power, target["tier"], target.get("seed"), _events.hunt_loot_mult(creature.element)
+                )
+                target["reward"] = coin_reward
+                target["dna_reward"] = dna_reward
+                data["target"] = target
         else:
             data["target"] = None
     elif action == "arena":
@@ -2329,6 +2378,18 @@ def _do_sync(tg_user, chat, action, arg):
         user.save(update_fields=["coins"])
         return {"kind": "card", "card": _card_sync(tg_user, chat, "hunt")}
 
+    if action == "henc":
+        # Special hunt encounter (chest/thief/fork/spring) — same payout path as DM.
+        from game.hunt import resolve_encounter_action
+
+        _require_creature(creature)
+        enc_parts = arg.split(":", 1)
+        if len(enc_parts) != 2:
+            raise GameError("این رویداد دیگه معتبر نیست. دوباره شکار رو بزن.")
+        enc_type, enc_action = enc_parts
+        result = resolve_encounter_action(user, creature, enc_type, enc_action)
+        return {"kind": "henc", "result": result, "card": _card_sync(tg_user, chat, "hunt")}
+
     if action == "hunt_go":
         from django.db import transaction
 
@@ -2463,6 +2524,9 @@ def _action_note(payload: dict) -> str:
     elif kind == "part":
         label = constants.BODY_PARTS.get(payload["part"], {}).get("label", payload["part"])
         note = f"🧩 <b>{label} → سطح <code>{payload['new_level']}</code></b> (−<code>{payload['cost']:,}</code> {get_emoji('coin')})"
+    elif kind == "henc":
+        # Encounter result text is already a full message — keep it as the banner.
+        note = payload["result"].get("msg") or "رویداد تموم شد."
     elif kind == "hunt":
         r = payload["result"]
         # one-line banners: the next opponent's card follows right below, so a tall
@@ -2840,7 +2904,7 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             reply_markup=InlineKeyboardMarkup(kb_rows),
         )
         return
-    card_action = {"autohunt": "hunt", "hunt_go": "hunt", "hunt_next": "hunt",
+    card_action = {"autohunt": "hunt", "hunt_go": "hunt", "hunt_next": "hunt", "henc": "hunt",
                    "arena_go": "arena", "arena_find": "arena", "collect_all": "mine",
                    "collect_gold": "mine", "collect_dna": "mine", "collect_diamond": "mine",
                    "collect_dust": "mine",

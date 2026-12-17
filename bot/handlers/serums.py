@@ -135,7 +135,7 @@ def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
             acts.append(btn(f"برداشتن {k['label']}", emoji_key="btn_cancel", style=NAV, callback_data=f"sr:c:{k['key']}"))
         elif k["unlocked"] and k["stock"] and not k["moment"]:
             acts.append(btn(f"مصرف {k['label']}", emoji_key="btn_serum_use", style=CONFIRM, callback_data=f"sr:u:{k['key']}"))
-    rows = [brew[i:i + 3] for i in range(0, len(brew), 3)] + [acts[i:i + 3] for i in range(0, len(acts), 3)]
+    rows = [brew[i:i + 2] for i in range(0, len(brew), 2)] + [acts[i:i + 2] for i in range(0, len(acts), 2)]
     if st.get("finish"):
         f = st["finish"]
         rows.append([btn(f"همه · {f['cost']} الماس", emoji_key="btn_instant", style=SHOP, callback_data="sr:f")])
