@@ -217,6 +217,9 @@ OVERWRITE_CONFIRM_PREFIX = "پاککن-"
 
 _CONFIRM_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _CONFIRM_JUNK = re.compile(r"[\s\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00a0]+")
+# Hyphen / dash / underscore / tatweel variants people paste or type instead of ASCII "-".
+_CONFIRM_DASHES = re.compile(r"[\-–—―−‐‑‒﹣－_ـ]+")
+_CONFIRM_PAKKON = re.compile(r"پاککن(\d+)")
 
 
 def overwrite_confirm_phrase(to_id: int) -> str:
@@ -224,17 +227,67 @@ def overwrite_confirm_phrase(to_id: int) -> str:
 
 
 def normalize_confirm_phrase(text: str | None) -> str:
-    """Fold typed overwrite confirms so ZWNJ / Arabic digits / yeh-kaf variants match."""
+    """Fold typed overwrite confirms so ZWNJ / Arabic digits / yeh-kaf / dash variants match."""
     s = (text or "").strip()
     for src, dst in (("ي", "ی"), ("ى", "ی"), ("ك", "ک")):
         s = s.replace(src, dst)
     s = _CONFIRM_JUNK.sub("", s)
+    s = _CONFIRM_DASHES.sub("-", s)
     return s.translate(_CONFIRM_DIGITS)
+
+
+def looks_like_overwrite_confirm(text: str | None) -> bool:
+    """True when the message is trying to be a پاککن-<id> confirm (even if id is wrong)."""
+    n = normalize_confirm_phrase(text)
+    return bool(n) and ("پاککن" in n)
 
 
 def confirm_phrases_match(typed: str | None, expected: str | None) -> bool:
     exp = normalize_confirm_phrase(expected)
-    return bool(exp) and normalize_confirm_phrase(typed) == exp
+    if not exp:
+        return False
+    got = normalize_confirm_phrase(typed)
+    if got == exp:
+        return True
+    # Soft path: «پاککن» + destination digits anywhere (extra words / missing dash / etc.).
+    exp_m = _CONFIRM_PAKKON.search(exp.replace("-", ""))
+    got_m = _CONFIRM_PAKKON.search(got.replace("-", ""))
+    return bool(exp_m and got_m and exp_m.group(1) == got_m.group(1))
+
+
+def set_pending_overwrite(to_id: int, code: str, phrase: str) -> None:
+    """Persist phrase-confirm state so a bot restart does not strand the buyer."""
+    User.objects.filter(id=int(to_id)).update(
+        axfer_pending={
+            "code": (code or "").strip().upper(),
+            "phrase": phrase or "",
+            "to_id": int(to_id),
+            "at": timezone.now().isoformat(),
+        }
+    )
+
+
+def clear_pending_overwrite(to_id: int) -> None:
+    User.objects.filter(id=int(to_id)).update(axfer_pending={})
+
+
+def get_pending_overwrite(to_id: int) -> dict | None:
+    raw = (
+        User.objects.filter(id=int(to_id))
+        .values_list("axfer_pending", flat=True)
+        .first()
+    )
+    if not isinstance(raw, dict):
+        return None
+    code = (raw.get("code") or "").strip().upper()
+    phrase = raw.get("phrase") or ""
+    if not code or not phrase:
+        return None
+    return {
+        "code": code,
+        "phrase": phrase,
+        "to_id": int(raw.get("to_id") or to_id),
+    }
 
 
 def is_empty_shell(user: User) -> bool:

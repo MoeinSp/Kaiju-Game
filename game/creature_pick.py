@@ -51,11 +51,21 @@ def next_rarity(user: User) -> str | None:
     return row
 
 
-def grant_tickets(user: User, rarity: str = "mythic", count: int = 1) -> int:
+def grant_tickets(
+    user: User,
+    rarity: str = "mythic",
+    count: int = 1,
+    *,
+    star_level: int = 1,
+) -> int:
     rarity = rarity if rarity in constants.RARITY_ORDER else "mythic"
     n = max(1, int(count or 1))
+    stars = max(1, min(int(star_level or 1), constants.STAR_MAX))
     CreaturePickTicket.objects.bulk_create(
-        [CreaturePickTicket(user=user, rarity=rarity) for _ in range(n)]
+        [
+            CreaturePickTicket(user=user, rarity=rarity, star_level=stars)
+            for _ in range(n)
+        ]
     )
     return n
 
@@ -110,6 +120,10 @@ def redeem(user: User, species_idx: int) -> dict:
     creature = itemshop._make_creature(user, rarity, element, name)
     if creature.rarity != rarity:
         raise GameError("خطا در ساخت هیولا — دوباره تلاش کن.")
+    stars = max(1, min(int(getattr(ticket, "star_level", 1) or 1), constants.STAR_MAX))
+    if creature.star_level != stars:
+        creature.star_level = stars
+        creature.save(update_fields=["star_level"])
     ticket.used_at = timezone.now()
     ticket.result_creature = creature
     ticket.save(update_fields=["used_at", "result_creature"])
@@ -119,5 +133,6 @@ def redeem(user: User, species_idx: int) -> dict:
         "name": creature.name,
         "element": creature.element,
         "rarity": creature.rarity,
+        "star_level": creature.star_level,
         "left": left,
     }

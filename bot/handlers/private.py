@@ -1247,13 +1247,13 @@ _HUBS = {
         [("حفاظ", "shield_shop", "s", "btn_shield"), ("اشتراک VIP", "subscription", "s", "btn_vip")],
     ]),
     "hub_city": ("🌐 <b>شهر</b>", [
-        [("مأموریت‌ها", "missions", "s", "btn_missions"), ("گردونه", "wheel", "s", "btn_wheel")],
-        [("رویداد", "events", "s", "btn_events"), ("جشنواره", "festival", "s", "btn_festival")],
+        [("مأموریت‌ها", "missions", "s", "btn_missions"), ("تقویم ورود", "login_cal", "s", "btn_missions")],
+        [("گردونه", "wheel", "s", "btn_wheel"), ("رویداد", "events", "s", "btn_events")],
         [("لیگ", "league", "n", "btn_league"), ("پاس فصلی", "battlepass", "s", "btn_battlepass")],
         [("اتحاد", "alliance_info", "n", "btn_alliance"), ("پروفایل", "profile", "n", "btn_profile")],
-        [("نامه‌ها", "inbox", "n", "btn_inbox")],
     ]),
     "hub_city_more": ("🌐 <b>شهر — بیشتر</b>", [
+        [("جشنواره", "festival", "s", "btn_festival"), ("نامه‌ها", "inbox", "n", "btn_inbox")],
         [("دستاوردها", "achievements", "s", "btn_achievements"), ("راهنما", "guide", "n", "btn_report")],
         [("کازینو", "casino", "s", "btn_casino"), ("بنر", "banner", "s", "btn_banner")],
         [("دعوت رفیق", "referral", "s", "btn_referral"), ("دوستان", "friends", "n", "btn_friends")],
@@ -1612,9 +1612,51 @@ async def transfer_notify_on_cmd(update: Update, context: ContextTypes.DEFAULT_T
 def _axfer_phrase_prompt(phrase: str) -> str:
     """Typed overwrite confirm — phrase alone in <code> so Telegram offers tap-to-copy."""
     return (
-        "برای ادامه بنویس:\n"
+        "برای ادامه یا دکمهٔ سبز رو بزن، یا دقیقاً این رو بفرست:\n"
         f"<code>{html.escape(phrase)}</code>"
     )
+
+
+def _axfer_phrase_keyboard(code: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [btn(
+            "✅ پاک کردن و انتقال",
+            emoji_key="btn_confirm",
+            style=DANGER,
+            callback_data=f"axfer_phrase_ok:{code}",
+        )],
+        [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
+    ])
+
+
+async def _axfer_arm_phrase(
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    buyer_id: int,
+    code: str,
+    phrase: str,
+) -> None:
+    """Store overwrite confirm in user_data AND DB (survives bot restart)."""
+    from game.account_transfer import set_pending_overwrite
+
+    context.user_data[AWAITING_PLAYER_KEY] = {
+        "action": "axfer_phrase",
+        "code": code,
+        "phrase": phrase,
+        "to_id": buyer_id,
+    }
+    await run_db(set_pending_overwrite, buyer_id, code, phrase)
+
+
+async def _axfer_clear_phrase(context: ContextTypes.DEFAULT_TYPE, buyer_id: int | None = None) -> None:
+    from game.account_transfer import clear_pending_overwrite
+
+    awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
+    if awaiting.get("action") == "axfer_phrase":
+        context.user_data.pop(AWAITING_PLAYER_KEY, None)
+    tid = buyer_id or awaiting.get("to_id")
+    if tid:
+        await run_db(clear_pending_overwrite, int(tid))
 
 
 def _axfer_offer_text(info: dict, *, overwrite: bool = False, dest_info: dict | None = None) -> str:
@@ -1692,16 +1734,16 @@ def _axfer_done_text(res: dict) -> str:
 async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     data = query.data or ""
+    buyer_id = int(update.effective_user.id)
     if data == "axfer_no":
-        context.user_data.pop(AWAITING_PLAYER_KEY, None)
+        await _axfer_clear_phrase(context, buyer_id)
         await query.answer("لغو شد")
         await safe_edit_message_text(query, "❌ دریافت اکانت لغو شد.", parse_mode="HTML")
         return
-    if not data.startswith("axfer_ok:"):
-        await query.answer()
-        return
-    code = data.split(":", 1)[1]
+
     from game.account_transfer import (
+        clear_pending_overwrite,
+        get_pending_overwrite,
         overwrite_confirm_phrase,
         preview_token,
         preview_transfer,
@@ -1709,7 +1751,38 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
     )
     from game.creature import GameError as _GE
 
-    buyer_id = int(update.effective_user.id)
+    if data.startswith("axfer_phrase_ok:"):
+        code = data.split(":", 1)[1]
+        awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
+        phrase = awaiting.get("phrase") if awaiting.get("action") == "axfer_phrase" else ""
+        if not phrase or awaiting.get("code") != code:
+            pending = await run_db(get_pending_overwrite, buyer_id)
+            if pending and pending.get("code") == code:
+                phrase = pending.get("phrase") or ""
+        if not phrase:
+            phrase = overwrite_confirm_phrase(buyer_id)
+        try:
+            res = await run_db(redeem_token, code, buyer_id, confirm=phrase)
+        except _GE as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+            return
+        context.user_data.pop(AWAITING_PLAYER_KEY, None)
+        await run_db(clear_pending_overwrite, buyer_id)
+        await query.answer("اکانت منتقل شد")
+        await safe_edit_message_text(
+            query,
+            _axfer_done_text(res),
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("🏠 ورود به بازی", style=PRIMARY, callback_data="menu:me")],
+            ]),
+        )
+        return
+
+    if not data.startswith("axfer_ok:"):
+        await query.answer()
+        return
+    code = data.split(":", 1)[1]
     try:
         tok = await run_db(preview_token, code)
         dest = await run_db(preview_transfer, tok["from_id"], buyer_id)
@@ -1719,12 +1792,7 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
 
     if dest.get("overwrite_dest"):
         phrase = dest.get("confirm_phrase") or overwrite_confirm_phrase(buyer_id)
-        context.user_data[AWAITING_PLAYER_KEY] = {
-            "action": "axfer_phrase",
-            "code": code,
-            "phrase": phrase,
-            "to_id": buyer_id,
-        }
+        await _axfer_arm_phrase(context, buyer_id=buyer_id, code=code, phrase=phrase)
         await query.answer()
         await safe_edit_message_text(
             query,
@@ -1732,9 +1800,7 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
             "تمام داده‌های اکانت فعلی‌ات از دست می‌ره و اکانت توکن جاش می‌شینه.\n\n"
             + _axfer_phrase_prompt(phrase),
             parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([
-                [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
-            ]),
+            reply_markup=_axfer_phrase_keyboard(code),
         )
         return
 
@@ -1895,12 +1961,23 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         lines.append(f"👋 <b>خوش برگشتی، {lab_display(user)}</b>\n")
 
     if login_bonus:
-        streak_line = f"🔥 <b>{login_bonus['streak']} روز پشت‌سرهم</b> اومدی!\n"
-        streak_line += f"{get_emoji('coin')} <b>{login_bonus['coins']:,}</b> طلا جایزه\n"
+        streak_line = (
+            f"🔥 <b>روز {login_bonus['streak']}/۳۰</b> تقویم ورود!\n"
+        )
+        if login_bonus.get("coins"):
+            streak_line += f"{get_emoji('coin')} <b>{login_bonus['coins']:,}</b> طلا\n"
         if login_bonus.get("dna"):
-            streak_line += f"{get_emoji('dna')} <b>{login_bonus['dna']:,}</b> دی‌ان‌ای جایزه\n"
+            streak_line += f"{get_emoji('dna')} <b>{login_bonus['dna']:,}</b> دی‌ان‌ای\n"
+        if login_bonus.get("diamonds"):
+            streak_line += f"{get_emoji('diamond')} <b>{login_bonus['diamonds']:,}</b> الماس\n"
         if login_bonus.get("mat_dust"):
             streak_line += f"{get_emoji('metal_dust')} <b>{login_bonus['mat_dust']:,}</b> خاکه\n"
+        if login_bonus.get("star_shards"):
+            streak_line += f"{get_emoji('star_shard')} <b>{login_bonus['star_shards']:,}</b> خرده\n"
+        pick = login_bonus.get("pick")
+        if pick:
+            stars = "⭐" * int(pick.get("star_level") or 1)
+            streak_line += f"🎟 بلیت اساطیری دلخواه {stars}\n"
         lines.append(f"<blockquote>{streak_line.strip()}</blockquote>\n")
 
     if getattr(user, "_story_note", ""):
@@ -3374,6 +3451,66 @@ def _missions_render(status: dict, tab: str = "d", note: str = "") -> tuple[str,
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _login_cal_sync(tg_user):
+    from game import login_calendar
+
+    user, _ = get_or_create_user(tg_user)
+    return login_calendar.calendar_preview(user)
+
+
+def _login_cal_reward_short(day: dict) -> str:
+    bits = []
+    if day.get("gold"):
+        bits.append(f"{day['gold']:,} طلا")
+    if day.get("dna"):
+        bits.append(f"{day['dna']:,} DNA")
+    if day.get("diamonds"):
+        bits.append(f"{day['diamonds']}💎")
+    if day.get("dust"):
+        bits.append(f"{day['dust']:,} خاکه")
+    if day.get("shards"):
+        bits.append(f"{day['shards']} خرده")
+    pick = day.get("pick")
+    if pick:
+        bits.append(f"اساطیری {'⭐' * int(pick['star_level'])}")
+    return " · ".join(bits) if bits else "—"
+
+
+def _login_cal_render(preview: dict) -> tuple[str, InlineKeyboardMarkup]:
+    streak = int(preview.get("streak") or 0)
+    lines = [
+        "📅 <b>تقویم ورود ۳۰ روزه</b>",
+        "",
+        "هر روز که /start بزنی جایزهٔ همون روز می‌آد.",
+        "یه روز جا بمونی از <b>روز ۱</b> شروع می‌شه.",
+        f"ضریب طلا/DNA: <code>×{preview.get('factor', 1)}</code> "
+        "(ضعیف ×۱ ≈ ۲۰هزار طلا · مکس ×۱۰ ≈ ۲۰۰هزار)",
+        "",
+        f"🔥 پیشرفت: <b>روز {streak}/۳۰</b>",
+        "",
+    ]
+    for d in preview.get("days") or []:
+        day_n = int(d["day"])
+        mark = "✅" if 0 < day_n <= streak else ("👉" if day_n == streak + 1 else "⬜")
+        if streak == 0 and day_n == 1:
+            mark = "👉"
+        lines.append(f"{mark} <b>روز {day_n}</b> — {_login_cal_reward_short(d)}")
+    lines.append("")
+    lines.append(
+        "<i>الماس و بلیت اساطیری برای همه یکسانه؛ بقیه با قدرت هیولات اسکیل می‌شه.</i>"
+    )
+    kb = InlineKeyboardMarkup([
+        [back_btn("menu:hub_city", "بازگشت به شهر")],
+    ])
+    return "\n".join(lines), kb
+
+
+async def login_calendar_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    preview = await run_db(_login_cal_sync, update.effective_user)
+    text, keyboard = _login_cal_render(preview)
+    await send_screen(update, text, parse_mode="HTML", reply_markup=keyboard)
+
+
 async def missions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     status = await run_db(_missions_sync, update.effective_user)
     text, keyboard = _missions_render(status, "d")
@@ -3729,7 +3866,10 @@ def _hunt_go_sync(tg_user, tier, seed):
             user.save(update_fields=["energy", "energy_updated_at"])
 
         result = resolve_hunt(user, creature, tier, seed)
-        record_action(user, "hunt")
+        from game.daily import record_play_action
+
+        _, early_bonus = record_play_action(user, "hunt")
+        result["early_play_diamonds"] = early_bonus
         completed_missions = check_missions(user, "hunt")
     return creature, result, completed_missions
 
@@ -3768,6 +3908,9 @@ async def hunt_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     else:
         reward_line = f"😔 <b>باختی...</b>\n{div}\n✨ تجربه تسلی‌بخش: <code>+{result['xp']:,}</code> XP"
     reward_line += _mission_lines(completed_missions)
+    from game.daily import early_play_note
+
+    reward_line += early_play_note(int(result.get("early_play_diamonds") or 0))
     if result.get("encounter_found"):
         reward_line += "\n\n🎁 <b>یه رویداد ویژه پیدا کردی!</b> «حریف بعدی» رو بزن تا ببینیش."
 
@@ -3825,7 +3968,10 @@ def _autohunt_sync(tg_user, energy_amount):
         user.save(update_fields=["energy", "energy_updated_at"])
 
         res = resolve_auto_hunt(user, creature, hunts)
-        record_action_bulk(user, "hunt", hunts)  # each hunt counts toward hunt missions
+        from game.daily import record_play_bulk
+
+        _, early = record_play_bulk(user, "hunt", hunts)  # each hunt counts toward missions
+        res["early_play_diamonds"] = early
         completed_missions = check_missions(user, "hunt")
     return creature, {**res, "energy_left": user.energy, "max_energy": max_en}, completed_missions
 
@@ -4011,7 +4157,11 @@ async def autohunt_do_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         "",
         f"{get_emoji('energy')} انرژی باقی‌مانده: <code>{res['energy_left']}/{res.get('max_energy', constants.MAX_ENERGY)}</code>",
     ])
-    text = "\n".join(lines) + _mission_lines(completed_missions)
+    from game.daily import early_play_note
+
+    text = "\n".join(lines) + _mission_lines(completed_missions) + early_play_note(
+        int(res.get("early_play_diamonds") or 0)
+    )
     await query.answer("✅ انجام شد!")
     await safe_edit_message_text(
         query, text, parse_mode="HTML",
@@ -4215,7 +4365,10 @@ def _alliance_action_keyboard(in_alliance: bool, can_edit_flag: bool = False,
     if in_alliance:
         rows = [
             [btn("اعضا و مدیریت", emoji_key="btn_members", style=NAV, callback_data="ally_members")],
-            [btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit")],
+            [
+                btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit"),
+                btn("جدول واریز", emoji_key="btn_rank", style=NAV, callback_data="ally_dep_log"),
+            ],
         ]
         if can_edit_flag:
             rows.append([btn("پرچم اتحاد", emoji_key="btn_alliance", style=BUILD, callback_data="ally_flag")])
@@ -4287,7 +4440,10 @@ def _group_alliance_keyboard(in_alliance: bool) -> InlineKeyboardMarkup:
                 btn("جنگ هفتگی", emoji_key="btn_attack", style=BATTLE, callback_data="ally_war"),
             ],
             [btn("شبیخون به اتحاد", emoji_key="btn_heist", style=BATTLE, callback_data="ally_heist_list")],
-            [btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit")],
+            [
+                btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit"),
+                btn("جدول واریز", emoji_key="btn_rank", style=NAV, callback_data="ally_dep_log"),
+            ],
             [btn("جدول رید اتحاد", emoji_key="btn_raid_table", style=NAV, callback_data="ally_raidtable")],
             [btn("برترین اتحادها", emoji_key="btn_rank", style=NAV, callback_data="ally_top")],
         ]
@@ -5100,6 +5256,70 @@ async def alliance_deposit_callback(update: Update, context: ContextTypes.DEFAUL
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
+def _ally_dep_log_sync(tg_user, day: str | None = None):
+    from game.alliance import treasury_deposits_for_day
+
+    user, _ = get_or_create_user(tg_user)
+    if user.alliance_id is None:
+        raise GameError("اول باید عضو یه اتحاد باشی.")
+    al = Alliance.objects.filter(id=user.alliance_id).first()
+    if al is None:
+        raise GameError("اتحاد پیدا نشد.")
+    data = treasury_deposits_for_day(al, day)
+    data["name"] = al.name
+    return data
+
+
+def _ally_dep_log_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
+    day = data["day"]
+    title_day = "امروز" if day == data["today"] else day
+    lines = [
+        f"📒 <b>جدول واریز خزانه‌ی {data['name']}</b>",
+        f"📅 روز: <code>{title_day}</code>",
+        f"{get_emoji('coin')} جمع واریز این روز: <code>{data['total']:,}</code>",
+        "━━━━━━━━━━━━━━━━━━━━",
+    ]
+    if not data["members"]:
+        lines.append("<i>این روز هنوز کسی واریز نکرده.</i>")
+    else:
+        for i, row in enumerate(data["members"][:25], start=1):
+            who = display_name(row["user"]) if row["user"] else "عضو حذف‌شده"
+            lines.append(f"<code>{i}.</code> {who} — <code>{row['amount']:,}</code>")
+        if len(data["members"]) > 25:
+            lines.append(f"<i>… و {len(data['members']) - 25} نفر دیگه</i>")
+    nav: list = []
+    if data.get("prev_day"):
+        nav.append(btn("◀ روز قبل", emoji_key="btn_back", style=NAV,
+                       callback_data=f"ally_dep_log:{data['prev_day']}"))
+    if data.get("next_day"):
+        nav.append(btn("روز بعد ▶", emoji_key="btn_next", style=NAV,
+                       callback_data=f"ally_dep_log:{data['next_day']}"))
+    rows = []
+    if nav:
+        rows.append(nav)
+    if day != data["today"]:
+        rows.append([btn("برو به امروز", emoji_key="btn_rank", style=PRIMARY,
+                         callback_data="ally_dep_log")])
+    rows.append([btn("واریز جدید", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit")])
+    rows.append([back_btn("menu:alliance_info", "بازگشت به اتحاد")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def alliance_dep_log_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Per-day alliance treasury deposit table with calendar prev/next."""
+    query = update.callback_query
+    parts = query.data.split(":", 1)
+    day = parts[1] if len(parts) > 1 and parts[1] else None
+    try:
+        data = await run_db(_ally_dep_log_sync, update.effective_user, day)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, kb = _ally_dep_log_render(data)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
 async def alliance_dep_edit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Pad actions: add / half / max / clear / custom."""
     query = update.callback_query
@@ -5382,11 +5602,30 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
     Returns True when this message belonged to an awaiting flow (so the private
     keyword router must not also fire on the same text)."""
     awaiting = context.user_data.pop(AWAITING_PLAYER_KEY, None)
-    if awaiting is None:
-        return False
     message = update.effective_message
+    text = (override_text if override_text is not None else ((message.text if message else None) or "")).strip()
+
+    # Recover overwrite-confirm after bot restart (user_data is empty, phrase lives in DB).
+    if awaiting is None and update.effective_user is not None and text:
+        from game.account_transfer import (
+            get_pending_overwrite,
+            looks_like_overwrite_confirm,
+        )
+
+        pending = await run_db(get_pending_overwrite, int(update.effective_user.id))
+        if pending and looks_like_overwrite_confirm(text):
+            awaiting = {
+                "action": "axfer_phrase",
+                "code": pending["code"],
+                "phrase": pending["phrase"],
+                "to_id": pending["to_id"],
+            }
+        else:
+            return False
+    elif awaiting is None:
+        return False
+
     action = awaiting["action"]
-    text = (override_text if override_text is not None else (message.text or "")).strip()
 
     if action == "axfer_enter_code":
         from bot.handlers import account_xfer as _axfer
@@ -5406,27 +5645,35 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         return True
 
     if action == "axfer_phrase":
-        from game.account_transfer import confirm_phrases_match, redeem_token
+        from game.account_transfer import (
+            clear_pending_overwrite,
+            confirm_phrases_match,
+            redeem_token,
+        )
         from game.creature import GameError as _GE
 
         expected = awaiting.get("phrase") or ""
         code = awaiting.get("code") or ""
+        buyer_id = int(update.effective_user.id)
         if not confirm_phrases_match(text, expected):
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
             await message.reply_text(
                 "❌ عبارت درست نیست.\n\n" + _axfer_phrase_prompt(expected),
                 parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup([
-                    [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
-                ]),
+                reply_markup=_axfer_phrase_keyboard(code),
             )
             return True
         try:
-            res = await run_db(redeem_token, code, update.effective_user.id, confirm=expected)
+            res = await run_db(redeem_token, code, buyer_id, confirm=expected)
         except _GE as exc:
             context.user_data[AWAITING_PLAYER_KEY] = awaiting
-            await message.reply_text(f"❌ {exc}", parse_mode="HTML")
+            await message.reply_text(
+                f"❌ {exc}",
+                parse_mode="HTML",
+                reply_markup=_axfer_phrase_keyboard(code),
+            )
             return True
+        await run_db(clear_pending_overwrite, buyer_id)
         await message.reply_text(
             _axfer_done_text(res),
             parse_mode="HTML",
@@ -6585,6 +6832,7 @@ _MENU_ACTIONS = {
     "collection": collection,
     "hunt": hunt,
     "missions": missions,
+    "login_cal": login_calendar_panel,
     "inventory": inventory_cmd,
     "biocrate": biocrate_cmd,
     "diamond_box": diamond_box_panel,
@@ -7128,7 +7376,12 @@ async def _noop_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(_noop_callback, pattern=r"^noop$"))
-    application.add_handler(CallbackQueryHandler(axfer_confirm_callback, pattern=r"^axfer_(ok:[A-Z0-9]+|no)$"))
+    application.add_handler(
+        CallbackQueryHandler(
+            axfer_confirm_callback,
+            pattern=r"^axfer_(ok:[A-Z0-9]+|phrase_ok:[A-Z0-9]+|no)$",
+        )
+    )
     application.add_handler(CommandHandler("start", start, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("off", transfer_notify_off_cmd, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("on", transfer_notify_on_cmd, filters.ChatType.PRIVATE))
@@ -7222,6 +7475,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(alliance_browse_join_callback, pattern=r"^ally_browse_join:\d+$"))
     application.add_handler(CallbackQueryHandler(alliance_search_callback, pattern=r"^ally_search$"))
     application.add_handler(CallbackQueryHandler(alliance_deposit_callback, pattern=r"^ally_deposit$"))
+    application.add_handler(CallbackQueryHandler(alliance_dep_log_callback, pattern=r"^ally_dep_log(?::\d{4}-\d{2}-\d{2})?$"))
     application.add_handler(CallbackQueryHandler(alliance_top_callback, pattern=r"^ally_top$"))
     application.add_handler(CallbackQueryHandler(ally_raidtable_callback, pattern=r"^ally_raidtable$"))
     application.add_handler(CallbackQueryHandler(alliance_flag_callback, pattern=r"^ally_flag(?::|$)"))

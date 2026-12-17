@@ -215,6 +215,9 @@ class User(models.Model):
     # Whole-account handoff (game/account_transfer.py): next time this User may be the
     # *source* of a mint/transfer. Null = no cooldown yet (age gate still applies).
     account_transfer_ready_at = models.DateTimeField(null=True, blank=True)
+    # Pending overwrite-confirm for account-transfer redeem (code + phrase). Survives
+    # bot restarts — context.user_data alone is wiped on every deploy.
+    axfer_pending = models.JSONField(default=dict, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -330,6 +333,26 @@ class AllianceBonusLog(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["alliance", "created_at"], name="allybonus_ally_time_idx")]
+
+
+class AllianceTreasuryDeposit(models.Model):
+    """One player deposit into an alliance treasury (game.alliance.deposit_treasury).
+
+    `day` is the Tehran calendar day (game.daily.today_str) so the deposit table can
+    navigate by date without timezone math on every row.
+    """
+
+    alliance = models.ForeignKey(Alliance, on_delete=models.CASCADE, related_name="treasury_deposits")
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    amount = models.IntegerField()
+    day = models.CharField(max_length=10)  # YYYY-MM-DD Tehran
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["alliance", "day"], name="allydep_ally_day_idx"),
+            models.Index(fields=["alliance", "created_at"], name="allydep_ally_time_idx"),
+        ]
 
 
 class AllianceBoost(models.Model):
@@ -1913,6 +1936,8 @@ class CreaturePickTicket(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="creature_pick_tickets")
     rarity = models.CharField(max_length=16, default="mythic")
+    # Prestige stars on redeem (login calendar day 30 = 2★; default 1).
+    star_level = models.PositiveSmallIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     used_at = models.DateTimeField(null=True, blank=True)
     result_creature = models.ForeignKey(

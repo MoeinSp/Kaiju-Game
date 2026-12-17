@@ -169,9 +169,18 @@ async def drops_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def _free_at(seconds_left: int) -> str:
-    """Clock time (game timezone, Persian digits) a cooldown ends — «۱۴:۳۵»."""
-    t = timezone.localtime(timezone.now() + datetime.timedelta(seconds=int(seconds_left) + 59))
-    return f"{t:%H:%M}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+    """Clock time (game timezone, Persian digits) a cooldown ends — «۱۴:۳۵».
+
+    Ceil to the next whole minute so the shown clock is never earlier than ready_at.
+    Truncating to HH:MM (or the old `seconds+59` trick) could show ۵:۳۰ while the
+    player was still blocked until ۵:۳۲.
+    """
+    ready = timezone.localtime(
+        timezone.now() + datetime.timedelta(seconds=max(0, int(seconds_left)))
+    )
+    if ready.second > 0 or ready.microsecond > 0:
+        ready = (ready + datetime.timedelta(minutes=1)).replace(second=0, microsecond=0)
+    return f"{ready:%H:%M}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
 
 
 async def drop_claim_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

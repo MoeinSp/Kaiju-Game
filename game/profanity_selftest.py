@@ -42,10 +42,21 @@ def main() -> None:
               "Kos", "Kos2", "Koskhol", "Kos land", "Kir", "Megakir", "KirCos",
               "Successful Sex", "f0ck", "sh1t", "pussy", "Jendekhone"):
         check(f"en {t!r}", t, True)
+    # server names that used to slip (allow-list ate the stem)
+    for t in (
+        "کوس مادر Oblivion", "نگامت سکسی", "اسپایدر من کسکش", "خارکسه",
+        "حرومزاده", "حرام زاده", "گایشگاه", "به تخمم", "ممه اباد", "ممه",
+        "کوسخول", "سکسی زن منه", "تخمه سگ", "کوس طلا", "خایه",
+        "سلطان خایه مالی", "Kharkosse", "دیوث", "میگایومت معین",
+    ):
+        check(f"slip {t!r}", t, True)
     # clean / false-positive guards
     for t in ("کسی", "ایکس", "تیرکس", "دراکون", "عنکبوتی", "Kirito", "Kiran",
               "کسری", "حشاشین", "ترکوندی", "خدا زنتو نگه داره", "آزمایشگاه نور",
-              "Knight", "Hassan", "Assassin", "Night Fury", "GLASS", "Koko sabzi"):
+              "Knight", "Hassan", "Assassin", "Night Fury", "GLASS", "Koko sabzi",
+              "آزمایشگاه ۴۵۵", "تی رکس", "پیکسل", "مسترمیکس", "بوکسور",
+              "اسم آزمایشگاهت رو انتخاب کن", "کوسه", "فرانک کسل", "شکسته",
+              "خاکستر", "Sussex", "class", "yasss", "ماکسول"):
         check(f"clean {t!r}", t, False)
     try:
         assert_clean("کص ننت")

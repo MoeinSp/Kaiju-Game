@@ -3,7 +3,10 @@
 Used by lab names, creature nicknames, and alliance names. Separators between
 letters (spaces, ZWNJ, dots, dashes, underscores, …) are stripped before matching
 so «ک.ص»، «ک   ص»، «ک‌ص» and «ک..ص» all hit the same stem. Latin leetspeak
-digits (0→o, 1→i, …) and NFKC mathematical alphabets are folded too.
+digits (0→o, 1→i, …) only fold when next to a Latin letter (so «۴۵۵» ≠ «ass»).
+
+Allow-list spans forgive a stem ONLY when the whole stem occurrence sits inside
+them — so «کسی» stays clean, but «سکسی» / «کسکش» / «خارکسه» still match.
 """
 
 from __future__ import annotations
@@ -30,11 +33,9 @@ _LETTER_MAP = str.maketrans({
     "۸": "8", "۹": "9",
 })
 
-# Latin leetspeak → letters (applied after casefold).
-_LEET_MAP = str.maketrans({
-    "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t",
-    "@": "a", "$": "s", "!": "i",
-})
+# Latin leetspeak → letters. Digits only apply next to a Latin letter (see normalize).
+_LEET_DIGIT = {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"}
+_LEET_SYMBOL = {"@": "a", "$": "s", "!": "i"}
 
 # ── Persian insult stems (substring on collapsed form) ────────────────────────
 _BAD_FA: tuple[str, ...] = (
@@ -44,18 +45,25 @@ _BAD_FA: tuple[str, ...] = (
     "کصخول", "کسخول", "کصکلک", "کصلیس", "کصتپل", "کصدونی", "کصپولی", "کصمایش",
     "کصخلیم", "کونت", "کونم", "کونی", "کونده", "کونکن", "کونیه", "کونپزی",
     "کونومتر", "کونلقت", "آبکون",
+    # «کوس» spelling of کس (seen a lot on server — was slipping the filter)
+    "کوسکش", "کوسخل", "کوسخور", "کوسخوار", "کوسشعر", "کوسشر", "کوسپر",
+    "کوسخول", "کوسمادر", "کوسننت", "کوسپدر", "خارکسه", "خارکصه", "خاردکوس",
     "گایید", "گاییدن", "گاییده", "بگام", "میگام", "میگامت", "بگامت", "گاییدم",
-    "گاییدت", "بگایی", "بکن",
+    "گاییدت", "بگایی", "میگای", "بگای", "گایشگاه", "گایش",
     "جنده", "جندگی", "قحبه", "روسپی", "فاحشه", "لاشی", "هرزه", "مشنگ",
     # relatives / compounds
-    "مادرجنده", "ننت", "ننهت", "ننته", "مامانت", "مادرتو", "مادرت",
-    "خواهرت", "ابجیت", "آبجیت", "زنپدر", "عمه",
+    "مادرجنده", "ننت", "ننهت", "ننته", "مامانت", "مادرتو",
+    "خواهرت", "ابجیت", "آبجیت", "زنپدر",
     "کصمادرت", "کسمادرت", "کصننت", "کسننت", "کزننت", "کیرمادرت", "کسپدر",
+    "ننهجنده", "مادر قحبه", "مادرقحبه",
     # misc vulgar seen on server
     "عنتر", "اوبی", "گوه", "گوهی", "گوزی", "جقی", "جقزنی", "جق",
     "سکس", "سکسی", "پورن", "پورنو",
-    "خارکصه", "خارکسه", "داشاق", "غوز", "دلغوز", "چوغوز", "چغوز", "اسپرم",
+    "داشاق", "غوز", "دلغوز", "چوغوز", "چغوز", "اسپرم",
     "ناموص", "کسگش", "لیسر", "شومبول", "شومبولی",
+    "دیوث", "حرومزاده", "حرامزاده", "حرومی",
+    "ممه", "ممهاباد", "خایه", "خایهمالی", "بهتخمم", "تخمم", "تخمهسگ",
+    "فاک", "فاکر", "فاکینگ", "شیطونک",
 )
 
 # ── English / latin / transliteration stems ───────────────────────────────────
@@ -64,7 +72,7 @@ _BAD_EN: tuple[str, ...] = (
     "fuck", "fucked", "fucking", "fucker", "fck", "fuk", "fuq", "fock", "wtf",
     "shit", "shitty", "bullshit", "bitch", "bitches", "bastard",
     "pussy", "dick", "dildo", "cock", "cocks", "cunt", "twat", "wank", "wanker",
-    "asshole", "arsehole", "dumbass", "jackass", "badass",
+    "asshole", "arsehole", "dumbass", "jackass",
     "whore", "slut", "sluts", "porn", "pornhub", "xxx", "nsfw",
     "blowjob", "handjob", "boobs", "tits", "cumshot", "semen",
     "nigger", "niggers", "nigga", "niggaz", "retard", "retarded",
@@ -74,28 +82,33 @@ _BAD_EN: tuple[str, ...] = (
     "jende", "jendeh", "jendekhone", "koskesh", "koskhol", "koskh", "kose",
     "koon", "kooni", "koonet", "kirto", "kirm", "gaeed", "gaeid", "gayeede",
     "madarjende", "madaret", "madarto", "naneet", "mamani",
-    "kir", "kus", "koos", "kosland", "shombol",
-    "sex", "sexy", "sexual",
+    "kus", "koos", "kosland", "shombol",
+    "kharkos", "kharkose", "kharkosse", "kharkosseh",
+    "sexy", "sexual",
+    "kosmadar", "koosmadar", "kooskhol", "kooskesh",
 )
 
 _BAD_STEMS: tuple[str, ...] = _BAD_FA + _BAD_EN
 
-# Short stems: only fire after allow-list spans are blanked out.
-# Latin «kos» is special-cased below (exact / kos2) so «koko» isn't hit.
-_SHORT_BAD = ("کس", "کص", "کون", "کیر", "شاش", "kir", "sex")
+# Short / ambiguous stems: forgiven only when the whole hit sits inside an allow span.
+_SHORT_BAD: tuple[str, ...] = (
+    "کس", "کص", "کون", "کیر", "کوس", "شاش", "بکن",
+    "kir", "sex", "ass", "cum",
+)
 _KOS_EXACT_RE = re.compile(r"^kos\d*$")  # Kos, Kos2 — not kokosabzi
 
-# If the collapsed text contains these, overlapping short stems are forgiven.
+# Allow spans: a short/ambiguous stem that sits entirely inside one of these is OK.
 _ALLOW_CONTAINS: tuple[str, ...] = (
-    # کس / کص
+    # کس / کص / کوس
     "کسی", "کسان", "کسب", "کسر", "کست", "کسل", "کسوف", "کسره", "کسرات", "کسری",
     "اکس", "مکس", "بوکس", "پکس", "تکس", "فکس", "لیکس", "میکس", "باکس",
     "تاکسی", "اکستریم", "اکسپرس", "ایکس", "نکس", "رکس", "تیرکس", "جکسون",
     "بکس", "مکسی", "پیکس", "فینیکس", "فنیکس", "واریکس", "وارنیکس", "تیکس",
-    "فلامریکس", "میکسچر",
-    "عکس", "اشک ساز",   # (spaces are dropped before matching: «اشک سازی» reads «اشکسازی»)
+    "فلامریکس", "میکسچر", "دکستر", "کسل", "شکسته", "خاکستر", "نواکس",
+    "دلقکستان", "لکستان", "شورتکس", "تیلداکس", "هناکسم", "کئوکسر",
+    "عکس", "اشکسازی", "کوسه", "دراکوس",
     # بکن across a space: «انتخاب کن» reads «انتخابکن» (the default lab-name prompt)
-    "انتخاب کن", "حساب کن", "پرتاب کن", "خواب کن", "جواب کن",
+    "انتخابکن", "حسابکن", "پرتابکن", "خوابکن", "جوابکن",
     # کون
     "کونگفو", "کونگ", "دراکون", "ترکوند", "ترکون", "کونوها", "کونیون",
     "آیکون", "ایکون", "بیکن", "لینکون",
@@ -103,11 +116,16 @@ _ALLOW_CONTAINS: tuple[str, ...] = (
     "حشاشین", "حشاش",
     # residual FA
     "عنکبوت", "عنافچه", "نعنا", "معین", "تعهد", "تعلیق", "اعلان", "عنوان",
-    # latin short-stem guards (kir / kos / sex)
+    "تخممرغ", "تخمگذار", "تخمهآفتاب",
+    # latin short-stem guards (kir / kos / sex / ass / cum)
     "kirito", "kiran", "kirby", "kirk", "kira", "akira", "karaoke", "kiribati",
     "kosovo", "kosher", "kostas", "kostya", "markos", "nikos", "tekkos",
-    "sexuality",  # rare in names; sex still caught via _BAD_EN "sex" unless allow needed
-    "sussex", "essex", "wessex", "middlesex", "sussex",
+    "sexuality",
+    "sussex", "essex", "wessex", "middlesex",
+    "assassin", "assault", "assemble", "asset", "assets", "class", "glass",
+    "grass", "bass", "pass", "mass", "hassan", "cassandra", "passion",
+    "yass", "yasss", "yassss",
+    "cumulus", "accumulate", "document", "cucumber",
 )
 
 _PROFANITY_MSG = "این اسم مجاز نیست — فحش یا توهین توشه. یه اسم دیگه بفرست."
@@ -128,6 +146,25 @@ _SAFE_NICK = (
 )
 
 
+def _apply_leet(s: str) -> str:
+    """Fold leet digits/symbols only when glued to a Latin letter (f0ck→fuck, not 455→ass)."""
+    chars = list(s)
+    out: list[str] = []
+    for i, ch in enumerate(chars):
+        if ch in _LEET_DIGIT:
+            prev_lat = out and out[-1].isascii() and out[-1].isalpha()
+            next_lat = i + 1 < len(chars) and chars[i + 1].isascii() and chars[i + 1].isalpha()
+            if prev_lat or next_lat:
+                out.append(_LEET_DIGIT[ch])
+            else:
+                out.append(ch)
+        elif ch in _LEET_SYMBOL:
+            out.append(_LEET_SYMBOL[ch])
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def normalize(text: str) -> str:
     """Fold letters/leet, strip separators — for matching only."""
     if not text:
@@ -137,35 +174,70 @@ def normalize(text: str) -> str:
     s = s.translate(_LETTER_MAP)
     s = _SEP_RE.sub("", s)
     s = _NON_ALNUM_RE.sub("", s)
-    s = s.casefold().translate(_LEET_MAP)
+    s = s.casefold()
+    s = _apply_leet(s)
     return s
 
 
-def _masked(collapsed: str) -> str:
-    """Blank out allow-list spans so short stems inside them don't fire."""
-    out = collapsed
-    for allow in sorted(_ALLOW_CONTAINS, key=len, reverse=True):
-        allow_n = normalize(allow)
-        if allow_n and allow_n in out:
-            out = out.replace(allow_n, "·" * len(allow_n))
-    return out
+def _allow_spans(collapsed: str) -> list[tuple[int, int]]:
+    """Inclusive-exclusive [start, end) spans covered by any allow-list phrase."""
+    spans: list[tuple[int, int]] = []
+    for allow in _ALLOW_CONTAINS:
+        an = normalize(allow)
+        if not an:
+            continue
+        start = 0
+        while True:
+            i = collapsed.find(an, start)
+            if i < 0:
+                break
+            spans.append((i, i + len(an)))
+            start = i + 1
+    return spans
+
+
+def _covered_by_allow(spans: list[tuple[int, int]], start: int, end: int) -> bool:
+    """True when [start, end) sits entirely inside at least one allow span."""
+    for a, b in spans:
+        if a <= start and end <= b:
+            return True
+    return False
 
 
 def contains_profanity(text: str) -> bool:
     collapsed = normalize(text)
     if not collapsed:
         return False
-    masked = _masked(collapsed)
+    allows = _allow_spans(collapsed)
+
     for stem in _BAD_STEMS:
         stem_n = normalize(stem)
-        if stem_n and stem_n in masked:
-            return True
+        if not stem_n:
+            continue
+        start = 0
+        while True:
+            i = collapsed.find(stem_n, start)
+            if i < 0:
+                break
+            if not _covered_by_allow(allows, i, i + len(stem_n)):
+                return True
+            start = i + 1
+
     for stem in _SHORT_BAD:
         stem_n = normalize(stem)
-        if stem_n and stem_n in masked:
-            return True
+        if not stem_n:
+            continue
+        start = 0
+        while True:
+            i = collapsed.find(stem_n, start)
+            if i < 0:
+                break
+            if not _covered_by_allow(allows, i, i + len(stem_n)):
+                return True
+            start = i + 1
+
     # bare latin «kos» / «kos2» only (avoids «koko sabzi»)
-    if _KOS_EXACT_RE.match(masked):
+    if _KOS_EXACT_RE.match(collapsed):
         return True
     return False
 

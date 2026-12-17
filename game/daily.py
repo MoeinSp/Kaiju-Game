@@ -33,6 +33,77 @@ def record_action(user: User, action: str) -> int:
     return log.count
 
 
+def maybe_early_play_bonus(user: User, action: str, *, play_count: int | None = None) -> int:
+    """After a hunt/arena `record_action`: with probability 1/(remaining slots) grant
+    EARLY_PLAY_DIAMOND_BONUS so exactly one of the first EARLY_PLAY_WINDOW plays pays.
+    Returns diamonds granted (0 or the bonus). Caller shows the toast.
+
+    `play_count` overrides the summed daily counter — used after a bulk autohunt that
+    jumps past the window in one write so the first of those hunts can still roll.
+    """
+    import random
+
+    from django.db.models import F
+
+    if action not in constants.EARLY_PLAY_ACTIONS:
+        return 0
+    plays = (
+        play_count
+        if play_count is not None
+        else sum(get_daily_count(user, a) for a in constants.EARLY_PLAY_ACTIONS)
+    )
+    if plays < 1 or plays > constants.EARLY_PLAY_WINDOW:
+        return 0
+    if get_daily_count(user, constants.EARLY_PLAY_BONUS_ACTION) >= 1:
+        return 0
+    remaining = constants.EARLY_PLAY_WINDOW - plays + 1
+    if random.random() >= 1.0 / remaining:
+        return 0
+    # lock the once-per-day flag before crediting (double-tap safe)
+    try:
+        consume_daily(user, constants.EARLY_PLAY_BONUS_ACTION)
+    except GameError:
+        return 0
+    bonus = int(constants.EARLY_PLAY_DIAMOND_BONUS)
+    User.objects.filter(pk=user.pk).update(diamonds=F("diamonds") + bonus)
+    user.diamonds = int(user.diamonds or 0) + bonus
+    try:
+        from game.ledger import record_gain
+
+        record_gain(user, "early_play", diamonds=bonus)
+    except Exception:  # noqa: BLE001
+        pass
+    return bonus
+
+
+def record_play_action(user: User, action: str) -> tuple[int, int]:
+    """`record_action` + early-play diamond roll. Returns (new_count, bonus_diamonds)."""
+    count = record_action(user, action)
+    return count, maybe_early_play_bonus(user, action)
+
+
+def record_play_bulk(user: User, action: str, n: int) -> tuple[int, int]:
+    """Bulk counter + one early-play roll against the first of those plays."""
+    before = sum(get_daily_count(user, a) for a in constants.EARLY_PLAY_ACTIONS)
+    count = record_action_bulk(user, action, n)
+    bonus = 0
+    if n > 0 and before < constants.EARLY_PLAY_WINDOW:
+        bonus = maybe_early_play_bonus(user, action, play_count=before + 1)
+    return count, bonus
+
+
+def early_play_note(bonus: int) -> str:
+    """One HTML line for a toast / result banner when the early-play bonus hit."""
+    if bonus <= 0:
+        return ""
+    from game.emoji import get_emoji
+
+    return (
+        f"\n🎁 جایزه‌ی ۳ بازی اول روز: "
+        f"{get_emoji('diamond')} <code>+{bonus}</code> الماس!"
+    )
+
+
 def _festival_hook(user: User, action: str, new_count: int, n: int) -> None:
     """Every counted action also feeds the monthly festival (a no-op between festivals).
     Guarded: a festival hiccup must never break the action being recorded."""
@@ -256,36 +327,33 @@ def check_missions(user: User, action: str) -> list[dict]:
 
 
 def apply_daily_login(user: User) -> dict | None:
-    """Call on /start. Grants a streak bonus once per UTC day; returns None if today's
-    was already claimed. Streak resets to 1 if a day was missed."""
+    """Call on /start. Grants the 30-day login-calendar reward once per Tehran day.
+
+    Returns None if today's slot was already claimed. Missing a day resets to day 1.
+    After day 30, the next consecutive login starts a fresh cycle at day 1.
+    """
     today = today_str()
     if user.last_login_day == today:
         return None
 
+    from game import login_calendar
+
     yesterday = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
-    user.login_streak = user.login_streak + 1 if user.last_login_day == yesterday else 1
+    if user.last_login_day == yesterday:
+        nxt = int(user.login_streak or 0) + 1
+        if nxt > login_calendar.LOGIN_CALENDAR_DAYS:
+            nxt = 1
+    else:
+        nxt = 1
+    user.login_streak = nxt
     user.last_login_day = today
+    user.save(update_fields=["login_streak", "last_login_day"])
 
-    capped_streak = min(user.login_streak, constants.LOGIN_STREAK_CAP_DAYS)
-    coins = constants.LOGIN_STREAK_BASE_COINS + capped_streak * constants.LOGIN_STREAK_COINS_PER_DAY
-    dna = (
-        constants.LOGIN_STREAK_DNA_BONUS
-        if user.login_streak % constants.LOGIN_STREAK_DNA_EVERY == 0
-        else 0
+    bonus = login_calendar.grant_day(user, nxt)
+    # Refresh wallet fields after grant_day's own saves.
+    user.refresh_from_db(
+        fields=["coins", "dna_fragments", "diamonds", "login_streak", "last_login_day"]
     )
-
-    user.coins += coins
-    user.dna_fragments += dna
-    user.save(update_fields=["login_streak", "last_login_day", "coins", "dna_fragments"])
-    if coins or dna:
-        from game.ledger import record_gain
-
-        record_gain(user, "login", coins=coins, dna=dna)
-
-    mat_dust = constants.EQUIP_MAT_DAILY_LOGIN_DUST
-    from game import forge_mats
-
-    forge_mats.add(user, metal_dust=mat_dust, source="daily")
 
     # a healthy daily chunk of Battle Pass points, so even a login-only player
     # ticks the pass forward. Lazy + guarded so it can never break /start.
@@ -296,7 +364,7 @@ def apply_daily_login(user: User) -> dict | None:
     except Exception:  # pragma: no cover
         pass
 
-    return {"streak": user.login_streak, "coins": coins, "dna": dna, "mat_dust": mat_dust}
+    return bonus
 
 
 def group_event_available(group: Group, event_key: str) -> bool:

@@ -464,9 +464,10 @@ GROUP_ATTACK_DNA_CAP = 5_000
 
 # consecutive daily /start streak — resets if a day is missed, capped so late-game
 # players don't snowball into absurd payouts
+# Legacy constants — rewards now live in game.login_calendar.DAY_REWARDS (30-day cycle).
 LOGIN_STREAK_BASE_COINS = 15
 LOGIN_STREAK_COINS_PER_DAY = 10
-LOGIN_STREAK_CAP_DAYS = 14
+LOGIN_STREAK_CAP_DAYS = 30
 LOGIN_STREAK_DNA_EVERY = 5  # bonus دی‌ان‌ای every N-day milestone
 LOGIN_STREAK_DNA_BONUS = 10
 
@@ -776,89 +777,84 @@ EQUIP_TICKET_VALUE = {"mythic": 2, "legendary": 1}
 # to recycle them can never make gold.
 EQUIP_RECYCLE_GOLD = {"common": 40, "rare": 100, "epic": 250, "legendary": 450, "mythic": 900}
 EQUIP_RECYCLE_LEVEL_BONUS = 0.5
-BIOCRATE_CREATURE_CHANCE = 0.04  # 4% yields a creature; the other 96% is equipment
+BIOCRATE_CREATURE_CHANCE = 0.08  # 8% yields a creature (was 4%; owner 2026-12-17)
 
-# Rarity split used ONLY when the crate rolls a creature (the 10% above). Tuned so
-# the *absolute* odds work out to 8% common and a steep tail — i.e. of the whole
-# crate: 8% common, 1.2% rare, 0.5% epic, 0.2% legendary, 0.1% mythic creature,
-# and 90% equipment. Common is deliberately the overwhelming share of the creature
-# slice so a monster from the gold crate is usually a starter, not a jackpot;
-# diamond boxes stay the real way to chase rare creatures.
-# epic/legendary/mythic creature odds are 1/3 of what they were; the freed weight
-# went to common + rare, so a genetic box now mostly yields a common or a rare and a
-# high-rarity kaiju is genuinely uncommon (was: 80/12/5/2/1).
+# Rarity split used ONLY when the crate rolls a creature. Common still dominates the
+# creature slice so a gold-crate kaiju is usually a starter; diamond boxes stay the
+# chase for rare creatures. epic/legendary/mythic stay a steep tail.
 BIOCRATE_CREATURE_RARITY_WEIGHTS = {
-    "common": 83,
-    "rare": 14,
-    "epic": 1.7,
-    "legendary": 0.7,
-    "mythic": 0.3,
+    "common": 80,
+    "rare": 15,
+    "epic": 2.5,
+    "legendary": 1.5,
+    "mythic": 1.0,
 }
 
-# Three Bio-Crate tiers paid with gold (+دی‌ان‌ای). The cheapest is the original; the
-# pricier ones cost more gold AND دی‌ان‌ای but pay for themselves with a higher chance of
-# a creature and a far better rarity spread — so the money is worth it.
+# Bio-Crate tiers (owner 2026-12-17): less gold/DNA side loot, more speedup cards,
+# higher kaiju chance. Side band still holds مهر خرد / آذر / سیمرغ.
 BIOCRATE_TIERS = {
     "basic": {
         "label": "📦 باکس ژنتیکی معمولی", "gold": BIOCRATE_GOLD_COST, "dna": BIOCRATE_DNA_COST,
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
-        "equip_chance": 0.50,
-        # alchemy_t*: «کیمیاگری» tickets (2/4/6) — high side weight; grants 1–3 tickets
+        "equip_chance": 0.45,
+        # alchemy_t*: «کیمیاگری» tickets (2/4/6); speedup = 5/15/30-min cards
         "side_prizes": {
-            "coins": 40, "dna": 18, "dust": 5, "ticket": 3,
-            "alchemy_t2": 22,
+            "coins": 12, "dna": 6, "dust": 5, "ticket": 3,
+            "alchemy_t2": 22, "speedup": 30,
         },
         "dust": (1, 3),
+        "speedup_choices": ((5, 55), (15, 35), (30, 10)),
     },
     "rare": {
         "label": "🎁 باکس ژنتیکی نایاب", "gold": 4000, "dna": 550,
-        "creature_chance": 0.10,
-        "weights": {"common": 53, "rare": 39, "epic": 5, "legendary": 2.3, "mythic": 1},
+        "creature_chance": 0.16,
+        "weights": {"common": 50, "rare": 38, "epic": 7, "legendary": 3.5, "mythic": 1.5},
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
-        "equip_chance": 0.45,
+        "equip_chance": 0.40,
         "side_prizes": {
-            "coins": 35, "dna": 16, "dust": 5, "ticket": 3, "shards": 0.5,
-            "alchemy_t2": 20, "alchemy_t4": 12,
+            "coins": 12, "dna": 6, "dust": 5, "ticket": 3, "shards": 0.5,
+            "alchemy_t2": 18, "alchemy_t4": 12, "speedup": 28,
         },
         "dust": (5, 15),
+        "speedup_choices": ((5, 45), (15, 40), (30, 15)),
     },
     "epic": {
         "label": "💎 باکس ژنتیکی حماسی", "gold": 10000, "dna": 1_100,
-        "creature_chance": 0.18,
-        "weights": {"common": 39, "rare": 45, "epic": 8.7, "legendary": 4, "mythic": 1.7},
+        "creature_chance": 0.24,
+        "weights": {"common": 36, "rare": 44, "epic": 11, "legendary": 6, "mythic": 3},
         "equip_weights": {"common": 3, "rare": 20, "epic": 50, "legendary": 20, "mythic": 7},
-        "equip_chance": 0.40,
+        "equip_chance": 0.36,
         "side_prizes": {
-            "coins": 30, "dna": 14, "dust": 5, "ticket": 3, "shards": 1,
-            "alchemy_t2": 14, "alchemy_t4": 18, "alchemy_t6": 8,
+            "coins": 10, "dna": 5, "dust": 5, "ticket": 3, "shards": 1,
+            "alchemy_t2": 12, "alchemy_t4": 16, "alchemy_t6": 8, "speedup": 26,
         },
         "dust": (10, 25),
+        "speedup_choices": ((5, 35), (15, 40), (30, 25)),
     },
     "legendary": {
         "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
-        "creature_chance": 0.22,
-        "weights": {"common": 36, "rare": 46.8, "epic": 10.4, "legendary": 4.8, "mythic": 2.0},
+        "creature_chance": 0.30,
+        "weights": {"common": 32, "rare": 44, "epic": 13, "legendary": 7, "mythic": 4},
         "equip_weights": {"common": 1, "rare": 16.6, "epic": 50, "legendary": 24, "mythic": 8.4},
-        "equip_chance": 0.38,
+        "equip_chance": 0.34,
         "side_prizes": {
-            "coins": 25, "dna": 12, "dust": 5, "ticket": 3, "shards": 1,
-            "alchemy_t2": 10, "alchemy_t4": 20, "alchemy_t6": 16,
+            "coins": 8, "dna": 4, "dust": 5, "ticket": 3, "shards": 1,
+            "alchemy_t2": 8, "alchemy_t4": 16, "alchemy_t6": 14, "speedup": 24,
         },
-        "gold_range": (0.8, 2.6),
-        "dna_range": (0.25, 0.65),
+        "gold_range": (0.5, 1.4),
+        "dna_range": (0.15, 0.4),
         "dust": (60, 150),
         "shards": (4, 8),
+        "speedup_choices": ((5, 25), (15, 40), (30, 35)),
     },
 }
-# Side prizes (owner 2026-12-04): the boxes gave ~90% junk gear. Now creature as before,
-# `equip_chance` gear, the rest one of `side_prizes` (weights). Gold = box price × 0.6..2.2,
-# دی‌ان‌ای = box دی‌ان‌ای × 0.4..1.2, ticket = 1 free box. No diamonds and no energy (players
-# making 7-8M gold a day open hundreds of boxes); dust and shards stay tiny for the same
-# reason. Average return ~40-50% of the price, so buying boxes can never make gold.
-BIOCRATE_SIDE_GOLD = (0.6, 2.2)
-# DNA prize = box DNA cost × this; halved when the cost doubled (owner 2026-12-04) so the prize stays the same
-BIOCRATE_SIDE_DNA = (0.2, 0.6)
+# Side prizes: gold/DNA cut down (owner 2026-12-17); speedup cards fill the gap.
+# Gold = box price × BIOCRATE_SIDE_GOLD; DNA = box DNA × BIOCRATE_SIDE_DNA.
+# Average cash return stays well under the price so boxes can't mint gold.
+BIOCRATE_SIDE_GOLD = (0.4, 1.2)
+# DNA prize = box DNA cost × this
+BIOCRATE_SIDE_DNA = (0.12, 0.35)
 # «ذوب تجهیزات» under a box result (owner 2026-12-04): a tick list of the pieces just opened,
 # these rarities ticked by default, mythic listed but unticked; shown from lab level 10
 BIOCRATE_QUICK_MELT = ("common", "rare", "epic", "legendary")
@@ -1636,6 +1632,14 @@ ENERGY_CAPS["spit_newbie"] = 5  # «تف‌بازی»: newcomers one player can 
 ENERGY_CAPS["spit_extra_diamond"] = 5   # «تف‌بازی»: the 1-diamond prize of a 4th+ win, at most this many a day
 ENERGY_CAPS["spit_extra_energy"] = 10   # «تف‌بازی»: the 2-energy prize of a 4th+ win, at most this many a day
 ENERGY_CAPS["spit_win"] = 3  # «تف‌بازی» (game/spitgame.py): the day's first win pays big, the next two a little
+
+# First N combat plays of the day (hunt + arena_attack): exactly one of them randomly
+# pays EARLY_PLAY_DIAMOND_BONUS diamonds (game.daily.maybe_early_play_bonus).
+EARLY_PLAY_ACTIONS = frozenset({"hunt", "arena_attack"})
+EARLY_PLAY_WINDOW = 3
+EARLY_PLAY_DIAMOND_BONUS = 10
+EARLY_PLAY_BONUS_ACTION = "early_play_diamond"  # DailyActionLog key; at most once/day
+ENERGY_CAPS[EARLY_PLAY_BONUS_ACTION] = 1
 
 # ── Casino (paid gamble, «کازینو») ─────────────────────────────────────────────
 # Four tables: one free spin/day plus three paid tiers (cheap→expensive). Each

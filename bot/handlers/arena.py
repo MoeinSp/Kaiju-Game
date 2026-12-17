@@ -41,7 +41,7 @@ from game.arena import (
     shield_remaining_seconds,
 )
 from game.creature import GameError
-from game.daily import check_missions, record_action
+from game.daily import check_missions, record_play_action
 from game.emoji import get_emoji
 from game.energy import spend_energy
 from game.fairplay import account_power, newcomer_left
@@ -783,7 +783,8 @@ def _attack_sync(tg_user, pending):
 
     result = attack(user, opponent)
     user.refresh_from_db()
-    record_action(user, "arena_attack")
+    _, early = record_play_action(user, "arena_attack")
+    result["early_play_diamonds"] = early
     completed_missions = check_missions(user, "arena_attack")
     return result, completed_missions
 
@@ -1027,6 +1028,11 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
         body_lines = ["😔 <b>شکست در نبرد آرنا!</b>", div] + head + [cup_line]
         if result.get("weak_loss"):
             body_lines.append(WEAK_FIGHTER_LOST)
+    from game.daily import early_play_note
+
+    early = early_play_note(int(result.get("early_play_diamonds") or 0))
+    if early:
+        body_lines.append(early.strip())
     body = "\n".join(body_lines)
 
     # the loop action first («حریف بعدی»), then the look-ups, then back
@@ -1291,7 +1297,8 @@ def _revenge_attack_sync(tg_user, log_id: int):
         "loot_pool": target.coins,
     }
     result = attack(user, opponent, revenge=True)
-    record_action(user, "arena_attack")
+    _, early = record_play_action(user, "arena_attack")
+    result["early_play_diamonds"] = early
     # grant any arena mission just completed — the revenge path used to record the
     # action but skip this, so a mission finished by revenge paid out nothing
     result["missions"] = check_missions(user, "arena_attack")

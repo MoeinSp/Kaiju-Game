@@ -1272,8 +1272,14 @@ async def bank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: s
 
 _BANK_FILLER = frozenset(("بانک", "طلا", "طلای", "طلاهام", "طلام", "از", "به", "تو", "توی", "داخل", "رو", "را", "کن"))
 _BANK_PICK_HINT = {
-    "in": "مبلغ واریز را انتخاب کن.\nمبلغ دلخواه را هم می‌توانی بنویسی، مثلاً: «واریز 50000»",
-    "out": "مبلغ برداشت را انتخاب کن.\nمبلغ دلخواه را هم می‌توانی بنویسی، مثلاً: «برداشت 50000»",
+    "in": (
+        "مبلغ واریز را از دکمه‌ها انتخاب کن، یا روی همین پیام ریپلای بزن و فقط عدد را بفرست "
+        "(مثلاً ۵۰۰۰۰). می‌توانی هم بنویسی: «واریز ۵۰۰۰۰»"
+    ),
+    "out": (
+        "مبلغ برداشت را از دکمه‌ها انتخاب کن، یا روی همین پیام ریپلای بزن و فقط عدد را بفرست "
+        "(مثلاً ۵۰۰۰۰). می‌توانی هم بنویسی: «برداشت ۵۰۰۰۰ بانک»"
+    ),
 }
 
 
@@ -1305,6 +1311,8 @@ def parse_group_bank(norm: str):
     amount = _parse_gold(raw)
     if amount is None or amount <= 0:
         return None
+    # Amounts are unambiguous («برداشت ۵۰۰۰۰») — don't require the word «بانک»
+    # (that word is only needed for bare «برداشت» / «برداشت همه» so mine-collect wins).
     return direction, amount
 
 
@@ -1319,9 +1327,14 @@ async def group_bank(update, context, kind: str, amount) -> None:
     _remember(message.chat_id, message.message_id, user.id)
     if kind == "panel" or amount is None:
         if kind in ("in", "out"):
-            # Groups: never arm free-text awaiting — a stuck «فقط یه عدد بفرست»
-            # reply-spams the chat. Ready amounts, or the amount in the same message.
-            context.user_data.pop("awaiting_player_input", None)
+            import time
+
+            # Arm awaiting so a reply-to-bot with a bare number works; without a
+            # reply, chatter is ignored (_maybe_capture_group_reply).
+            action = "bank_in" if kind == "in" else "bank_out"
+            context.user_data["awaiting_player_input"] = {
+                "action": action, "started_at": time.time(),
+            }
             await bank_panel(update, context, note=_BANK_PICK_HINT[kind], pick=kind)
             return
         await bank_panel(update, context)
@@ -1449,22 +1462,25 @@ async def bank_move_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.answer()
         await bank_panel(update, context)
         return
+    import time
+
+    action = "bank_in" if direction == "in" else "bank_out"
+    # Groups: arm awaiting so a *reply-to-this-message* with a bare amount works
+    # (_maybe_capture_group_reply only accepts bank_in/bank_out). Ready-amount
+    # buttons stay the primary path; free-text without reply is still ignored.
+    context.user_data["awaiting_player_input"] = {"action": action, "started_at": time.time()}
     if _in_group(update):
-        # No free-text await in groups (see group_bank): ready amounts instead.
-        context.user_data.pop("awaiting_player_input", None)
         _level, info = await run_db(_bank_state_sync, update.effective_user, False)
         stuck = _bank_nothing_left(info, direction)
         if stuck:
+            context.user_data.pop("awaiting_player_input", None)
             await query.answer(stuck, show_alert=True)
             return
         await query.answer()
         await bank_panel(update, context, note=_BANK_PICK_HINT[direction], pick=direction)
         return
-    import time
 
     await query.answer()
-    action = "bank_in" if direction == "in" else "bank_out"
-    context.user_data["awaiting_player_input"] = {"action": action, "started_at": time.time()}
     await bank_panel(update, context, note="عدد را بفرست، یا حداکثر را بزن.")
 
 

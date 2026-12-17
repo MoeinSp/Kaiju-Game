@@ -2213,7 +2213,10 @@ def _do_sync(tg_user, chat, action, arg):
             spend_energy(u, hunts * constants.HUNT_ENERGY_COST, "شکار خودکار")
             u.save(update_fields=["energy", "energy_updated_at"])
             result = resolve_auto_hunt(u, creature, hunts)
-            record_action(u, "hunt")
+            from game.daily import record_play_action
+
+            _, early = record_play_action(u, "hunt")
+            result["early_play_diamonds"] = early
             result["missions"] = check_missions(u, "hunt")
         return {"kind": "autohunt", "result": result, "card": _card_sync(tg_user, chat, "hunt"), "user": user}
 
@@ -2263,7 +2266,10 @@ def _do_sync(tg_user, chat, action, arg):
             spend_energy(user, constants.HUNT_ENERGY_COST, "شکار")
             user.save(update_fields=["energy", "energy_updated_at"])  # persist the spend (was lost)
             result = resolve_hunt(user, creature, tier, int(seed))
-            record_action(user, "hunt")
+            from game.daily import record_play_action
+
+            _, early = record_play_action(user, "hunt")
+            result["early_play_diamonds"] = early
             result["missions"] = check_missions(user, "hunt")
         return {"kind": "hunt", "result": result, "card": _card_sync(tg_user, chat, "hunt")}
 
@@ -2287,7 +2293,10 @@ def _do_sync(tg_user, chat, action, arg):
         # the group «نبرد» is a full arena fight — same loot + cup + shields as the DM
         # arena (award_cup=True). A winning attacker loots; a loss only costs cup.
         result = arena.attack(user, opponent, award_cup=True)
-        record_action(user, "arena_attack")
+        from game.daily import record_play_action
+
+        _, early = record_play_action(user, "arena_attack")
+        result["early_play_diamonds"] = early
         result["missions"] = check_missions(user, "arena_attack")
         return {"kind": "arena", "result": result, "card": _card_sync(tg_user, chat, "arena")}
 
@@ -2366,7 +2375,9 @@ def _action_note(payload: dict) -> str:
                 "",
                 "<i>💡 با اشتراک نقره‌ای ۲۵٪ و اشتراک طلایی ۵۰٪ لوت بیشتر می‌گیری!</i>",
             ])
-        note = "\n".join(note_lines)
+        from game.daily import early_play_note
+
+        note = "\n".join(note_lines) + early_play_note(int(r.get("early_play_diamonds") or 0))
     elif kind == "part":
         label = constants.BODY_PARTS.get(payload["part"], {}).get("label", payload["part"])
         note = f"🧩 <b>{label} → سطح <code>{payload['new_level']}</code></b> (−<code>{payload['cost']:,}</code> {get_emoji('coin')})"
@@ -2379,6 +2390,9 @@ def _action_note(payload: dict) -> str:
                     f"{get_emoji('coin')} <code>+{r['coins']:,}</code> · {get_emoji('dna')} <code>+{r['dna']:,}</code>")
         else:
             note = "💀 <b>باختی!</b> دفعه‌ی بعد قوی‌تر برگرد."
+        from game.daily import early_play_note
+
+        note += early_play_note(int(r.get("early_play_diamonds") or 0))
     elif kind == "arena":
         r = payload["result"]
         arrow = "▲" if r["cup_delta"] >= 0 else "▼"
@@ -2396,6 +2410,9 @@ def _action_note(payload: dict) -> str:
             from bot.handlers.arena import WEAK_FIGHTER_LOST
 
             note += f"\n{WEAK_FIGHTER_LOST}"
+        from game.daily import early_play_note
+
+        note += early_play_note(int(r.get("early_play_diamonds") or 0))
     elif kind == "collect":
         parts = [f"▫️ {get_emoji(_RESOURCE_EMOJI[res])}: <code>+{amount:,}</code>" for res, amount in payload["collected"].items()]
         note = f"{get_emoji('coin')} <b>جمع‌آوری شد!</b>\n" + "\n".join(parts)
@@ -2551,9 +2568,11 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await safe_edit_message_text(query, note + text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
         return
     if action == "box_genetic":
-        user = await run_db(_casino_home_sync, update.effective_user)  # just fetches the user
+        # priced_biocrate_cfg → Building ORM — must stay inside run_db (like mbox).
+        text, keyboard = await run_db(
+            lambda tg: _box_genetic_card(_casino_home_sync(tg)), update.effective_user
+        )
         await query.answer()
-        text, keyboard = _box_genetic_card(user)
         await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
 
@@ -2562,9 +2581,10 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         if arg not in constants.BIOCRATE_TIERS:
             await query.answer("این باکس پیدا نشد.", show_alert=True)
             return
-        user = await run_db(_casino_home_sync, update.effective_user)
+        text, keyboard = await run_db(
+            lambda tg, t=arg: _bgx_detail_card(_casino_home_sync(tg), t), update.effective_user
+        )
         await query.answer()
-        text, keyboard = _bgx_detail_card(user, arg)
         await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
     if action == "bgx_open":
@@ -2725,7 +2745,11 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
                    "collect_gold": "mine", "collect_dna": "mine", "collect_diamond": "mine",
                    "collect_dust": "mine",
                    "box_open": "box_genetic", "wheel_spin": "wheel", "setactive": "select"}[action]
-    text, keyboard = _render(card_action, payload["card"])
+    # box_genetic's renderer hits Building ORM (priced_biocrate_cfg) — keep off the event loop.
+    if card_action == "box_genetic":
+        text, keyboard = await run_db(lambda d=payload["card"]: _render("box_genetic", d))
+    else:
+        text, keyboard = _render(card_action, payload["card"])
     await safe_edit_message_text(
         query, _action_note(payload) + text, parse_mode="HTML", reply_markup=keyboard
     )

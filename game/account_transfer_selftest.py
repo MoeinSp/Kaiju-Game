@@ -223,6 +223,20 @@ def run() -> None:
     except GameError:
         pass
 
+    phrase = prev["confirm_phrase"]
+    assert AT.confirm_phrases_match(phrase, phrase)
+    assert AT.confirm_phrases_match(f"پاک کن-{other_id}", phrase)
+    assert AT.confirm_phrases_match(f"پاککن–{other_id}", phrase)  # en-dash
+    assert AT.confirm_phrases_match(f"لطفا پاککن{other_id}", phrase)
+    assert AT.looks_like_overwrite_confirm(f"پاککن-{other_id}")
+    assert not AT.confirm_phrases_match(f"پاککن-{other_id + 1}", phrase)
+
+    AT.set_pending_overwrite(other_id, "ABCD1234EFGH", phrase)
+    pending = AT.get_pending_overwrite(other_id)
+    assert pending is not None and pending["code"] == "ABCD1234EFGH"
+    AT.clear_pending_overwrite(other_id)
+    assert AT.get_pending_overwrite(other_id) is None
+
     ov = AT.transfer_account(dst_id, other_id, confirm=prev["confirm_phrase"])
     assert ov["to_id"] == other_id
     assert ov["overwrite_dest"] is True

@@ -260,14 +260,22 @@ async def energy_no_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await query.answer("منصرف شدید.")
 
     if origin == "ghunt":
-        from bot.handlers.group_words import _card_sync, _render
-        try:
-            data = await run_db(_card_sync, update.effective_user, query.message.chat, "hunt")
-            text, keyboard = _render("hunt", data)
-            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
-            return
-        except Exception:
-            pass
+        # Don't re-open the zero-energy hunt card (it immediately shows the same
+        # charge buttons and «بی‌خیال» looks broken). Offer a clean exit + hunt again.
+        owner_id = parts[2] if len(parts) > 2 else (query.from_user.id if query.from_user else 0)
+        from bot.buttons import NAV, btn
+        from bot.handlers.group_words import _act
+
+        keyboard = InlineKeyboardMarkup([[
+            btn("شکار", emoji_key="btn_hunt", style=NAV, callback_data=_act("hunt", int(owner_id))),
+        ]])
+        await safe_edit_message_text(
+            query,
+            "باشه، فعلاً شارژ نشد.\nوقتی خواستی دوباره «شکار» رو بزن.",
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+        return
 
     await safe_edit_message_text(query, "باشه، فعلاً شارژ نشد.")
 

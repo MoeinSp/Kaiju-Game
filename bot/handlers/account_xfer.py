@@ -146,23 +146,20 @@ async def _start_redeem(update: Update, context: ContextTypes.DEFAULT_TYPE, code
 
     overwrite = bool(dest.get("overwrite_dest"))
     if overwrite:
-        from bot.handlers.private import _axfer_phrase_prompt
+        from bot.handlers.private import (
+            _axfer_arm_phrase,
+            _axfer_phrase_keyboard,
+            _axfer_phrase_prompt,
+        )
 
         phrase = dest.get("confirm_phrase") or overwrite_confirm_phrase(buyer_id)
-        context.user_data[AWAITING_PLAYER_KEY] = {
-            "action": "axfer_phrase",
-            "code": code,
-            "phrase": phrase,
-            "to_id": buyer_id,
-        }
+        await _axfer_arm_phrase(context, buyer_id=buyer_id, code=code, phrase=phrase)
         await message.reply_text(
             _axfer_offer_text(info, overwrite=True, dest_info=dest)
             + "\n\n"
             + _axfer_phrase_prompt(phrase),
             parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([
-                [btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data="axfer_no")],
-            ]),
+            reply_markup=_axfer_phrase_keyboard(code),
         )
         return
 
@@ -191,10 +188,12 @@ async def axfer_cmd_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user, _ = await run_db(get_or_create_user, update.effective_user)
 
     if action == "home":
-        from bot.handlers.private import AWAITING_PLAYER_KEY
+        from bot.handlers.private import AWAITING_PLAYER_KEY, _axfer_clear_phrase
 
         awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
-        if awaiting.get("action") in ("axfer_enter_code", "axfer_phrase"):
+        if awaiting.get("action") == "axfer_phrase":
+            await _axfer_clear_phrase(context, user.id)
+        elif awaiting.get("action") == "axfer_enter_code":
             context.user_data.pop(AWAITING_PLAYER_KEY, None)
         await query.answer()
         await _send_panel(query, user.id, edit=True)

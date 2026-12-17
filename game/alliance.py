@@ -786,7 +786,70 @@ def deposit_treasury(user: User, amount: int) -> Alliance:
     alliance.treasury_gold += amount
     user.save(update_fields=["coins"])
     alliance.save(update_fields=["treasury_gold"])
+    from bio_lab.models import AllianceTreasuryDeposit
+    from game.daily import today_str
+
+    AllianceTreasuryDeposit.objects.create(
+        alliance=alliance, user=user, amount=amount, day=today_str(),
+    )
     return alliance
+
+
+def treasury_deposits_for_day(alliance: Alliance, day: str | None = None) -> dict:
+    """Per-member deposit totals for one Tehran calendar day + day navigation helpers."""
+    import datetime
+
+    from django.db.models import Sum
+    from django.utils import timezone
+
+    from bio_lab.models import AllianceTreasuryDeposit
+    from game.daily import today_str
+
+    day = day or today_str()
+    rows = (
+        AllianceTreasuryDeposit.objects.filter(alliance=alliance, day=day)
+        .values("user_id")
+        .annotate(total=Sum("amount"))
+        .order_by("-total")
+    )
+    users = {
+        u.id: u
+        for u in User.objects.filter(id__in=[r["user_id"] for r in rows if r["user_id"]])
+    }
+    members = []
+    grand = 0
+    for r in rows:
+        total = int(r["total"] or 0)
+        grand += total
+        members.append({"user": users.get(r["user_id"]), "amount": total})
+    # neighbouring days that have at least one deposit (for calendar prev/next)
+    days = list(
+        AllianceTreasuryDeposit.objects.filter(alliance=alliance)
+        .values_list("day", flat=True).distinct().order_by("day")
+    )
+    prev_day = next_day = None
+    if day in days:
+        i = days.index(day)
+        prev_day = days[i - 1] if i > 0 else None
+        next_day = days[i + 1] if i + 1 < len(days) else None
+    else:
+        earlier = [d for d in days if d < day]
+        later = [d for d in days if d > day]
+        prev_day = earlier[-1] if earlier else None
+        next_day = later[0] if later else None
+    # always allow stepping one calendar day from today even with no rows
+    today = today_str()
+    if day == today and prev_day is None:
+        yday = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+        prev_day = yday
+    return {
+        "day": day,
+        "today": today,
+        "total": grand,
+        "members": members,
+        "prev_day": prev_day,
+        "next_day": next_day if day < today else None,
+    }
 
 
 @transaction.atomic
