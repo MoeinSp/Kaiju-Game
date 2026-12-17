@@ -3458,51 +3458,14 @@ def _login_cal_sync(tg_user):
     return login_calendar.calendar_preview(user)
 
 
-def _login_cal_reward_short(day: dict) -> str:
-    bits = []
-    if day.get("gold"):
-        bits.append(f"{day['gold']:,} طلا")
-    if day.get("dna"):
-        bits.append(f"{day['dna']:,} DNA")
-    if day.get("diamonds"):
-        bits.append(f"{day['diamonds']}💎")
-    if day.get("dust"):
-        bits.append(f"{day['dust']:,} خاکه")
-    if day.get("shards"):
-        bits.append(f"{day['shards']} خرده")
-    pick = day.get("pick")
-    if pick:
-        bits.append(f"اساطیری {'⭐' * int(pick['star_level'])}")
-    return " · ".join(bits) if bits else "—"
-
-
 def _login_cal_render(preview: dict) -> tuple[str, InlineKeyboardMarkup]:
-    streak = int(preview.get("streak") or 0)
-    lines = [
-        "📅 <b>تقویم ورود ۳۰ روزه</b>",
-        "",
-        "هر روز که /start بزنی جایزهٔ همون روز می‌آد.",
-        "یه روز جا بمونی از <b>روز ۱</b> شروع می‌شه.",
-        f"ضریب طلا/DNA: <code>×{preview.get('factor', 1)}</code> "
-        "(ضعیف ×۱ ≈ ۲۰هزار طلا · مکس ×۱۰ ≈ ۲۰۰هزار)",
-        "",
-        f"🔥 پیشرفت: <b>روز {streak}/۳۰</b>",
-        "",
-    ]
-    for d in preview.get("days") or []:
-        day_n = int(d["day"])
-        mark = "✅" if 0 < day_n <= streak else ("👉" if day_n == streak + 1 else "⬜")
-        if streak == 0 and day_n == 1:
-            mark = "👉"
-        lines.append(f"{mark} <b>روز {day_n}</b> — {_login_cal_reward_short(d)}")
-    lines.append("")
-    lines.append(
-        "<i>الماس و بلیت اساطیری برای همه یکسانه؛ بقیه با قدرت هیولات اسکیل می‌شه.</i>"
-    )
+    from game.login_calendar import format_calendar_html
+
+    text = format_calendar_html(preview)
     kb = InlineKeyboardMarkup([
         [back_btn("menu:hub_city", "بازگشت به شهر")],
     ])
-    return "\n".join(lines), kb
+    return text, kb
 
 
 async def login_calendar_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -6900,7 +6863,7 @@ _MENU_ACTIONS = {
 _KEYWORD_TO_MENU = {
     "creature": "me", "equipment": "inventory", "collection": "collection",
     "upgrade": "upgrade", "lab": "profile", "hunt": "hunt", "arena": "arena",
-    "mission": "missions", "fusion": "fusion", "breeding": "breeding",
+    "mission": "missions", "login_cal": "login_cal", "fusion": "fusion", "breeding": "breeding",
     "reward": "hub_city", "alliance": "alliance_info", "leaderboard": "rank",
     "box": "biocrate", "mine": "buildings", "wheel": "wheel",
     "select": "collection", "help": "guide", "start": "guide",

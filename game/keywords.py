@@ -293,6 +293,17 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
             "نیمه‌شب به وقت تهران ریست می‌شن.",
         ),
     ),
+    "login_cal": (
+        "تقویم",
+        "mission",
+        "تقویم ورود ۳۰ روزه",
+        (
+            "هر روز که وارد بازی بشی (مثلاً /start) جایزهٔ همون روز رو می‌گیری.",
+            "۳۰ روز متوالی — اگه یه روز جا بمونی از روز ۱ شروع می‌شه.",
+            "طلا و دی‌ان‌ای با قدرت هیولات اسکیل می‌شن؛ الماس و بلیت اساطیری برای همه یکسانه.",
+            "روزهای ۷ و ۱۴ و ۲۱ و ۳۰ بلیت اساطیری دلخواه دارن (روز ۳۰ دو ستاره).",
+        ),
+    ),
     "balance": (
         "موجودی",
         "coin",
@@ -589,7 +600,7 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
         "coin",
         "اقتصاد و جایزه",
         "منبع درآمد ثابت و جایزه‌های رایگان.",
-        ("mine", "box", "wheel", "fortune", "reward", "mission", "exchange", "bank", "balance", "blackmarket", "auctions_gone", "shop", "inventory"),
+        ("mine", "box", "wheel", "fortune", "reward", "mission", "login_cal", "exchange", "bank", "balance", "blackmarket", "auctions_gone", "shop", "inventory"),
     ),
     (
         "group",
@@ -615,6 +626,9 @@ ALIASES: dict[str, str] = {
     "kaijulegend": "help",
     # easy synonyms so players reach features by the word that comes to mind
     "قرعه کشی": "wheel",     # normalize() already folds the ZWNJ in «قرعه‌کشی» to a space
+    "تقویم روزانه": "login_cal",
+    "تقویم ماهانه": "login_cal",
+    "تقویم ورود": "login_cal",
     "فال کایجو": "fortune",  # never a bare «فال»: people say it in normal chat
     "تفبازی": "spit",
     "تف بازی قایم باشک": "spit",

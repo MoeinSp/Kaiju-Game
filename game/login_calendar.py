@@ -145,6 +145,58 @@ def calendar_preview(user: User) -> dict:
     }
 
 
+def reward_short(day: dict) -> str:
+    """One-line reward summary for calendar UIs."""
+    bits = []
+    if day.get("gold"):
+        bits.append(f"{day['gold']:,} طلا")
+    if day.get("dna"):
+        bits.append(f"{day['dna']:,} DNA")
+    if day.get("diamonds"):
+        bits.append(f"{day['diamonds']}💎")
+    if day.get("dust"):
+        bits.append(f"{day['dust']:,} خاکه")
+    if day.get("shards"):
+        bits.append(f"{day['shards']} خرده")
+    pick = day.get("pick")
+    if pick:
+        bits.append(f"اساطیری {'⭐' * int(pick['star_level'])}")
+    return " · ".join(bits) if bits else "—"
+
+
+def format_calendar_html(preview: dict, *, intro: str | None = None) -> str:
+    """Full 30-day calendar body (HTML). Shared by DM and group cards."""
+    streak = int(preview.get("streak") or 0)
+    lines = [
+        "📅 <b>تقویم ورود ۳۰ روزه</b>",
+        "",
+    ]
+    if intro:
+        lines.append(intro)
+        lines.append("")
+    else:
+        lines.append("هر روز با /start جایزهٔ همون روز می‌آد.")
+        lines.append("یه روز جا بمونی از <b>روز ۱</b> شروع می‌شه.")
+    lines += [
+        f"ضریب طلا/DNA: <code>×{preview.get('factor', 1)}</code> "
+        "(ضعیف ×۱ ≈ ۲۰هزار طلا · مکس ×۱۰ ≈ ۲۰۰هزار)",
+        "",
+        f"🔥 پیشرفت: <b>روز {streak}/۳۰</b>",
+        "",
+    ]
+    for d in preview.get("days") or []:
+        day_n = int(d["day"])
+        mark = "✅" if 0 < day_n <= streak else ("👉" if day_n == streak + 1 else "⬜")
+        if streak == 0 and day_n == 1:
+            mark = "👉"
+        lines.append(f"{mark} <b>روز {day_n}</b> — {reward_short(d)}")
+    lines.append("")
+    lines.append(
+        "<i>الماس و بلیت اساطیری برای همه یکسانه؛ بقیه با قدرت هیولات اسکیل می‌شه.</i>"
+    )
+    return "\n".join(lines)
+
+
 def grant_day(user: User, day: int) -> dict:
     """Apply one calendar day's rewards. Caller owns streak / last_login_day / save."""
     gf, mf = factors_for_user(user)

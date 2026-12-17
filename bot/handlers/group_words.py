@@ -1014,6 +1014,19 @@ def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
     return text, InlineKeyboardMarkup(rows)
 
 
+def _login_cal_card(user, preview: dict) -> tuple[str, InlineKeyboardMarkup]:
+    from game.login_calendar import format_calendar_html
+
+    text = format_calendar_html(
+        preview,
+        intro=(
+            f"برای <b>{lab_mention(user)}</b> — "
+            "هر روز با /start توی پیوی جایزهٔ همون روز می‌آد."
+        ),
+    )
+    return text, group_footer_keyboard(user.id, skip="login_cal")
+
+
 def _casino_card(user) -> tuple[str, InlineKeyboardMarkup]:
     """The casino home, playable right here in the group. One inline button per
     table (scoped to the summoner), tapping opens a confirm step."""
@@ -1434,6 +1447,10 @@ def _card_sync(tg_user, chat, action):
         from game.daily import get_daily_count
 
         data["spun_today"] = get_daily_count(user, "wheel_spin") >= constants.WHEEL_DAILY_LIMIT
+    elif action == "login_cal":
+        from game import login_calendar
+
+        data["preview"] = login_calendar.calendar_preview(user)
     elif action == "fusion":
         from game.buildings import is_built, star_cap
         from game.fusion import FUSION_BUILDING, ready_pairs
@@ -1502,6 +1519,8 @@ def _render(action: str, data: dict, page: int = 0) -> tuple[str, InlineKeyboard
         return _box_genetic_card(user)
     if action == "wheel":
         return _wheel_card(user, data.get("spun_today", False))
+    if action == "login_cal":
+        return _login_cal_card(user, data.get("preview") or {})
     if action == "fusion":
         return _fusion_card(user, data.get("pairs", []), data.get("built", False), data.get("cap", 1))
     if action == "breeding":
@@ -1540,8 +1559,8 @@ def _leaderboard_card(user, ranked, powers) -> tuple[str, InlineKeyboardMarkup]:
 # DM-only now). handle_group_text stays silent on it.
 _CARD_ACTIONS = {
     "creature", "equipment", "collection", "lab", "leaderboard", "select",
-    "upgrade", "hunt", "mine", "box", "wheel", "fusion", "breeding", "start",
-    "casino",
+    "upgrade", "hunt", "mine", "box", "wheel", "login_cal", "fusion", "breeding",
+    "start", "casino",
 }
 
 
