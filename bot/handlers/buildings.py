@@ -238,7 +238,7 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
             f"کارگران ({len(workers)}/{slots})",
             emoji_key="btn_workers",
             style=PRIMARY,
-            callback_data=_grpa("wrk", owner_id, str(building.id)),
+            callback_data=_grpa("wrk", owner_id, f"bld:{building.id}"),
         )])
     if upgrade is not None:
         rows.append([btn(
@@ -307,15 +307,17 @@ async def group_building_card(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def _edit_group_building(query, view: dict, note: str = "") -> None:
-    from game.media import get_building_image_path
+    """Edit the group building card in place.
 
-    building = view["building"]
-    photo = get_building_image_path(building.building_type, max(building.level, 1))
+    Never pass a fresh ``photo`` here: if the message was text-only (e.g. «معدن»
+    overview → workers → back), injecting a photo makes ``safe_edit`` delete the
+    message and send a new one — noisy in a shared chat. DM building screens keep
+    their own photo transitions; groups only caption/text-edit.
+    """
     text = (note + _building_detail_text(view)) if note else _building_detail_text(view)
     await safe_edit_message_text(
         query,
         text,
-        photo=photo,
         parse_mode="HTML",
         reply_markup=group_building_keyboard(view, query.from_user.id),
     )
@@ -1028,9 +1030,12 @@ def group_workers_keyboard(
                 callback_data=_grpa("wrka", owner_id, f"{building.id}:{c.id}"),
             )])
         rows += nav_rows
+    # ``origin`` is baked into the open callback (``wrk:mine:id`` / ``wrk:bld:id``);
+    # wrkback keeps the same tag so back lands on the mine overview or the building card.
+    origin = getattr(building, "_group_wrk_origin", "mine")
     rows.append([btn(
-        "بازگشت به معدن", emoji_key="btn_back", style=NAV,
-        callback_data=_grpa("wrkback", owner_id, str(building.id)),
+        "بازگشت", emoji_key="btn_back", style=NAV,
+        callback_data=_grpa("wrkback", owner_id, f"{origin}:{building.id}"),
     )])
     return InlineKeyboardMarkup(rows)
 

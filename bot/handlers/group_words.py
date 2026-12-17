@@ -850,7 +850,7 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
-def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
+def _mine_card(user, mine: dict, *, workers_mode: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     d = mine.get("diamond_collector", {})
     g = mine.get("gold_collector", {})
     n = mine.get("dna_lab", {})
@@ -868,49 +868,62 @@ def _mine_card(user, mine: dict) -> tuple[str, InlineKeyboardMarkup]:
     def _lvl_cell(x):
         return str(x.get("level", 0)) if x.get("level", 0) > 0 else "🔒"
 
+    def _ready_cell(x):
+        # Pad so the rich table opens full-width on first paint (same feel as after collect).
+        return f"<code>{x.get('pending', 0):>8,}</code>"
+
     caption = f"{alert_txt}⛏ <b>معدن و استخراج</b>"
     text = rich_page(
         caption,
         html_table(
-            ["معدن", "سطح", "آماده"],
+            ["معدن", "سطح", "آماده برداشت"],
             [
-                ["🏭 طلا", _lvl_cell(g), f"{g.get('pending', 0):,}"],
-                ["🧬 دی‌ان‌ای", _lvl_cell(n), f"{n.get('pending', 0):,}"],
-                ["💎 الماس", _lvl_cell(d), f"{d.get('pending', 0):,}"],
-                ["⛏ خاکه", _lvl_cell(dust), f"{dust.get('pending', 0):,}"],
+                ["🏭 طلا", _lvl_cell(g), _ready_cell(g)],
+                ["🧬 دی‌ان‌ای", _lvl_cell(n), _ready_cell(n)],
+                ["💎 الماس", _lvl_cell(d), _ready_cell(d)],
+                ["⛏ خاکه", _lvl_cell(dust), _ready_cell(dust)],
             ],
+            compact=False,
         ),
     )
-    rows = [
-        [btn("جمع‌آوری همه", emoji_key="btn_vault", style=CONFIRM, callback_data=_act("collect_all", user.id))],
-        [
-            btn("طلا", emoji_key="btn_bld_gold_collector", style=BUILD, callback_data=_act("collect_gold", user.id)),
-            btn("دی‌ان‌ای", emoji_key="btn_bld_dna_lab", style=BUILD, callback_data=_act("collect_dna", user.id)),
-            btn("الماس", emoji_key="btn_bld_diamond_collector", style=BUILD, callback_data=_act("collect_diamond", user.id)),
-        ],
-        [
-            btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
-        ],
-    ]
-    # Worker management — one button per built mine so players can station/swap without the DM.
-    worker_btns = []
-    for key, short, emoji_key in (
-        ("gold_collector", "طلا", "btn_bld_gold_collector"),
-        ("dna_lab", "دی‌ان‌ای", "btn_bld_dna_lab"),
-        ("diamond_collector", "الماس", "btn_bld_diamond_collector"),
-        ("dust_mine", "خاکه", "btn_bld_dust_mine"),
-    ):
-        info = mine.get(key) or {}
-        bid = info.get("id")
-        if not bid or info.get("level", 0) <= 0:
-            continue
-        worker_btns.append(btn(
-            f"کارگر {short} ({info.get('workers', 0)}/{info.get('slots', 0)})",
-            emoji_key="btn_workers", style=PRIMARY,
-            callback_data=_act("wrk", user.id, str(bid)),
-        ))
-    for i in range(0, len(worker_btns), 2):
-        rows.append(worker_btns[i:i + 2])
+    if workers_mode:
+        worker_btns = []
+        for key, short in (
+            ("gold_collector", "طلا"),
+            ("dna_lab", "دی‌ان‌ای"),
+            ("diamond_collector", "الماس"),
+            ("dust_mine", "خاکه"),
+        ):
+            info = mine.get(key) or {}
+            bid = info.get("id")
+            lvl = info.get("level", 0)
+            if bid and lvl > 0:
+                worker_btns.append(btn(
+                    f"{short} ({info.get('workers', 0)}/{info.get('slots', 0)})",
+                    emoji_key="btn_workers", style=PRIMARY,
+                    callback_data=_act("wrk", user.id, f"mine:{bid}"),
+                ))
+            else:
+                worker_btns.append(btn(
+                    f"🔒 {short}", emoji_key="btn_workers", style=NAV,
+                    callback_data=_act("wrk_locked", user.id),
+                ))
+        rows = [
+            worker_btns[0:2],
+            worker_btns[2:4],
+            [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("mine_home", user.id))],
+        ]
+    else:
+        rows = [
+            [btn("جمع‌آوری همه", emoji_key="btn_vault", style=CONFIRM, callback_data=_act("collect_all", user.id))],
+            [
+                btn("طلا", emoji_key="btn_bld_gold_collector", style=BUILD, callback_data=_act("collect_gold", user.id)),
+                btn("دی‌ان‌ای", emoji_key="btn_bld_dna_lab", style=BUILD, callback_data=_act("collect_dna", user.id)),
+                btn("الماس", emoji_key="btn_bld_diamond_collector", style=BUILD, callback_data=_act("collect_diamond", user.id)),
+                btn("خاکه", emoji_key="btn_bld_dust_mine", style=BUILD, callback_data=_act("collect_dust", user.id)),
+            ],
+            [btn("تغییر کارگران", emoji_key="btn_workers", style=PRIMARY, callback_data=_act("wrk_mode", user.id))],
+        ]
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -3088,8 +3101,8 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await safe_edit_message_text(query, note + text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
         return
 
-    # ── 👷 mine workers (typed «معدن» / «معدن طلا») ───────────────────────────
-    if action in ("wrk", "wrka", "wrku", "wrkp", "wrkback"):
+    # ── 👷 mine workers (typed «معدن» / «معدن طلا») — text-only edits in groups ──
+    if action in ("wrk", "wrka", "wrku", "wrkp", "wrkback", "wrk_mode", "mine_home", "wrk_locked"):
         from bot.handlers.buildings import (
             _assign_sync,
             _edit_group_building,
@@ -3098,11 +3111,56 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             group_workers_keyboard,
         )
 
+        def _workers_body(building, workers, slots, free, influence):
+            plain = _workers_text(building, workers, slots, free, influence)
+            # Photo cards must stay caption-edits (RichHtml would remount). Rich
+            # mine tables stay rich so the edit doesn't fall back to a new message.
+            if getattr(query.message, "photo", None):
+                return plain
+            return RichHtml(f"<p>{plain.replace(chr(10), '<br/>')}</p>")
+
+        async def _edit_workers(building, workers, slots, free, influence, keyboard):
+            await safe_edit_message_text(
+                query, _workers_body(building, workers, slots, free, influence),
+                reply_markup=keyboard,
+            )
+
+        async def _show_mine(workers_mode: bool = False, *, keyboard_only: bool = False):
+            data = await run_db(_card_sync, update.effective_user, query.message.chat, "mine")
+            text, keyboard = _mine_card(data["user"], data.get("mine", {}), workers_mode=workers_mode)
+            if keyboard_only:
+                try:
+                    await query.edit_message_reply_markup(reply_markup=keyboard)
+                    return
+                except Exception:
+                    pass
+            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+
         try:
+            if action == "wrk_locked":
+                await query.answer("این معدن هنوز ساخته نشده.", show_alert=True)
+                return
+            if action == "wrk_mode":
+                await query.answer()
+                # Swap buttons only — keeps the wide rich table (no remount flicker).
+                await _show_mine(workers_mode=True, keyboard_only=True)
+                return
+            if action == "mine_home":
+                await query.answer()
+                await _show_mine(workers_mode=False, keyboard_only=True)
+                return
             if action == "wrkback":
+                # arg = mine:<id> | bld:<id> | <id>
+                origin, _, rest = arg.partition(":")
+                if origin not in ("mine", "bld"):
+                    origin, rest = "mine", arg
+                if origin == "mine":
+                    await query.answer()
+                    await _show_mine(workers_mode=True)  # restore rich mine + worker buttons
+                    return
                 from bot.handlers.buildings import _detail_view as _bld_detail
 
-                def _view_sync(tg, bid=int(arg)):
+                def _view_sync(tg, bid=int(rest)):
                     from bio_lab.models import Building as _B
 
                     u, _ = get_or_create_user(tg)
@@ -3111,10 +3169,18 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
                 view = await run_db(_view_sync, update.effective_user)
                 await query.answer()
-                await _edit_group_building(query, view)
+                await _edit_group_building(query, view)  # caption/text only — no photo swap
                 return
+
+            # wrk / wrkp / wrka / wrku — origin tag may prefix the building id
+            origin = "mine"
             if action == "wrk":
-                building_id = int(arg)
+                # wrk:mine:12  |  wrk:bld:12  |  wrk:12
+                parts_a = arg.split(":")
+                if len(parts_a) >= 2 and parts_a[0] in ("mine", "bld"):
+                    origin, building_id = parts_a[0], int(parts_a[1])
+                else:
+                    building_id = int(parts_a[0])
                 filt, page = "all", 0
             elif action == "wrkp":
                 # wrkp:<building_id>:<filt>:<page>
@@ -3126,25 +3192,30 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 creature, building, workers, slots, free, influence = await run_db(
                     _assign_sync, update.effective_user, building_id, creature_id, action == "wrka",
                 )
+                building._group_wrk_origin = context.user_data.get("grp_wrk_origin", "mine")
                 from bio_lab.repository import creature_name as _cname
                 await query.answer(f"{_cname(creature)} {'سر کار رفت' if action == 'wrka' else 'برگشت'}")
-                text = _workers_text(building, workers, slots, free, influence)
-                keyboard = group_workers_keyboard(
-                    building, workers, slots, free, influence, int(owner_id),
+                await _edit_workers(
+                    building, workers, slots, free, influence,
+                    group_workers_keyboard(building, workers, slots, free, influence, int(owner_id)),
                 )
-                await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
                 return
             else:
                 return
+
+            if action == "wrk":
+                context.user_data["grp_wrk_origin"] = origin
             _user, building, workers, slots, free, influence = await run_db(
                 _workers_sync, update.effective_user, building_id,
             )
+            building._group_wrk_origin = context.user_data.get("grp_wrk_origin", origin)
             await query.answer()
-            text = _workers_text(building, workers, slots, free, influence)
-            keyboard = group_workers_keyboard(
-                building, workers, slots, free, influence, int(owner_id), filt, page,
+            await _edit_workers(
+                building, workers, slots, free, influence,
+                group_workers_keyboard(
+                    building, workers, slots, free, influence, int(owner_id), filt, page,
+                ),
             )
-            await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         except (GameError, ValueError, IndexError) as exc:
             await query.answer(alert_text(exc) if isinstance(exc, GameError) else "این معدن پیدا نشد.", show_alert=True)
         return
