@@ -142,6 +142,7 @@ async def _dungeon(update, context, _arg):
 
 async def _dungeon_start(update, context, diff):
     from bot.handlers import dungeon as DH
+    from bot.handlers.dungeon import _dungeon_photo
     from game import dungeon as D
 
     try:
@@ -150,15 +151,16 @@ async def _dungeon_start(update, context, diff):
         return await update.effective_message.reply_text(
             f"⚠️ {exc}\nتیم حمله‌ت رو توی پیوی ربات بچین (تا ۳ هیولا) و دوباره بفرست.")
     text, kb = DH._run_render(v)
-    return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+    return await send_screen(update, text, photo=_dungeon_photo(), parse_mode="HTML", reply_markup=kb)
 
 
 async def _dungeon_run(update, context, _arg):
     from bot.handlers import dungeon as DH
+    from bot.handlers.dungeon import _dungeon_photo
 
     _out, v = await run_db(DH._act_sync, update.effective_user, "view", None)
     text, kb = DH._run_render(v)
-    return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+    return await send_screen(update, text, photo=_dungeon_photo(), parse_mode="HTML", reply_markup=kb)
 
 
 async def _dungeon_board(update, context, _arg):

@@ -206,17 +206,66 @@ def _take_encounter_credit(user: User) -> bool:
         user=user, action=_ENCOUNTER_CREDIT, day=today_str(), count__gt=0,
     ).update(count=F("count") - 1) > 0
 
-# The encounter a player was actually SHOWN and hasn't resolved yet: {user_id: enc_type}.
+# The encounter a player was actually SHOWN and hasn't resolved yet.
 # resolve_encounter_action() pops it, so a card pays exactly once — without this, every
-# repeated/forged «henc:» tap paid the reward again (no energy, no limit). In-memory on
-# purpose (single bot process): a restart just expires the open card.
+# repeated/forged «henc:» tap paid the reward again (no energy, no limit).
+# Persisted in DailyActionLog (action «hunt_enc_show:<type>») so a bot restart / redeploy
+# no longer voids an open spring/thief card that players already earned with energy.
 from game.bounded import BoundedDict  # noqa: E402
 
 _PENDING_ENCOUNTERS: dict[int, str] = BoundedDict(50_000)
+_PENDING_ENC_ACTION_PREFIX = "hunt_enc_show:"
 _ENCOUNTER_ACTIONS = {
     "chest": ("open", "leave"), "thief": ("fight", "leave"),
     "fork": ("crystal", "volcano"), "spring": ("drink", "leave"),
 }
+
+
+def _set_pending_encounter(user: User, enc_type: str) -> None:
+    from bio_lab.models import DailyActionLog
+    from game.daily import today_str
+
+    day = today_str()
+    DailyActionLog.objects.filter(
+        user=user, day=day, action__startswith=_PENDING_ENC_ACTION_PREFIX,
+    ).delete()
+    DailyActionLog.objects.update_or_create(
+        user=user, day=day, action=f"{_PENDING_ENC_ACTION_PREFIX}{enc_type}",
+        defaults={"count": 1},
+    )
+    _PENDING_ENCOUNTERS[user.id] = enc_type
+
+
+def _clear_pending_encounter(user: User) -> None:
+    from bio_lab.models import DailyActionLog
+    from game.daily import today_str
+
+    DailyActionLog.objects.filter(
+        user=user, day=today_str(), action__startswith=_PENDING_ENC_ACTION_PREFIX,
+    ).delete()
+    _PENDING_ENCOUNTERS.pop(user.id, None)
+
+
+def _pop_pending_encounter(user: User, enc_type: str) -> bool:
+    """True only for the encounter that was shown, and only once (memory + DB)."""
+    from django.db.models import F
+
+    from bio_lab.models import DailyActionLog
+    from game.daily import today_str
+
+    mem = _PENDING_ENCOUNTERS.pop(user.id, None)
+    day = today_str()
+    action = f"{_PENDING_ENC_ACTION_PREFIX}{enc_type}"
+    paid = DailyActionLog.objects.filter(
+        user=user, day=day, action=action, count__gt=0,
+    ).update(count=F("count") - 1) > 0
+    if paid:
+        DailyActionLog.objects.filter(
+            user=user, day=day, action__startswith=_PENDING_ENC_ACTION_PREFIX,
+        ).exclude(action=action).delete()
+        return True
+    # Memory hit with a stale/missing DB row (pre-persist cards): still honor once.
+    return mem == enc_type
 
 ENCOUNTERS = {
     "chest": {
@@ -277,7 +326,7 @@ def scout_one(user: User, player_creature: Creature, benchmark_power: int | None
     # an encounter only if a real hunt earned one (see ENCOUNTER_CHANCE)
     if _take_encounter_credit(user):
         enc_type = random.choice(list(ENCOUNTERS.keys()))
-        _PENDING_ENCOUNTERS[user.id] = enc_type
+        _set_pending_encounter(user, enc_type)
         return {
             "is_encounter": True,
             "enc_type": enc_type,
@@ -291,7 +340,7 @@ def scout_one(user: User, player_creature: Creature, benchmark_power: int | None
             "reward_mult": 1.0,
         }
 
-    _PENDING_ENCOUNTERS.pop(user.id, None)  # a fresh scout replaces any open encounter
+    _clear_pending_encounter(user)  # a fresh scout replaces any open encounter
     tier = random.choice(list(HUNT_TIERS))
     seed = random.randrange(1_000_000)
     bench = benchmark_power if benchmark_power is not None else hunt_benchmark_power(user)
@@ -531,9 +580,10 @@ def resolve_encounter_action(user: User, player_creature: Creature, enc_type: st
 
     if action not in _ENCOUNTER_ACTIONS.get(enc_type, ()):
         raise GameError("این رویداد دیگه معتبر نیست. دوباره شکار رو بزن.")
-    if _PENDING_ENCOUNTERS.pop(user.id, None) != enc_type:  # pop = atomic, one payout
-        raise GameError("این رویداد قبلاً استفاده شده یا منقضی شده. دوباره شکار رو بزن.")
+    # Lock first so two parallel taps can't both pass the pending check.
     user = User.objects.select_for_update().get(id=user.id)
+    if not _pop_pending_encounter(user, enc_type):
+        raise GameError("این رویداد قبلاً استفاده شده یا منقضی شده. دوباره شکار رو بزن.")
 
     if player_creature:
         power = max(50, creature_power(player_creature, get_equipped_items(player_creature)))   # the card's power

@@ -580,31 +580,29 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                     except Exception:
                         pass
 
-                try:
-                    await query.message.delete()
-                except Exception:
-                    pass
+                # Send replacement first, then delete the old card. Delete-then-send used to
+                # wipe dungeon/group panels when the follow-up send failed (rate limit / HTML /
+                # network) — the run looked like it "vanished" mid-floor.
+                async def _deliver_photo(media, cap, mode):
+                    sent = await query.message.chat.send_photo(
+                        photo=media, caption=cap, reply_markup=reply_markup, parse_mode=mode, **kwargs
+                    )
+                    try:
+                        await query.message.delete()
+                    except Exception:
+                        pass
+                    return sent
 
-                # Fast path 2: send new photo using cached file_id
                 if cached_fid:
                     try:
-                        res = await query.message.chat.send_photo(
-                            photo=cached_fid, caption=caption, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
-                        )
-                        return res
+                        return await _deliver_photo(cached_fid, caption, parse_mode)
                     except BadRequest as ex:
                         if any(k in str(ex).lower() for k in ("document_invalid", "parse", "entity", "tag", "start tag")):
                             try:
-                                res = await query.message.chat.send_photo(
-                                    photo=cached_fid, caption=_strip_tg_emoji(caption), reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
-                                )
-                                return res
+                                return await _deliver_photo(cached_fid, _strip_tg_emoji(caption), parse_mode)
                             except Exception:
                                 try:
-                                    res = await query.message.chat.send_photo(
-                                        photo=cached_fid, caption=plain_caption, reply_markup=reply_markup, parse_mode=None, **kwargs
-                                    )
-                                    return res
+                                    return await _deliver_photo(cached_fid, plain_caption, None)
                                 except Exception:
                                     pass
                         logger.debug("send_photo with file_id failed, falling back: %s", ex)
@@ -614,12 +612,9 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                         invalidate_cached_file_id(valid_photo)
                         cached_fid = None
 
-                # Cold path 2: upload photo and cache returned file_id
                 try:
                     with open(valid_photo, "rb") as f:
-                        res = await query.message.chat.send_photo(
-                            photo=f, caption=caption, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
-                        )
+                        res = await _deliver_photo(f, caption, parse_mode)
                     if res and hasattr(res, "photo") and res.photo:
                         store_cached_file_id(valid_photo, res.photo[-1].file_id)
                     return res
@@ -627,18 +622,14 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                     if any(k in str(ex).lower() for k in ("document_invalid", "parse", "entity", "tag", "start tag")):
                         try:
                             with open(valid_photo, "rb") as f:
-                                res = await query.message.chat.send_photo(
-                                    photo=f, caption=_strip_tg_emoji(caption), reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
-                                )
+                                res = await _deliver_photo(f, _strip_tg_emoji(caption), parse_mode)
                             if res and hasattr(res, "photo") and res.photo:
                                 store_cached_file_id(valid_photo, res.photo[-1].file_id)
                             return res
                         except Exception:
                             try:
                                 with open(valid_photo, "rb") as f:
-                                    res = await query.message.chat.send_photo(
-                                        photo=f, caption=plain_caption, reply_markup=reply_markup, parse_mode=None, **kwargs
-                                    )
+                                    res = await _deliver_photo(f, plain_caption, None)
                                 if res and hasattr(res, "photo") and res.photo:
                                     store_cached_file_id(valid_photo, res.photo[-1].file_id)
                                 return res
@@ -740,31 +731,35 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                                 return getattr(query, "message", None)
                         except Exception:
                             pass
-                try:
-                    await query.message.delete()
-                except Exception:
-                    pass
-                try:
-                    return await query.message.chat.send_message(
-                        text, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
+                async def _deliver_text(body, mode):
+                    sent = await query.message.chat.send_message(
+                        body, reply_markup=reply_markup, parse_mode=mode, **kwargs
                     )
+                    try:
+                        await query.message.delete()
+                    except Exception:
+                        pass
+                    return sent
+
+                try:
+                    return await _deliver_text(text, parse_mode)
                 except Exception:
-                    return await query.message.chat.send_message(
-                        plain_caption, reply_markup=reply_markup, parse_mode=None, **kwargs
-                    )
+                    return await _deliver_text(plain_caption, None)
             except Exception:
-                try:
-                    await query.message.delete()
-                except Exception:
-                    pass
-                try:
-                    return await query.message.chat.send_message(
-                        text, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
+                async def _deliver_text2(body, mode):
+                    sent = await query.message.chat.send_message(
+                        body, reply_markup=reply_markup, parse_mode=mode, **kwargs
                     )
+                    try:
+                        await query.message.delete()
+                    except Exception:
+                        pass
+                    return sent
+
+                try:
+                    return await _deliver_text2(text, parse_mode)
                 except Exception:
-                    return await query.message.chat.send_message(
-                        plain_caption, reply_markup=reply_markup, parse_mode=None, **kwargs
-                    )
+                    return await _deliver_text2(plain_caption, None)
         try:
             return await query.edit_message_text(
                 text, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs
@@ -877,17 +872,19 @@ async def _safe_edit_message_text_impl(query, text, **kwargs):
                             return getattr(query, "message", None)
                     except Exception:
                         pass
+            sent = await query.message.chat.send_message(text, **kwargs)
             try:
                 await query.message.delete()
             except Exception:
                 pass
-            return await query.message.chat.send_message(text, **kwargs)
+            return sent
         except Exception:
+            sent = await query.message.chat.send_message(text, **kwargs)
             try:
                 await query.message.delete()
             except Exception:
                 pass
-            return await query.message.chat.send_message(text, **kwargs)
+            return sent
 
     try:
         return await query.edit_message_text(text, **kwargs)

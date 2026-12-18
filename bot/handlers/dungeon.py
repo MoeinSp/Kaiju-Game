@@ -101,17 +101,21 @@ def _home_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _dungeon_photo() -> str | None:
+    from game.media import get_feature_image_path
+
+    return get_feature_image_path("dungeon")
+
+
 async def dungeon_home(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.callback_query:
         try:
             await update.callback_query.answer()
         except TelegramError:
             pass   # already answered (opened through the «سیاه‌چال» menu button)
-    from game.media import get_feature_image_path
-
     v = await run_db(_home_sync, update.effective_user)
     text, kb = _home_render(v)
-    return await send_screen(update, text, photo=get_feature_image_path("dungeon"), parse_mode="HTML", reply_markup=kb)
+    return await send_screen(update, text, photo=_dungeon_photo(), parse_mode="HTML", reply_markup=kb)
 
 
 # ══════════════════════════ the run ══════════════════════════
@@ -351,9 +355,10 @@ async def dungeon_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     await query.answer()
     note = ""
+    photo = _dungeon_photo()  # keep the same photo card so group edits don't tear down the message
     if isinstance(out, dict) and out.get("finish"):
         text, kb = _finish_render(out["finish"], v)
-        await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+        await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=kb)
         return
     if action == "door" and isinstance(out, dict) and out.get("mystery"):
         note = _E("dg_mystery") + " " + {"treasure": "پشت در مرموز <b>گنج</b> بود!", "trap": "پشت در مرموز <b>تله</b> بود!",
@@ -365,7 +370,7 @@ async def dungeon_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     elif action == "heal":
         note = f"{_E('serum_heal')} سرم ترمیم · {html.escape(out['note'])}"
     text, kb = _run_render(v, note)
-    await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+    await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=kb)
 
 
 # ══════════════════════════ shop & relics ══════════════════════════

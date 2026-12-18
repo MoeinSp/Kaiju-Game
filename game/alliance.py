@@ -381,12 +381,8 @@ def leave_note(user: User) -> str:
 
 
 def _alliance_power(alliance: Alliance) -> int:
-    total = 0
-    for member in alliance.members.all():
-        creature = Creature.objects.filter(owner=member, is_active=True).first()
-        if creature is not None:
-            total += creature.base_hp + creature.base_atk + creature.base_def + creature.base_spd
-    return total
+    """Sum of each member's strongest usable kaiju (mine workers count; cave does not)."""
+    return sum(_member_power(m) for m in alliance.members.all())
 
 
 def alliance_info(alliance: Alliance) -> dict:
@@ -1299,11 +1295,25 @@ def open_war_chests(user: User) -> list[dict]:
 
 
 def _member_power(user: User) -> int:
-    """Base combat power of a member's active creature (same metric as _alliance_power)."""
-    c = Creature.objects.filter(owner=user, is_active=True).first()
-    if c is None:
-        return 0
-    return c.base_hp + c.base_atk + c.base_def + c.base_spd
+    """Base combat power of a member's strongest usable kaiju.
+
+    Active-only used to drop anyone whose strong kaiju was in a mine (workers can't be
+    the active slot — see game.workers.assert_free), so alliance roster / war seeding
+    silently ignored mine workers. Same rule as war_creature_pick: cave = no, mine = yes.
+    """
+    from bio_lab.models import BreedingJob
+
+    cave_ids: set[int] = set()
+    for j in BreedingJob.objects.filter(owner=user):
+        cave_ids.update({j.parent_a_id, j.parent_b_id})
+    best = 0
+    for c in Creature.objects.filter(owner=user).exclude(id__in=cave_ids).only(
+        "base_hp", "base_atk", "base_def", "base_spd",
+    ):
+        p = c.base_hp + c.base_atk + c.base_def + c.base_spd
+        if p > best:
+            best = p
+    return best
 
 
 def alliance_war_power(alliance: Alliance) -> int:
