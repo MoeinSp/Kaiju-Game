@@ -22,7 +22,7 @@ from game.equipment import (
 
 
 def _item_line(item: Equipment) -> str:
-    from game.equipment import equipment_power
+    from game.equipment import bonus_text, equipment_power
 
     status = " <i>(تجهیز شده)</i>" if item.equipped_on_id else ""
     cap = constants.equip_level_cap(item.rarity)
@@ -31,13 +31,14 @@ def _item_line(item: Equipment) -> str:
         f"{constants.EQUIPMENT_SLOT_LABELS[item.slot]} <b>{item.name}</b> <code>#{item.id}</code>{status}\n"
         f"✨ نایابی: {constants.equip_rarity_label(item.rarity)}{ascended}\n"
         f"🎖 سطح: <code>+{item.level}/{cap}</code>\n"
-        f"💪 توان: <code>+{equipment_power(item):,}</code>"
+        f"💪 توان: <code>+{equipment_power(item):,}</code>\n"
+        f"✨ اثر: {bonus_text(item)}"
     )
 
 
 def _item_detail_text(item: Equipment) -> str:
     from bio_lab.repository import creature_name
-    from game.equipment import equipment_power
+    from game.equipment import bonus_text, equipment_power
 
     if item.equipped_on_id and item.equipped_on is not None:
         status = f"🟢 <i>تجهیز شده روی <b>{html.escape(creature_name(item.equipped_on))}</b></i>"
@@ -55,6 +56,7 @@ def _item_detail_text(item: Equipment) -> str:
         f"✨ <b>نایابی:</b> {constants.equip_rarity_label(item.rarity)}",
         f"🎖 <b>سطح ارتقا:</b> <code>+{item.level}</code> / <code>{cap}</code>",
         f"💪 <b>قدرت افزوده:</b> <code>+{equipment_power(item):,}</code> توان",
+        f"✨ <b>اثر:</b> {html.escape(bonus_text(item)) or '—'}",
     ]
     if item.rarity in constants.EQUIP_ASCENDED_RARITIES:
         lines.append("<i>تکامل‌یافته — فقط با مواد کوره ارتقا می‌شه.</i>")
@@ -274,7 +276,7 @@ def _rarity_tab_rows(slot, counts, filt):
 
 def _inv_cat_render(slot, counts: dict, chunk: list[Equipment], filt: str, page: int,
                     total_pages: int) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
-    from game.equipment import equipment_power
+    from game.equipment import bonus_text
 
     label = constants.EQUIPMENT_SLOT_LABELS[slot]
     back_kb = InlineKeyboardMarkup([[back_btn("menu:inventory", "بازگشت به دسته‌ها")]])
@@ -289,15 +291,15 @@ def _inv_cat_render(slot, counts: dict, chunk: list[Equipment], filt: str, page:
         cap = constants.equip_level_cap(item.rarity)
         table_rows.append([
             f"<b>{html.escape(item.name)}</b>",
-            constants.equip_rarity_label(item.rarity),
-            f"+{item.level}/{cap}",
-            f"+{equipment_power(item):,}",
+            constants.equip_rarity_label(item.rarity).split()[-1],
+            f"{item.level}/{cap}",
+            html.escape(bonus_text(item)) or "—",
             _equipped_on_cell(item),
         ])
     caption = f"🎒 <b>{label}</b>"
     if total_pages > 1:
         caption += f" · صفحه <code>{page + 1}/{total_pages}</code>"
-    text = rich_page(caption, html_table(["آیتم", "رده", "سطح", "توان", "روی"], table_rows))
+    text = rich_page(caption, html_table(["آیتم", "رده", "سطح", "اثر", "روی"], table_rows))
 
     tab_rows = _rarity_tab_rows(slot, counts, filt)
     pick_rows = [

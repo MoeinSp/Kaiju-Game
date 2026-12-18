@@ -507,7 +507,7 @@ def _devour_view(user: User, creature, gear: list) -> dict:
 
     rows = [{
         "id": c.id, "name": creature_name(c, mark=False), "species": c.name, "element": c.element, "rarity": c.rarity,
-        "star": c.star_level, "level": c.level, "img": creature_img(c), "xp": _devour_xp(c),
+        "star": c.star_level, "level": c.level, "img": creature_img(c), "xp": _devour_xp(c, creature),
     } for c in free_creatures(user) if c.id != creature.id]
     return {"creature": _creature_block(user, creature, gear), "need": xp_to_max_level(creature),
             "candidates": rows, "max_batch": MAX_DEVOUR_BATCH}
@@ -538,7 +538,7 @@ def devour(request, user, data):
     need = xp_to_max_level(creature)
     if need <= 0:
         raise GameError("این موجود به سقف سطحش رسیده و دیگه نمی‌تونه هیولا بخوره.")
-    worth = {c.id: _devour_xp(c) for c in Creature.objects.filter(id__in=ids, owner=user)}
+    worth = {c.id: _devour_xp(c, creature) for c in Creature.objects.filter(id__in=ids, owner=user)}
     running = 0
     for sac_id in ids:
         if running >= need:

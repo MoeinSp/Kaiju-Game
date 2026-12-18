@@ -127,7 +127,7 @@ def _creature_card(user, creature, equipped, slots) -> tuple[str, InlineKeyboard
 
 
 def _equipment_card(user, creature, slots) -> tuple[str | RichHtml, InlineKeyboardMarkup]:
-    from game.equipment import equipment_power
+    from game.equipment import bonus_text
     import html as _html
 
     filled = sum(1 for row in slots if not row["is_empty"])
@@ -137,16 +137,17 @@ def _equipment_card(user, creature, slots) -> tuple[str | RichHtml, InlineKeyboa
             table_rows.append([_html.escape(row["label"]), "<i>خالی</i>", "—", "—"])
         else:
             item = row["item"]
+            rarity = constants.equip_rarity_label(item.rarity).split()[-1]
             table_rows.append([
                 _html.escape(row["label"]),
-                f"<b>{_html.escape(item.name)}</b>",
-                f"+{item.level}",
-                f"+{equipment_power(item):,}",
+                f"<b>{_html.escape(item.name)}</b><br/>{_html.escape(rarity)}",
+                str(item.level),
+                _html.escape(bonus_text(item)) or "—",
             ])
     text = rich_page(
         f"🎒 <b>تجهیزات {_html.escape(creature_name(creature))}</b> — "
         f"<code>{filled}/{len(slots)}</code> پر",
-        html_table(["جایگاه", "آیتم", "سطح", "توان"], table_rows),
+        html_table(["جایگاه", "آیتم", "سطح", "اثر"], table_rows),
     )
     rows = [
         [

@@ -605,8 +605,6 @@ def upgrade_panel_keyboard(creature_id: int, is_active: bool = True, step: int =
 
 
 def equip_panel_text(user, creature, slots: list[dict]) -> RichHtml:
-    from game.equipment import equipment_power
-
     filled = sum(1 for row in slots if not row["is_empty"])
     rows = []
     for row in slots:
@@ -616,17 +614,20 @@ def equip_panel_text(user, creature, slots: list[dict]) -> RichHtml:
             rows.append([html.escape(row["label"]), "<i>خالی</i>", "—", note])
         else:
             item = row["item"]
+            from game.equipment import bonus_text
+
+            rarity = constants.equip_rarity_label(item.rarity).split()[-1]
             rows.append([
                 html.escape(row["label"]),
-                f"<b>{html.escape(item.name)}</b>",
-                f"+{item.level}",
-                f"+{equipment_power(item):,}",
+                f"<b>{html.escape(item.name)}</b><br/>{html.escape(rarity)}",
+                str(item.level),
+                html.escape(bonus_text(item)) or "—",
             ])
     wallet = wallet_line(user).replace("\n", "<br/>")
     return rich_page(
         f"🎒 <b>تجهیزات {creature_name(creature)}</b> — "
         f"<code>{filled}/{len(slots)}</code> پر<br/>{wallet}",
-        html_table(["جایگاه", "آیتم", "سطح", "توان"], rows),
+        html_table(["جایگاه", "آیتم", "سطح", "اثر"], rows),
     )
 
 
@@ -2691,7 +2692,7 @@ def _devour_list_sync(tg_user, target_id):
     except Creature.DoesNotExist:
         raise GameError("این موجود توی کلکسیون تو نیست.")
     candidates = devour_candidates(user, target_id)
-    return target, [(c, _devour_xp(c)) for c in candidates], xp_to_max_level(target)
+    return target, [(c, _devour_xp(c, target)) for c in candidates], xp_to_max_level(target)
 
 
 def _devour_can_add_sync(tg_user, target_id, current_ids, sac_id):
@@ -2708,7 +2709,7 @@ def _devour_can_add_sync(tg_user, target_id, current_ids, sac_id):
     need = xp_to_max_level(target)
     if need <= 0:
         return False, "این موجود به سقف سطحش رسیده و دیگه نمی‌تونه هیولا بخوره."
-    selected_xp = sum(_devour_xp(c) for c in Creature.objects.filter(id__in=list(current_ids), owner=user))
+    selected_xp = sum(_devour_xp(c, target) for c in Creature.objects.filter(id__in=list(current_ids), owner=user))
     if selected_xp >= need:
         return False, "همین‌ها برای رسیدن به سقف سطح کافیه — بیشتر از این، قربانی هدر می‌ره. اول همین‌ها رو بخورون."
     return True, ""
@@ -2771,7 +2772,9 @@ def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to
         f"➕ XP انتخاب‌شده: <code>{total_xp:,}</code>" + (" <i>(کافیه! ✅)</i>" if enough else ""),
         "",
         "<blockquote>هرچند تا موجود که می‌خوای رو <b>تیک بزن</b> تا با هم خورده بشن و XP‌شون به این منتقل شه.\n"
-        "فقط تا جایی می‌تونی انتخاب کنی که به سقف سطح برسه — بیشترش هدر می‌ره.\n"
+        "هم‌نایابی: هر رده با ۲۰۰ تا هم‌رده‌ی خودش تا سقف می‌ره.\n"
+        "هر پله نایابی بالاتر اثر رو دو برابر می‌کنه؛ هر پله پایین‌تر نصف.\n"
+        "لول و ستارهٔ قربانی فرق نمی‌کنه. فقط تا سقف سطح — بیشترش هدر می‌ره.\n"
         "قربانی‌ها برای همیشه حذف می‌شن.</blockquote>",
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -3410,19 +3413,20 @@ def _open_missions(missions: list[dict]) -> list[str]:
 
 
 def _mission_reward_short(m: dict) -> str:
+    """Plain reward lines for a rich-table cell. Emoji glued to digits reverse in RTL."""
     parts = []
     if m.get("coins"):
-        parts.append(f"🪙{m['coins']:,}")
+        parts.append(f"{m['coins']:,} طلا")
     if m.get("dna"):
-        parts.append(f"🧬{m['dna']:,}")
+        parts.append(f"{m['dna']:,} دی‌ان‌ای")
     if m.get("diamonds"):
-        parts.append(f"💎{m['diamonds']}")
+        parts.append(f"{m['diamonds']} الماس")
     if m.get("capsule"):
         tier, count = m["capsule"]
-        parts.append(f"{count}×{constants.XP_CAPSULES[tier]['emoji']}")
+        parts.append(f"{count} {constants.XP_CAPSULES[tier]['label']}")
     if m.get("speedup"):
-        parts.append(f"⏱{constants.speedup_plain_label(m['speedup'])}")
-    return " · ".join(parts) or "—"
+        parts.append(f"کارت {constants.speedup_plain_label(m['speedup'])}")
+    return "<br/>".join(parts) or "—"
 
 
 def _missions_table(missions: list[dict]) -> str:

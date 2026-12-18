@@ -585,9 +585,9 @@ TRAIN_XP_GAIN = 40
 # «غذای هیولا» — live animals your kaiju eats for XP. Three sizes (mouse/chicken/cat).
 # Keys stay small/medium/large (stored on User.xp_capsules), only the flavour changed.
 XP_CAPSULES = {
-    "small":  {"emoji": "🐭", "label": "موش", "xp": 15},
-    "medium": {"emoji": "🐔", "label": "مرغ", "xp": 60},
-    "large":  {"emoji": "🐱", "label": "گربه", "xp": 250},
+    "small":  {"emoji": "🐭", "label": "موش", "xp": 30},
+    "medium": {"emoji": "🐔", "label": "مرغ", "xp": 120},
+    "large":  {"emoji": "🐱", "label": "گربه", "xp": 500},
 }
 XP_CAPSULE_ORDER = ("small", "medium", "large")  # small→large
 

@@ -1,4 +1,5 @@
 import datetime
+import math
 import random
 
 from django.db import transaction
@@ -233,32 +234,48 @@ def add_xp(creature: Creature, amount: int) -> int:
     return levels_gained
 
 
-# XP a devoured creature is worth, multiplied by its rarity — mythic is worth many
-# times a common, so sacrificing a rare monster really matters.
-DEVOUR_RARITY_MULT = {"common": 1.0, "rare": 2.5, "epic": 5.0, "legendary": 10.0, "mythic": 20.0}
-DEVOUR_STAR_BONUS = 0.6      # extra XP per star above 1★
-DEVOUR_GOLD_TO_XP = 0.25     # this fraction of the gold spent on the sacrifice's body-part upgrades comes back as XP
+# Same-rarity sacrifices needed to take a fresh level-1 kaiju to its max level.
+# Every rarity uses the same count (owner 2026-12-19).
+DEVOUR_SAME_TO_MAX = {
+    "common": 200,
+    "rare": 200,
+    "epic": 200,
+    "legendary": 200,
+    "mythic": 200,
+}
+# One rarity step = 2× impact. Higher food halves the count; lower food doubles it.
+DEVOUR_RARITY_STEP = 2
 
 
-def _part_invested_gold(creature: Creature) -> int:
-    """Total gold that was spent upgrading this creature's body parts to their
-    current levels — used to refund a slice of it as XP on devour."""
-    total = 0
-    for part in constants.BODY_PARTS:
-        lvl = getattr(creature, f"{part}_lvl", 0)
-        total += sum(constants.upgrade_cost(i) for i in range(lvl))
-    return total
+def fresh_xp_to_max(rarity: str, star_level: int = 1) -> int:
+    """XP to take a level-1 creature of this rarity/star from 0 XP to its level cap."""
+    max_level = constants.creature_max_level(rarity, star_level)
+    return sum(constants.xp_for_creature_level(lvl) for lvl in range(1, max_level))
 
 
-def _devour_xp(sacrifice: Creature) -> int:
-    """XP a target gains from devouring `sacrifice` — scales hard with the sacrifice's
-    rarity, plus its level, stars, and the gold invested in its body-part upgrades."""
-    per_level = constants.CREATURE_XP_BASE + constants.CREATURE_XP_LINEAR
-    rarity_mult = DEVOUR_RARITY_MULT.get(sacrifice.rarity, 1.0)
-    star_mult = 1 + DEVOUR_STAR_BONUS * max(0, sacrifice.star_level - 1)
-    base = per_level * max(1, sacrifice.level) * rarity_mult * star_mult
-    base += _part_invested_gold(sacrifice) * DEVOUR_GOLD_TO_XP  # money-spent → XP, same for every rarity
-    return max(per_level, round(base))
+def devour_count_to_max(target_rarity: str, sacrifice_rarity: str) -> float:
+    """How many sacrifices of `sacrifice_rarity` fill a fresh target of `target_rarity`."""
+    base = DEVOUR_SAME_TO_MAX.get(target_rarity, DEVOUR_SAME_TO_MAX["common"])
+    try:
+        delta = constants.RARITY_ORDER.index(sacrifice_rarity) - constants.RARITY_ORDER.index(target_rarity)
+    except ValueError:
+        delta = 0
+    return base / (DEVOUR_RARITY_STEP ** delta)
+
+
+def _devour_xp(sacrifice: Creature, target: Creature) -> int:
+    """XP `target` gains from eating `sacrifice`.
+
+    Count-based: rarity gap only. Level, stars and body parts of the sacrifice do not
+    change the payout, so «۲۰۰ اساطیری» stays exact. The slice is sized off the
+    target's full bar (level 1 → its max), so a higher-star target still maxes in the
+    same number of feeds."""
+    bar = fresh_xp_to_max(target.rarity, target.star_level)
+    count = devour_count_to_max(target.rarity, sacrifice.rarity)
+    if bar <= 0 or count <= 0:
+        return 1
+    # ceil so the stated count always reaches the cap despite integer XP steps
+    return max(1, math.ceil(bar / count))
 
 
 def devour_candidates(user: User, target_id: int) -> list[Creature]:
@@ -293,7 +310,7 @@ def devour_creature(user: User, target_id: int, sacrifice_id: int) -> dict:
     if status is not None:
         raise GameError(f"«{sacrifice.name}» الان مشغوله ({status}) — اول آزادش کن.")
 
-    xp = _devour_xp(sacrifice)
+    xp = _devour_xp(sacrifice, target)
     sac_name = sacrifice.name
     levels = add_xp(target, xp)
     target.save()
@@ -324,7 +341,7 @@ def devour_creatures(user: User, target_id: int, sacrifice_ids: list[int]) -> di
             continue
         if creature_status(user, sacrifice) is not None:
             continue
-        total_xp += _devour_xp(sacrifice)
+        total_xp += _devour_xp(sacrifice, target)
         eaten.append(sacrifice.name)
         sacrifice.delete()
 
