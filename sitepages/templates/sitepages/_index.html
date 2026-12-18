@@ -1,0 +1,14 @@
+<aside class="idx" aria-label="فهرست برگ‌ها">
+  <p>فهرست برگ‌ها</p>
+  <ol>
+    {% with v=request.resolver_match.view_name %}
+    <li><a href="{% url 'sitepages:about' %}"{% if v == 'sitepages:about' %} class="on" aria-current="page"{% endif %}>درباره ما</a></li>
+    <li><a href="{% url 'sitepages:pricing' %}"{% if v == 'sitepages:pricing' %} class="on" aria-current="page"{% endif %}>تعرفه و خرید</a></li>
+    <li><a href="{% url 'sitepages:contact' %}"{% if v == 'sitepages:contact' %} class="on" aria-current="page"{% endif %}>تماس با ما</a></li>
+    <li><a href="{% url 'sitepages:terms' %}"{% if v == 'sitepages:terms' %} class="on" aria-current="page"{% endif %}>قوانین و مقررات</a></li>
+    <li><a href="{% url 'sitepages:privacy' %}"{% if v == 'sitepages:privacy' %} class="on" aria-current="page"{% endif %}>حریم خصوصی</a></li>
+    <li><a href="{% url 'sitepages:refund' %}"{% if v == 'sitepages:refund' %} class="on" aria-current="page"{% endif %}>لغو و مرجوعی</a></li>
+    <li><a href="{% url 'sitepages:complaints' %}"{% if v == 'sitepages:complaints' %} class="on" aria-current="page"{% endif %}>ثبت شکایت</a></li>
+    {% endwith %}
+  </ol>
+</aside>

@@ -1,15 +1,19 @@
 {% extends "sitepages/base.html" %}
 {% block title %}حریم خصوصی | {{ site.brand }}{% endblock %}
 {% block content %}
-<section class="block" style="border:0">
-  <div class="wrap prose">
-    <h1>حریم خصوصی</h1>
-    <p>{{ site.brand }} متعهد به حفاظت از اطلاعات کاربران است.</p>
+<header class="page-head wrap">
+  <p class="kicker"><b>برگ ۵</b> <span>·</span> آنچه از تو نگه می‌داریم</p>
+  <h1 class="nq">حریم خصوصی</h1>
+  <p class="lead">{{ site.brand }} متعهد به حفاظت از اطلاعات کاربران است. اینجا نوشته‌ایم چه چیزی، چرا و تا کجا.</p>
+</header>
+<div class="wrap doc">
+  {% include "sitepages/_index.html" %}
+  <article class="prose clauses">
     <h2>چه اطلاعاتی جمع می‌شود؟</h2>
     <ul>
-      <li>شناسه و نام کاربری تلگرام برای ارائه سرویس بازی</li>
+      <li>شناسه و نام کاربری تلگرام برای ارائه‌ی سرویس بازی</li>
       <li>اطلاعات فنی حداقلی برای امنیت و جلوگیری از سوءاستفاده</li>
-      <li>اطلاعات تماس که خودتان در فرم‌های سایت وارد می‌کنید</li>
+      <li>اطلاعات تماسی که خودتان در فرم‌های سایت وارد می‌کنید</li>
       <li>اطلاعات تراکنش پرداخت از طریق درگاه بانکی (طبق سیاست درگاه)</li>
     </ul>
     <h2>هدف استفاده</h2>
@@ -21,7 +25,8 @@
     <h2>اشتراک‌گذاری</h2>
     <p>اطلاعات شما به اشخاص ثالث فروخته نمی‌شود. فقط در حد ضرورت با ارائه‌دهندگان پرداخت/میزبانی یا مراجع قانونی به اشتراک گذاشته می‌شود.</p>
     <h2>تماس</h2>
-    <p>برای درخواست مرتبط با حریم خصوصی: <a href="mailto:{{ site.email }}">{{ site.email }}</a></p>
-  </div>
-</section>
+    <p>برای درخواست‌های مرتبط با حریم خصوصی: <a href="mailto:{{ site.email }}">{{ site.email }}</a></p>
+    <p class="see-also"><a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a><a href="{% url 'sitepages:contact' %}">تماس با ما</a></p>
+  </article>
+</div>
 {% endblock %}

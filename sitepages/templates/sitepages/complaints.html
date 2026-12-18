@@ -1,21 +1,35 @@
 {% extends "sitepages/base.html" %}
 {% block title %}ثبت شکایت | {{ site.brand }}{% endblock %}
 {% block content %}
-<section class="block" style="border:0">
-  <div class="wrap">
-    <h1>ثبت شکایت</h1>
-    <p class="meta">شکایات مربوط به خرید، واریز اعتبار، کیفیت سرویس یا پشتیبانی را از این فرم ارسال کنید. پیگیری حداکثر تا ۷۲ ساعت کاری انجام می‌شود.</p>
-    <div class="card" style="margin-top:1.25rem;max-width:36rem">
-      <form class="stack" method="post" action="{% url 'sitepages:complaints' %}">
-        {% csrf_token %}
-        {% for field in form %}
-          <label>{{ field.label }}{{ field }}{% if field.errors %}<span style="color:var(--danger)">{{ field.errors|striptags }}</span>{% endif %}</label>
-        {% endfor %}
-        <button class="btn primary" type="submit">ثبت شکایت</button>
-      </form>
+<header class="page-head wrap">
+  <p class="kicker"><b>برگ ۷</b> <span>·</span> دفتر رسیدگی</p>
+  <h1 class="nq">ثبت شکایت</h1>
+  <p class="lead">شکایت‌های مربوط به خرید، واریز اعتبار، کیفیت سرویس یا پشتیبانی را از این فرم بفرست. پیگیری حداکثر تا ۷۲ ساعت کاری انجام می‌شود.</p>
+</header>
+<div class="wrap doc">
+  {% include "sitepages/_index.html" %}
+  <div>
+    {% if messages %}<ul class="notice">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+    <div class="two" style="margin-top:1rem">
+      <div class="sheet">
+        <h2>فرم شکایت</h2>
+        <form class="lined" method="post" action="{% url 'sitepages:complaints' %}">
+          {% csrf_token %}
+          {% for field in form %}
+            <label>{{ field.label }}{{ field }}{% if field.errors %}<span class="err">{{ field.errors|striptags }}</span>{% endif %}</label>
+          {% endfor %}
+          <button class="stamp-btn" type="submit">ثبت شکایت</button>
+        </form>
+      </div>
+      <div class="ccard">
+        <h2>برای رسیدگی سریع‌تر</h2>
+        <dl>
+          <div><dt>شماره‌ی پیگیری پرداخت</dt><dd>اگر شکایت درباره‌ی خرید است، آن را در متن پیام بنویس.</dd></div>
+          <div><dt>شناسه‌ی تلگرام</dt><dd>نام کاربری یا شناسه‌ی عددی حسابی که با آن بازی می‌کنی.</dd></div>
+          <div><dt>راه‌های دیگر</dt><dd><a href="mailto:{{ site.email }}">{{ site.email }}</a>{% if site.phone %} · تلفن <bdi dir="ltr">{{ site.phone }}</bdi>{% endif %}</dd></div>
+        </dl>
+      </div>
     </div>
-    <p class="note" style="margin-top:1rem">علاوه بر فرم، می‌توانید به <a href="mailto:{{ site.email }}">{{ site.email }}</a>
-      {% if site.phone %} یا تلفن {{ site.phone }}{% endif %} مراجعه کنید.</p>
   </div>
-</section>
+</div>
 {% endblock %}

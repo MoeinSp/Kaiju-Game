@@ -1,155 +1,69 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}{{ site.brand }}{% endblock %}</title>
   <meta name="description" content="{% block meta_desc %}{{ site.tagline }}{% endblock %}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0c1210;
-      --bg2: #141c18;
-      --ink: #e8f0ea;
-      --muted: #8fa396;
-      --line: rgba(232,240,234,.12);
-      --accent: #d4a24a;
-      --accent2: #3d9b7a;
-      --danger: #c45c4a;
-      --card: rgba(20,28,24,.85);
-      --radius: 18px;
-      --max: 1080px;
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
-      margin: 0; color: var(--ink); font-family: "Vazirmatn", Tahoma, sans-serif;
-      background:
-        radial-gradient(1200px 600px at 90% -10%, rgba(61,155,122,.18), transparent 55%),
-        radial-gradient(900px 500px at -10% 20%, rgba(212,162,74,.12), transparent 50%),
-        linear-gradient(180deg, #0a100e, var(--bg) 40%, #0e1612);
-      min-height: 100vh; line-height: 1.8;
-    }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .wrap { width: min(var(--max), calc(100% - 2rem)); margin-inline: auto; }
-    header.site {
-      position: sticky; top: 0; z-index: 20;
-      backdrop-filter: blur(12px);
-      background: rgba(10,16,14,.78);
-      border-bottom: 1px solid var(--line);
-    }
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; flex-wrap: wrap; }
-    .brand { font-weight: 800; font-size: 1.25rem; color: var(--ink); letter-spacing: -.02em; }
-    .brand span { color: var(--accent); }
-    nav { display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .92rem; }
-    nav a { color: var(--muted); text-decoration: none; }
-    nav a:hover, nav a.on { color: var(--ink); }
-    .hero {
-      padding: clamp(2.5rem, 8vw, 5.5rem) 0 2.5rem;
-      display: grid; gap: 1.25rem;
-    }
-    .hero h1 {
-      margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.25; font-weight: 800;
-      max-width: 14ch;
-    }
-    .hero p.lead { margin: 0; max-width: 42rem; color: var(--muted); font-size: 1.05rem; }
-    .cta { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-      padding: .85rem 1.25rem; border-radius: 999px; font-weight: 700; border: 1px solid transparent;
-      text-decoration: none; cursor: pointer; font-family: inherit; font-size: 1rem;
-    }
-    .btn.primary { background: var(--accent); color: #1a1205; }
-    .btn.primary:hover { filter: brightness(1.05); text-decoration: none; }
-    .btn.ghost { background: transparent; border-color: var(--line); color: var(--ink); }
-    .btn.ghost:hover { border-color: var(--accent); text-decoration: none; }
-    section.block { padding: 2rem 0 2.75rem; border-top: 1px solid var(--line); }
-    section.block h2 { margin: 0 0 1rem; font-size: 1.55rem; }
-    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-    .card {
-      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-      padding: 1.2rem 1.25rem;
-    }
-    .card h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
-    .card p { margin: 0; color: var(--muted); }
-    .price { margin-top: .85rem; font-weight: 800; color: var(--accent); font-size: 1.15rem; }
-    .prose { max-width: 48rem; }
-    .prose h2 { margin-top: 1.75rem; }
-    .prose ul { padding-right: 1.2rem; color: var(--muted); }
-    .prose li { margin: .35rem 0; }
-    .meta { color: var(--muted); font-size: .95rem; }
-    .meta strong { color: var(--ink); }
-    .msgs { list-style: none; padding: 0; margin: 0 0 1rem; }
-    .msgs li { background: rgba(61,155,122,.15); border: 1px solid rgba(61,155,122,.35); padding: .7rem 1rem; border-radius: 12px; }
-    form.stack { display: grid; gap: .85rem; max-width: 32rem; }
-    label { display: grid; gap: .35rem; font-size: .92rem; color: var(--muted); }
-    .field, textarea.field, input.field {
-      width: 100%; padding: .75rem .9rem; border-radius: 12px; border: 1px solid var(--line);
-      background: #0a100e; color: var(--ink); font-family: inherit; font-size: 1rem;
-    }
-    footer.site {
-      border-top: 1px solid var(--line); padding: 2rem 0 2.5rem; margin-top: 1rem;
-      color: var(--muted); font-size: .9rem;
-    }
-    footer.site .cols { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-    footer.site a { color: var(--muted); }
-    .note { font-size: .88rem; color: var(--muted); border-right: 3px solid var(--accent2); padding-right: .75rem; margin: 1rem 0; }
-    .enamad-slot {
-      min-height: 90px; display: flex; align-items: center; justify-content: center;
-      border: 1px dashed var(--line); border-radius: 12px; padding: 1rem; color: var(--muted); font-size: .85rem;
-    }
-  </style>
+  <meta name="theme-color" content="#efe6d2">
+  <link rel="preload" href="/app/font/nastaliq1.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/app/font/vazirmatn33.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'sitepages/site.css' %}">
   {% block head %}{% endblock %}
 </head>
 <body>
-  <header class="site">
-    <div class="wrap bar">
-      <a class="brand" href="{% url 'sitepages:home' %}">{{ site.brand|default:"Kaiju" }} <span>Legends</span></a>
-      <nav>
-        {% for name, label in nav %}
-          <a href="{% url name %}" {% if request.resolver_match.view_name == name %}class="on"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
+
+<header class="mast">
+  <div class="wrap mast-in">
+    <a class="logo" href="{% url 'sitepages:home' %}" aria-label="{{ site.brand }}">
+      <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 4c7 0 12 7 12 16s-5 16-12 16S8 29 8 20 13 4 20 4z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 17l4 3-3 3 5 2-1 4M27 16l-3 4 4 2-4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-t"><b>{{ site.brand }}</b><small>Kaiju Legends</small></span>
+    </a>
+    <nav class="mast-nav" aria-label="بخش‌های سایت">
+      {% with v=request.resolver_match.view_name %}
+      <a href="{% url 'sitepages:home' %}"{% if v == 'sitepages:home' %} class="on"{% endif %}>خانه</a>
+      <a href="{% url 'sitepages:home' %}#bestiary">بایگانی</a>
+      <a href="{% url 'sitepages:pricing' %}"{% if v == 'sitepages:pricing' %} class="on"{% endif %}>تعرفه‌ها</a>
+      <a href="{% url 'sitepages:about' %}"{% if v == 'sitepages:about' %} class="on"{% endif %}>درباره ما</a>
+      <a href="{% url 'sitepages:contact' %}"{% if v == 'sitepages:contact' %} class="on"{% endif %}>تماس</a>
+      <a href="{% url 'sitepages:terms' %}"{% if v == 'sitepages:terms' %} class="on"{% endif %}>قوانین</a>
+      {% endwith %}
+    </nav>
+    <a class="stamp-btn sm" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">ورود به بازی</a>
+  </div>
+</header>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-cols">
+    <div>
+      <p class="foot-brand nq">{{ site.brand }}</p>
+      <p>{{ site.activity }}</p>
     </div>
-  </header>
-  <main>
-    {% if messages %}
-      <div class="wrap" style="padding-top:1rem">
-        <ul class="msgs">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>
-      </div>
-    {% endif %}
-    {% block content %}{% endblock %}
-  </main>
-  <footer class="site">
-    <div class="wrap cols">
-      <div>
-        <div class="brand" style="font-size:1rem;margin-bottom:.4rem">{{ site.brand }}</div>
-        <div>{{ site.tagline }}</div>
-      </div>
-      <div>
-        <div><strong style="color:var(--ink)">تماس</strong></div>
-        <div>{{ site.email }}</div>
-        {% if site.phone %}<div>تلفن: {{ site.phone }}</div>{% endif %}
-        {% if site.mobile %}<div>موبایل: {{ site.mobile }}</div>{% endif %}
-      </div>
-      <div>
-        <a href="{% url 'sitepages:about' %}">درباره ما</a><br>
-        <a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a><br>
-        <a href="{% url 'sitepages:privacy' %}">حریم خصوصی</a><br>
-        <a href="{% url 'sitepages:refund' %}">رویه‌ی مرجوعی</a><br>
-        <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a>
-      </div>
-      <div>
-        {% include "sitepages/_enamad.html" %}
-      </div>
+    <div>
+      <p class="foot-h">تماس</p>
+      <p>{{ site.email }}</p>
+      {% if site.phone %}<p>تلفن: {{ site.phone }}</p>{% endif %}
+      {% if site.mobile %}<p>موبایل: {{ site.mobile }}</p>{% endif %}
+      <p>پاسخ‌گویی: {{ site.support_hours }}</p>
+      <p>{{ site.address }}{% if site.postal_code %} · کد پستی {{ site.postal_code }}{% endif %}</p>
     </div>
-    <div class="wrap" style="margin-top:1.5rem;opacity:.7">
-      © {{ site.brand }} — {{ site.domain }} · مالک: {{ site.owner_name }} ({{ site.owner_type }})
+    <div>
+      <p class="foot-h">صفحه‌ها</p>
+      <a href="{% url 'sitepages:about' %}">درباره ما</a>
+      <a href="{% url 'sitepages:pricing' %}">تعرفه و خرید</a>
+      <a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a>
+      <a href="{% url 'sitepages:privacy' %}">حریم خصوصی</a>
+      <a href="{% url 'sitepages:refund' %}">رویه‌ی مرجوعی</a>
+      <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a>
     </div>
-  </footer>
+    <div>{% include "sitepages/_enamad.html" %}</div>
+  </div>
+  <p class="wrap foot-legal">© {{ site.brand }} · {{ site.domain }} · مالک: {{ site.owner_name }} ({{ site.owner_type }})</p>
+</footer>
+{% block scripts %}{% endblock %}
 </body>
 </html>

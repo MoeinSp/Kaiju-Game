@@ -1,36 +1,42 @@
 {% extends "sitepages/base.html" %}
 {% block title %}تماس با ما | {{ site.brand }}{% endblock %}
 {% block content %}
-<section class="block" style="border:0">
-  <div class="wrap">
-    <h1>تماس با ما</h1>
-    <div class="grid" style="margin-top:1rem">
-      <div class="card">
-        <h3>اطلاعات تماس</h3>
-        <p class="meta" style="margin-top:.6rem">
-          <strong>آدرس پستی:</strong><br>{{ site.address }}<br><br>
-          {% if site.postal_code %}<strong>کد پستی:</strong> {{ site.postal_code }}<br>{% endif %}
-          {% if site.phone %}<strong>تلفن ثابت:</strong> {{ site.phone }}<br>{% endif %}
-          {% if site.mobile %}<strong>موبایل:</strong> {{ site.mobile }}<br>{% endif %}
-          <strong>ایمیل:</strong> <a href="mailto:{{ site.email }}">{{ site.email }}</a><br>
-          <strong>ساعات پاسخگویی:</strong> {{ site.support_hours }}<br>
-          <strong>ربات تلگرام:</strong> <a href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">@{{ site.bot_username }}</a>
-        </p>
-        <p class="note">آدرس و تلفن ثابت باید عیناً مطابق اطلاعات ثبت‌شده در اینماد باشد.</p>
+<header class="page-head wrap">
+  <p class="kicker"><b>برگ ۳</b> <span>·</span> نشانی آزمایشگاه</p>
+  <h1 class="nq">تماس با ما</h1>
+  <p class="lead">سؤال، پیشنهاد یا مشکلی در خرید داری؟ از هر کدام از راه‌های زیر بنویس؛ در ساعت‌های پاسخ‌گویی جواب می‌دهیم.</p>
+</header>
+<div class="wrap doc">
+  {% include "sitepages/_index.html" %}
+  <div>
+    {% if messages %}<ul class="notice">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+    <div class="two" style="margin-top:1rem">
+      <div class="ccard">
+        <h2>اطلاعات تماس</h2>
+        <dl>
+          <div><dt>آدرس پستی</dt><dd>{{ site.address }}</dd></div>
+          {% if site.postal_code %}<div><dt>کد پستی</dt><dd>{{ site.postal_code }}</dd></div>{% endif %}
+          {% if site.phone %}<div><dt>تلفن ثابت</dt><dd><bdi dir="ltr">{{ site.phone }}</bdi></dd></div>{% endif %}
+          {% if site.mobile %}<div><dt>موبایل</dt><dd><bdi dir="ltr">{{ site.mobile }}</bdi></dd></div>{% endif %}
+          <div><dt>ایمیل</dt><dd><a href="mailto:{{ site.email }}">{{ site.email }}</a></dd></div>
+          <div><dt>ساعات پاسخ‌گویی</dt><dd>{{ site.support_hours }}</dd></div>
+          <div><dt>ربات تلگرام</dt><dd><a href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener"><bdi dir="ltr">@{{ site.bot_username }}</bdi></a></dd></div>
+        </dl>
       </div>
-      <div class="card">
-        <h3>ارسال پیام</h3>
-        <form class="stack" method="post" action="{% url 'sitepages:contact' %}" style="margin-top:.8rem">
+      <div class="sheet">
+        <h2>ارسال پیام</h2>
+        <form class="lined" method="post" action="{% url 'sitepages:contact' %}">
           {% csrf_token %}
           {% for field in form %}
-            <label>{{ field.label }}{{ field }}{% if field.errors %}<span style="color:var(--danger)">{{ field.errors|striptags }}</span>{% endif %}</label>
+            <label>{{ field.label }}{{ field }}{% if field.errors %}<span class="err">{{ field.errors|striptags }}</span>{% endif %}</label>
           {% empty %}
-            <p class="meta">فرم در دسترس نیست.</p>
+            <p>فرم در دسترس نیست.</p>
           {% endfor %}
-          <button class="btn primary" type="submit">ارسال</button>
+          <button class="stamp-btn" type="submit">ارسال پیام</button>
         </form>
       </div>
     </div>
+    <p class="margin-note">برای شکایت درباره‌ی خرید یا واریز اعتبار، صفحه‌ی <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a> سریع‌تر پیگیری می‌شود.</p>
   </div>
-</section>
+</div>
 {% endblock %}

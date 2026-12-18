@@ -1,4 +1,4 @@
-/* kaijulegend.ir — home. An archive of mythic beasts: bone paper, iron-gall ink, one lacquer red.
+/* kaijulegend.ir — the whole site. An archive of mythic beasts: bone paper, iron-gall ink, one lacquer red.
    Fonts come from our own domain (/app/font/…): font CDNs are unreliable from Iran. */
 @font-face { font-family: "Vazirmatn"; src: url("/app/font/vazirmatn33.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Vazirmatn"; src: url("/app/font/vazirmatn33-xb.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }
@@ -45,7 +45,7 @@ a { color: inherit; }
 .logo-t small { font-size: .68rem; letter-spacing: .18em; color: var(--ink-3); direction: ltr; text-align: right; text-transform: uppercase; }
 .mast-nav { display: flex; gap: 1.35rem; margin-inline-start: auto; font-size: .92rem; }
 .mast-nav a { text-decoration: none; color: var(--ink-2); padding: .2rem 0; border-bottom: 1px solid transparent; }
-.mast-nav a:hover { color: var(--ink); border-bottom-color: var(--red); }
+.mast-nav a:hover, .mast-nav a.on { color: var(--ink); border-bottom-color: var(--red); }
 
 /* the red seal button: a lacquer stamp, slightly uneven */
 .stamp-btn {
@@ -196,7 +196,9 @@ a { color: inherit; }
 
 /* ── phones ── */
 @media (max-width: 860px) {
-  .mast-nav { display: none; }
+  .mast-in { flex-wrap: wrap; row-gap: .1rem; }
+  .mast-nav { order: 3; width: 100%; margin: 0; gap: 1.1rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding: .1rem 0 .25rem; font-size: .86rem; }
+  .mast-nav::-webkit-scrollbar { display: none; }
   .mast-in .stamp-btn.sm { margin-inline-start: auto; }
   .hero { grid-template-columns: 1fr; padding-top: 2rem; }
   .specimen { order: -1; margin: 0 -0.4rem 1.6rem; }
@@ -223,3 +225,102 @@ a { color: inherit; }
   .finale-in { justify-content: center; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .stamp-btn, .beast-pic { transition: none; } }
+
+/* ════════ inner pages: one «leaf» of the archive each ════════ */
+.page-head { padding: clamp(2.2rem, 6vw, 4rem) 0 clamp(1.4rem, 3vw, 2.2rem); border-bottom: 1px solid var(--line); }
+.page-head .kicker b { color: var(--red); font-weight: 800; }
+.page-head h1 { margin: 0; font-size: clamp(2.2rem, 5.4vw, 3.6rem); line-height: 1.8; }
+.page-head .lead { margin-top: .6rem; }
+.doc { display: grid; grid-template-columns: 15rem 1fr; gap: clamp(1.5rem, 5vw, 4rem); padding: clamp(2rem, 5vw, 3.5rem) 0 clamp(3rem, 7vw, 5rem); align-items: start; }
+.doc.wide { grid-template-columns: 1fr; }
+
+/* the side index card */
+.idx { position: sticky; top: 5.2rem; background: var(--paper-3); border: 1px solid var(--line); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 12px 22px -18px rgba(29, 26, 22, .6);
+  background-image: linear-gradient(var(--red), var(--red)); background-size: 100% 3px; background-repeat: no-repeat; }
+.idx p { margin: 0 0 .5rem; font-size: .78rem; font-weight: 800; color: var(--ink-3); }
+.idx ol { list-style: none; margin: 0; padding: 0; counter-reset: idx; }
+.idx li { counter-increment: idx; }
+.idx a { display: flex; align-items: baseline; gap: .55rem; padding: .32rem 0; text-decoration: none; color: var(--ink-2); font-size: .93rem; border-bottom: 1px dashed var(--line); }
+.idx li:last-child a { border-bottom: 0; }
+.idx a::before { content: counter(idx, persian) "."; font-size: .75rem; color: var(--ink-3); min-width: 1.1rem; }
+.idx a:hover { color: var(--ink); }
+.idx a.on { color: var(--red); font-weight: 800; }
+.idx a.on::before { color: var(--red); }
+
+/* the text: numbered clauses */
+.prose { max-width: 44rem; counter-reset: clause; }
+.prose > p:first-child { margin-top: 0; }
+.prose p, .prose li { color: var(--ink-2); }
+.prose h2 { counter-increment: clause; display: flex; align-items: baseline; gap: .7rem; margin: 2.2rem 0 .6rem; font-size: 1.2rem; font-weight: 800; color: var(--ink); }
+.prose.clauses h2::before { content: "ماده‌ی " counter(clause, persian); flex: none; font-size: .74rem; font-weight: 800; color: var(--red); border: 1px solid var(--red); padding: 0 .45rem; border-radius: 2px; transform: translateY(-.1rem); }
+.prose ul { margin: .4rem 0; padding: 0; list-style: none; }
+.prose ul li { position: relative; padding: .3rem 1.3rem .3rem 0; }
+.prose ul li::before { content: ""; position: absolute; right: .2rem; top: 1.05rem; width: 7px; height: 7px; border: 1.5px solid var(--ink-2); transform: rotate(45deg); }
+.prose strong { color: var(--ink); }
+.prose a { color: var(--red); }
+.margin-note { margin: 1.8rem 0 0; padding: .8rem 1rem; font-size: .88rem; color: var(--ink-2); background: rgba(169, 123, 37, .1); border-inline-start: 3px solid var(--gold); }
+.see-also { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-size: .9rem; }
+.see-also a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--red); }
+
+/* «شناسنامه» — the owner's identity card (about) */
+.idcard { margin: 1.2rem 0 0; display: grid; grid-template-columns: auto 1fr; border: 1px solid var(--ink-2); background: var(--paper-3); box-shadow: 4px 4px 0 var(--ink); max-width: 30rem; }
+.idcard dt, .idcard dd { margin: 0; padding: .55rem .9rem; border-bottom: 1px solid var(--line); }
+.idcard dt { font-size: .82rem; color: var(--ink-3); border-inline-end: 1px solid var(--line); white-space: nowrap; }
+.idcard dd { font-weight: 700; color: var(--ink); }
+.idcard dt:nth-last-of-type(1), .idcard dd:last-of-type { border-bottom: 0; }
+
+/* pricing: luggage tags on a string */
+.tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2rem 1.4rem; margin-bottom: 3rem; }
+.ptag { position: relative; display: grid; gap: .3rem; align-content: start; padding: 1.6rem 1.2rem 1.2rem; background: var(--paper-3); border: 1px solid var(--ink-2);
+  clip-path: polygon(0 14px, 14px 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); box-shadow: inset 0 0 0 5px var(--paper-3), inset 0 0 0 6px var(--line); }
+.ptag:nth-child(odd) { transform: rotate(-.8deg); } .ptag:nth-child(even) { transform: rotate(.7deg); }
+.ptag::before { content: ""; position: absolute; top: 12px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink-2); }
+.ptag h3 { margin: .3rem 0 0; font-size: 1.08rem; }
+.ptag p { margin: 0; font-size: .86rem; color: var(--ink-3); }
+.ptag .amt { margin: .5rem 0 .2rem; font-size: 1.7rem; font-weight: 900; color: var(--ink); line-height: 1.4; }
+.ptag .amt small { font-size: .8rem; font-weight: 400; color: var(--ink-3); }
+.ptag .terms { padding-top: .55rem; border-top: 1px dashed var(--line); font-size: .76rem; }
+.ptag .ink-link { justify-self: start; margin-top: .5rem; font-size: .9rem; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; counter-reset: st; }
+.steps li { counter-increment: st; position: relative; padding: 1rem 1rem 1.1rem; border-top: 2px solid var(--ink); font-size: .92rem; color: var(--ink-2); }
+.steps li::before { content: counter(st, persian); display: block; font-family: "KNastaliq", serif; font-weight: 700; font-size: 1.9rem; line-height: 1.5; color: var(--red); }
+
+/* contact / complaints: a card and a lined form */
+.two { display: grid; grid-template-columns: 1fr 1.25fr; gap: clamp(1.5rem, 5vw, 3.5rem); align-items: start; }
+.ccard { background: var(--paper-3); border: 1px solid var(--line); padding: 1.3rem 1.4rem; box-shadow: 0 14px 24px -18px rgba(29, 26, 22, .7); transform: rotate(-.6deg); }
+.ccard h2 { margin: 0 0 .8rem; font-size: 1.1rem; font-weight: 800; }
+.ccard dl { margin: 0; display: grid; gap: .65rem; }
+.ccard dt { font-size: .76rem; color: var(--ink-3); }
+.ccard dd { margin: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.ccard a { color: var(--red); }
+.sheet { background: var(--paper-3); border: 1px solid var(--line); padding: 1.4rem 1.5rem 1.6rem; position: relative;
+  background-image: repeating-linear-gradient(transparent 0 34px, rgba(35, 70, 111, .1) 34px 35px); }
+.sheet::before { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: 2.2rem; width: 1px; background: rgba(179, 50, 42, .35); }
+.sheet h2 { margin: 0 0 1rem; font-size: 1.1rem; font-weight: 800; padding-inline-start: 1.6rem; }
+form.lined { display: grid; gap: 1rem; padding-inline-start: 1.6rem; }
+form.lined label { display: grid; gap: .15rem; font-size: .82rem; font-weight: 700; color: var(--ink-3); }
+form.lined .field { width: 100%; padding: .45rem .1rem; border: 0; border-bottom: 1.5px solid var(--ink-2); background: transparent; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 400; border-radius: 0; }
+form.lined textarea.field { border: 1.5px solid var(--ink-2); padding: .5rem .6rem; background: rgba(246, 239, 223, .7); resize: vertical; }
+form.lined .field:focus { outline: none; border-color: var(--red); }
+form.lined .err { color: var(--red); font-weight: 700; }
+form.lined .stamp-btn { justify-self: start; margin-top: .4rem; border: 0; cursor: pointer; font-family: inherit; }
+
+/* a sent form: a stamp across the page */
+.notice { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+.notice li { display: inline-block; padding: .5rem 1.1rem; color: var(--red); font-weight: 800; border: 2px solid var(--red); border-radius: 3px; transform: rotate(-1.5deg); background: rgba(246, 239, 223, .8); }
+
+@media (max-width: 860px) {
+  .doc { grid-template-columns: 1fr; }
+  .idx { position: static; order: 2; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  .two { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .steps { grid-template-columns: 1fr; }
+  .sheet { padding: 1.2rem 1rem 1.4rem; } .sheet::before { inset-inline-start: 1.2rem; }
+  .sheet h2, form.lined { padding-inline-start: .9rem; }
+  .idcard { grid-template-columns: 1fr; } .idcard dt { border-inline-end: 0; border-bottom: 0; padding-bottom: 0; }
+}
+
+.prose:not(.clauses) h2 { border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+.prose:not(.clauses) h2::after { content: ""; width: 2.2rem; height: 2px; background: var(--red); margin-inline-start: auto; align-self: flex-end; transform: translateY(.35rem); }

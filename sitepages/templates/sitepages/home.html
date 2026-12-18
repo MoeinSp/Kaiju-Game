@@ -1,40 +1,12 @@
-{% load static %}<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{{ site.brand }} | بایگانی هیولاهای افسانه‌ای، در تلگرام</title>
-  <meta name="description" content="{{ site.tagline }}">
-  <meta name="theme-color" content="#efe6d2">
+{% extends "sitepages/base.html" %}{% load static %}
+{% block title %}{{ site.brand }} | بایگانی هیولاهای افسانه‌ای، در تلگرام{% endblock %}
+{% block head %}
   <meta property="og:title" content="{{ site.brand }}">
   <meta property="og:description" content="هر افسانه، روزی یک تخم بود. بازی پرورش و نبرد هیولاهای اسطوره‌ای ایرانی در تلگرام.">
   <meta property="og:image" content="{{ site.base_url }}{% static 'sitepages/img/hero_plate.webp' %}">
-  <link rel="preload" href="/app/font/nastaliq1.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/app/font/vazirmatn33.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{% static 'sitepages/img/hero_plate.webp' %}" as="image">
-  <link rel="stylesheet" href="{% static 'sitepages/home.css' %}">
-</head>
-<body>
-
-<header class="mast">
-  <div class="wrap mast-in">
-    <a class="logo" href="{% url 'sitepages:home' %}" aria-label="{{ site.brand }}">
-      <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 4c7 0 12 7 12 16s-5 16-12 16S8 29 8 20 13 4 20 4z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 17l4 3-3 3 5 2-1 4M27 16l-3 4 4 2-4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <span class="logo-t"><b>{{ site.brand }}</b><small>Kaiju Legends</small></span>
-    </a>
-    <nav class="mast-nav" aria-label="بخش‌های سایت">
-      <a href="#growth">رشد</a>
-      <a href="#elements">عنصرها</a>
-      <a href="#bestiary">بایگانی</a>
-      <a href="{% url 'sitepages:pricing' %}">تعرفه‌ها</a>
-      <a href="{% url 'sitepages:contact' %}">تماس</a>
-    </nav>
-    <a class="stamp-btn sm" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">ورود به بازی</a>
-  </div>
-</header>
-
-<main>
-
+{% endblock %}
+{% block content %}
   <!-- ── hero: a plate in the archive, and its beast stepping out of the frame ── -->
   <section class="hero wrap">
     <div class="hero-copy">
@@ -215,37 +187,8 @@
       <a class="stamp-btn light" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener"><span>رفتن به <bdi dir="ltr">@{{ site.bot_username }}</bdi></span></a>
     </div>
   </section>
-
-</main>
-
-<footer class="foot">
-  <div class="wrap foot-cols">
-    <div>
-      <p class="foot-brand nq">{{ site.brand }}</p>
-      <p>{{ site.activity }}</p>
-    </div>
-    <div>
-      <p class="foot-h">تماس</p>
-      <p>{{ site.email }}</p>
-      {% if site.phone %}<p>تلفن: {{ site.phone }}</p>{% endif %}
-      {% if site.mobile %}<p>موبایل: {{ site.mobile }}</p>{% endif %}
-      <p>پاسخ‌گویی: {{ site.support_hours }}</p>
-      <p>{{ site.address }}{% if site.postal_code %} · کد پستی {{ site.postal_code }}{% endif %}</p>
-    </div>
-    <div>
-      <p class="foot-h">صفحه‌ها</p>
-      <a href="{% url 'sitepages:about' %}">درباره ما</a>
-      <a href="{% url 'sitepages:pricing' %}">تعرفه و خرید</a>
-      <a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a>
-      <a href="{% url 'sitepages:privacy' %}">حریم خصوصی</a>
-      <a href="{% url 'sitepages:refund' %}">رویه‌ی مرجوعی</a>
-      <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a>
-    </div>
-    <div>{% include "sitepages/_enamad.html" %}</div>
-  </div>
-  <p class="wrap foot-legal">© {{ site.brand }} · {{ site.domain }} · مالک: {{ site.owner_name }} ({{ site.owner_type }})</p>
-</footer>
-
+{% endblock %}
+{% block scripts %}
 <script>
   /* plates settle into place once, as they scroll in (nothing hides without this script) */
   (function () {
@@ -257,5 +200,4 @@
     document.querySelectorAll(".leaf, .beast, .notes li, .receipt, .wheel").forEach(function (el) { io.observe(el); });
   })();
 </script>
-</body>
-</html>
+{% endblock %}

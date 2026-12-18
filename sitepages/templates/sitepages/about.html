@@ -1,24 +1,33 @@
 {% extends "sitepages/base.html" %}
 {% block title %}درباره ما | {{ site.brand }}{% endblock %}
 {% block content %}
-<section class="block" style="border:0">
-  <div class="wrap prose">
-    <h1>درباره ما</h1>
-    <p>{{ site.activity }}</p>
+<header class="page-head wrap">
+  <p class="kicker"><b>برگ ۱</b> <span>·</span> شناسنامه‌ی آزمایشگاه</p>
+  <h1 class="nq">درباره ما</h1>
+  <p class="lead">{{ site.activity }}</p>
+</header>
+<div class="wrap doc">
+  {% include "sitepages/_index.html" %}
+  <article class="prose">
+    <p>{{ site.brand }} یک بازی تلگرامی است: هر بازیکن یک آزمایشگاه دارد، کایجوهایش را از تخم بیرون می‌آورد، پرورش می‌دهد و با بازیکن‌های دیگر و گروه‌ها نبرد می‌کند. همه‌چیز داخل تلگرام، از راه ربات <a href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener"><bdi dir="ltr">@{{ site.bot_username }}</bdi></a> و مینی‌اپ آن انجام می‌شود.</p>
+
     <h2>صاحب امتیاز</h2>
-    <p class="meta">
-      <strong>نام:</strong> {{ site.owner_name }}<br>
-      <strong>نوع شخصیت:</strong> {{ site.owner_type }}<br>
-      <strong>نام تجاری:</strong> {{ site.brand }}<br>
-      <strong>دامنه:</strong> {{ site.domain }}
-    </p>
-    <h2>حوزه فعالیت</h2>
+    <dl class="idcard">
+      <dt>نام</dt><dd>{{ site.owner_name }}</dd>
+      <dt>نوع شخصیت</dt><dd>{{ site.owner_type }}</dd>
+      <dt>نام تجاری</dt><dd>{{ site.brand }}</dd>
+      <dt>دامنه</dt><dd><bdi dir="ltr">{{ site.domain }}</bdi></dd>
+    </dl>
+
+    <h2>حوزه‌ی فعالیت</h2>
     <ul>
-      <li>ارائه بازی و سرگرمی تعاملی روی پیام‌رسان تلگرام</li>
+      <li>ارائه‌ی بازی و سرگرمی تعاملی روی پیام‌رسان تلگرام</li>
       <li>فروش اعتبار دیجیتال، الماس و بسته‌های درون‌برنامه‌ای</li>
-      <li>ارائه اشتراک‌های مدت‌دار با مزایای مشخص داخل بازی</li>
+      <li>ارائه‌ی اشتراک‌های مدت‌دار با مزایای مشخص داخل بازی</li>
     </ul>
-    <p class="note">اطلاعات این صفحه با مشخصات ثبت‌شده در سامانه اینماد و مدارک هویتی متقاضی هم‌خوان است.</p>
-  </div>
-</section>
+
+    <p class="margin-note">اطلاعات این صفحه با مشخصات ثبت‌شده در سامانه‌ی اینماد و مدارک هویتی متقاضی هم‌خوان است.</p>
+    <p class="see-also"><a href="{% url 'sitepages:contact' %}">تماس با ما</a><a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a><a href="{% url 'sitepages:pricing' %}">تعرفه‌ها</a></p>
+  </article>
+</div>
 {% endblock %}

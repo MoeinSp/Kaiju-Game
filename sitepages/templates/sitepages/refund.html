@@ -1,10 +1,14 @@
 {% extends "sitepages/base.html" %}
 {% block title %}رویه‌ی مرجوعی | {{ site.brand }}{% endblock %}
 {% block content %}
-<section class="block" style="border:0">
-  <div class="wrap prose">
-    <h1>لغو سفارش و مرجوعی</h1>
-    <p>خدمات {{ site.brand }} از نوع <strong>دیجیتال و آنی</strong> است (اعتبار، الماس، اشتراک داخل بازی).</p>
+<header class="page-head wrap">
+  <p class="kicker"><b>برگ ۶</b> <span>·</span> بازگشت وجه</p>
+  <h1 class="nq">لغو سفارش و مرجوعی</h1>
+  <p class="lead">خدمات {{ site.brand }} از نوع <strong>دیجیتال و آنی</strong> است (اعتبار، الماس، اشتراک داخل بازی).</p>
+</header>
+<div class="wrap doc">
+  {% include "sitepages/_index.html" %}
+  <article class="prose clauses">
     <h2>حق انصراف</h2>
     <ul>
       <li>طبق قانون تجارت الکترونیک، کاربر حداقل <strong>۷ روز کاری</strong> برای انصراف از خرید فرصت دارد؛ مشروط بر اینکه خدمت دیجیتال هنوز مصرف / فعال نشده باشد.</li>
@@ -13,13 +17,14 @@
     <h2>موارد قابل استرداد</h2>
     <ul>
       <li>پرداخت موفق ولی عدم واریز اعتبار ظرف ۲۴ ساعت</li>
-      <li>خطای سیستمی منجر به کسر وجه بدون ارائه خدمت</li>
+      <li>خطای سیستمی منجر به کسر وجه بدون ارائه‌ی خدمت</li>
       <li>انصراف قبل از مصرف خدمت دیجیتال در مهلت قانونی</li>
     </ul>
-    <h2>نحوه درخواست</h2>
-    <p>از صفحه <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a> یا ایمیل <a href="mailto:{{ site.email }}">{{ site.email }}</a> با ذکر شماره پیگیری پرداخت و شناسه تلگرام اقدام کنید. نتیجه حداکثر ظرف ۷۲ ساعت کاری اعلام می‌شود.</p>
-    <h2>هزینه ارسال</h2>
-    <p>برای خدمات دیجیتال هزینه ارسال وجود ندارد.</p>
-  </div>
-</section>
+    <h2>نحوه‌ی درخواست</h2>
+    <p>از صفحه‌ی <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a> یا ایمیل <a href="mailto:{{ site.email }}">{{ site.email }}</a> با ذکر شماره‌ی پیگیری پرداخت و شناسه‌ی تلگرام اقدام کنید. نتیجه حداکثر ظرف ۷۲ ساعت کاری اعلام می‌شود.</p>
+    <h2>هزینه‌ی ارسال</h2>
+    <p>برای خدمات دیجیتال هزینه‌ی ارسال وجود ندارد.</p>
+    <p class="see-also"><a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a><a href="{% url 'sitepages:pricing' %}">تعرفه‌ها</a></p>
+  </article>
+</div>
 {% endblock %}
