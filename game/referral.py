@@ -182,24 +182,51 @@ def register_referral(new_user: User, was_created: bool, referrer_id: int | None
     return True
 
 
-def notify_joined(new_user: User, referrer_id: int) -> None:
-    """Tell the referrer right away that someone came in through their link."""
-    from bio_lab.repository import lab_display
+def _friend_label(user: User) -> str:
+    """Lab name once they have one; otherwise the Telegram name, so a join notice
+    sent at the force-join gate (before the lab is named) still identifies them."""
+    from bio_lab.repository import display_name, lab_display
+
+    if user.lab_name:
+        return lab_display(user)
+    return display_name(user)
+
+
+def _queue_dm(user_id: int, text: str) -> None:
     from game import outbox
 
-    ref = User.objects.filter(id=referrer_id).only("id", "notifications_on").first()
-    if ref is None or not ref.notifications_on:
+    outbox.push("group_post", {"chat_id": int(user_id), "text": text})
+
+
+def notify_joined(new_user: User, referrer_id: int) -> None:
+    """Tell the referrer right away that someone came in through their link.
+
+    Sent even when the master notification switch is off: this is the receipt that
+    the invite counted, and the first reward is not paid on join."""
+    ref = User.objects.filter(id=referrer_id).only("id", "is_banned").first()
+    if ref is None or ref.is_banned:
         return
     first = STEPS[0]
-    outbox.push("group_post", {"chat_id": referrer_id, "text": "\n".join([
+    who = _friend_label(new_user)
+    _queue_dm(referrer_id, "\n".join([
         "📨 <b>یه نفر با لینک دعوتت وارد بازی شد!</b>",
-        f"👤 {lab_display(new_user)}",
+        f"👤 {who}",
         "──────────────",
-        f"هر بار که رشد کنه جایزه می‌گیری — از <b>سطح {first[0]}</b> تا <b>سطح {STEPS[-1][0]}</b>، روی هم:",
-        f"<b>{reward_text(sum_rewards(range(len(STEPS)), 0))}</b>",
-        f"اولین جایزه وقتی به <b>سطح {first[0]}</b> برسه و <b>{first[1]} روز جدا</b> بازی کنه: {reward_text(first[2])}",
+        f"جایزه همین الان واریز نمی‌شه. پله‌ی اول وقتی باز می‌شه که دوستت به <b>سطح {first[0]}</b> آزمایشگاه برسه و <b>{first[1]} روز جدا</b> بازی کنه.",
+        f"🎁 جایزه‌ی پله‌ی اول برای تو: <b>{reward_text(first[2])}</b>",
+        f"🤝 جایزه‌ی پله‌ی اول برای دوستت: <b>{reward_text(first[3])}</b>",
+        f"بعد از اون، هر پله تا سطح {STEPS[-1][0]} جایزه‌ی خودش رو داره.",
         f"<i>💡 کمکش کن زودتر قوی شه — هر خریدی هم تا {COMMISSION_DAYS} روز بکنه، {COMMISSION_PERCENT}٪ش الماس به تو می‌رسه.</i>",
-    ])})
+    ]))
+    friend = User.objects.filter(id=new_user.id).only("id", "is_banned").first()
+    if friend is None or friend.is_banned:
+        return
+    _queue_dm(friend.id, "\n".join([
+        "🎁 <b>با لینک دعوت وارد شدی!</b>",
+        f"اولین جایزه‌ات وقتی باز می‌شه که به <b>سطح {first[0]}</b> آزمایشگاه برسی و <b>{first[1]} روز جدا</b> بازی کنی.",
+        f"🤝 سهم تو از پله‌ی اول: <b>{reward_text(first[3])}</b>",
+        "بعد از اون هر پله‌ی بعدی هم جایزه‌ی خودش رو داره.",
+    ]))
 
 
 # ── progress ──────────────────────────────────────────────────────────────────
@@ -307,23 +334,47 @@ def _pending_friends(**extra):
         referred_by__isnull=False, is_banned=False, **extra)
 
 
-def collect_rewards() -> list[tuple[int, str]]:
-    """Pay every growth step an invited friend just reached, and return (user_id, text) DMs
+def _paid_messages(referrer: User) -> list[tuple[int, str, str]]:
+    """DMs for a step that just paid. Always queued: the reward already landed."""
+    friend = referrer._friend
+    steps = referrer._paid_steps
+    out = []
+    if not friend.is_banned:
+        out.append((friend.id, friend_paid_text(friend, steps), "referral"))
+    if not referrer.is_banned:
+        out.append((referrer.id, referrer_paid_text(friend, steps), "referral"))
+    return out
+
+
+def settle_referred_now(friend: User) -> None:
+    """Pay any step this invited friend has just reached, and DM both sides.
+
+    Called the moment lab level or a played day moves, so the reward does not wait
+    for the 5-minute collector. The collector still calls collect_rewards as a net."""
+    if not friend.referred_by:
+        return
+    if not (legacy_due(friend) or due_steps(friend)):
+        return
+    referrer = _settle_one(friend)
+    if referrer is None:
+        return
+    for uid, text, _marker in _paid_messages(referrer):
+        _queue_dm(uid, text)
+
+
+def collect_rewards() -> list[tuple[int, str, str]]:
+    """Pay every growth step an invited friend just reached, and return DMs
     for both sides. Called from the notification collector."""
-    out: list[tuple[int, str]] = []
+    out: list[tuple[int, str, str]] = []
     for friend in _pending_friends():
         if not (legacy_due(friend) or due_steps(friend)):
             continue
         referrer = _settle_one(friend)
         if referrer is None:
             continue  # already paid by a concurrent claim, or the referrer's daily cap is full
-        f = referrer._friend
-        if f.notifications_on:
-            out.append((f.id, friend_paid_text(f, referrer._paid_steps)))
-        if referrer.notifications_on and not referrer.is_banned:
-            out.append((referrer.id, referrer_paid_text(f, referrer._paid_steps)))
+        out.extend(_paid_messages(referrer))
     try:
-        out.extend(pay_week_prizes())
+        out.extend((uid, text, "referral") for uid, text in pay_week_prizes())
     except Exception:  # noqa: BLE001 — a prize hiccup must not drop the invite payouts
         pass
     return out
@@ -333,26 +384,26 @@ def friend_paid_text(friend: User, steps) -> str:
     if steps is None:
         return f"🎁 <b>پاداش دعوت!</b> چون با لینک دعوت اومدی و پای بازی موندی، {reward_text(LEGACY_FRIEND_REWARD)} گرفتی."
     level = STEPS[steps[-1]][0]
-    lines = [f"🎁 <b>جایزه‌ی رشد!</b> به <b>سطح {level}</b> رسیدی و چون با لینک دعوت اومدی، اینا مال توئه:",
-             f"<b>{reward_text(sum_rewards(steps, 1))}</b>"]
+    days = STEPS[steps[-1]][1]
+    lines = [f"🎁 <b>پله‌ی دعوت رد شد!</b> به <b>سطح {level}</b> رسیدی و <b>{days} روز</b> بازی کردی.",
+             f"جایزه‌ات واریز شد: <b>{reward_text(sum_rewards(steps, 1))}</b>"]
     nxt = next_step(steps[-1] + 1)
     if nxt:
-        lines.append(f"<i>🎯 جایزه‌ی بعدی توی سطح {nxt[0]}: {reward_text(nxt[3])}</i>")
+        lines.append(f"<i>🎯 پله‌ی بعدی: سطح {nxt[0]} و {nxt[1]} روز جدا — {reward_text(nxt[3])}</i>")
     return "\n".join(lines)
 
 
 def referrer_paid_text(friend: User, steps) -> str:
-    from bio_lab.repository import lab_display
-
     if steps is None:
-        return (f"🎉 <b>دعوتت جواب داد!</b> {lab_display(friend)} به بازی چسبید.\n"
-                f"🎁 جایزه‌ات: {reward_text(LEGACY_REFERRER_REWARD)}")
+        return (f"🎉 <b>دعوتت جواب داد!</b> {_friend_label(friend)} به بازی چسبید.\n"
+                f"🎁 جایزه‌ات واریز شد: {reward_text(LEGACY_REFERRER_REWARD)}")
     level = STEPS[steps[-1]][0]
-    lines = [f"📈 <b>دوستت داره رشد می‌کنه!</b> {lab_display(friend)} به <b>سطح {level}</b> رسید.",
-             f"🎁 جایزه‌ات: <b>{reward_text(sum_rewards(steps, 0))}</b>"]
+    days = STEPS[steps[-1]][1]
+    lines = [f"📈 <b>دوستت پله‌ی دعوت رو رد کرد!</b> {_friend_label(friend)} به <b>سطح {level}</b> رسید و <b>{days} روز</b> بازی کرد.",
+             f"🎁 جایزه‌ات واریز شد: <b>{reward_text(sum_rewards(steps, 0))}</b>"]
     nxt = next_step(steps[-1] + 1)
     if nxt:
-        lines.append(f"<i>🎯 وقتی به سطح {nxt[0]} برسه: {reward_text(nxt[2])}</i>")
+        lines.append(f"<i>🎯 پله‌ی بعدی وقتی به سطح {nxt[0]} برسه و {nxt[1]} روز جدا بازی کنه: {reward_text(nxt[2])}</i>")
     else:
         lines.append("🏁 <i>همه‌ی جایزه‌های این دوستت رو گرفتی!</i>")
     return "\n".join(lines)
@@ -368,6 +419,8 @@ def claim_ready(user: User) -> dict:
         if ref is None:
             continue
         paid += 1
+        if not ref._friend.is_banned:
+            _queue_dm(ref._friend.id, friend_paid_text(ref._friend, ref._paid_steps))
         r = LEGACY_REFERRER_REWARD if ref._paid_steps is None else sum_rewards(ref._paid_steps, 0)
         for k in ("diamonds", "coins", "dna", "relics"):
             if r.get(k):

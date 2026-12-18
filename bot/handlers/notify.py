@@ -572,6 +572,12 @@ def _decorate(item) -> dict:
         photo_path = get_feature_image_path("diamond_box")
     elif marker == "lab_unlock":
         reply_markup = _lab_unlock_keyboard(payload)
+    elif marker == "referral":
+        from bot.buttons import CONFIRM
+
+        reply_markup = InlineKeyboardMarkup(
+            [[btn("دعوت رفیق", emoji_key="btn_referral", style=CONFIRM, callback_data="menu:referral")]]
+        )
     elif marker in ("war_settle", "war_chests"):
         reply_markup = None
         if marker == "war_chests":  # rallied → reward chests waiting to be opened

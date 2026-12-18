@@ -145,6 +145,15 @@ def _mark_active_day(user_id: int) -> None:
         last_active_day=today, active_days=F("active_days") + 1)
     if counted or User.objects.filter(id=user_id, last_active_day=today).exists():
         _ACTIVE_SEEN.add(user_id)   # no row yet (a brand-new player) → try again on the next update
+    if counted:
+        try:
+            from game.referral import settle_referred_now
+
+            friend = User.objects.filter(id=user_id).first()
+            if friend is not None:
+                settle_referred_now(friend)
+        except Exception:  # noqa: BLE001 — day counting must never block an update
+            pass
 
 
 def _is_banned_sync(user_id: int, username=None, first_name=None) -> bool:

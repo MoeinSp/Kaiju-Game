@@ -238,6 +238,12 @@ def add_lab_xp(user: User, amount: int) -> dict | None:
     after = lab_level(user)
     if after > before:
         _queue_levelup(user.id)  # drained immediately by the per-update handler
+        try:
+            from game.referral import settle_referred_now
+
+            settle_referred_now(user)
+        except Exception:  # noqa: BLE001 — a referral hiccup must not undo the level-up
+            pass
         return {"from": before, "to": after}
     return None
 
