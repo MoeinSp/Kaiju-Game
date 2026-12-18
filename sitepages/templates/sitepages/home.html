@@ -1,41 +1,261 @@
-{% extends "sitepages/base.html" %}
-{% block title %}{{ site.brand }} | بازی هیولا در تلگرام{% endblock %}
-{% block content %}
-<div class="wrap hero">
-  <h1>{{ site.brand }}</h1>
-  <p class="lead">{{ site.tagline }}</p>
-  <p class="lead">خدمات دیجیتال سرگرمی و خرید درون‌برنامه‌ای (الماس، بسته و اشتراک) با پرداخت آنلاین امن.</p>
-  <div class="cta">
-    <a class="btn primary" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">ورود به ربات تلگرام</a>
-    <a class="btn ghost" href="{% url 'sitepages:pricing' %}">مشاهده تعرفه‌ها</a>
-    <a class="btn ghost" href="{% url 'sitepages:about' %}">درباره ما</a>
-  </div>
-</div>
+{% load static %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ site.brand }} | بایگانی هیولاهای افسانه‌ای، در تلگرام</title>
+  <meta name="description" content="{{ site.tagline }}">
+  <meta name="theme-color" content="#efe6d2">
+  <meta property="og:title" content="{{ site.brand }}">
+  <meta property="og:description" content="هر افسانه، روزی یک تخم بود. بازی پرورش و نبرد هیولاهای اسطوره‌ای ایرانی در تلگرام.">
+  <meta property="og:image" content="{{ site.base_url }}{% static 'sitepages/img/hero_plate.webp' %}">
+  <link rel="preload" href="/app/font/nastaliq1.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/app/font/vazirmatn33.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'sitepages/img/hero_plate.webp' %}" as="image">
+  <link rel="stylesheet" href="{% static 'sitepages/home.css' %}">
+</head>
+<body>
 
-<section class="block">
-  <div class="wrap">
-    <h2>چه چیزی ارائه می‌دهیم؟</h2>
-    <div class="grid">
-      <div class="card"><h3>بازی تلگرامی</h3><p>رشد هیولا، نبرد، اتحاد و پیشرفت آزمایشگاه داخل تلگرام.</p></div>
-      <div class="card"><h3>خرید درون‌برنامه‌ای</h3><p>الماس، بسته و اشتراک با قیمت شفاف و پرداخت آنلاین.</p></div>
-      <div class="card"><h3>پشتیبانی</h3><p>ثبت پیام و شکایت از طریق سایت؛ پیگیری در ساعات اعلام‌شده.</p></div>
-    </div>
+<header class="mast">
+  <div class="wrap mast-in">
+    <a class="logo" href="{% url 'sitepages:home' %}" aria-label="{{ site.brand }}">
+      <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 4c7 0 12 7 12 16s-5 16-12 16S8 29 8 20 13 4 20 4z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 17l4 3-3 3 5 2-1 4M27 16l-3 4 4 2-4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="logo-t"><b>{{ site.brand }}</b><small>Kaiju Legends</small></span>
+    </a>
+    <nav class="mast-nav" aria-label="بخش‌های سایت">
+      <a href="#growth">رشد</a>
+      <a href="#elements">عنصرها</a>
+      <a href="#bestiary">بایگانی</a>
+      <a href="{% url 'sitepages:pricing' %}">تعرفه‌ها</a>
+      <a href="{% url 'sitepages:contact' %}">تماس</a>
+    </nav>
+    <a class="stamp-btn sm" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">ورود به بازی</a>
   </div>
-</section>
+</header>
 
-<section class="block">
-  <div class="wrap">
-    <h2>نمونه تعرفه‌ها</h2>
-    <div class="grid">
-      {% for p in packs %}
-      <div class="card">
-        <h3>{{ p.title }}</h3>
-        <p>{{ p.desc }}</p>
-        <div class="price">{{ p.price }} {{ p.unit }}</div>
+<main>
+
+  <!-- ── hero: a plate in the archive, and its beast stepping out of the frame ── -->
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="kicker">بایگانی آزمایشگاه کایجو <span>·</span> جلد اول</p>
+      <h1 class="nq">هر افسانه،<br>روزی یک تخم بود.</h1>
+      <p class="lead">
+        سیمرغ و رخش و ضحاک را از دل شاهنامه و اوستا بیرون کشیده‌ایم و به تخم برگردانده‌ایم.
+        یکی را بشکن، بزرگش کن و ببرش به میدان؛ همه‌اش همین‌جا توی تلگرام.
+      </p>
+      <div class="hero-act">
+        <a class="stamp-btn" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener">
+          <span>شکستن اولین تخم</span>
+        </a>
+        <a class="ink-link" href="#growth">اول ببینم چطوریه</a>
       </div>
+      <dl class="facts">
+        <div><dt>گونه</dt><dd>۳۰</dd></div>
+        <div><dt>عنصر</dt><dd>۶</dd></div>
+        <div><dt>مرحله‌ی رشد</dt><dd>۷</dd></div>
+      </dl>
+    </div>
+
+    <figure class="specimen" aria-label="رخش، نمونه‌ی شماره‌ی ۱۹">
+      <span class="sp-photo"><img src="{% static 'sitepages/img/hero_plate.webp' %}" alt="" width="900" height="675"></span>
+      <span class="sp-frame" aria-hidden="true"><i class="pin a"></i><i class="pin b"></i></span>
+      <span class="sp-cut"><img src="{% static 'sitepages/img/hero_cut.webp' %}" alt="رخش، اسب زرین رعد" width="900" height="675"></span>
+      <figcaption class="tag">
+        <b class="nq">رخش</b>
+        <span>نمونه‌ی ۱۹ · عنصر الکتریسیته · مرحله‌ی ۴ از ۷</span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- ── growth: seven plates of the same Simurgh ── -->
+  <section class="sec" id="growth">
+    <div class="wrap sec-head">
+      <p class="num">۰۱</p>
+      <div>
+        <h2 class="nq">دفترچه‌ی رشد یک سیمرغ</h2>
+        <p>هر کایجو هفت مرحله دارد. با غذا، ارتقای اندام و نبرد، جوجه‌ی کوچک پشت سنگ کم‌کم بال باز می‌کند. این هفت برگ از دفتر یک بازیکن واقعی‌اند.</p>
+      </div>
+    </div>
+    <ol class="strip" aria-label="هفت مرحله‌ی رشد سیمرغ">
+      {% for n in stages %}
+      <li class="leaf r{{ forloop.counter|divisibleby:2|yesno:'a,b' }}">
+        <span class="leaf-pic"><img src="{% static 'sitepages/img/simurgh_stage'|add:n|add:'.webp' %}" alt="سیمرغ، مرحله‌ی {{ forloop.counter }}" loading="lazy" decoding="async" width="560" height="420"></span>
+        <span class="leaf-cap"><b>مرحله‌ی {{ forloop.counter }}</b>{% if forloop.first %} · تازه از تخم{% elif forloop.last %} · افسانه{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="wrap ruler" aria-hidden="true"><i></i></div>
+  </section>
+
+  <!-- ── elements: a manuscript diagram ── -->
+  <section class="sec tint" id="elements">
+    <div class="wrap el-grid">
+      <div>
+        <div class="sec-head flat">
+          <p class="num">۰۲</p>
+          <div>
+            <h2 class="nq">شش عنصر، یک قانون</h2>
+            <p>هر کایجو از یک عنصر است و هر عنصر حریف خودش را دارد. پیکان یعنی «بر این غلبه می‌کند». با عنصر درست ضربه‌ات <b>تقریباً یک‌ونیم برابر</b> می‌شود؛ با عنصر غلط، تقریباً نصف.</p>
+          </div>
+        </div>
+        <ul class="el-notes">
+          <li><i style="--c:var(--fire)"></i><b>آتش</b> خاک را می‌سوزاند.</li>
+          <li><i style="--c:var(--earth)"></i><b>خاک</b> برق را می‌بلعد.</li>
+          <li><i style="--c:var(--electric)"></i><b>الکتریسیته</b> آب را می‌شکافد.</li>
+          <li><i style="--c:var(--water)"></i><b>آب</b> آتش را خاموش می‌کند.</li>
+          <li><i style="--c:var(--crystal)"></i><b>کریستال</b> بر آب و برق، هر دو.</li>
+          <li><i style="--c:var(--plasma)"></i><b>پلاسما</b> بر آتش و خاک، هر دو.</li>
+        </ul>
+      </div>
+      <figure class="wheel" aria-label="نمودار برتری عنصرها">
+        <svg viewBox="0 0 360 360" role="img">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1a16"/></marker>
+          </defs>
+          <circle cx="180" cy="180" r="112" fill="none" stroke="#1d1a16" stroke-opacity=".18" stroke-dasharray="2 6"/>
+          <!-- the four-way circle: fire → earth → electric → water → fire -->
+          <path d="M207 77 Q268 92 283 152" class="arc" marker-end="url(#ah)"/>
+          <path d="M283 207 Q268 268 207 283" class="arc" marker-end="url(#ah)"/>
+          <path d="M153 283 Q92 268 77 207" class="arc" marker-end="url(#ah)"/>
+          <path d="M77 153 Q92 92 153 77" class="arc" marker-end="url(#ah)"/>
+          <!-- crystal → water, electric ; plasma → fire, earth -->
+          <path d="M70 292 L66 210" class="arc thin" marker-end="url(#ah)"/>
+          <path d="M70 292 L152 296" class="arc thin" marker-end="url(#ah)"/>
+          <path d="M290 68 L208 64" class="arc thin" marker-end="url(#ah)"/>
+          <path d="M290 68 L294 150" class="arc thin" marker-end="url(#ah)"/>
+          <g class="node"><circle cx="180" cy="60" r="26" style="--c:var(--fire)"/><text x="180" y="66">آتش</text></g>
+          <g class="node"><circle cx="300" cy="180" r="26" style="--c:var(--earth)"/><text x="300" y="186">خاک</text></g>
+          <g class="node"><circle cx="180" cy="300" r="26" style="--c:var(--electric)"/><text x="180" y="306">برق</text></g>
+          <g class="node"><circle cx="60" cy="180" r="26" style="--c:var(--water)"/><text x="60" y="186">آب</text></g>
+          <g class="node sm"><circle cx="58" cy="306" r="22" style="--c:var(--crystal)"/><text x="58" y="311">کریستال</text></g>
+          <g class="node sm"><circle cx="302" cy="54" r="22" style="--c:var(--plasma)"/><text x="302" y="59">پلاسما</text></g>
+        </svg>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ── bestiary ── -->
+  <section class="sec" id="bestiary">
+    <div class="wrap sec-head">
+      <p class="num">۰۳</p>
+      <div>
+        <h2 class="nq">از بایگانی</h2>
+        <p>چند برگ از سی گونه‌ی بازی. هر کدام یک ریشه در افسانه‌های ایرانی دارند؛ و یک جای خالی در آزمایشگاه تو.</p>
+      </div>
+    </div>
+    <div class="wrap beasts">
+      {% for b in beasts %}
+      <article class="beast" style="--c:var(--{{ b.el }})">
+        <span class="beast-pic"><img src="{% static 'sitepages/img/'|add:b.img|add:'.webp' %}" alt="{{ b.name }}" loading="lazy" decoding="async" width="560" height="420"></span>
+        <div class="beast-txt">
+          <h3 class="nq">{{ b.name }}</h3>
+          <p class="beast-el"><i></i>{{ b.el_fa }} <span>· نمونه‌ی {{ b.no }}</span></p>
+          <p>{{ b.myth }}</p>
+        </div>
+      </article>
       {% endfor %}
     </div>
-    <p class="note" style="margin-top:1.2rem">خرید نهایی داخل ربات / مینی‌اپ انجام می‌شود. جزئیات کامل در صفحه <a href="{% url 'sitepages:pricing' %}">تعرفه و خرید</a>.</p>
+  </section>
+
+  <!-- ── how it plays: three notebook entries ── -->
+  <section class="sec tint">
+    <div class="wrap sec-head">
+      <p class="num">۰۴</p>
+      <div>
+        <h2 class="nq">روزهای اول، این شکلی است</h2>
+      </div>
+    </div>
+    <ol class="wrap notes">
+      <li>
+        <span class="n nq">یک</span>
+        <h3>تخم را بشکن</h3>
+        <p>ربات را استارت کن. می‌توانی همان‌جا توی چت بازی کنی، یا مینی‌اپ را باز کنی و تخم را با انگشت خودت بشکنی.</p>
+      </li>
+      <li>
+        <span class="n nq">دو</span>
+        <h3>بزرگش کن</h3>
+        <p>غذا بده، اندام‌ها را ارتقا بده، ساختمان بساز تا حتی وقتی نیستی طلا و دی‌ان‌ای جمع شود. با هر مرحله، ظاهرش هم عوض می‌شود.</p>
+      </li>
+      <li>
+        <span class="n nq">سه</span>
+        <h3>ببرش به میدان</h3>
+        <p>شکار، آرنا با بازیکن‌های واقعی، سیاه‌چال طبقه‌به‌طبقه، و نبردهای گروهی با اتحادِ گروه خودتان.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ── prices: a receipt ── -->
+  <section class="sec" id="prices">
+    <div class="wrap price-grid">
+      <div class="sec-head flat">
+        <p class="num">۰۵</p>
+        <div>
+          <h2 class="nq">فهرست قیمت</h2>
+          <p>بازی رایگان است و همه‌چیز با بازی کردن به دست می‌آید. اگر خواستی سریع‌تر جلو بروی، این بسته‌ها هست. پرداخت از درگاه بانکی و تحویل خودکار داخل بازی.</p>
+          <a class="ink-link" href="{% url 'sitepages:pricing' %}">فهرست کامل و شرایط خرید</a>
+        </div>
+      </div>
+      <div class="receipt">
+        <p class="rc-head">آزمایشگاه کایجو <span>رسید نمونه</span></p>
+        <ul>
+          {% for p in packs %}
+          <li><span class="rc-name">{{ p.title }}<small>{{ p.desc }}</small></span><span class="rc-dots" aria-hidden="true"></span><b>{{ p.price }} <small>{{ p.unit }}</small></b></li>
+          {% endfor %}
+        </ul>
+        <p class="rc-foot">قیمت‌ها به تومان و با احتساب همه‌ی هزینه‌ها</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── last call ── -->
+  <section class="finale">
+    <div class="wrap finale-in">
+      <p class="nq big">تخم تو هنوز گرم است.</p>
+      <a class="stamp-btn light" href="https://t.me/{{ site.bot_username }}" target="_blank" rel="noopener"><span>رفتن به <bdi dir="ltr">@{{ site.bot_username }}</bdi></span></a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-cols">
+    <div>
+      <p class="foot-brand nq">{{ site.brand }}</p>
+      <p>{{ site.activity }}</p>
+    </div>
+    <div>
+      <p class="foot-h">تماس</p>
+      <p>{{ site.email }}</p>
+      {% if site.phone %}<p>تلفن: {{ site.phone }}</p>{% endif %}
+      {% if site.mobile %}<p>موبایل: {{ site.mobile }}</p>{% endif %}
+      <p>پاسخ‌گویی: {{ site.support_hours }}</p>
+      <p>{{ site.address }}{% if site.postal_code %} · کد پستی {{ site.postal_code }}{% endif %}</p>
+    </div>
+    <div>
+      <p class="foot-h">صفحه‌ها</p>
+      <a href="{% url 'sitepages:about' %}">درباره ما</a>
+      <a href="{% url 'sitepages:pricing' %}">تعرفه و خرید</a>
+      <a href="{% url 'sitepages:terms' %}">قوانین و مقررات</a>
+      <a href="{% url 'sitepages:privacy' %}">حریم خصوصی</a>
+      <a href="{% url 'sitepages:refund' %}">رویه‌ی مرجوعی</a>
+      <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a>
+    </div>
+    <div>{% include "sitepages/_enamad.html" %}</div>
   </div>
-</section>
-{% endblock %}
+  <p class="wrap foot-legal">© {{ site.brand }} · {{ site.domain }} · مالک: {{ site.owner_name }} ({{ site.owner_type }})</p>
+</footer>
+
+<script>
+  /* plates settle into place once, as they scroll in (nothing hides without this script) */
+  (function () {
+    if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.documentElement.classList.add("io");
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    document.querySelectorAll(".leaf, .beast, .notes li, .receipt, .wheel").forEach(function (el) { io.observe(el); });
+  })();
+</script>
+</body>
+</html>

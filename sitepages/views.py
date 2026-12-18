@@ -30,8 +30,34 @@ def _ctx(**extra):
     return {"site": info, "nav": NAV, **extra}
 
 
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+# the home page's «از بایگانی» plates: (species, picture, one line of where it comes from)
+_BEASTS = (
+    ("ضحاک", "zahhak_stage5", "پادشاه ماردوش شاهنامه؛ دو مار از شانه‌هایش رسته بود تا کاوه‌ی آهنگر درفشش را بالا برد."),
+    ("آناهیتا", "anahita_stage5", "ایزدبانوی آب‌ها در اوستا؛ نگهبان رودها، باران و چشمه‌ها."),
+    ("البرزکوه", "alborzkuh_stage5", "کوه افسانه‌ای شاهنامه؛ همان‌جا که سیمرغ آشیانه داشت و زال را بزرگ کرد."),
+    ("هما", "homa_stage5", "پرنده‌ی فرخنده؛ می‌گویند سایه‌اش بر سر هر کس بیفتد، به پادشاهی می‌رسد."),
+    ("بلورزاد", "boloorzad_base", "از گونه‌های تازه‌ی آزمایشگاه؛ بال‌هایی از بلور منشوری که نور را تکه‌تکه می‌کند."),
+    ("اخگرزاد", "akhgarzad_base", "زاده‌ی اخگرهای کیهانی؛ در هیچ افسانه‌ای نیامده، جز افسانه‌ای که خودت می‌سازی."),
+)
+
+
+def _beasts() -> list[dict]:
+    from game.constants import ELEMENT_WORDS, SPECIES
+
+    order = list(SPECIES)   # catalogue number = place in the game's own species list
+    out = []
+    for name, img, myth in _BEASTS:
+        el = SPECIES.get(name, "fire")
+        no = str(order.index(name) + 1 if name in order else 0).translate(_FA_DIGITS)
+        out.append({"name": name, "img": img, "myth": myth, "el": el, "el_fa": ELEMENT_WORDS.get(el, ""), "no": no})
+    return out
+
+
 def home(request):
-    return render(request, "sitepages/home.html", _ctx(packs=pricing_packs()[:3]))
+    return render(request, "sitepages/home.html",
+                  _ctx(packs=pricing_packs()[:4], stages=[str(i) for i in range(1, 8)], beasts=_beasts()))
 
 
 def about(request):

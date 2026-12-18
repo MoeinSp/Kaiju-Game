@@ -144,9 +144,7 @@
         <a href="{% url 'sitepages:complaints' %}">ثبت شکایت</a>
       </div>
       <div>
-        <div class="enamad-slot" id="enamad">
-          جای نماد اینماد — پس از صدور، کد رسمی را اینجا قرار دهید
-        </div>
+        {% include "sitepages/_enamad.html" %}
       </div>
     </div>
     <div class="wrap" style="margin-top:1.5rem;opacity:.7">
