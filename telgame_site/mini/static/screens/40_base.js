@@ -238,7 +238,7 @@
         };
         function draw() {
           byId = {}; d.buildings.forEach(function (b) { byId[b.id] = b; }); drawnAt = Date.now();
-          var w = d.waiting, anyWaiting = w.coins || w.dna || w.diamonds, bl = d.builders, hall = d.buildings[0] || {};
+          var w = d.waiting, anyWaiting = w.coins || w.dna || w.diamonds || w.dust, bl = d.builders, hall = d.buildings[0] || {};
           var cardsTotal = d.cards.reduce(function (s, c) { return s + c.count; }, 0);
           var html = "";
           if (d.plunder) {
@@ -270,7 +270,7 @@
           "bank-out": function (el) { var b = byId[+el.dataset.id]; if (b && b.bank) bankSheet("out", b, io); },
           "collect-all": function (el) {
             send("base/collect_all/", {}, el, io).then(function (r) {
-              return K.reward({ icon: "bs_silo", title: "برداشت شد!", coins: r.got.coins, dna: r.got.dna, diamonds: r.got.diamonds, button: "خوبه" }).then(function () { return showMissions(r.missions); });
+              return K.reward({ icon: "bs_silo", title: "برداشت شد!", coins: r.got.coins, dna: r.got.dna, diamonds: r.got.diamonds, dust: r.got.dust, button: "خوبه" }).then(function () { return showMissions(r.missions); });
             }).catch(noop);
           }
         });

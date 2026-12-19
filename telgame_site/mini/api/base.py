@@ -179,10 +179,10 @@ def _list(user: User) -> dict:
     # main hall first, then the rest — it's the gate everything else waits on
     rows.sort(key=lambda b: (b.building_type != constants.MAIN_BUILDING, b.building_type))
     out = [_building_dict(user, b, upgrades.get(b.id), sh) for b in rows]
-    waiting = {"coins": 0, "dna": 0, "diamonds": 0}
+    waiting = {"coins": 0, "dna": 0, "diamonds": 0, "dust": 0}
     for d in out:
         if d.get("pending"):
-            waiting[d["resource"]] += d["pending"]
+            waiting[d["resource"]] = waiting.get(d["resource"], 0) + d["pending"]
     plunder = None
     if (user.plundered_alert_gold or 0) > 0 or (user.plundered_alert_dna or 0) > 0:
         plunder = {"coins": user.plundered_alert_gold or 0, "dna": user.plundered_alert_dna or 0}
@@ -332,7 +332,7 @@ def collect(request, user, data):
 @endpoint("POST")
 def collect_all(request, user, data):
     """«جمع‌آوری همه»: the same collect, once per producer that has something waiting."""
-    got = {"coins": 0, "dna": 0, "diamonds": 0}
+    got = {"coins": 0, "dna": 0, "diamonds": 0, "dust": 0}
     missions: list[dict] = []
     for b in B.get_or_create_buildings(user):
         if b.level <= 0 or not B.produces(b.building_type) or B.pending_amount(b) <= 0:

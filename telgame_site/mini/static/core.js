@@ -185,6 +185,7 @@ window.K = (function () {
     if (o.coins) out.push('<span class="t-coin b">' + K.ic("coin") + " " + K.n(o.coins) + "</span>");
     if (o.dna) out.push('<span class="t-dna b">' + K.ic("dna") + " " + K.n(o.dna) + "</span>");
     if (o.diamonds) out.push('<span class="t-diamond b">' + K.ic("diamond") + " " + K.n(o.diamonds) + "</span>");
+    if (o.dust) out.push('<span class="t-coin b">' + K.ic("mdust") + " " + K.n(o.dust) + "</span>");
     if (o.energy) out.push('<span class="t-energy b">' + K.ic("bolt", "f") + " " + K.n(o.energy) + "</span>");
     if (o.xp) out.push('<span class="t-xp b">' + K.ic("up") + " " + K.n(o.xp) + " XP</span>");
     if (o.cup) out.push('<span class="t-cup b">' + K.ic("trophy") + " " + (o.cup > 0 ? "+" : "") + Number(o.cup) + "</span>");
@@ -516,7 +517,7 @@ window.K = (function () {
   K.reward = function (o) {
     return new Promise(function (resolve) {
       var chips = [];
-      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["energy", "bolt", "t-energy"], ["xp", "up", "t-xp"]].forEach(function (c) {
+      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["dust", "mdust", "t-coin"], ["energy", "bolt", "t-energy"], ["xp", "up", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span style="color:var(--text)">+' + Number(o[c[0]]).toLocaleString("en-US") + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       if (o.cup) chips.push('<span class="it t-cup">' + K.ic("trophy") + '<span style="color:var(--text)" class="num">' + (o.cup > 0 ? "+" : "") + o.cup + "</span></span>");
