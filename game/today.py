@@ -21,7 +21,7 @@ from game.creature import GameError
 EVENTS_HALL_REQ = 3  # the «رویدادهای ویژه» section (and its daily reward) opens here
 # a building's output is only offered once this long has passed since it was last
 # collected — otherwise «دریافت همه» lit up again a minute later for a handful of coins
-COLLECT_MIN_MINUTES = 10
+COLLECT_MIN_MINUTES = 30
 _BOX_NAMES = {"bronze": ("🔵", "باکس نایاب"), "silver": ("🟣", "باکس حماسی")}
 
 
