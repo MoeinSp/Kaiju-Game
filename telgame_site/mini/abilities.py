@@ -28,6 +28,32 @@ GOAL = 5
 RNG = secrets.SystemRandom()
 
 
+ARENAS = {
+    "bronze": "گودال برنز", "silver": "دژ سپید", "gold": "کاخ آفتاب",
+    "plat": "تخت یشم", "diamond": "تالار الماس", "master": "دروازهٔ خسوف",
+    "legend": "معبد ققنوس", "champion": "تخت قهرمان",
+}
+HUNT_FIELDS = [
+    (0, "forest", "آبشار کهن"), (800, "night", "جنگل شب‌تاب"),
+    (2000, "bones", "درهٔ استخوان"), (4000, "crystal", "غار ارغوان"),
+    (7000, "lava", "دهانهٔ آتشفشان"),
+]
+
+
+def battlefield(mode, value):
+    from game.constants import LEAGUES
+    hunt = mode == "hunt"
+    value = max(0, int(value))
+    stages = HUNT_FIELDS if hunt else [
+        (lg["min_cup"], key, ARENAS[key]) for lg in LEAGUES
+        if (key := lg["key"].split("_")[0]) in ARENAS and not lg["key"].endswith(("_2", "_3"))
+    ]
+    index = max(i for i, stage in enumerate(stages) if value >= stage[0])
+    _, key, name = stages[index]
+    return dict(key=key, name=name, value=value, unit="قدرت" if hunt else "کاپ",
+                next=stages[index+1][0] if index+1 < len(stages) else None)
+
+
 def choices(level):
     return [dict(id=k, name=n, vs=v.split(), cost=c, points=p, level=max(0, i-1)*20)
             for i, (k, n, v, c, p) in enumerate(MOVES[:2 + level//20])]
@@ -43,12 +69,13 @@ def public(row):
     s = row.state
     t = s["turn"]
     result = {k: s[k] for k in ("turn", "score", "focus", "main", "level", "last", "reward")}
+    result["field"] = s.get("field")
     result.update(token=str(row.token), moves=choices(s["level"]), goal=GOAL,
                   rounds=len(s["plan"]), incoming=s["plan"][t:t+2], done=t == len(s["plan"]))
     return result
 
 
-def offer(user, creature, result, mode, *, card=None, level=None):
+def offer(user, creature, result, mode, *, card=None, level=None, field_value=None):
     """Keep side-game failures inside a savepoint, independent of the original reward."""
     level = creature.level if level is None else level
     if level < 20:
@@ -66,7 +93,9 @@ def offer(user, creature, result, mode, *, card=None, level=None):
                 gold, dna = hunt_reward_roll(power, card["tier"], card["seed"], mult)
             else:
                 gold, dna = card["loot_gold"], card["loot_dna"]
-            state = dict(level=level, main=result["won"], mode=mode, power=power,
+            if field_value is None:
+                field_value = power if mode == "hunt" else user.cup
+            state = dict(field=battlefield(mode, field_value), level=level, main=result["won"], mode=mode, power=power,
                          gold=max(0, gold), dna=max(0, dna), plan=pattern(), turn=0,
                          score=0, focus=1, last=None, reward=None)
             row, _ = AbilityDuel.objects.update_or_create(user=user, defaults=dict(

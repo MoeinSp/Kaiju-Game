@@ -324,6 +324,11 @@ def attack(request, user, data):
         if creature is None:
             raise GameError("اول یه هیولای فعال انتخاب کن.")
         level_before = creature.level
+        field_power = None
+        if level_before >= 20:
+            from game import research
+            research.attach_research(user, creature)
+            field_power = creature_power(creature, get_equipped_items(creature))
 
         spend_energy(user, constants.HUNT_ENERGY_COST, "شکار")
         user.save(update_fields=["energy", "energy_updated_at"])
@@ -335,7 +340,7 @@ def attack(request, user, data):
         result["early_play_diamonds"] = early
         completed = check_missions(user, "hunt")
         from telgame_site.mini.abilities import offer
-        ability = offer(user, creature, result, "hunt", card=card, level=level_before)
+        ability = offer(user, creature, result, "hunt", card=card, level=level_before, field_value=field_power)
     # resolve_hunt() fought with this very object (research attached, XP added): one gear
     # query gives the card of the fighter as it is now
     gear = get_equipped_items(creature)

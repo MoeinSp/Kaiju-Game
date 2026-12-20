@@ -511,8 +511,9 @@ def _attack_tx(user, pending: dict):
     _fresh_research(user, target)
     from telgame_site.mini.abilities import offer
     level = creature.level
+    cup_before = user.cup
     result = A.attack(user, opponent)
-    result["ability"] = offer(user, creature, result, "arena", card=pending, level=level)
+    result["ability"] = offer(user, creature, result, "arena", card=pending, level=level, field_value=cup_before)
     user.refresh_from_db()
     from game.daily import record_play_action
 
@@ -714,8 +715,9 @@ def _revenge_tx(user, log_id: int):
     from telgame_site.mini.abilities import offer
     card = {"loot_gold": target.coins // 10, "loot_dna": target.dna_fragments // 10}
     level = mine.level
+    cup_before = user.cup
     result = A.attack(user, opponent, revenge=True)
-    result["ability"] = offer(user, mine, result, "revenge", card=card, level=level)
+    result["ability"] = offer(user, mine, result, "revenge", card=card, level=level, field_value=cup_before)
     from game.daily import record_play_action
 
     _, early = record_play_action(user, "arena_attack")

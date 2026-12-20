@@ -127,3 +127,31 @@ class DuelTests(TestCase):
         token = pack(self.u,hunt.TOKEN_KIND,card)
         r = hunt.attack.__wrapped__(None,self.u,{"token":token})
         self.assertIsNone(r["ability"])
+
+    def test_field_boundaries(self):
+        from pathlib import Path
+        root = Path(__file__).parent / "static" / "img"
+        seen = set()
+        for mode, thresholds in [
+            ("arena", [0,650,1450,2400,3100,3850,4300,4750]),
+            ("hunt", [0,800,2000,4000,7000])]:
+            for i, t in enumerate(thresholds):
+                field = ab.battlefield(mode,t)
+                self.assertEqual(field["next"],thresholds[i+1] if i+1<len(thresholds) else None)
+                if i:
+                    self.assertNotEqual(ab.battlefield(mode,t-1)["key"],field["key"])
+                if mode=="arena":
+                    self.assertEqual(ab.battlefield("revenge",t),field)
+                seen.add(field["key"])
+                self.assertTrue((root / ("duel-"+field["key"]+".jpg")).is_file())
+        self.assertEqual(len(seen),13)
+
+    def test_fixed_field(self):
+        self.u.cup=3100
+        state=self.start()
+        self.assertEqual(state["field"]["key"],"diamond")
+        self.u.cup=100
+        self.u.save()
+        self.assertEqual(ab.play(self.u,state["token"],0,"guard")["field"],state["field"])
+        r=ab.offer(self.u,self.c,dict(won=True,coins=50,dna=2),"hunt",field_value=7000)
+        self.assertEqual(r["field"]["key"],"lava")

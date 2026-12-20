@@ -1,29 +1,30 @@
-.ab-stage{box-sizing:border-box;width:min(96vw,480px);max-width:96vw;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;margin:auto;padding:16px;border:1px solid #485d88;border-radius:22px;background:linear-gradient(155deg,#1c2948,#0b1020 65%);color:#eaf1ff;font:inherit;font-size:14px;box-shadow:0 20px 70px #000b}
-.ab-stage::backdrop{background:#030611e8}
-.ab-stage :is(header,footer,.ab-line,.ab-intent){display:flex;align-items:center;justify-content:space-between;gap:6px;margin:9px 0}
-.ab-stage header b{font-size:19px}
+.ab-stage{box-sizing:border-box;width:min(96vw,480px);max-width:96vw;max-height:96vh;max-height:96dvh;overflow:auto;overscroll-behavior:contain;margin:auto;padding:12px;border:1px solid #536281;border-radius:22px;background:linear-gradient(150deg,#1d3046,#0b1020 55%);color:#eaf1ff;font:inherit;font-size:14px;box-shadow:0 20px 70px #000b}
+.ab-stage::backdrop{background:#030611ed}
+.ab-stage :is(header,footer,.ab-line,.ab-intent){display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}
+.ab-stage header b{font-size:18px;color:#ffe1a3}
 .ab-stage span,.ab-stage small{color:#bfcee6;font-size:12px}
-.ab-scene{position:relative;display:flex;gap:6px;isolation:isolate;overflow:hidden;border-radius:14px}
-.ab-scene figure{flex:1;min-width:0;margin:0;position:relative;background:#233452;display:grid;place-items:center;min-height:90px}
-.ab-scene img{width:100%;height:clamp(98px,20vh,188px);object-fit:cover;animation:ab-breathe 5s ease-in-out infinite alternate}
-.ab-scene figure{overflow:hidden}.ab-scene .ab-foe img{animation-delay:-2.5s}
-.ab-scene figcaption{position:absolute;inset:auto 0 0;padding:24px 8px 8px;text-align:center;background:linear-gradient(transparent,#03091af5);font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ab-scene i,.ab-scene em{position:absolute;inset:0;margin:auto;display:grid;place-items:center;width:40px;height:40px;color:#ffdc91;background:#131c31;border:1px solid #e4bb6d;border-radius:50%;font:bold italic 16px Georgia}
-.ab-scene em{font-size:46px;background:none;border:none;text-shadow:0 0 18px currentColor}
-.ab-intent{background:#473143;color:#ffd69c;padding:12px;border-radius:10px}
+.ab-scene{position:relative;isolation:isolate;overflow:hidden;border-radius:14px;aspect-ratio:45/28;background:linear-gradient(0deg,#060e23 0%,transparent 33%),var(--ab-art) center center/cover}
+.ab-scene figure{--sig:#52eaff;position:absolute;top:21%;width:35%;margin:0;text-align:center;filter:drop-shadow(0 0 7px #0009)}
+.ab-scene .ab-me{left:59.6%}.ab-scene .ab-foe{left:5.4%;--sig:#ff995f}
+.ab-scene figure img,.ab-scene strong{display:block;width:100%;aspect-ratio:1;object-fit:cover;box-sizing:border-box;border-radius:50%;border:3px solid var(--sig);outline:1px solid #ffe6aa;outline-offset:3px;box-shadow:0 0 20px var(--sig);background:#12192b}
+.ab-scene figcaption{margin:13% auto 0;color:#fff4db;text-shadow:0 2px 3px #000,0 1px 5px #000;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-scene canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.ab-scene>i{position:absolute;inset:0;margin:auto;display:grid;place-items:center;width:35px;height:35px;color:#ffdc91;background:#131c31;border:1px solid #e4bb6d;border-radius:50%;font:bold italic 16px Georgia}
+.ab-intent{background:linear-gradient(95deg,#29304d,#522e36);color:#ffd69c;padding:10px;border:1px solid #765144;border-radius:10px}
 .ab-meter{border-radius:8px;overflow:hidden;background:#344462}.ab-meter i{display:block;height:6px;background:linear-gradient(90deg,#61a7ff,#6df6ce)}
 .ab-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.ab-stage button{cursor:pointer;font:inherit;color:inherit;background:#1f2c46;border:1px solid #425476;padding:9px 5px;border-radius:11px;line-height:1.55}
+.ab-stage button{cursor:pointer;font:inherit;color:inherit;background:#1f2c46;border:1px solid #425476;padding:8px 5px;border-radius:11px;line-height:1.55}
+.ab-actions button{position:relative;text-align:right;padding-right:52px;font-size:13px}
+.ab-actions button i{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:42px;height:42px;background-image:var(--ab-icons);background-size:300% 329%;border-radius:10px;box-shadow:0 0 0 1px #ffffff38}
 .ab-actions button.special{background:linear-gradient(135deg,#223064,#382960);border-color:#7765c3}
-.ab-stage button:disabled{opacity:.42;cursor:default}
-.ab-stage button:enabled:hover,.ab-stage button:focus-visible{border-color:#81f8de}
+.ab-stage button:disabled{opacity:.46;cursor:default}
+.ab-stage button:enabled:hover,.ab-stage button:focus-visible,.ab-actions button.casting{border-color:#81f8de;box-shadow:inset 0 0 14px #61fcd233}
+.ab-stage[aria-busy] .ab-actions{pointer-events:none}
 .ab-stage small{display:block;font-size:11px}
 .ab-stage footer{margin-bottom:0}.ab-stage footer button{padding:7px 12px}
 .ab-stage h2,.ab-stage p{text-align:center;color:#8effdf}
-@keyframes ab-breathe{to{transform:scale(1.065)}}
-@media(prefers-reduced-motion:reduce){.ab-scene img{animation:none}}
-
-.ab-scene .ab-ring,.ab-scene .ab-ray{position:absolute;top:50%;pointer-events:none;opacity:0}
-.ab-scene .ab-ring{width:84px;height:84px;margin:-42px;border:3px solid currentColor;border-radius:50%;box-shadow:0 0 16px currentColor,inset 0 0 12px currentColor}
-.ab-scene .ab-ray{width:16px;height:3px;border-radius:4px;transform-origin:left center}
-@media(max-height:760px){.ab-stage{padding:10px}.ab-scene img{height:110px}.ab-actions button{padding:5px 2px}}
+.ab-victory .ab-foe,.ab-defeat .ab-me{opacity:.35}
+@media(max-width:390px){.ab-actions button{padding-right:42px;font-size:12px}.ab-actions button i{width:32px;height:32px}.ab-stage small{font-size:10px}}
+@media(max-height:760px){.ab-stage{padding:9px}.ab-actions button{padding-block:4px}}
+@media(prefers-reduced-motion:no-preference){.ab-stage[open]{animation:ab-enter .26s ease-out}.ab-stage h2{animation:ab-enter .45s ease-out}.ab-scene figure{transition:opacity .4s}}
+@keyframes ab-enter{from{transform:translateY(15px);opacity:0}to{transform:none;opacity:1}}
