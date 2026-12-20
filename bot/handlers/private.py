@@ -1489,7 +1489,7 @@ def _auto_lab_name(user, tg_user) -> None:
     user.save(update_fields=["lab_name", "lab_renames"])
 
 
-def _start_sync(tg_user, referrer_id=None):
+def _start_sync(tg_user, referrer_id=None, campaign_payload=None):
     from game import story
     from game.buildings import main_hall_level
     from game import research
@@ -1504,6 +1504,10 @@ def _start_sync(tg_user, referrer_id=None):
         from game.referral import register_referral
 
         register_referral(user, was_created, referrer_id)
+    if campaign_payload:
+        from game.ads import bind_link
+
+        bind_link(user, was_created, campaign_payload)
     creature = get_active_creature(user)
     is_new = False
     if creature is None:
@@ -1916,10 +1920,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             # a brand-new player: the invite waits in their inbox, onboarding goes on
 
     referrer_id = None
+    campaign_payload = None
     if context.args:
         from game.referral import parse_payload
 
         referrer_id = parse_payload(context.args[0])
+        from game.ads import parse_payload as parse_campaign
+
+        if parse_campaign(context.args[0]):
+            campaign_payload = context.args[0]
     # The force-join gate stops the very first `/start ref_<id>` from reaching this
     # handler, so the payload it carried is stashed in user_data by capture_referral
     # (bot/middleware.py). Fall back to it when this /start arrives without args.
@@ -1927,8 +1936,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         referrer_id = context.user_data.pop("pending_referrer", None)
     else:
         context.user_data.pop("pending_referrer", None)
+    if campaign_payload is None:
+        campaign_payload = context.user_data.pop("pending_campaign", None)
+    else:
+        context.user_data.pop("pending_campaign", None)
     user, creature, is_new, login_bonus, equipped_items, hall_level, research_built, quest = await run_db(
-        _start_sync, update.effective_user, referrer_id
+        _start_sync, update.effective_user, referrer_id, campaign_payload
     )
 
     # Buyer deep-link: user row exists now; offer the handoff instead of onboarding.

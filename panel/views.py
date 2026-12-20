@@ -37,7 +37,7 @@ from bio_lab.models import (
     User,
 )
 from game import backup as backup_mod
-from game import button_emoji, button_style, emoji, force_join, moderation, theme
+from game import ads, button_emoji, button_style, emoji, force_join, moderation, theme
 from game.creature import GameError
 
 RESTORE_CONFIRM_PHRASE = "بازیابی"
@@ -778,6 +778,48 @@ def channels(request):
             "page": "channels",
             "rows": RequiredChannel.objects.order_by("id"),
             "now": timezone.now(),
+        },
+    )
+
+
+# --- acquisition: API keys, force-join links, banner links -----------------
+
+
+@staff_member_required(login_url="panel:login")
+def ads_panel(request):
+    if request.method == "POST":
+        action = _post_action(request)
+        try:
+            if action == "create":
+                ads.create_campaign(
+                    (request.POST.get("kind") or "").strip(),
+                    request.POST.get("name") or "",
+                    _int(request, "price_toman"),
+                    request.POST.get("note") or "",
+                )
+                messages.success(request, "کمپین ساخته شد.")
+            elif action == "price":
+                ads.set_price(_int(request, "campaign_id"), _int(request, "price_toman"))
+                messages.success(request, "قیمت ذخیره شد.")
+            elif action == "toggle":
+                row = ads.set_active(_int(request, "campaign_id"), request.POST.get("active") == "1")
+                messages.success(request, "کمپین فعال شد." if row.is_active else "کمپین خاموش شد.")
+            elif action == "rotate":
+                ads.rotate_personal_key(_int(request, "campaign_id"))
+                messages.success(request, "کلید شخصی عوض شد. کلید قبلی دیگر کار نمی‌کند.")
+            else:
+                messages.error(request, "این کار شناخته نشد.")
+        except (GameError, ValueError) as exc:
+            messages.error(request, str(exc))
+        return redirect("panel:ads")
+
+    return render(
+        request,
+        "panel/ads.html",
+        {
+            "page": "ads",
+            "reports": ads.panel_reports(),
+            "api_url": ads.api_endpoint(),
         },
     )
 

@@ -27,6 +27,7 @@ from bio_lab.models import (
     StoreCreditLedger,
     RaidBoss,
     RaidDamageLog,
+    AdCampaign,
     RequiredChannel,
     SeasonResult,
     SeasonState,
@@ -186,6 +187,12 @@ class InteractiveBattleAdmin(admin.ModelAdmin):
 class DuelLogAdmin(admin.ModelAdmin):
     list_display = ("id", "group", "challenger", "opponent", "winner", "created_at")
     ordering = ("-created_at",)
+
+
+@admin.register(AdCampaign)
+class AdCampaignAdmin(admin.ModelAdmin):
+    list_display = ("id", "name", "kind", "price_toman", "is_active", "created_at")
+    list_filter = ("kind", "is_active")
 
 
 @admin.register(RequiredChannel)

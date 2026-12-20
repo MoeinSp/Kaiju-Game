@@ -91,9 +91,22 @@ async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     axfer = parse_axfer(parts[1].strip())
     if axfer is not None:
         context.user_data["pending_axfer"] = axfer
+    from game.ads import parse_payload as parse_campaign
+
+    campaign = parse_campaign(parts[1].strip())
+    if campaign is not None:
+        context.user_data["pending_campaign"] = parts[1].strip()
+        if update.effective_user is not None:
+            await run_db(_record_campaign_open, update.effective_user.id, parts[1].strip())
 
 
-def _create_user_and_bind_referral(tg_user, referrer_id):
+def _record_campaign_open(user_id, payload):
+    from game.ads import record_open
+
+    record_open(user_id, payload)
+
+
+def _create_user_and_bind_referral(tg_user, referrer_id, campaign_payload=None):
     """Get-or-create the User and, if a referral payload came with this /start, bind it
     immediately (persisted to the DB), so an invite counts even if the invitee is still
     stuck behind the force-join gate when the bot restarts."""
@@ -102,6 +115,10 @@ def _create_user_and_bind_referral(tg_user, referrer_id):
         from game.referral import register_referral
 
         register_referral(user, was_created, referrer_id)
+    if campaign_payload:
+        from game.ads import bind_link
+
+        bind_link(user, was_created, campaign_payload)
     return user
 
 
@@ -366,7 +383,12 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
         # capture_referral stashed in this same update) — so the referral survives a bot
         # restart before the invitee finishes the join gate. In-memory user_data would
         # otherwise be lost across a deploy and the invite would never count.
-        await run_db(_create_user_and_bind_referral, user, context.user_data.get("pending_referrer"))
+        await run_db(
+            _create_user_and_bind_referral,
+            user,
+            context.user_data.get("pending_referrer"),
+            context.user_data.get("pending_campaign"),
+        )
         context.user_data["force_join_passed_ids"] = frozenset()
         if update.callback_query is not None:
             try:

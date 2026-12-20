@@ -2348,3 +2348,54 @@ class AccountTransferToken(models.Model):
         return f"axfer {self.code} src={self.source_id_snapshot}"
 
 
+class AdCampaign(models.Model):
+    """One paid acquisition source the operator tracks from the web panel.
+
+    kind:
+      api_public   — the shared /api/started/ key other bots already use
+      api_personal — a separate key for one partner bot's force-join check
+      force_join   — a start link for a force-join deal that does not use the API
+      banner       — a start link for a banner / post ad
+    """
+
+    KIND_API_PUBLIC = "api_public"
+    KIND_API_PERSONAL = "api_personal"
+    KIND_FORCE_JOIN = "force_join"
+    KIND_BANNER = "banner"
+
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=16, db_index=True)
+    code = models.CharField(max_length=16, unique=True)
+    api_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    price_toman = models.BigIntegerField(default=0)
+    note = models.CharField(max_length=200, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.kind}:{self.name}"
+
+
+class AdArrival(models.Model):
+    """A new player attributed to one campaign. One attribution per player."""
+
+    campaign = models.ForeignKey(AdCampaign, on_delete=models.CASCADE, related_name="arrivals")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="ad_arrival")
+    via = models.CharField(max_length=8)  # "link" or "api"
+    arrived_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["campaign", "arrived_at"], name="ad_arrival_camp_at_idx")]
+
+
+class AdOpen(models.Model):
+    """A /start that carried a campaign link, including returning players."""
+
+    campaign = models.ForeignKey(AdCampaign, on_delete=models.CASCADE, related_name="opens")
+    user_id = models.BigIntegerField()
+    opened_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["campaign", "opened_at"], name="ad_open_camp_at_idx")]
+
+

@@ -1,15 +1,12 @@
-import hmac
-"""Small public API for advertisers.
+"""Public API for advertisers and partner bots.
 
-One endpoint: "has this Telegram user started the bot?" — an advertiser buying a
-campaign hands over a user id or @username and gets back a plain true/false, so
-they can verify the traffic they sent actually landed in the bot. Protected by a
-shared secret (config.AD_API_KEY); no session/login, since the caller is a
-third party, not a panel operator.
+"Has this Telegram user started the bot?" — a partner hands over a user id or
+@username and gets a plain true/false. The shared public key still works, and
+each personal key created in the panel works the same way. A successful check
+of a fresh starter is attributed to that key so the panel can score the traffic.
 
-"Started" == the user's `started_gate` flag is set (turned on by /start). It's a
-resettable flag rather than mere row existence, so the whole population can be forced
-to /start again (bulk-reset the flag) without deleting anyone's data.
+"Started" == the user's `started_gate` flag (turned on by /start), including
+while they are still behind this bot's own join gate.
 """
 
 from django.http import JsonResponse
@@ -17,30 +14,38 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
 from bio_lab.models import User
-from config import AD_API_KEY
+from game import ads
+
+
+def _lookup(ident: str) -> User | None:
+    if ident.isdigit():
+        return User.objects.filter(id=int(ident)).first()
+    return User.objects.filter(username__iexact=ident).first()
 
 
 @csrf_exempt
 @require_GET
 def user_started(request):
     key = request.GET.get("key") or request.headers.get("X-API-Key", "")
-    if not AD_API_KEY or not hmac.compare_digest(str(key), str(AD_API_KEY)):
-        return JsonResponse({"error": "unauthorized"}, status=403)
+    campaign = ads.campaign_for_key(key)
+    if campaign is None:
+        return JsonResponse({"ok": False, "error": "unauthorized"}, status=403)
 
-    ident = (request.GET.get("user") or "").strip().lstrip("@")
+    ident = (request.GET.get("user") or request.GET.get("user_id") or "").strip().lstrip("@")
     if not ident:
-        return JsonResponse({"error": "missing 'user' parameter"}, status=400)
+        return JsonResponse({"ok": False, "error": "missing 'user' parameter"}, status=400)
 
-    if ident.isdigit():
-        user = User.objects.filter(id=int(ident)).first()
-    else:
-        user = User.objects.filter(username__iexact=ident).first()
-
-    if user is None or not user.started_gate:
-        return JsonResponse({"started": False})
+    user = _lookup(ident)
+    started = bool(user is not None and user.started_gate)
+    if started:
+        ads.note_api_arrival(campaign, user)
+    if user is None or not started:
+        return JsonResponse({"ok": True, "started": False, "blocked": bool(user and user.is_banned)})
     return JsonResponse(
         {
+            "ok": True,
             "started": True,
+            "blocked": bool(user.is_banned),
             "id": user.id,
             "username": user.username,
             "joined": user.created_at.date().isoformat(),

@@ -1,0 +1,115 @@
+{% extends "panel/base.html" %}
+{% block title %}جذب و تبلیغ — پنل Kaiju Legends{% endblock %}
+{% block content %}
+<h2>جذب و تبلیغ</h2>
+<p class="lead">
+  API عمومی جوین اجباری سر جایش است. برای هر شریک می‌شود کلید شخصی ساخت، و برای جوین اجباریِ بدون API
+  یا تبلیغ بنری لینک جدا. نمره از ۰ تا ۱۰۰ است: بعد از یک روز کیفیت و بازگشت، بعد از سه روز، بعد از یک هفته.
+</p>
+
+<div class="card">
+  <h3>ساختن کمپین</h3>
+  <form method="post" class="row">
+    {% csrf_token %}
+    <select name="kind" required>
+      <option value="api_personal">API شخصی جوین اجباری</option>
+      <option value="force_join">لینک جوین اجباری بدون API</option>
+      <option value="banner">لینک تبلیغ بنری</option>
+    </select>
+    <input name="name" placeholder="اسم شریک یا بنر" required style="width:180px">
+    <input name="price_toman" type="number" min="0" placeholder="قیمت تومان" style="width:140px" dir="ltr">
+    <input name="note" placeholder="یادداشت" style="width:180px">
+    <button type="submit" name="action" value="create" class="green">بساز</button>
+  </form>
+  <p class="hint" style="margin-top:10px">
+    آدرس API: <code>{{ api_url }}</code>
+    — پارامتر <code>user</code> یا <code>user_id</code>، و کلید در <code>key</code> یا هدر <code>X-API-Key</code>.
+  </p>
+</div>
+
+{% for r in reports %}
+  {% with c=r.campaign %}
+  <div class="card">
+    <h3>
+      {{ c.name }}
+      <span class="pill">{{ r.kind_label }}</span>
+      {% if c.is_active %}<span class="pill on">فعال</span>{% else %}<span class="pill off">خاموش</span>{% endif %}
+    </h3>
+    {% if c.note %}<p class="hint">{{ c.note }}</p>{% endif %}
+
+    {% if c.api_key %}
+      <p class="hint">کلید: <code>{{ c.api_key }}</code></p>
+      <p class="hint">نمونه: <code>{{ r.api_url }}?user_id=USER_ID</code> با هدر کلید.</p>
+    {% endif %}
+    {% if r.link %}
+      <p class="hint">لینک: <code>{{ r.link }}</code></p>
+    {% endif %}
+
+    <div class="grid" style="margin:12px 0">
+      <div class="stat"><div class="n">{{ r.opens }}</div><div class="l">باز شدن لینک</div></div>
+      <div class="stat"><div class="n">{{ r.unique_opens }}</div><div class="l">نفر یکتا روی لینک</div></div>
+      <div class="stat"><div class="n">{{ r.arrived }}</div><div class="l">بازیکن جدید</div></div>
+      <div class="stat"><div class="n">{{ r.played }} <small>{{ r.played_pct }}٪</small></div><div class="l">وارد بازی شدن</div></div>
+      <div class="stat"><div class="n">{{ r.lab3 }} <small>{{ r.lab3_pct }}٪</small></div><div class="l">سطح ۳ آزمایشگاه</div></div>
+      <div class="stat"><div class="n">{{ r.retained_1 }} <small>{{ r.retained_1_pct }}٪</small></div><div class="l">بازگشت تا روز بعد</div></div>
+      <div class="stat"><div class="n">{{ r.median_lab }}</div><div class="l">میانه سطح</div></div>
+      <div class="stat"><div class="n">{{ r.buyers }}</div><div class="l">خریدار · {{ r.revenue }} تومان</div></div>
+      <div class="stat"><div class="n">{{ r.banned }}</div><div class="l">مسدود</div></div>
+    </div>
+
+    <div class="grid" style="margin-bottom:12px">
+      <div class="stat">
+        <div class="n">{% if r.score_1 is None %}—{% else %}{{ r.score_1 }}{% endif %}</div>
+        <div class="l">نمره یک‌روزه{% if r.score_1_n %} · {{ r.score_1_n }} نفر{% endif %}</div>
+      </div>
+      <div class="stat">
+        <div class="n">{% if r.score_3 is None %}—{% else %}{{ r.score_3 }}{% endif %}</div>
+        <div class="l">نمره سه‌روزه{% if r.score_3_n %} · {{ r.score_3_n }} نفر{% endif %}</div>
+      </div>
+      <div class="stat">
+        <div class="n">{% if r.score_7 is None %}—{% else %}{{ r.score_7 }}{% endif %}</div>
+        <div class="l">نمره یک‌هفته{% if r.score_7_n %} · {{ r.score_7_n }} نفر{% endif %}</div>
+      </div>
+    </div>
+
+    <form method="post" class="row" style="margin-bottom:10px">
+      {% csrf_token %}
+      <input type="hidden" name="campaign_id" value="{{ c.id }}">
+      <input name="price_toman" type="number" min="0" value="{{ c.price_toman }}" style="width:150px" dir="ltr">
+      <button type="submit" name="action" value="price" class="blue">ذخیره قیمت</button>
+    </form>
+
+    {% if c.price_toman %}
+      <p class="hint">
+        هزینه هر ورود: {% if r.cost_start %}{{ r.cost_start }} تومان{% else %}—{% endif %}
+        · هر بازیکن واقعی: {% if r.cost_played %}{{ r.cost_played }} تومان{% else %}—{% endif %}
+        · هر بازگشت روز اول: {% if r.cost_retained %}{{ r.cost_retained }} تومان{% else %}—{% endif %}
+        {% if r.value %} · ارزش نمره در هر ۱۰۰ هزار تومان: {{ r.value }}{% endif %}
+        {% if r.value_rank %} · رتبه نسبت به قیمت: {{ r.value_rank }} از {{ r.priced_count }}{% endif %}
+        {% if r.cost_vs %} · {{ r.cost_vs }}{% if r.median_cost %} ({{ r.median_cost }} تومان){% endif %}{% endif %}
+      </p>
+    {% else %}
+      <p class="hint">قیمت را وارد کن تا هزینه جذب با بقیه کمپین‌ها مقایسه شود.</p>
+    {% endif %}
+
+    <div class="row">
+      {% if c.kind != "api_public" %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="campaign_id" value="{{ c.id }}">
+          <input type="hidden" name="active" value="{% if c.is_active %}0{% else %}1{% endif %}">
+          <button type="submit" name="action" value="toggle">{% if c.is_active %}خاموش کن{% else %}فعال کن{% endif %}</button>
+        </form>
+      {% endif %}
+      {% if c.kind == "api_personal" %}
+        <form method="post" onsubmit="return confirm('کلید قبلی از کار می‌افتد. عوض شود؟')">
+          {% csrf_token %}
+          <input type="hidden" name="campaign_id" value="{{ c.id }}">
+          <button type="submit" name="action" value="rotate" class="red">کلید جدید</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endwith %}
+{% endfor %}
+{% endblock %}
