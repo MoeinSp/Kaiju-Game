@@ -418,6 +418,7 @@ window.K = (function () {
     more: '<rect x="4" y="4" width="10.4" height="10.4" rx="3" fill="#22c55e" stroke="#052e16" stroke-width="2"/><rect x="17.6" y="4" width="10.4" height="10.4" rx="3" fill="#06b6d4" stroke="#05202e" stroke-width="2"/><rect x="4" y="17.6" width="10.4" height="10.4" rx="3" fill="#eab308" stroke="#2e2405" stroke-width="2"/><rect x="17.6" y="17.6" width="10.4" height="10.4" rx="3" fill="#ec4899" stroke="#2e0516" stroke-width="2"/>'
   };
   /* the resource bar's icons: small solid coins in the resource's colour (gold, gem, energy) */
+  K.hudIcon = function(key) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[key] + '</svg>'; };
   var RES_SOLID = {
     coin: '<circle cx="12" cy="12" r="10" fill="#f5b301"/><circle cx="12" cy="12" r="7" fill="#ffd84d" stroke="#c98a00" stroke-width="1.4"/><path d="M12 8.2v7.6M9.8 10.2h3.6a1.5 1.5 0 0 1 0 3h-2.8a1.5 1.5 0 0 0 0 3h3.6" fill="none" stroke="#a86a00" stroke-width="1.5" stroke-linecap="round"/>',
     dna: '<circle cx="12" cy="12" r="10" fill="#14a86b"/><path d="M8.6 5.6c0 4.3 6.8 4.3 6.8 8.6s-6.8 4.3-6.8 4.2M15.4 5.6c0 4.3-6.8 4.3-6.8 8.6s6.8 4.3 6.8 4.2" fill="none" stroke="#e9fff4" stroke-width="1.7" stroke-linecap="round"/><path d="M9.6 8h4.8M9.6 16.4h4.8" stroke="#9ff0c8" stroke-width="1.4" stroke-linecap="round"/>',
@@ -451,7 +452,7 @@ window.K = (function () {
       hudIn.innerHTML = items.map(function (it) {
         var changed = prev && prev[it[1]] !== res[it[1]];
         return '<button class="res t-' + it[0] + " plus" + (changed ? " bump" : "") + '" data-go="' + it[3] + '" title="' + RES_TITLE[it[1]] + '">' +
-          '<i class="ri"><svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[it[0]] + '</svg></i><b class="num">' + it[2] + '</b><i class="rp">+</i></button>';
+          '<i class="ri">' + K.hudIcon(it[0]) + '</i><b class="num">' + it[2] + '</b><i class="rp">+</i></button>';
       }).join("") + '<button class="hud-gear" data-go="so_settings" title="تنظیمات">' + GEAR + "</button>";
       hudFit();
     }

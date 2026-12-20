@@ -173,8 +173,12 @@ def home(request, user):
     from telgame_site.mini.showcase import history_art
     received = A.recent_attacks_received(user)
     own, attackers = history_art(received, creature)
+    alliances = dict(User.objects.filter(pk__in={r.attacker_id for r in received})
+                     .values_list("pk", "alliance__name"))
     for log in received:
         history.append({
+            "alliance": _txt(alliances.get(log.attacker_id) or ""),
+            "cups": 0 if log.from_group else (-log.cup_delta if log.attacker_won else abs(log.cup_delta)),
             "group": log.from_group, "defender": own, "attacker": attackers.get(log.attacker_id),
             "won": log.attacker_won,  # the ATTACKER won = you were raided
             "name": _txt(log.attacker_label or (lab_display(log.attacker) if log.attacker else "یه مهاجم")),
