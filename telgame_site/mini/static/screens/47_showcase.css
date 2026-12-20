@@ -16,3 +16,12 @@
 .kr-reports button{position:relative;min-width:0}
 .kr-burst{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .kr-burst i{position:absolute;top:45%;left:50%;width:4px;height:7px;box-shadow:0 0 6px #ffffff80}
+
+.kr-modal,.kr-modal button,.kr-reports{font-family:DuelVazir,Tahoma,sans-serif}
+.kr-evo section{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+.kr-evo section div{position:absolute;inset:0;pointer-events:none;mask-image:radial-gradient(ellipse closest-side,#000 70%,transparent);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 70%,transparent)}
+.kr-evo section img{mask-image:none;-webkit-mask-image:none}
+.kr-evo canvas{pointer-events:none}
+.kr-gauge{display:flex;gap:7px;justify-content:center;margin:5px 0 15px}
+.kr-gauge i{display:block;width:19%;height:6px;transform:skewX(-25deg);background:#344359}
+.kr-gauge .lit{background:var(--kr);box-shadow:0 0 12px var(--kr)}

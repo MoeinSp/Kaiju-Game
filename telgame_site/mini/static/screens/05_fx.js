@@ -408,6 +408,23 @@ function playCue(key){
  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(amp,at+attack);g.gain.exponentialRampToValueAtTime(.0001,at+len);
  g.connect(master);v.start(at);v.stop(at+len)
  }
+ if(key==="evoRise"){
+   [294,440,587,740,880].forEach((f,i)=>{
+     layer(f,f,1.35,.116,i*.093,"sine",.036);
+     layer(f*1.5,f*1.5,1.2,.032,.16+i*.093);
+   });
+   layer(450,1650,1.25,.18,0,"air",.39);return;
+ }
+ if(["evo1","evo2","evo3"].includes(key)){
+   const i=Number(key.slice(-1)),root=[0,196,247,294][i];
+   layer(162+i*25,48,.46,.39,0,"sine",.008);
+   layer(1300,180,.35,.29,0,"air",.012);
+   layer(root*.5,root*.5,.85,.18,.04);
+   layer(root,root*2,.68,.095,.07,"sine",.1);
+   for(let j=0;j<i;j++)layer(root*(j+2),root*(j+2),.8,.07,.07+j*.083);
+   if(i===3){layer(260,1450,1.65,.24,.05,"air",.85);layer(73,147,1.56,.14,.08,"sine",.4)}
+   return;
+ }
  const songs={win:[294,370,440,587],lose:[330,294,220],wave:[220,330,440],boost:[196,294,392],research:[330,494],equip:[247,370]};
  if(songs[key])return songs[key].forEach((f,i)=>{layer(f,f,.78,.19,i*.113);layer(f*2,f*2,.4,.032,i*.113+.018)});
  if(key==='hit'||key==='miss'){
