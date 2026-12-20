@@ -748,9 +748,11 @@ def redeem_token(code: str, to_id: int, *, confirm: str | None = None) -> dict:
     """
     code = (code or "").strip().upper()
     to_id = int(to_id)
+    # source is SET_NULL, so select_related makes a LEFT OUTER JOIN. Postgres
+    # refuses FOR UPDATE on the nullable side of that join; lock only the token row.
     tok = (
         AccountTransferToken.objects
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("source")
         .filter(code=code)
         .first()

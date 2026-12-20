@@ -1,6 +1,6 @@
 import datetime
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from bio_lab.models import DailyActionLog, Group, GroupEventLog, MissionClaim, User
@@ -18,10 +18,15 @@ def today_str() -> str:
 
 
 def _get_or_create_log(user: User, action: str) -> DailyActionLog:
-    log, _ = DailyActionLog.objects.get_or_create(
-        user=user, action=action, day=today_str(), defaults={"count": 0}
-    )
-    return log
+    day = today_str()
+    try:
+        log, _ = DailyActionLog.objects.get_or_create(
+            user=user, action=action, day=day, defaults={"count": 0}
+        )
+        return log
+    except IntegrityError:
+        # Two taps created today's row together; the unique constraint kept one.
+        return DailyActionLog.objects.get(user=user, action=action, day=day)
 
 
 def record_action(user: User, action: str) -> int:

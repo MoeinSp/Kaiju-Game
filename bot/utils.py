@@ -111,6 +111,37 @@ def _run_db_sync(func, args, kwargs):
         close_old_connections()
 
 
+_QUIET_BAD_REQUEST = (
+    "query is too old",
+    "message is not modified",
+    "not enough rights",
+    "need administrator rights",
+    "have no rights to send",
+    "chat not found",
+    "bot was kicked",
+    "bot is not a member",
+    "message to edit not found",
+    "message can't be edited",
+    "message to delete not found",
+    "message can't be deleted",
+    "group chat was upgraded",
+    "topic_closed",
+    "chat_write_forbidden",
+)
+
+
+def quiet_telegram_error(err: BaseException) -> bool:
+    """True for Telegram delivery failures that are not a game bug."""
+    from telegram.error import BadRequest, Forbidden
+
+    if isinstance(err, Forbidden):
+        return True
+    if isinstance(err, BadRequest):
+        low = str(err).lower()
+        return any(bit in low for bit in _QUIET_BAD_REQUEST)
+    return False
+
+
 async def run_db(func, *args, **kwargs):
     """Runs a synchronous Django-ORM function off the event loop and awaits its result.
 

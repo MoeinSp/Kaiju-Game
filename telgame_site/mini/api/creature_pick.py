@@ -39,7 +39,7 @@ def home(request, user):
 
 @endpoint("POST")
 def redeem(request, user, data):
-    res = creature_pick.redeem(user, need_int(data, "idx", min=0))
+    res = creature_pick.redeem(user, need_int(data, "idx", minimum=0))
     return {
         "left": res["left"],
         "creature": creature_dict(res["creature"]),

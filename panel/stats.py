@@ -319,7 +319,8 @@ def _health(days: list[datetime.date]) -> dict:
                   .annotate(n=Count("id")).order_by("-n")[:8])
     return {
         "server": [rows.get("server", {}).get(i, 0) for i in isos],
-        "client": [sum(v.get(i, 0) for k, v in rows.items() if k != "server") for i in isos],
+        "client": [rows.get("client", {}).get(i, 0) for i in isos],
+        "bot": [rows.get("bot", {}).get(i, 0) for i in isos],
         "common": common,
         "banned": User.objects.filter(is_banned=True).count(),
     }
@@ -399,8 +400,9 @@ def _verdict(d: dict) -> list[dict]:
         total = sum(s["total"] for s in src)
         if admin and total and admin["total"] > 0.3 * total:
             add("warn", "بیشتر الماس از اعطای ادمین اومده", f"{100 * admin['total'] / total:.0f}% الماس این بازه از شارژ ادمین بوده.")
-    errs = health["server"][-1] + health["client"][-1]
-    week_avg = (sum(health["server"][-8:-1]) + sum(health["client"][-8:-1])) / 7
+    bot_errs = health.get("bot") or [0]
+    errs = health["server"][-1] + health["client"][-1] + bot_errs[-1]
+    week_avg = (sum(health["server"][-8:-1]) + sum(health["client"][-8:-1]) + sum(bot_errs[-8:-1])) / 7
     if errs >= 20 and errs > 2 * max(week_avg, 1):
         add("bad", "خطاهای مینی‌اپ زیاد شده", f"امروز {errs} خطا، میانگین هفته {week_avg:.0f}.")
     ch = d["retention"]["churn"]

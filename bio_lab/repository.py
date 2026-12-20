@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 import html
 
 from bio_lab.models import Creature, Group, GroupMembership, User
@@ -184,7 +184,10 @@ def touch_membership(group: Group, user: User) -> None:
     """Records that `user` has been active in `group`, so group-scoped features
     (leaderboard, guardian) know who to consider. Writing in the group also means
     they're back, so a recorded «left» is cleared."""
-    m, _ = GroupMembership.objects.get_or_create(group=group, user=user)
+    try:
+        m, _ = GroupMembership.objects.get_or_create(group=group, user=user)
+    except IntegrityError:
+        m = GroupMembership.objects.get(group=group, user=user)
     if m.left_at is not None:
         m.left_at = None
         m.save(update_fields=["left_at"])

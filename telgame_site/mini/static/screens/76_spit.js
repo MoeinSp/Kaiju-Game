@@ -736,20 +736,25 @@
       }
       function hideTab(name) {
         Array.prototype.forEach.call(root.querySelectorAll(".sp-yard .sp-who"), function (b) { b.classList.toggle("on", b.dataset.tab === name); });
-        q("#sp-side").textContent = name === "me" ? "زمین تو" : "زمین " + whoName(foe());
+        var side = q("#sp-side"); if (side) side.textContent = name === "me" ? "زمین تو" : "زمین " + whoName(foe());
       }
       function drawHide() {
+        if (!root || !root.isConnected || !S || !S.view) return;
+        var match = root.querySelector(".sp-match");
+        if (!match) return;
         var view = S.view, over = S.status === "done", mineOn = tab === "me", i = mineOn ? me() : foe(), can = !locked();
-        root.querySelector(".sp-match").dataset.tab = tab; hideTab(tab);
+        match.dataset.tab = tab; hideTab(tab);
         [0, 1].forEach(function (k) {
           var h = "", el = q('[data-hearts="' + k + '"]'); for (var n = 0; n < view.hearts; n++) h += K.ic("heart", "f" + (n < view.sides[k].hp ? " on" : ""));
-          el.innerHTML = h;
+          if (el) el.innerHTML = h;
           var sk = q('.sp-who[data-side="' + k + '"] .kj');
+          if (!sk) return;
           if (!over) mood(sk, S.ready[k] ? "laugh" : "idle");
           sk.classList.toggle("liar", k === S.me && !!choice.lie && !over);
         });
         var sit = q("#sp-field .sp-sit"); if (sit) sit.remove();
-        q("#sp-cells").innerHTML = fieldHtml(i, view.log, over ? { act: false } : mineOn
+        var cells = q("#sp-cells"); if (!cells) return;
+        cells.innerHTML = fieldHtml(i, view.log, over ? { act: false } : mineOn
           ? { act: can, ok: view.mine.spots } : { act: can, aim: choice.shot });
         if (over) {
           var lastRow = view.log[view.log.length - 1];
@@ -757,7 +762,7 @@
         } else if (mineOn && choice.to != null) {
           var k = place(choice.to, "idle", "me"); if (k) k.classList.toggle("liar", !!choice.lie);
         }
-        function place(cell, m, cls) { if (cell == null) return null; if (!q("#sp-field").offsetWidth) { K.after(60, function () { if (ctx.alive() && !playing) drawHide(); }); return null; } return sitAt(cell, m, cls); }
+        function place(cell, m, cls) { if (cell == null) return null; var field = q("#sp-field"); if (!field || !field.offsetWidth) { K.after(60, function () { if (ctx.alive() && !playing) drawHide(); }); return null; } return sitAt(cell, m, cls); }
       }
       function hideControls() {
         var m = S.view.mine, can = !locked(), fresh = m.pos == null;

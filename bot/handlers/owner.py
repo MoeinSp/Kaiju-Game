@@ -4349,8 +4349,8 @@ def _app_errors_sync() -> str:
     day = MiniAppError.objects.filter(created_at__gte=now - datetime.timedelta(days=1))
     week = MiniAppError.objects.filter(created_at__gte=now - datetime.timedelta(days=7))
     lines = [
-        "🧯 <b>خطاهای مینی‌اپ</b>", "━━━━━━━━━━━━━━━━━━━━",
-        f"۲۴ ساعت اخیر: <code>{day.count()}</code> (سرور <code>{day.filter(kind='server').count()}</code> · صفحه <code>{day.filter(kind='client').count()}</code>)",
+        "🧯 <b>خطاهای مینی‌اپ و بات</b>", "━━━━━━━━━━━━━━━━━━━━",
+        f"۲۴ ساعت اخیر: <code>{day.count()}</code> (سرور <code>{day.filter(kind='server').count()}</code> · صفحه <code>{day.filter(kind='client').count()}</code> · بات <code>{day.filter(kind='bot').count()}</code>)",
         f"۷ روز اخیر: <code>{week.count()}</code> · بازیکن‌های درگیر: <code>{week.exclude(user_id=None).values('user_id').distinct().count()}</code>",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
@@ -4360,7 +4360,8 @@ def _app_errors_sync() -> str:
         lines.append("✅ این هفته هیچ خطایی ثبت نشده.")
     for row in top:
         where = week.filter(kind=row["kind"], message=row["message"]).order_by("-id").values_list("where", flat=True).first() or ""
-        lines.append(f"{'🖥' if row['kind'] == 'server' else '📱'} <code>{row['n']}</code>× · {row['users']} نفر · "
+        mark = "🖥" if row["kind"] == "server" else ("🤖" if row["kind"] == "bot" else "📱")
+        lines.append(f"{mark} <code>{row['n']}</code>× · {row['users']} نفر · "
                      f"{timezone.localtime(row['last']).strftime('%m/%d %H:%M')}")
         lines.append(f"<code>{html.escape(row['message'][:150])}</code>")
         if where.strip():

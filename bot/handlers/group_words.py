@@ -2250,6 +2250,11 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 pass
         except Exception as exc:
             import logging
+            from bot.utils import quiet_telegram_error
+
+            if quiet_telegram_error(exc):
+                logging.getLogger(__name__).info("group card %s skipped: %s", action, exc)
+                return
             logging.getLogger(__name__).exception("Error handling group card action %s: %s", action, exc)
             try:
                 sent = await message.reply_text("خطایی در نمایش این بخش رخ داد. لطفاً مجدداً امتحان کنید.")

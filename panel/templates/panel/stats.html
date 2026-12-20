@@ -621,11 +621,11 @@ card("battle_loot", "طلای غارت‌شده در نبردها", "",
 })();
 
 // ── health ──
-card("errors", "خطاهای مینی‌اپ", "خطای سرور (کد API کرش کرده) و خطای مرورگر بازیکن. صفر ایده‌آله.",
+card("errors", "خطاهای مینی‌اپ", "خطای سرور (کد API کرش کرده)، خطای مرورگر بازیکن و خطای بات. صفر ایده‌آله.",
   {type: "bar", stack: true, partialLast: true, series: [
-    {name: "سرور", data: H.server, color: PAL[7]}, {name: "مرورگر", data: H.client, color: PAL[3]}]});
+    {name: "سرور", data: H.server, color: PAL[7]}, {name: "مرورگر", data: H.client, color: PAL[3]}, {name: "بات", data: H.bot || [], color: PAL[1]}]});
 $("#err-list").innerHTML = H.common.length ? '<table class="err-list"><tr><th>نوع</th><th>کجا</th><th>پیام</th><th>تعداد</th></tr>' +
-  H.common.map(e => `<tr><td>${e.kind === "server" ? "سرور" : "مرورگر"}</td><td class="num" style="direction:ltr">${esc(e.where)}</td><td class="msg" title="${esc(e.message)}">${esc(e.message)}</td><td class="num">${fmt(e.n)}</td></tr>`).join("") + "</table>"
+  H.common.map(e => `<tr><td>${e.kind === "server" ? "سرور" : e.kind === "bot" ? "بات" : "مرورگر"}</td><td class="num" style="direction:ltr">${esc(e.where)}</td><td class="msg" title="${esc(e.message)}">${esc(e.message)}</td><td class="num">${fmt(e.n)}</td></tr>`).join("") + "</table>"
   : '<div class="empty">هفته‌ی اخیر هیچ خطایی ثبت نشده.</div>';
 })();
 </script>

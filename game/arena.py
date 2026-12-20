@@ -520,12 +520,37 @@ def expected_loot(opponent: dict, attacker_level: int = 1) -> int:
     return max(constants.ARENA_LOOT_MIN, raw)
 
 
-@transaction.atomic
 def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool = False) -> dict:
     """Resolves one arena raid. Attacking always drops the attacker's own shield —
     you can't camp behind protection while farming other people. `revenge` is free of the
     60% rule (game/fairplay.py); a newcomer stays protected from it too."""
-    attacker = User.objects.select_for_update().get(id=attacker.id)
+    from django.db import OperationalError
+
+    last = None
+    for attempt in range(3):
+        try:
+            return _attack_locked(attacker, opponent, award_cup=award_cup, revenge=revenge)
+        except OperationalError as exc:
+            last = exc
+            if "deadlock detected" not in str(exc).lower() or attempt == 2:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+    raise last
+
+
+@transaction.atomic
+def _attack_locked(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool = False) -> dict:
+    # Lock both players in id order. Locking the attacker first and then the defender
+    # deadlocks when those two raid each other at the same moment.
+    defender_id = None if opponent.get("is_fake") else int(opponent["user"].id)
+    lock_ids = [int(attacker.id)] if defender_id is None else sorted({int(attacker.id), defender_id})
+    locked_users = {
+        u.id: u
+        for u in User.objects.select_for_update().filter(id__in=lock_ids).order_by("id")
+    }
+    attacker = locked_users.get(int(attacker.id))
+    if attacker is None:
+        raise GameError("بازیکن پیدا نشد.")
     from game.defense import ensure_attack_fighter
 
     ensure_attack_fighter(attacker)   # an active creature set from the collection since the card can't fight
@@ -546,7 +571,9 @@ def attack(attacker: User, opponent: dict, award_cup: bool = True, revenge: bool
         # shield_until=None at the same instant and every one loots + re-shields —
         # the "توی یه ثانیه ۵ تا اتک خوردم" bug. The lock serialises them: the first
         # raid sets the shield and commits; the rest then see it and bounce.
-        defender_user = User.objects.select_for_update().get(id=opponent["user"].id)
+        defender_user = locked_users.get(defender_id)
+        if defender_user is None:
+            raise OpponentUnavailableError("این حریف دیگه در دسترس نیست.")
         if attacker.alliance_id and defender_user.alliance_id == attacker.alliance_id:
             raise OpponentUnavailableError("🤝 این بازیکن هم‌اتحادی شماست! امکان حمله به اعضای اتحاد خودت وجود نداره.")
         from game.defense import pick_defender

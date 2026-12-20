@@ -984,9 +984,10 @@ class GlobalSale(models.Model):
 
 
 class MiniAppError(models.Model):
-    """A Mini App failure, kept so the owner can see it in the admin panel (container logs are
-    wiped on every deploy). kind = "server" (an API view crashed) or "client" (a script error
-    in the player's webview). Old rows are pruned by telgame_site.mini.core.record_error."""
+    """A failure kept so the owner can see it in the admin panel (container logs are
+    wiped on every deploy). kind = "server" (an API view crashed), "client" (a script error
+    in the player's webview), or "bot" (an uncaught Telegram handler error). Old rows are
+    pruned by telgame_site.mini.core.record_error."""
 
     kind = models.CharField(max_length=8)
     user_id = models.BigIntegerField(null=True, blank=True)

@@ -200,7 +200,9 @@
     setTimeout(function () {
       try {
         if (!root || !root.isConnected || !root.offsetParent || ovSent[where]) return;
-        var W = window.innerWidth, bad = null;
+        var W = window.innerWidth, H = window.innerHeight;
+        if (W < 40 || H < 40) return;   // webview not laid out yet (reports used to say 0x0)
+        var bad = null;
         [].some.call(root.querySelectorAll("b, small, span, button, strong, em"), function (el) {
           if (!el.offsetParent || !el.clientWidth || el.closest("svg")) return false;
           // only an element holding text itself (a container's overflow is its children's business)

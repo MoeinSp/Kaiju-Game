@@ -97,6 +97,7 @@ def _side_labels() -> dict[str, str]:
         "coins": "طلا", "dna": "دی‌ان‌ای", "dust": "خاکه‌ی فلز",
         "shards": "خرده‌ی ستاره", "ticket": "بلیط باکس رایگان",
         "alchemy_t2": TICKET_LABEL[2], "alchemy_t4": TICKET_LABEL[4], "alchemy_t6": TICKET_LABEL[6],
+        "speedup": "کارت سرعت",
     }
 
 
@@ -116,6 +117,7 @@ def _side_odds(cfg: dict) -> tuple[str, list[dict]]:
         "shards": f"{slo}-{shi}" if shi > slo else str(slo),
         "ticket": "1",
         "alchemy_t2": "1-3", "alchemy_t4": "1-3", "alchemy_t6": "1-3",
+        "speedup": "5-30",
     }
     labels = _side_labels()
     return f"{share * 100:g}", [

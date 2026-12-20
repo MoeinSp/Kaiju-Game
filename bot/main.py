@@ -162,23 +162,54 @@ async def _warn_if_group_privacy_on(application: Application) -> None:
     )
 
 
+def _persist_bot_error(update: object, err: BaseException) -> None:
+    import traceback
+
+    from telgame_site.mini.core import record_error
+
+    uid = None
+    where = ""
+    try:
+        user = getattr(update, "effective_user", None)
+        uid = getattr(user, "id", None)
+        query = getattr(update, "callback_query", None)
+        if query is not None and getattr(query, "data", None):
+            where = str(query.data)[:120]
+        else:
+            msg = getattr(update, "effective_message", None)
+            if msg is not None and getattr(msg, "text", None):
+                where = str(msg.text)[:120]
+    except Exception:  # noqa: BLE001
+        pass
+    record_error("bot", uid, where, f"{type(err).__name__}: {err}"[:300], traceback.format_exc())
+
+
 async def _global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from telegram.error import BadRequest, Forbidden
-    if isinstance(context.error, Forbidden):
-        logging.info("Telegram Forbidden (blocked/left): %s", context.error)
+    from bot.utils import quiet_telegram_error
+
+    if quiet_telegram_error(context.error):
+        logging.info("Telegram delivery skipped: %s", context.error)
         return
-    if isinstance(context.error, BadRequest):
-        err_msg = str(context.error)
-        low = err_msg.lower()
-        if "query is too old" in low or "message is not modified" in low:
-            return
     logging.error("Update %s caused error %s", update, context.error, exc_info=context.error)
+    try:
+        from bot.utils import run_db
+
+        await run_db(_persist_bot_error, update, context.error)
+    except Exception:  # noqa: BLE001
+        pass
     # Soft copy to the ops hub «errors» topic when configured (never raise from here).
     try:
+        import traceback
+
         from game import ops_hub
 
         err = context.error
-        brief = f"❌ <b>خطای بات</b>\n<code>{type(err).__name__}: {str(err)[:500]}</code>"
+        loc = ""
+        frames = traceback.extract_tb(err.__traceback__) if err is not None else []
+        if frames:
+            last = frames[-1]
+            loc = f"\n<code>{last.filename.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1]}:{last.lineno}</code>"
+        brief = f"❌ <b>خطای بات</b>\n<code>{type(err).__name__}: {str(err)[:500]}</code>{loc}"
         await ops_hub.send_text(context.bot, "errors", brief)
     except Exception:  # noqa: BLE001
         pass
