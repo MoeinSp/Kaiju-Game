@@ -417,7 +417,7 @@ def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
             from game.skins import active
             skin = active(creature)
         if skin:
-            aura += f"_{skin}_lv{level}"
+            aura += f"_{skin}_lv{level}" + ("_v2" if skin.endswith("_exclusive") else "")
         cache_file = CACHE_DIR / f"creature_{slug}_s{stage}_{rarity}_star{star_level}{aura}.jpg"
         if cache_file.exists() and cache_file.stat().st_size > 5000:
             return str(cache_file)
