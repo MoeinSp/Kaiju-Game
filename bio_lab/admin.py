@@ -191,7 +191,7 @@ class DuelLogAdmin(admin.ModelAdmin):
 
 @admin.register(AdCampaign)
 class AdCampaignAdmin(admin.ModelAdmin):
-    list_display = ("id", "name", "kind", "price_toman", "is_active", "created_at")
+    list_display = ("id", "name", "kind", "price_toman", "is_active", "archived_at", "created_at")
     list_filter = ("kind", "is_active")
 
 

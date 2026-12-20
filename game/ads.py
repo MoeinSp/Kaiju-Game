@@ -13,7 +13,7 @@ import hmac
 import os
 import secrets
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError
 from django.db.models import Sum
@@ -132,10 +132,44 @@ def set_active(campaign_id: int, active: bool) -> AdCampaign:
     row = _campaign(campaign_id)
     if row.kind == AdCampaign.KIND_API_PUBLIC and not active:
         raise GameError("API عمومی را نمی‌شود خاموش کرد.")
+    if row.archived_at and active:
+        raise GameError("اول کمپین را از بایگانی دربیار.")
     row.is_active = bool(active)
     row.save(update_fields=["is_active"])
     invalidate_key_cache()
     return row
+
+
+def archive_campaign(campaign_id: int) -> AdCampaign:
+    row = _campaign(campaign_id)
+    if row.kind == AdCampaign.KIND_API_PUBLIC:
+        raise GameError("API عمومی را نمی‌شود بایگانی کرد.")
+    if row.archived_at:
+        return row
+    row.archived_at = timezone.now()
+    row.is_active = False
+    row.save(update_fields=["archived_at", "is_active"])
+    invalidate_key_cache()
+    return row
+
+
+def unarchive_campaign(campaign_id: int) -> AdCampaign:
+    row = _campaign(campaign_id)
+    row.archived_at = None
+    row.is_active = True
+    row.save(update_fields=["archived_at", "is_active"])
+    invalidate_key_cache()
+    return row
+
+
+def delete_campaign(campaign_id: int) -> str:
+    row = _campaign(campaign_id)
+    if row.kind == AdCampaign.KIND_API_PUBLIC:
+        raise GameError("API عمومی را نمی‌شود حذف کرد.")
+    name = row.name
+    row.delete()
+    invalidate_key_cache()
+    return name
 
 
 def rotate_personal_key(campaign_id: int) -> AdCampaign:
@@ -169,9 +203,11 @@ def campaign_for_key(key: str) -> AdCampaign | None:
     if not key:
         return None
     public = ensure_public_campaign()
-    if public.is_active and (_same_key(key, public.api_key or "") or _same_key(key, AD_API_KEY or "")):
+    if public.is_active and not public.archived_at and (_same_key(key, public.api_key or "") or _same_key(key, AD_API_KEY or "")):
         return public
-    for row in AdCampaign.objects.filter(kind=AdCampaign.KIND_API_PERSONAL, is_active=True).exclude(api_key=None):
+    for row in AdCampaign.objects.filter(
+        kind=AdCampaign.KIND_API_PERSONAL, is_active=True, archived_at__isnull=True
+    ).exclude(api_key=None):
         if _same_key(key, row.api_key or ""):
             return row
     return None
@@ -204,7 +240,7 @@ def record_open(user_id: int, payload: str | None) -> AdCampaign | None:
     if parsed is None:
         return None
     kind, code = parsed
-    campaign = AdCampaign.objects.filter(kind=kind, code=code, is_active=True).first()
+    campaign = AdCampaign.objects.filter(kind=kind, code=code, is_active=True, archived_at__isnull=True).first()
     if campaign is None:
         return None
     AdOpen.objects.create(campaign=campaign, user_id=user_id)
@@ -217,7 +253,7 @@ def bind_link(user: User, was_created: bool, payload: str | None) -> bool:
     parsed = parse_payload(payload)
     if parsed is not None:
         kind, code = parsed
-        campaign = AdCampaign.objects.filter(kind=kind, code=code, is_active=True).first()
+        campaign = AdCampaign.objects.filter(kind=kind, code=code, is_active=True, archived_at__isnull=True).first()
     if campaign is None:
         return False
     if AdArrival.objects.filter(user=user).exists():
@@ -401,9 +437,11 @@ def campaign_report(campaign: AdCampaign, now=None) -> dict:
     }
 
 
-def panel_reports() -> list[dict]:
-    ensure_public_campaign()
-    reports = [campaign_report(row) for row in AdCampaign.objects.order_by("kind", "-created_at")]
+CHART_DAYS = 14
+VIEWS = ("live", "archived", "all")
+
+
+def _apply_ranks(reports: list[dict]) -> None:
     priced = [r for r in reports if r["campaign"].price_toman > 0 and r["value"] is not None]
     priced.sort(key=lambda r: r["value"], reverse=True)
     rank = {r["campaign"].id: i + 1 for i, r in enumerate(priced)}
@@ -424,4 +462,172 @@ def panel_reports() -> list[dict]:
         else:
             report["cost_vs"] = ""
             report["median_cost"] = median_cost
-    return reports
+
+
+def _matches(report: dict, query: str) -> bool:
+    if not query:
+        return True
+    campaign = report["campaign"]
+    blob = " ".join(
+        [
+            campaign.name or "",
+            campaign.note or "",
+            campaign.code or "",
+            report["kind_label"],
+        ]
+    ).casefold()
+    return query.casefold() in blob
+
+
+def _winner(reports: list[dict], key: str, reverse: bool = True) -> dict | None:
+    rows = [r for r in reports if r.get(key) is not None]
+    if key in ("arrived", "played", "value"):
+        rows = [r for r in rows if r.get(key)]
+    if key == "cost_played":
+        rows = [r for r in rows if r.get(key)]
+        reverse = False
+    if not rows:
+        return None
+    rows.sort(key=lambda r: r[key], reverse=reverse)
+    return rows[0]
+
+
+def _day_keys(days: int) -> list[date]:
+    today = timezone.localdate()
+    start = today - timedelta(days=days - 1)
+    return [start + timedelta(days=i) for i in range(days)]
+
+
+def _range_start(day: date):
+    return timezone.make_aware(datetime.combine(day, time.min))
+
+
+def _count_by_day(rows, days: list[date]) -> dict[date, int]:
+    start = days[0]
+    counts = {day: 0 for day in days}
+    for value in rows:
+        day = timezone.localtime(value).date()
+        if day >= start and day in counts:
+            counts[day] += 1
+    return counts
+
+
+def _bars(counts: dict[date, int], days: list[date]) -> list[dict]:
+    peak = max(counts.values()) if counts else 0
+    peak = peak or 1
+    return [
+        {
+            "label": day.strftime("%m/%d"),
+            "n": counts[day],
+            "pct": int(round(100 * counts[day] / peak)),
+        }
+        for day in days
+    ]
+
+
+def _chart(campaign_ids: list[int], days: int = CHART_DAYS) -> dict:
+    keys = _day_keys(days)
+    if not campaign_ids:
+        empty = _bars({day: 0 for day in keys}, keys)
+        return {"days": keys, "arrivals": empty, "opens": empty, "total_arrivals": 0, "total_opens": 0}
+    start = _range_start(keys[0])
+    arrivals = AdArrival.objects.filter(campaign_id__in=campaign_ids, arrived_at__gte=start).values_list("arrived_at", flat=True)
+    opens = AdOpen.objects.filter(campaign_id__in=campaign_ids, opened_at__gte=start).values_list("opened_at", flat=True)
+    arrival_counts = _count_by_day(arrivals, keys)
+    open_counts = _count_by_day(opens, keys)
+    return {
+        "days": keys,
+        "arrivals": _bars(arrival_counts, keys),
+        "opens": _bars(open_counts, keys),
+        "total_arrivals": sum(arrival_counts.values()),
+        "total_opens": sum(open_counts.values()),
+    }
+
+
+def _sparks(campaign_ids: list[int], days: int = CHART_DAYS) -> dict[int, list[dict]]:
+    keys = _day_keys(days)
+    sparks = {cid: {day: 0 for day in keys} for cid in campaign_ids}
+    if not campaign_ids:
+        return {cid: _bars(sparks[cid], keys) for cid in campaign_ids}
+    start = _range_start(keys[0])
+    for cid, arrived_at in AdArrival.objects.filter(
+        campaign_id__in=campaign_ids, arrived_at__gte=start
+    ).values_list("campaign_id", "arrived_at"):
+        day = timezone.localtime(arrived_at).date()
+        if cid in sparks and day in sparks[cid]:
+            sparks[cid][day] += 1
+    return {cid: _bars(sparks[cid], keys) for cid in campaign_ids}
+
+
+def panel_page(query: str = "", kind: str = "", view: str = "live") -> dict:
+    ensure_public_campaign()
+    query = (query or "").strip()
+    kind = (kind or "").strip()
+    view = view if view in VIEWS else "live"
+    all_rows = list(AdCampaign.objects.order_by("kind", "-created_at"))
+    live_rows = [row for row in all_rows if row.archived_at is None]
+    live_reports = [campaign_report(row) for row in live_rows]
+    _apply_ranks(live_reports)
+    live_by_id = {r["campaign"].id: r for r in live_reports}
+
+    if view == "archived":
+        shown_rows = [row for row in all_rows if row.archived_at is not None]
+    elif view == "all":
+        shown_rows = all_rows
+    else:
+        shown_rows = live_rows
+    if kind in KIND_LABELS:
+        shown_rows = [row for row in shown_rows if row.kind == kind]
+
+    reports = []
+    for row in shown_rows:
+        report = live_by_id.get(row.id) or campaign_report(row)
+        if _matches(report, query):
+            reports.append(report)
+    if view != "live":
+        archived_reports = [r for r in reports if r["campaign"].archived_at]
+        _apply_ranks(archived_reports)
+
+    sparks = _sparks([r["campaign"].id for r in reports])
+    for report in reports:
+        report["spark"] = sparks.get(report["campaign"].id, [])
+
+    scored = [r for r in live_reports if r["latest_score"] is not None]
+    scored.sort(key=lambda r: r["latest_score"], reverse=True)
+    score_peak = max((r["latest_score"] for r in scored), default=1) or 1
+    score_bars = [
+        {
+            "id": r["campaign"].id,
+            "name": r["campaign"].name,
+            "score": r["latest_score"],
+            "pct": int(round(100 * r["latest_score"] / score_peak)),
+        }
+        for r in scored[:8]
+    ]
+    chart_ids = [row.id for row in live_rows]
+    return {
+        "reports": reports,
+        "query": query,
+        "kind": kind if kind in KIND_LABELS else "",
+        "view": view,
+        "live_count": len(live_rows),
+        "archived_count": sum(1 for row in all_rows if row.archived_at is not None),
+        "kind_labels": KIND_LABELS,
+        "best": {
+            "score": _winner(live_reports, "latest_score"),
+            "value": _winner(live_reports, "value"),
+            "cheap": _winner(live_reports, "cost_played"),
+            "arrivals": _winner(live_reports, "arrived"),
+        },
+        "chart": _chart(chart_ids),
+        "score_bars": score_bars,
+        "archive_hits": (
+            sum(1 for row in all_rows if row.archived_at and _matches({"campaign": row, "kind_label": KIND_LABELS.get(row.kind, row.kind)}, query))
+            if view == "live" and query
+            else 0
+        ),
+    }
+
+
+def panel_reports() -> list[dict]:
+    return panel_page(view="all")["reports"]

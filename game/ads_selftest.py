@@ -15,11 +15,13 @@ import django
 
 django.setup()
 
-from django.test import RequestFactory
+from django.contrib.auth.models import User as AuthUser
+from django.test import Client, RequestFactory
 from django.utils import timezone
 
 from bio_lab.models import ActivityHour, AdArrival, AdCampaign, AdOpen, Creature, User
 from game import ads
+from game.creature import GameError
 from telgame_site.api import user_started
 
 UID = 9200000401
@@ -42,6 +44,7 @@ def _wipe() -> None:
     Creature.objects.filter(owner_id=UID).delete()
     User.objects.filter(id=UID).delete()
     AdCampaign.objects.filter(name__startswith="selftest-").delete()
+    AuthUser.objects.filter(username="ads_panel_selftest").delete()
 
 
 def main() -> int:
@@ -88,6 +91,45 @@ def main() -> int:
     _ok("one-day score ready", report["score_1"] is not None, str(report["score_1"]))
     _ok("three-day score waits", report["score_3"] is None)
     _ok("played counted", report["played"] == 1)
+
+    page = ads.panel_page(query="selftest-banner")
+    _ok("search finds banner", any(r["campaign"].id == banner.id for r in page["reports"]))
+    banner_score = ads.campaign_report(banner)["latest_score"]
+    _ok(
+        "best score is at least the banner score",
+        page["best"]["score"] is not None and banner_score is not None and page["best"]["score"]["latest_score"] >= banner_score,
+    )
+    _ok("chart has 14 days", len(page["chart"]["arrivals"]) == 14)
+
+    ads.archive_campaign(banner.id)
+    banner.refresh_from_db()
+    _ok("archive deactivates", banner.archived_at is not None and not banner.is_active)
+    _ok("archived link ignored", ads.record_open(UID, f"bn_{banner.code}") is None)
+    live = ads.panel_page()
+    _ok("archived hidden from live", all(r["campaign"].id != banner.id for r in live["reports"]))
+    archived = ads.panel_page(view="archived", query="selftest-banner")
+    _ok("archive view shows banner", any(r["campaign"].id == banner.id for r in archived["reports"]))
+    try:
+        ads.archive_campaign(public.id)
+        _ok("public cannot archive", False)
+    except GameError:
+        _ok("public cannot archive", True)
+    try:
+        ads.delete_campaign(public.id)
+        _ok("public cannot delete", False)
+    except GameError:
+        _ok("public cannot delete", True)
+    ads.unarchive_campaign(banner.id)
+    _ok("unarchive reactivates", ads.record_open(UID, f"bn_{banner.code}") is not None)
+    ads.delete_campaign(personal.id)
+    _ok("delete removes campaign", not AdCampaign.objects.filter(id=personal.id).exists())
+
+    staff = AuthUser.objects.create_user("ads_panel_selftest", password="x", is_staff=True)
+    client = Client()
+    client.force_login(staff)
+    html = client.get("/panel/ads/?q=selftest-banner")
+    body = html.content.decode("utf-8", "replace")
+    _ok("panel renders search", html.status_code == 200 and "جستجو" in body and "بهترین‌ها" in body and "بایگانی" in body)
 
     User.objects.filter(id=fresh_id).delete()
     _wipe()

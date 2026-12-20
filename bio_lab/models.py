@@ -2371,6 +2371,7 @@ class AdCampaign(models.Model):
     price_toman = models.BigIntegerField(default=0)
     note = models.CharField(max_length=200, blank=True, default="")
     is_active = models.BooleanField(default=True)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:

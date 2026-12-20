@@ -2135,10 +2135,18 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         # (no auto-cleanup), so a player can scroll back to their balance.
         try:
             await private_handlers.balance(update, context)
-        except Exception:
+        except Exception as exc:
             import logging
+            from bot.utils import quiet_telegram_error
+
+            if quiet_telegram_error(exc):
+                logging.getLogger(__name__).info("group balance skipped: %s", exc)
+                return
             logging.getLogger(__name__).exception("group balance failed")
-            await message.reply_text("خطایی در نمایش موجودی رخ داد. لطفاً دوباره بزن.")
+            try:
+                await message.reply_text("خطایی در نمایش موجودی رخ داد. لطفاً دوباره بزن.")
+            except Exception:
+                pass
         return
 
 

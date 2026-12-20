@@ -21,7 +21,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import login
 from django.contrib.auth.models import User as AuthUser
 from django.db.models import Count, Q, Sum
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -785,6 +785,18 @@ def channels(request):
 # --- acquisition: API keys, force-join links, banner links -----------------
 
 
+def _ads_redirect(request):
+    params = QueryDict(mutable=True)
+    mapping = (("filter_q", "q"), ("filter_kind", "kind"), ("filter_view", "view"))
+    for src, dest in mapping:
+        value = (request.POST.get(src) or request.GET.get(dest) or "").strip()
+        if value and not (dest == "view" and value == "live"):
+            params[dest] = value
+    url = reverse("panel:ads")
+    encoded = params.urlencode()
+    return redirect(f"{url}?{encoded}" if encoded else url)
+
+
 @staff_member_required(login_url="panel:login")
 def ads_panel(request):
     if request.method == "POST":
@@ -807,21 +819,28 @@ def ads_panel(request):
             elif action == "rotate":
                 ads.rotate_personal_key(_int(request, "campaign_id"))
                 messages.success(request, "کلید شخصی عوض شد. کلید قبلی دیگر کار نمی‌کند.")
+            elif action == "archive":
+                row = ads.archive_campaign(_int(request, "campaign_id"))
+                messages.success(request, f"«{row.name}» بایگانی شد.")
+            elif action == "unarchive":
+                row = ads.unarchive_campaign(_int(request, "campaign_id"))
+                messages.success(request, f"«{row.name}» از بایگانی برگشت.")
+            elif action == "delete":
+                name = ads.delete_campaign(_int(request, "campaign_id"))
+                messages.success(request, f"«{name}» حذف شد.")
             else:
                 messages.error(request, "این کار شناخته نشد.")
         except (GameError, ValueError) as exc:
             messages.error(request, str(exc))
-        return redirect("panel:ads")
+        return _ads_redirect(request)
 
-    return render(
-        request,
-        "panel/ads.html",
-        {
-            "page": "ads",
-            "reports": ads.panel_reports(),
-            "api_url": ads.api_endpoint(),
-        },
+    page = ads.panel_page(
+        request.GET.get("q") or "",
+        request.GET.get("kind") or "",
+        request.GET.get("view") or "live",
     )
+    page.update({"page": "ads", "api_url": ads.api_endpoint()})
+    return render(request, "panel/ads.html", page)
 
 
 # --- black market auctions -------------------------------------------------

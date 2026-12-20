@@ -54,6 +54,12 @@ def test_quiet_telegram() -> None:
     _ok("rights", quiet_telegram_error(BadRequest("Not enough rights to send text messages to the chat")))
     _ok("forbidden", quiet_telegram_error(Forbidden("Forbidden: bot was blocked by the user")))
     _ok("real bug stays loud", not quiet_telegram_error(RuntimeError("boom")))
+    from pathlib import Path
+
+    src = Path("bot/handlers/group_words.py").read_text(encoding="utf-8")
+    start = src.find('if action == "balance":')
+    chunk = src[start:start + 900]
+    _ok("group balance quiets delivery errors", "quiet_telegram_error" in chunk and "group balance skipped" in chunk)
 
 
 def test_transfer_lock_sql() -> None:

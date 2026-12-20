@@ -1,5 +1,31 @@
 {% extends "panel/base.html" %}
 {% block title %}جذب و تبلیغ — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .ads-tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
+  .ads-tabs a{display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; border:1px solid var(--line-2); color:var(--ink-2); background:var(--panel)}
+  .ads-tabs a.on{background:rgba(79,143,247,.22); color:#fff; border-color:rgba(79,143,247,.55); text-decoration:none}
+  .ads-tabs a:hover{text-decoration:none; color:#fff}
+  .ads-best{display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); margin-bottom:14px}
+  .ads-best .stat a{color:inherit}
+  .ads-charts{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); margin-bottom:14px}
+  .ads-charts .card{margin:0}
+  .ads-bars{display:flex; align-items:flex-end; gap:4px; height:128px; direction:ltr; margin-top:10px}
+  .ads-bars .col{flex:1; min-width:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%}
+  .ads-bars .col i{display:block; width:100%; border-radius:4px 4px 0 0; background:linear-gradient(180deg,#7fb1ff,#338ced)}
+  .ads-bars.opens .col i{background:linear-gradient(180deg,#c4b5fd,#8b6cf6)}
+  .ads-bars .col b{font-size:10px; color:var(--ink-2); font-weight:600; line-height:1}
+  .ads-bars .col span{font-size:10px; color:var(--muted); margin-top:4px}
+  .ads-score{display:flex; flex-direction:column; gap:8px; margin-top:10px}
+  .ads-score .rowline{display:grid; grid-template-columns:minmax(0,1fr) 42px; gap:8px; align-items:center}
+  .ads-score .track{height:10px; border-radius:999px; background:rgba(148,163,184,.12); overflow:hidden}
+  .ads-score .track i{display:block; height:100%; background:linear-gradient(90deg,#0aac23,#7ee2a0)}
+  .ads-score .name{font-size:13px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ads-spark{display:flex; align-items:flex-end; gap:3px; height:36px; direction:ltr; margin:8px 0 4px}
+  .ads-spark i{flex:1; min-width:0; border-radius:2px 2px 0 0; background:#338ced; opacity:.85}
+  .pill.arch{background:rgba(251,179,21,.14); border-color:rgba(251,179,21,.5); color:#ffd27a}
+</style>
+{% endblock %}
 {% block content %}
 <h2>جذب و تبلیغ</h2>
 <p class="lead">
@@ -11,6 +37,9 @@
   <h3>ساختن کمپین</h3>
   <form method="post" class="row">
     {% csrf_token %}
+    <input type="hidden" name="filter_q" value="{{ query }}">
+    <input type="hidden" name="filter_kind" value="{{ kind }}">
+    <input type="hidden" name="filter_view" value="{{ view }}">
     <select name="kind" required>
       <option value="api_personal">API شخصی جوین اجباری</option>
       <option value="force_join">لینک جوین اجباری بدون API</option>
@@ -27,13 +56,111 @@
   </p>
 </div>
 
+<div class="card">
+  <h3>جستجو</h3>
+  <form method="get" class="row">
+    <input type="hidden" name="view" value="{{ view }}">
+    <input name="q" value="{{ query }}" placeholder="اسم، یادداشت، کد یا نوع" style="width:220px">
+    <select name="kind">
+      <option value="">همه نوع‌ها</option>
+      {% for key, label in kind_labels.items %}
+        <option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="blue">بگرد</button>
+    {% if query or kind %}<a href="{% url 'panel:ads' %}{% if view != 'live' %}?view={{ view }}{% endif %}">پاک کردن</a>{% endif %}
+  </form>
+  <div class="ads-tabs" style="margin-top:12px; margin-bottom:0">
+    <a href="{% url 'panel:ads' %}{% if query or kind %}?{% if query %}q={{ query|urlencode }}{% endif %}{% if query and kind %}&{% endif %}{% if kind %}kind={{ kind }}{% endif %}{% endif %}" class="{% if view == 'live' %}on{% endif %}">جاری · {{ live_count }}</a>
+    <a href="?view=archived{% if query %}&q={{ query|urlencode }}{% endif %}{% if kind %}&kind={{ kind }}{% endif %}" class="{% if view == 'archived' %}on{% endif %}">بایگانی · {{ archived_count }}</a>
+    <a href="?view=all{% if query %}&q={{ query|urlencode }}{% endif %}{% if kind %}&kind={{ kind }}{% endif %}" class="{% if view == 'all' %}on{% endif %}">همه</a>
+  </div>
+</div>
+
+<h3 style="margin:18px 0 10px">بهترین‌ها</h3>
+<div class="ads-best">
+  <div class="card stat">
+    <div class="n">{% if best.score %}{{ best.score.latest_score }}{% else %}—{% endif %}</div>
+    <div class="l">بالاترین نمره{% if best.score %} · <a href="#camp-{{ best.score.campaign.id }}">{{ best.score.campaign.name }}</a>{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="n">{% if best.value %}{{ best.value.value }}{% else %}—{% endif %}</div>
+    <div class="l">بهترین ارزش نسبت به قیمت{% if best.value %} · <a href="#camp-{{ best.value.campaign.id }}">{{ best.value.campaign.name }}</a>{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="n">{% if best.cheap %}{{ best.cheap.cost_played }}{% else %}—{% endif %}</div>
+    <div class="l">ارزان‌ترین بازیکن واقعی{% if best.cheap %} · <a href="#camp-{{ best.cheap.campaign.id }}">{{ best.cheap.campaign.name }}</a>{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="n">{% if best.arrivals %}{{ best.arrivals.arrived }}{% else %}—{% endif %}</div>
+    <div class="l">بیشترین بازیکن جدید{% if best.arrivals %} · <a href="#camp-{{ best.arrivals.campaign.id }}">{{ best.arrivals.campaign.name }}</a>{% endif %}</div>
+  </div>
+</div>
+
+<div class="ads-charts">
+  <div class="card">
+    <h3>ورود تازه · ۱۴ روز</h3>
+    <p class="hint">{{ chart.total_arrivals }} بازیکن جدید از کمپین‌های جاری</p>
+    <div class="ads-bars">
+      {% for d in chart.arrivals %}
+        <div class="col" title="{{ d.label }}: {{ d.n }}">
+          <b>{% if d.n %}{{ d.n }}{% endif %}</b>
+          <i style="height:{% if d.n %}{{ d.pct }}{% else %}2{% endif %}%"></i>
+          <span>{{ d.label }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>باز شدن لینک · ۱۴ روز</h3>
+    <p class="hint">{{ chart.total_opens }} بار لینک کمپین‌های جاری باز شده</p>
+    <div class="ads-bars opens">
+      {% for d in chart.opens %}
+        <div class="col" title="{{ d.label }}: {{ d.n }}">
+          <b>{% if d.n %}{{ d.n }}{% endif %}</b>
+          <i style="height:{% if d.n %}{{ d.pct }}{% else %}2{% endif %}%"></i>
+          <span>{{ d.label }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>مقایسه نمره</h3>
+    {% if score_bars %}
+      <div class="ads-score">
+        {% for row in score_bars %}
+          <div>
+            <div class="name"><a href="#camp-{{ row.id }}">{{ row.name }}</a></div>
+            <div class="rowline">
+              <div class="track"><i style="width:{{ row.pct }}%"></i></div>
+              <b class="num">{{ row.score }}</b>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="hint">هنوز کمپینی به نمره نرسیده. نمره بعد از یک روز حساب می‌شود.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if archive_hits %}
+  <p class="hint">{{ archive_hits }} کمپین بایگانی‌شده هم با این جستجو جور است. <a href="?view=archived&q={{ query|urlencode }}{% if kind %}&kind={{ kind }}{% endif %}">بایگانی را ببین</a></p>
+{% endif %}
+
+{% if not reports %}
+  <div class="card"><p class="hint">کمپینی با این فیلتر پیدا نشد.</p></div>
+{% endif %}
+
 {% for r in reports %}
   {% with c=r.campaign %}
-  <div class="card">
+  <div class="card" id="camp-{{ c.id }}">
     <h3>
       {{ c.name }}
       <span class="pill">{{ r.kind_label }}</span>
-      {% if c.is_active %}<span class="pill on">فعال</span>{% else %}<span class="pill off">خاموش</span>{% endif %}
+      {% if c.archived_at %}<span class="pill arch">بایگانی</span>
+      {% elif c.is_active %}<span class="pill on">فعال</span>
+      {% else %}<span class="pill off">خاموش</span>{% endif %}
     </h3>
     {% if c.note %}<p class="hint">{{ c.note }}</p>{% endif %}
 
@@ -44,6 +171,13 @@
     {% if r.link %}
       <p class="hint">لینک: <code>{{ r.link }}</code></p>
     {% endif %}
+
+    <p class="hint" style="margin-bottom:0">ورود ۱۴ روز اخیر</p>
+    <div class="ads-spark" title="ورود روزانه">
+      {% for d in r.spark %}
+        <i style="height:{% if d.n %}{{ d.pct }}{% else %}8{% endif %}%" title="{{ d.label }}: {{ d.n }}"></i>
+      {% endfor %}
+    </div>
 
     <div class="grid" style="margin:12px 0">
       <div class="stat"><div class="n">{{ r.opens }}</div><div class="l">باز شدن لینک</div></div>
@@ -74,6 +208,9 @@
 
     <form method="post" class="row" style="margin-bottom:10px">
       {% csrf_token %}
+      <input type="hidden" name="filter_q" value="{{ query }}">
+      <input type="hidden" name="filter_kind" value="{{ kind }}">
+      <input type="hidden" name="filter_view" value="{{ view }}">
       <input type="hidden" name="campaign_id" value="{{ c.id }}">
       <input name="price_toman" type="number" min="0" value="{{ c.price_toman }}" style="width:150px" dir="ltr">
       <button type="submit" name="action" value="price" class="blue">ذخیره قیمت</button>
@@ -93,19 +230,54 @@
     {% endif %}
 
     <div class="row">
-      {% if c.kind != "api_public" %}
+      {% if c.kind != "api_public" and not c.archived_at %}
         <form method="post">
           {% csrf_token %}
+          <input type="hidden" name="filter_q" value="{{ query }}">
+          <input type="hidden" name="filter_kind" value="{{ kind }}">
+          <input type="hidden" name="filter_view" value="{{ view }}">
           <input type="hidden" name="campaign_id" value="{{ c.id }}">
           <input type="hidden" name="active" value="{% if c.is_active %}0{% else %}1{% endif %}">
           <button type="submit" name="action" value="toggle">{% if c.is_active %}خاموش کن{% else %}فعال کن{% endif %}</button>
         </form>
       {% endif %}
-      {% if c.kind == "api_personal" %}
+      {% if c.kind == "api_personal" and not c.archived_at %}
         <form method="post" onsubmit="return confirm('کلید قبلی از کار می‌افتد. عوض شود؟')">
           {% csrf_token %}
+          <input type="hidden" name="filter_q" value="{{ query }}">
+          <input type="hidden" name="filter_kind" value="{{ kind }}">
+          <input type="hidden" name="filter_view" value="{{ view }}">
           <input type="hidden" name="campaign_id" value="{{ c.id }}">
           <button type="submit" name="action" value="rotate" class="red">کلید جدید</button>
+        </form>
+      {% endif %}
+      {% if c.kind != "api_public" %}
+        {% if c.archived_at %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="filter_q" value="{{ query }}">
+            <input type="hidden" name="filter_kind" value="{{ kind }}">
+            <input type="hidden" name="filter_view" value="{{ view }}">
+            <input type="hidden" name="campaign_id" value="{{ c.id }}">
+            <button type="submit" name="action" value="unarchive" class="green">برگردون از بایگانی</button>
+          </form>
+        {% else %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="filter_q" value="{{ query }}">
+            <input type="hidden" name="filter_kind" value="{{ kind }}">
+            <input type="hidden" name="filter_view" value="{{ view }}">
+            <input type="hidden" name="campaign_id" value="{{ c.id }}">
+            <button type="submit" name="action" value="archive">بایگانی</button>
+          </form>
+        {% endif %}
+        <form method="post" onsubmit="return confirm('کمپین «{{ c.name|escapejs }}» و آمار ورودش پاک شود؟ این کار برگشت ندارد.')">
+          {% csrf_token %}
+          <input type="hidden" name="filter_q" value="{{ query }}">
+          <input type="hidden" name="filter_kind" value="{{ kind }}">
+          <input type="hidden" name="filter_view" value="{{ view }}">
+          <input type="hidden" name="campaign_id" value="{{ c.id }}">
+          <button type="submit" name="action" value="delete" class="red">حذف</button>
         </form>
       {% endif %}
     </div>
