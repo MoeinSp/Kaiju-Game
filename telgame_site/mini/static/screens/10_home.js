@@ -36,7 +36,7 @@
   function card(me) {
     var lp = me.lab_progress || {}, ratio = Math.max(0, Math.min(1, lp.ratio || 0));
     var league = me.league || {}, cups = me.res && me.res.cup != null ? me.res.cup : (K.res && K.res.cup);
-    var ava = me.active && me.active.img ? K.sized(me.active.img, "s") : "";
+    var ava = me.active && me.active.img ? K.sized(me.active.home_art || me.active.img, "s") : "";
     var lgArt = K.hubArt({ id: "league", art: "league" }, "s");
     return '<div class="lb-card">' +
       '<button class="lb-ava" data-act="profile"' + (ava ? ' style="background-image:url(' + ava + ')"' : "") + '><b class="num">' + me.lab_level + "</b></button>" +
@@ -76,7 +76,7 @@
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
     return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
-      '<span class="lb-pic"><img src="' + K.sized(a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
+      '<span class="lb-pic' + (a.home_art ? " lb-skin" : "") + '"><img src="' + K.sized(a.home_art || a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
       '<span class="lb-ped">' + PED + "</span>" +
       '<span class="lb-plate"><b class="lb-kn">' + K.esc(a.name) + "</b></span>" +
       '<span class="lb-st">' + K.elTag(a.element) + '<span class="lb-chip">' + K.stars(a.star) + '</span><span class="lb-chip">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b></span></span></button>";
