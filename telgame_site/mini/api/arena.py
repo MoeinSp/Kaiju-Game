@@ -509,7 +509,10 @@ def _attack_tx(user, pending: dict):
     opponent["defender_creature_id"] = pending.get("d")
 
     _fresh_research(user, target)
+    from telgame_site.mini.abilities import offer
+    level = creature.level
     result = A.attack(user, opponent)
+    result["ability"] = offer(user, creature, result, "arena", card=pending, level=level)
     user.refresh_from_db()
     from game.daily import record_play_action
 
@@ -553,7 +556,7 @@ def _side(side: dict | None, name: str, alive: bool) -> dict:
 def _result(result: dict, missions) -> dict:
     won = result["won"]
     return {
-        "won": won,
+        "won": won, "ability": result.get("ability"),
         "coins": result.get("loot", 0), "dna": result.get("dna", 0),
         "plunder": {"coins": result.get("plundered_collector_gold", 0), "dna": result.get("plundered_collector_dna", 0)},
         "league": {"name": result.get("league_name", ""), "coins": result.get("league_coins", 0), "dna": result.get("league_dna", 0)},
@@ -708,7 +711,11 @@ def _revenge_tx(user, log_id: int):
         "defender_creature_id": tc.id if tc else None,
         "loot_pool": target.coins,
     }
+    from telgame_site.mini.abilities import offer
+    card = {"loot_gold": target.coins // 10, "loot_dna": target.dna_fragments // 10}
+    level = mine.level
     result = A.attack(user, opponent, revenge=True)
+    result["ability"] = offer(user, mine, result, "revenge", card=card, level=level)
     from game.daily import record_play_action
 
     _, early = record_play_action(user, "arena_attack")

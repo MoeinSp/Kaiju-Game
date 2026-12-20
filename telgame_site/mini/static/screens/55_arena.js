@@ -118,7 +118,7 @@
     K.invalidate("profile/creatures/");
     var my = (c && c.my) || {}, o = (c && c.opponent) || {};
     function pct(s) { return s && s.max_hp ? Math.round(100 * s.hp / s.max_hp) : 0; }
-    K.duel({ won: r.won, fight: { rounds: 3, mult: 1, hp: [pct(r.me), pct(r.foe)], max_hp: [r.me.max_hp > 1 ? r.me.max_hp : 0, r.foe.max_hp > 1 ? r.foe.max_hp : 0], crits: [0, 0] },
+    K.abilityDuel(r.ability, { won: r.won, fight: { rounds: 3, mult: 1, hp: [pct(r.me), pct(r.foe)], max_hp: [r.me.max_hp > 1 ? r.me.max_hp : 0, r.foe.max_hp > 1 ? r.foe.max_hp : 0], crits: [0, 0] },
              me: { name: my.name || r.me.name, img: my.img, element: my.element }, foe: { name: o.creature || r.foe.name, img: o.img, element: o.element || r.opponent.element } })
       .then(function () { result(r); });
   }

@@ -334,12 +334,15 @@ def attack(request, user, data):
         _, early = record_play_action(user, "hunt")  # ← advances the nonce: this card is spent
         result["early_play_diamonds"] = early
         completed = check_missions(user, "hunt")
+        from telgame_site.mini.abilities import offer
+        ability = offer(user, creature, result, "hunt", card=card, level=level_before)
     # resolve_hunt() fought with this very object (research attached, XP added): one gear
     # query gives the card of the fighter as it is now
     gear = get_equipped_items(creature)
     return {
         "won": result["won"], "coins": result["coins"], "dna": result["dna"], "xp": result["xp"],
         "levels": result["levels"], "level": creature.level, "level_before": level_before,
+        "ability": ability,
         "lab_up": result["lab_up"] or None,
         "encounter_found": bool(result.get("encounter_found")),
         "log": battle_log(result["log_text"]),

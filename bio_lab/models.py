@@ -2423,3 +2423,11 @@ class AdOpen(models.Model):
         indexes = [models.Index(fields=["campaign", "opened_at"], name="ad_open_camp_at_idx")]
 
 
+
+
+class AbilityDuel(models.Model):
+    """Only the current optional mini-app bonus fight is needed per player."""
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    token = models.UUIDField(unique=True)
+    expires = models.DateTimeField()
+    state = models.JSONField()
