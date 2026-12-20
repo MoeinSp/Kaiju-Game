@@ -254,11 +254,9 @@
           '<button data-act="season" style="color:var(--accent)"><span class="ic">' + K.ic("podium") + '</span><span class="t">جدول فصل و فصل قبل<small>ده نفر اول و کاپ بعد از ریست</small></span><span class="chev">' + K.ic("chevron") + "</span></button>" +
           '<button data-act="league" style="color:var(--cup)"><span class="ic">' + K.ic("medal") + '</span><span class="t">لیگ<small>پاداش آخر فصل و جایزه‌ی رتبه</small></span><span class="chev">' + K.ic("chevron") + "</span></button></div>" +
           '<div class="h2">' + K.ic("shield") + "آخرین حمله‌ها به تو</div>" +
-          (d.history.length ? '<div class="panel list">' + d.history.map(function (h) {
-            var lost = K.amounts({ coins: h.coins, dna: h.dna });
-            return '<div style="color:' + (h.won ? "var(--bad)" : "var(--good)") + '"><span class="ic">' + K.ic(h.won ? "warn" : "shieldcheck") + '</span><span class="t">' + K.esc(h.name) + "<small>" + (h.won ? "غارتت کرد" : "دفاع کردی") + " · قدرت " + K.n(h.power) + " · " + K.esc(K.dur(Math.max(60, now - h.at))) + ' پیش</small></span><span class="v">' + (lost ? '<span class="faint">−</span> ' + lost : "") + "</span></div>";
-          }).join("") + "</div>" : '<div class="panel pad muted sm center">هنوز کسی بهت حمله نکرده.</div>') +
+          (d.history.length ? '<div class="kr-reports"></div>'  : '<div class="panel pad muted sm center">هنوز کسی بهت حمله نکرده.</div>') +
           '<p class="note">هر حمله ' + K.n(d.energy_cost) + " انرژی · برد = " + K.n(d.loot_percent) + "٪ طلا و دی‌ان‌ای حریف</p>";
+        if (d.history.length) K.defenseCards(root.querySelector(".kr-reports"),d.history,now);
         K.timers(root);
         K.on(root, "find", function () { K.go("ar_opponent", { fresh: true }); });
         K.on(root, "chests", function () { K.go("ar_chests"); });

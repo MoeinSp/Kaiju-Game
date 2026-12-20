@@ -3,6 +3,7 @@ board → offer (candidates with their exact previewed reward) → send → coll
 
 from game import dispatch
 from telgame_site.mini.api.daily import capsule_dict, missions_list, speedup_dict
+from telgame_site.mini.showcase import evolution
 from telgame_site.mini.core import GameError, clean, creature_img, creature_list, endpoint, need_int
 
 
@@ -169,6 +170,7 @@ def _result(user, res: dict) -> dict:
         "name": creature_name(creature, mark=False) if creature is not None else "هیولات",
         "bonus": _bonus(reward), "levels": int(res["levels"] or 0),
         "level": creature.level if creature is not None else None,
+        "evolution": evolution(creature, creature.level - int(res["levels"] or 0), creature.level) if creature else None,
     })
     return out
 

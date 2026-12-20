@@ -172,6 +172,8 @@ def fusion_do(request, user, data):
     _gate(user, "fusion")
     parent_a = own_creature(user, need_int(data, "a"))
     parent_b = own_creature(user, need_int(data, "b"))
+    from telgame_site.mini.showcase import star_evolution
+    old_star = parent_a.star_level
     child, gear = fuse(user, parent_a, parent_b)
     record_action(user, "fusion")
     completed = check_missions(user, "fusion")
@@ -183,6 +185,7 @@ def fusion_do(request, user, data):
         }
 
     return {
+        "evolution": star_evolution(child, old_star),
         "child": creature_list(user, [Creature.objects.get(id=child.id)])[0],
         "kept": [_item_view(it) for it in gear.get("kept") or []],
         "returned": [_item_view(it) for it in gear.get("returned") or []],

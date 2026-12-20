@@ -30,6 +30,7 @@ from django.db.models import F
 
 from bio_lab.models import DailyActionLog, User
 from game import constants, hunt
+from telgame_site.mini.showcase import evolution
 from telgame_site.mini.core import (
     GameError, InsufficientGoldError, active_creature, asset_img, clean, creature_dict, creature_list,
     endpoint, need_int, need_str, pack, species_img, unpack,
@@ -347,6 +348,7 @@ def attack(request, user, data):
     return {
         "won": result["won"], "coins": result["coins"], "dna": result["dna"], "xp": result["xp"],
         "levels": result["levels"], "level": creature.level, "level_before": level_before,
+        "evolution": evolution(creature, level_before, creature.level),
         "ability": ability,
         "lab_up": result["lab_up"] or None,
         "encounter_found": bool(result.get("encounter_found")),
@@ -392,6 +394,7 @@ def encounter(request, user, data):
         "coins": res.get("coins", 0), "dna": res.get("dna", 0), "diamonds": res.get("diamonds", 0),
         "energy": res.get("energy", 0), "xp": res.get("xp", 0),
         "levels": max(0, level - level_before), "level": level,
+        "evolution": evolution(creature, level_before, level),
         "img": _encounter_out(enc_type)["img"],
     }
 
@@ -451,6 +454,7 @@ def auto_run(request, user, data):
         "hunts": res["hunts"], "wins": res["wins"], "losses": res["losses"],
         "coins": res["coins"], "dna": res["dna"], "xp": res["xp"],
         "levels": res["levels"], "level": creature.level, "level_before": level_before,
+        "evolution": evolution(creature, level_before, creature.level),
         "lab_up": bool(res["lab_up"]),
         "sub_bonus_pct": res["sub_bonus_pct"], "sub_name": res["sub_name"],
         "base_coins": res["base_coins"], "base_dna": res["base_dna"],

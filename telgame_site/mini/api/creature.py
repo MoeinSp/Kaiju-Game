@@ -28,6 +28,7 @@ from django.db import transaction
 
 from bio_lab.models import Creature, Equipment, User
 from game import constants
+from telgame_site.mini.showcase import evolution
 from telgame_site.mini.core import (
     GameError,
     InsufficientGoldError,
@@ -341,6 +342,7 @@ def feed(request, user, data):
     completed = check_missions(user, "feed")
     creature, gear = _load(user, creature.id)
     out = _feed_view(User.objects.get(id=user.id), creature, gear)
+    out["evolution"] = evolution(creature, level_before, result["new_level"])
     out["done"] = {
         "eaten": sum(result["consumed"].values()), "consumed": result["consumed"], "xp": result["xp"],
         "levels": result["levels"], "level_before": level_before, "level_after": result["new_level"],
@@ -562,6 +564,7 @@ def devour(request, user, data):
     result = devour_creatures(user, creature.id, ids)
     creature, gear = _load(user, creature.id)
     out = _devour_view(user, creature, gear)
+    out["evolution"] = evolution(creature, level_before, result["new_level"])
     out["done"] = {
         "count": result["count"], "eaten": result["eaten"][:6], "xp": result["xp"], "levels": result["levels"],
         "level_before": level_before, "level_after": result["new_level"],

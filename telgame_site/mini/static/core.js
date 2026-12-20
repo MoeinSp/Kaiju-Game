@@ -377,7 +377,15 @@ window.K = (function () {
       var key; try { key = path + "\n" + JSON.stringify(body || {}); } catch (e) { key = path; }
       if (posting[key] || (btn && btn._kbusy)) return new Promise(function () {});
       posting[key] = true; if (btn) btn._kbusy = true;
-      return request("POST", path, body, btn).catch(function (err) {
+      return request("POST", path, body, btn).then(async function(result) {
+        try {
+          if (K.evolve && result && !document.hidden) {
+            const items = Array.isArray(result.results) ? result.results : [result];
+            for (const item of items) if (item && item.evolution) await K.evolve(item.evolution);
+          }
+        } catch (_) { /* A visual effect must never turn a paid action into a failed request. */ }
+        return result;
+      }).catch(function (err) {
         if (quiet) throw err;     // a background save (4th argument): no toast, no buzz
         K.haptic("err");
         // out of energy → the toast offers the refill screen (registered by the shop module)

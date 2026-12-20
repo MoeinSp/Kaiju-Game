@@ -170,8 +170,12 @@ def home(request, user):
     power = my["power"] if my else 0  # = game.arena.active_power, with this player's research fresh
     lg, nxt = constants.league_for_cup(user.cup), constants.next_league(user.cup)
     history = []
-    for log in A.recent_attacks_received(user):
+    from telgame_site.mini.showcase import history_art
+    received = A.recent_attacks_received(user)
+    own, attackers = history_art(received, creature)
+    for log in received:
         history.append({
+            "group": log.from_group, "defender": own, "attacker": attackers.get(log.attacker_id),
             "won": log.attacker_won,  # the ATTACKER won = you were raided
             "name": _txt(log.attacker_label or (lab_display(log.attacker) if log.attacker else "یه مهاجم")),
             "power": log.attacker_power or 0, "coins": log.loot_gold or 0, "dna": log.loot_dna or 0,

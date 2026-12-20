@@ -17,6 +17,7 @@ from __future__ import annotations
 from bio_lab.models import Creature, User
 from game import mugen_tower
 from telgame_site.mini.api.hunt import battle_log, fighter, hall_gate, plain_name, swap_to
+from telgame_site.mini.showcase import evolution
 from telgame_site.mini.core import active_creature, asset_img, creature_dict, endpoint, need_int, species_img
 
 GATE = "mugen_tower"
@@ -90,6 +91,7 @@ def fight(request, user, data):
     level = Creature.objects.values_list("level", flat=True).get(id=creature.id)
     guardian = _guardian(res["floor"])
     out = _state(User.objects.get(id=user.id))
+    out["evolution"] = evolution(creature, level_before, level)
     out["result"] = {
         "won": res["won"], "floor": res["floor"], "next_floor": res["next_floor"],
         "guardian": guardian, "player_power": res["player_power"],
