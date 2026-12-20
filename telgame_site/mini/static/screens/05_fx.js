@@ -315,7 +315,10 @@
   /* Each file is prepared once after decoding (prep): the silence around it is cut (a click must
      sound the instant of the tap), the ends fade so nothing clicks, UI sounds are capped short, and
      the loudness is evened out per kind — soft for the interface, louder for rewards and results. */
-  var SFX = { tap: "ui", tab: "ui", open: "ui", card: "ui", error: "ui", coin: "reward", collect: "reward", chest: "reward", levelup: "reward", win: "big", lose: "big", hit: "big" };
+  var SFX = {};
+  Object.entries({"ui":"tap tab open card error puff ptoo splat drip hop boing nose pop ah choo pat squeak wind fizz hose rain thunder dryer whoosh ting quack blab yay sad giggle","reward":"coin collect chest levelup arena hunt dungeon tower wave boost miss guard bait spark mirror drain storm rift forge equip skin feed merge egg hatch serum research dispatch market alliance wheel quest roster build drum","big":"win lose hit boss break nova"}).forEach(function(pair){
+    pair[1].split(" ").forEach(function(name){SFX[name]=pair[0];});
+  });
   var TARGET = { ui: .035, reward: .07, big: .09 }, MAXLEN = { tap: .25, tab: .4, open: .6, card: .5, error: .5, coin: .8 };
   var actx = null, bufs = {}, lastAt = {};
   function prep(buf, name) {
@@ -335,39 +338,85 @@
     return out;
   }
   K.soundOn = function () { try { return localStorage.getItem("ksfx") !== "0"; } catch (e) { return true; } };
-  K.setSound = function (on) { try { localStorage.setItem("ksfx", on ? "1" : "0"); } catch (e) {} if (on) unlock(); };
+  var pendingSounds = {}, playing = new Set(), bus, epoch = 0;
+  function loadSound(name) {
+    if (bufs[name]) return Promise.resolve(bufs[name]);
+    if (pendingSounds[name]) return pendingSounds[name];
+    pendingSounds[name] = fetch(K.asset("sfx/" + name + ".mp3"))
+      .then(function(r) { if (!r.ok) throw Error("audio"); return r.arrayBuffer(); })
+      .then(function(b) { return new Promise(function(ok,no){ actx.decodeAudioData(b,ok,no); }); })
+      .then(function(buf){ return bufs[name] = prep(buf,name); })
+      .catch(function(){ return null; })
+      .finally(function(){ delete pendingSounds[name]; });
+    return pendingSounds[name];
+  }
+  function stopAll() {
+    epoch++;
+    playing.forEach(function(src){ try { src.stop(); } catch(e) {} });
+    playing.clear();
+  }
+  K.setSound = function(on) {
+    try { localStorage.setItem("ksfx",on?"1":"0"); } catch(e) {}
+    if (on) unlock(); else stopAll();
+  };
   function unlock() {
     if (!K.soundOn()) return;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
     if (!actx) {
-      try { actx = new AC(); } catch (e) { return; }
-      Object.keys(SFX).forEach(function (n) {
-        fetch(K.asset("sfx/" + n + ".mp3")).then(function (r) { return r.arrayBuffer(); })
-          .then(function (b) { return new Promise(function (ok, no) { actx.decodeAudioData(b, ok, no); }); })
-          .then(function (buf) { bufs[n] = prep(buf, n); }).catch(function () {});
-      });
+      try {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        bus = actx.createDynamicsCompressor();
+        bus.threshold.value=-12; bus.knee.value=9; bus.ratio.value=5;
+        bus.attack.value=.004; bus.release.value=.15; bus.connect(actx.destination);
+      } catch(e) { actx=null; return; }
+      ["tap","tab","open","error"].forEach(loadSound);
     }
-    if (actx.state === "suspended") actx.resume().catch(function () {});
+    if (actx.state==="suspended") actx.resume().catch(function(){});
   }
-  K.sfx = function (name, delay) {
-    if (!K.soundOn() || !actx || !bufs[name]) return;
-    var now = Date.now();
-    if (!delay) {   // the same sound twice in a blink is one (planned ones, e.g. card flips, all play)
-      if (lastAt[name] && now - lastAt[name] < 90) return;
-      lastAt[name] = now;
-    }
-    try {
-      var src = actx.createBufferSource(), g = actx.createGain();
-      g.gain.value = 1; src.buffer = bufs[name]; src.connect(g); g.connect(actx.destination);
-      src.start(actx.currentTime + (delay || 0));
-    } catch (e) {}
+  K.preloadSounds = function(names) { if(actx && K.soundOn()) names.filter(n=>SFX[n]).forEach(loadSound); };
+  K.sfx = function(name, delay, rate) {
+    if (!K.soundOn() || !actx || !SFX[name] || document.hidden) return;
+    var now=performance.now(), generation=epoch, start=actx.currentTime+(delay||0);
+    if (!delay && lastAt[name] !== undefined && now-lastAt[name]<90) return;
+    lastAt[name]=now;
+    loadSound(name).then(function(buf){
+      if (!buf || generation!==epoch || !K.soundOn() || document.hidden ||
+          performance.now()-now > (delay||0)*1000+650) return;
+      if (playing.size>=8) {
+        const first=playing.values().next().value;
+        first.stop(); playing.delete(first);
+      }
+      var src=actx.createBufferSource();
+      src.buffer=buf;
+      src.playbackRate.value=rate || (["hit","tap","card","egg"].includes(name) ? .96+Math.random()*.08 : 1);
+      src.connect(bus);playing.add(src);
+      src.onended=function(){playing.delete(src);src.disconnect();};
+      src.start(Math.max(start,actx.currentTime));
+    }).catch(function(){});
+  };
+  document.addEventListener("visibilitychange",function(){if(document.hidden)stopAll();});
+  window.addEventListener("keydown",unlock,true);
+  const screensAudio={ar_home:"arena",hu_hunt:"hunt",tw_tower:"tower",dg_home:"dungeon",
+    wb_boss:"boss",mk_market:"market",sh_shop:"market",so_alliance:"alliance",
+    creatures:"roster",dy_missions:"quest",br_cave:"dungeon",tr_home:"arena"};
+  K.screenSound=function(name){ if(screensAudio[name])K.sfx(screensAudio[name]); };
+  const actionAudio={
+    "creature/feed/do/":"feed","creature/equip/":"equip","creature/unequip/":"equip",
+    "creature/forge/do/":"forge","creature/merge/":"merge","creature/fuse/":"merge",
+    "workshop/melt/do/":"forge","workshop/ascend/do/":"merge","creature/part/":"build",
+    "base/upgrade/":"build","base/research/start/":"research","base/research/finish/":"research",
+    "dispatch/send/":"dispatch","daily/wheel/spin/":"wheel","shop/store/buy/":"coin",
+    "events/week/claim/":"quest","worldboss/hit/":"boss","tower/fight/":"tower"
+  };
+  K.actionSound=function(path,body) {
+    if(path==="creature/skin/") K.sfx(body.action==="chest"?"chest":body.action==="reward"?"collect":"skin");
+    else if(actionAudio[path]) K.sfx(actionAudio[path]);
   };
   window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
   // which sound a tap makes: the bottom tabs swish, an attack hits, everything else clicks softly
   document.addEventListener("click", function (ev) {
     var t = ev.target;
     if (!t || !t.closest) return;
+    if (t.closest("[data-move], [data-boost], .cv-bigegg")) return;
     if (t.closest("nav.tabs button")) return K.sfx("tab");
     if (t.closest('[data-act="attack"]')) return K.sfx("hit");
     if (t.closest("button, [data-hub], .tile, a")) K.sfx("tap");

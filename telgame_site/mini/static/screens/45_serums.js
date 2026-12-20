@@ -98,7 +98,7 @@
         K.on(root, "use", function (el) {
           if (busy) return; busy = true;
           K.api.post("serums/use/", { kind: el.dataset.key }, el).then(function (r) {
-            busy = false; st = r.state; draw(); K.toast("«" + r.label + "» · " + r.note, "ok"); if (K.sfx) K.sfx("levelup");
+            busy = false; st = r.state; draw(); K.toast("«" + r.label + "» · " + r.note, "ok"); if (K.sfx) K.sfx("serum");
           }, function () { busy = false; });
         });
         K.on(root, "where", function (el) {

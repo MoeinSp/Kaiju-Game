@@ -313,7 +313,7 @@ window.K = (function () {
           : r.status >= 500 ? "سرور الان جواب نمی‌ده. کمی بعد دوباره امتحان کن." : "این کار الان ممکن نیست.");
         e.status = r.status; e.code = j.code; e.data = j; throw e;
       }
-      if (method === "POST") { postSeq++; meStale = true; }   // an action may have changed the profile
+      if (method === "POST") { postSeq++; meStale = true; if(K.actionSound) K.actionSound(path,body||{}); }   // an action may have changed the profile
       return j;
     }, function (err) {
       err.message = !err.timeout ? "اتصال برقرار نشد. اینترنتت رو چک کن."
@@ -815,6 +815,7 @@ window.K = (function () {
     var top = current(), sig; try { sig = name + "|" + JSON.stringify(params || {}); } catch (e) { sig = name + "|" + Math.random(); }
     if (top && top.sig === sig && Date.now() - top.at < 700) return;   // a double tap would open it twice (and need two «back»)
     if (top) top.scrollY = scrollTop();                                // «back» returns to where the player was
+    if(K.screenSound) K.screenSound(name);
     K.haptic(); navDir = "fwd"; stack.push({ name: name, params: params || {}, sig: sig, at: Date.now() }); K.reuseRecent(); paint();
   };
   /* Replace the current screen (no extra «back» step). */

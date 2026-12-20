@@ -365,7 +365,7 @@
       function finish() {
         if (done) return;
         done = true; ov.classList.add("c1", "c2", "c3", "burst");
-        K.sfx("win"); K.haptic("ok");
+        K.sfx("hatch"); K.haptic("ok");
         setTimeout(function () { ov.remove(); resolve(); }, 620);
       }
       egg.onclick = function () {
@@ -374,7 +374,7 @@
         ov.classList.add("c" + taps);
         egg.classList.remove("hit"); void egg.offsetWidth; egg.classList.add("hit");
         if (dots[taps - 1]) dots[taps - 1].classList.add("on");
-        K.haptic("hit"); K.sfx("hit");
+        K.haptic("hit"); K.sfx("egg");
         if (taps === 1) txt.textContent = "ترک برداشت! یه چیزی داره تکون می‌خوره…";
         else if (taps === 2) txt.innerHTML = 'یه نور <b class="' + (o.wordCls || "c-" + rc) + '"' + (o.color ? ' style="color:' + o.color + '"' : "") + ">" + K.esc(o.word || "") + "</b> از ترک‌ها بیرون می‌زنه…";
         else setTimeout(finish, 120);

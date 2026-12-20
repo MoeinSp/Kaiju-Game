@@ -124,20 +124,21 @@
     return {
       stop(){cancelAnimationFrame(frame)},
       async banner(text){
+        if(K.sfx && text.startsWith("موج")) K.sfx("wave");
         if(reduced)return;
         const b=document.createElement("div");
         b.className="ab-flash";b.textContent=text;scene.appendChild(b);
         await new Promise(r=>setTimeout(r,760));b.remove();
       },
       async cast(id,points,boosted){
-        if(K.sfx)K.sfx("card");
-        if(reduced)return;
+        if(reduced){ if(K.sfx)K.sfx(points?id:"miss"); return; }
         if(boosted){
           const b=document.createElement("div");
           b.className="ab-flash";b.textContent="ضربهٔ دوبرابر";scene.appendChild(b);
-          if(K.sfx)K.sfx("levelup");
+          if(K.sfx)K.sfx("boost");
           await new Promise(r=>setTimeout(r,570));b.remove();
         }
+        if(K.sfx)K.sfx(id);
         fx={id,hit:!!points,points,boosted,at:performance.now()};
         const target=scene.querySelector(points?".ab-foe":".ab-me");
         if(scene.animate) {
@@ -146,7 +147,7 @@
         }
         await new Promise(r=>setTimeout(r,385));
         if(K.haptic)K.haptic(points?"ok":"");
-        if(K.sfx)K.sfx(points?"hit":"error");
+        if(K.sfx && (!points || !["nova","guard","break"].includes(id)))K.sfx(points?"hit":"miss");
         await new Promise(r=>setTimeout(r,460));
       }
     };
@@ -158,6 +159,7 @@
   K.abilityDuel = function(state, fight) {
     if (!state) return K.duel(fight);
     return new Promise(function(resolve) {
+      if(K.preloadSounds)K.preloadSounds(state.moves.map(m=>m.id).concat(["hit","miss","boost","wave"]));
       const dialog=document.createElement("dialog");
       dialog.className="ab-stage";
       dialog.dir="rtl";
@@ -213,7 +215,7 @@
         const btn=e.target.closest("button");
         if(!btn||busy)return;
         if(btn.hasAttribute("data-exit")){dialog.close();return;}
-        if(btn.hasAttribute("data-boost")){armed=!armed;draw();return;}
+        if(btn.hasAttribute("data-boost")){armed=!armed;if(K.sfx)K.sfx(armed?"card":"tap");draw();return;}
         if(btn.hasAttribute("data-guide")){
           const note=dialog.querySelector(".ab-tip");
           note.classList.toggle("expanded");

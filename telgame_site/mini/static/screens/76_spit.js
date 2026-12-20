@@ -30,69 +30,9 @@
 
   function wait(ms) { return new Promise(function (ok) { setTimeout(ok, reduced ? Math.min(ms, 120) : ms); }); }
 
-  // ───────────────────────── funny noises (made here, no files) ─────────────────────────
-  var ac = null, noise = null;
-  function audio() {
-    if (!K.soundOn || !K.soundOn()) return null;
-    if (!ac) {
-      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      try {
-        ac = new AC();
-        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-        var d = noise.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      } catch (e) { ac = null; return null; }
-    }
-    if (ac.state === "suspended") ac.resume().catch(function () {});
-    return ac;
+  function snd(name, arg) {
+    K.sfx(name,0,name==="puff" && arg ? .83+Math.min(7,arg)*.055 : 1);
   }
-  function envelope(at, len, vol) {
-    var g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.02, len / 4));
-    g.gain.exponentialRampToValueAtTime(0.0001, at + len); g.connect(ac.destination); return g;
-  }
-  function tone(type, from, to, len, vol, delay) {
-    if (!audio()) return;
-    var at = ac.currentTime + (delay || 0), o = ac.createOscillator();
-    o.type = type; o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(Math.max(30, to), at + len);
-    o.connect(envelope(at, len, vol)); o.start(at); o.stop(at + len + 0.02);
-  }
-  function hiss(from, to, len, vol, delay, q) {
-    if (!audio()) return;
-    var at = ac.currentTime + (delay || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter();
-    s.buffer = noise; s.loop = true; f.type = "bandpass"; f.Q.value = q || 1.2;
-    f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(to, at + len);
-    s.connect(f); f.connect(envelope(at, len, vol)); s.start(at); s.stop(at + len + 0.02);
-  }
-  var SND = {
-    puff: function (n) { tone("triangle", 150 + n * 22, 240 + n * 70, 0.16 + n * 0.02, 0.09); },        // cheeks filling up
-    ptoo: function () { tone("square", 420, 110, 0.06, 0.06); hiss(2600, 700, 0.2, 0.22, 0.02); },
-    splat: function () { tone("sine", 190, 55, 0.2, 0.3); hiss(1100, 260, 0.28, 0.3, 0, 0.8); },
-    drip: function () { tone("sine", 700, 1500, 0.09, 0.07); },
-    hop: function () { tone("sine", 260, 560, 0.12, 0.09); },
-    boing: function () { tone("sine", 500, 170, 0.16, 0.13); tone("sine", 170, 420, 0.16, 0.1, 0.14); tone("sine", 420, 210, 0.14, 0.07, 0.28); },
-    wind: function () { hiss(350, 1700, 0.7, 0.16, 0, 3); hiss(1700, 300, 0.7, 0.13, 0.6, 3); },
-    giggle: function () { for (var i = 0; i < 5; i++) tone("triangle", 720 - i * 45, 560 - i * 40, 0.09, 0.09, i * 0.11); },
-    sad: function () { [330, 294, 262, 196].forEach(function (f, i) { tone("sawtooth", f, f * 0.94, i === 3 ? 0.6 : 0.24, 0.05, i * 0.27); }); },
-    yay: function () { [392, 494, 587, 784].forEach(function (f, i) { tone("triangle", f, f, i === 3 ? 0.4 : 0.13, 0.1, i * 0.12); }); },
-    blab: function () { for (var i = 0; i < 4; i++) { var f = rnd(260, 520); tone("triangle", f, f * rnd(0.8, 1.3), 0.07, 0.07, i * 0.08); } },
-    nose: function () { tone("sine", 240, 900, 0.35, 0.09); },
-    // «تف شانسی»
-    drum: function () { for (var i = 0; i < 9; i++) tone("triangle", 130 + i * 9, 70, 0.07, 0.12, i * 0.1); },
-    pop: function () { tone("sine", 300, 1100, 0.08, 0.2); hiss(1800, 600, 0.12, 0.16, 0.03); },
-    quack: function () { [0, 0.24].forEach(function (d) { tone("sawtooth", 520, 330, 0.15, 0.1, d); tone("square", 260, 170, 0.15, 0.05, d); }); },
-    ah: function () { [300, 350, 420].forEach(function (f, i) { tone("triangle", f, f * 1.15, 0.13, 0.08, i * 0.16); }); },
-    choo: function () { tone("sawtooth", 620, 120, 0.16, 0.12); hiss(3800, 900, 0.32, 0.3); },
-    fizz: function () { hiss(3200, 6500, 0.85, 0.14, 0, 0.8); },
-    hose: function () { hiss(1200, 1700, 0.95, 0.24, 0, 0.6); },
-    rain: function () { hiss(4200, 3600, 0.95, 0.12, 0, 0.6); },
-    thunder: function () { hiss(160, 55, 0.8, 0.5, 0, 0.7); tone("sine", 90, 40, 0.6, 0.2); },
-    ting: function () { tone("sine", 1900, 1860, 0.45, 0.12); tone("sine", 2850, 2800, 0.3, 0.05); },
-    pat: function () { hiss(900, 500, 0.12, 0.22); tone("triangle", 240, 160, 0.09, 0.12); },
-    dryer: function () { tone("sawtooth", 150, 210, 1.0, 0.035); hiss(700, 1000, 1.0, 0.14, 0, 0.8); },
-    whoosh: function () { hiss(500, 1500, 0.28, 0.16, 0, 2); hiss(1500, 500, 0.28, 0.14, 0.26, 2); },
-    squeak: function () { var f = rnd(600, 1000); tone("sine", f, f * 1.7, 0.09, 0.12); tone("sine", f * 1.7, f * 0.8, 0.12, 0.1, 0.09); }
-  };
-  function snd(name, arg) { try { SND[name](arg); } catch (e) {} }
 
   // ───────────────────────── what the app says itself ─────────────────────────
   var WORDS = {
