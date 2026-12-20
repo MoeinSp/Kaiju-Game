@@ -882,18 +882,20 @@
         var item = d.items[index];
         root.innerHTML = '<div class="flex between"><b>کمد ' + K.esc(d.species) + ' · ' +
           K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>💎 ' + K.n(d.balance) + '</span></div>' +
-          '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0">' +
+          '<div style="display:grid;grid-template-columns:repeat(' + d.items.length + ',1fr);gap:5px;margin:12px 0">' +
           d.items.map(function (x, i) {
             return '<button aria-label="' + K.esc(x.name) + '" data-skin="pick" data-index="' + i +
               '" style="position:relative;padding:0;border-radius:10px;overflow:hidden;border:2px solid ' +
-              (i === index ? '#f5cb70' : '#354461') + '"><img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
+              (i === index ? '#f5cb70' : x.exclusive ? '#d778ff' : '#354461') + '"><img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
               K.esc(x.img) + '">' + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : '') + '</button>';
           }).join('') + '</div>' +
           '<img alt="' + item.name + '" style="width:100%;height:32vh;object-fit:contain;margin:8px auto" src="' + K.esc(item.img) + '">' +
           '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
           '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
+          (item.exclusive ? '<div style="text-align:center;color:#e8aeff;margin-top:8px">✦ انحصاری ' + K.esc(d.species) + ' ✦</div>' : '') +
           '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای همین گونه از سطح " + K.n(d.minimum) : "فعال‌سازی از سطح " + K.n(d.minimum)) + '</p>' +
-          (!d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
+          (item.exclusive && !d.complete ? '<p class="muted">برای دریافت رایگان، شش اسکین اصلی همین گونه رو جمع کن.</p>' :
+            !d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · 💎 " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= d.craft ? button("make", "ساخت با " + K.n(d.craft) + " تکه") : "") +
           (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +

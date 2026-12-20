@@ -2,7 +2,7 @@
 
 Branch codex/skins. Entry point in the mini app is the creature detail screen for any species in game.constants.SPECIES.
 Before starting upgraded bot and web processes, back up the target database and run
-python manage.py migrate with the matching settings. Include all 180 skin JPEGs in assets/images/kaijus.
+python manage.py migrate with the matching settings. Include all 190 skin JPEGs in assets/images/kaijus.
 Keep the prior release available. Reverting the migration drops ownership and chest records.
 Run python manage.py test game.test_skins on a disposable test database.
 
@@ -12,3 +12,6 @@ A free daily chest gives five shards per account per server-local day across all
 skin. Completing the six grants a claimable 30 diamonds once per species. Existing az_ keys and legacy reward claims are retained. Gifts buy a new copy for an
 existing Telegram player, who can wear it on an eligible creature. No external payment.
 Review economy and test on a Telegram staging account before rollout.
+Crystal and plasma species each have a seventh, unique illustration. After collecting all
+six regular skins for that species, use the free claim button to equip it. It cannot be
+gifted or crafted. The separate 30-diamond reward can be taken in either order.

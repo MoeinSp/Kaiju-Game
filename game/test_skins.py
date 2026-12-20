@@ -118,7 +118,7 @@ class SkinTests(TestCase):
             self.c.name = name
             self.c.save()
             state = wardrobe(self.u, self.c)
-            self.assertEqual(len(state["items"]), 6)
+            self.assertEqual(len(state["items"]), 7 if SPECIES[name] in ("crystal","plasma") else 6)
             self.assertEqual(state["species"], name)
             for item in state["items"]:
                 k = item["key"]
@@ -132,7 +132,7 @@ class SkinTests(TestCase):
                 self.c.skin_key, self.c.skin_owner_id = k, self.u.pk
                 self.assertEqual(active(self.c), k)
                 self.assertIn(k, get_creature_image_path(self.c))
-        self.assertEqual(len(keys), len(SPECIES)*6)
+        self.assertEqual(len(keys), len(SPECIES)*6 + 10)
         self.assertEqual(len(CATALOGS), len(SPECIES))
 
     def test_species_boundary(self):
@@ -165,3 +165,31 @@ class SkinTests(TestCase):
             self.c.level = minimum
             self.c.save()
             self.assertTrue(self.do(key="az_royal", price=0)["unlocked"])
+
+    def test_exclusives(self):
+        from game.skins import CATALOGS, EXCLUSIVES, REWARD
+        self.assertEqual(len(set(EXCLUSIVES.values())), 10)
+        self.u.diamonds = 20000
+        self.u.save()
+        for slug in EXCLUSIVES:
+            self.c.name = slug
+            self.c.save()
+            special = slug + "_exclusive"
+            with self.assertRaises(GameError):
+                self.do(key=special, price=0)
+            for key, (_, price) in CATALOGS[slug].items():
+                if key != special:
+                    state = self.do(key=key, price=price)
+            self.assertTrue(state["complete"])
+            before = state["balance"]
+            if slug == "zebarjad":
+                self.do("reward")
+            for action in ("gift", "craft"):
+                with self.assertRaises(GameError):
+                    self.do(action, key=special, price=0, target=self.v.pk, cost=50)
+            self.assertEqual(self.do(key=special, price=0)["current"], special)
+            if slug != "zebarjad":
+                self.do("reward")
+            self.assertEqual(self.u.diamonds, before + REWARD)
+            with self.assertRaises(GameError):
+                self.do("reward")

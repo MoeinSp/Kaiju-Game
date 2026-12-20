@@ -21,9 +21,30 @@ THEMES = {
 }
 
 
+EXCLUSIVES = {
+    "zebarjad": "زمردِ ژرفاب",
+    "yashmtan": "غرشِ سفالین",
+    "boloorzad": "هزارپَرِ آینه",
+    "derakhshandeh": "شاخسارِ خزان",
+    "almasgoon": "سلطانِ سکوت",
+    "akhgarzad": "اژدهای کوره‌ساز",
+    "shahabshekan": "مشتِ واپسین",
+    "tondarmehr": "طبلِ توفان",
+    "azarakhshtan": "ببرِ مرکّب",
+    "sholehsay": "خسوفِ ارغوان",
+}
+
+
 def collection(slug):
     prefix = "az" if slug == "azargashasp" else slug
-    return {f"{prefix}_{theme}": spec for theme, spec in THEMES.items()}
+    catalog = {f"{prefix}_{theme}": spec for theme, spec in THEMES.items()}
+    if slug in EXCLUSIVES:
+        catalog[f"{slug}_exclusive"] = (EXCLUSIVES[slug], 0)
+    return catalog
+
+
+def base_keys(catalog):
+    return {key for key in catalog if not key.endswith("_exclusive")}
 
 
 NAMES = {SPECIES_TO_SLUG[name]: name for name in SPECIES}
@@ -60,8 +81,8 @@ def wardrobe(user, c):
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
     return dict(species=NAMES[slug], minimum=unlock_level(c), shards=album.shards, daily=DAILY, craft=CRAFT, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
-                complete=owned.issuperset(catalog), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
-                items=[dict(key=k, name=name, price=price, owned=k in owned,
+                complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
+                items=[dict(key=k, name=name, price=price, owned=k in owned, exclusive=k.endswith('_exclusive'),
                             img=asset_img(f"kaijus/{k}.jpg"))
                        for k, (name, price) in catalog.items()])
 
@@ -95,8 +116,9 @@ def change(user, cid, data):
             album.shards += DAILY
             album.save(update_fields=["chest_day", "shards"])
         elif action == "reward":
-            count = SkinUnlock.objects.filter(user=user, key__in=catalog).count()
-            if claimed(album, slug) or count != len(catalog):
+            required = base_keys(catalog)
+            count = SkinUnlock.objects.filter(user=user, key__in=required).count()
+            if claimed(album, slug) or count != len(required):
                 raise GameError("جایزهٔ مجموعه در دسترس نیست.")
             album.claimed_species.append(slug)
             album.save(update_fields=["claimed_species"])
@@ -106,6 +128,12 @@ def change(user, cid, data):
     elif action not in ("chest", "reward"):
         if not isinstance(key, str) or key not in catalog:
             raise GameError("این اسکین برای این گونه نیست.")
+        if key.endswith("_exclusive"):
+            required = base_keys(catalog)
+            if action not in ("equip", "buy") or SkinUnlock.objects.filter(
+                user=user, key__in=required
+            ).count() != len(required):
+                raise GameError("اول شش اسکین اصلی همین گونه رو جمع کن.")
         owned = SkinUnlock.objects.filter(user_id=target, key=key).exists()
         if action == "equip" and not owned:
             raise GameError("اول اسکین رو بگیر.")
