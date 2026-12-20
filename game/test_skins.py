@@ -1,5 +1,5 @@
 from django.test import TestCase
-from bio_lab.models import User, Creature, SkinUnlock
+from bio_lab.models import User, Creature, SkinUnlock, SkinAlbum
 from game.skins import active, change, wardrobe, GameError
 from game.media import get_creature_image_path
 from telgame_site.mini.core import creature_img
@@ -13,6 +13,20 @@ class SkinTests(TestCase):
 
     def do(self, action="buy", **kw):
         return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 80}, **kw))
+
+    def test_tier_prices(self):
+        album = SkinAlbum.objects.create(user=self.u, shards=820)
+        items = wardrobe(self.u, self.c)["items"]
+        self.assertEqual([x["craft"] for x in items[:6]], [0,80,120,120,200,300])
+        for item in items[1:6]:
+            with self.assertRaises(GameError):
+                self.do("craft", key=item["key"], cost=50)
+            self.do("craft", key=item["key"], cost=item["craft"])
+            row = SkinUnlock.objects.get(user=self.u, key=item["key"])
+            self.assertEqual(row.spent_shards, item["craft"])
+        album.refresh_from_db()
+        self.assertEqual(album.shards, 0)
+        self.assertEqual(self.u.diamonds, 100)
 
     def test_purchase(self):
         url = creature_img(self.c)
@@ -52,12 +66,13 @@ class SkinTests(TestCase):
         self.assertFalse(SkinUnlock.objects.exists())
 
     def test_daily_and_craft(self):
-        from game.skins import CRAFT, DAILY
+        from game.skins import DAILY, craft_cost
+        cost = craft_cost("az_shadow")
         from unittest.mock import patch
         from datetime import date, timedelta
         with self.assertRaises(GameError):
-            self.do("craft", cost=CRAFT)
-        for day in range(CRAFT // DAILY):
+            self.do("craft", cost=cost)
+        for day in range(cost // DAILY):
             with patch("game.skins.timezone.localdate", return_value=date(2026, 1, 1)+timedelta(days=day)):
                 state = self.do("chest")
                 self.assertEqual(state["shards"], (day+1)*DAILY)
@@ -65,10 +80,10 @@ class SkinTests(TestCase):
                     self.do("chest")
         with self.assertRaises(GameError):
             self.do("craft", cost=0)
-        state = self.do("craft", cost=CRAFT)
+        state = self.do("craft", cost=cost)
         self.assertEqual((state["balance"], state["shards"], state["current"]), (100, 0, "az_shadow"))
         with self.assertRaises(GameError):
-            self.do("craft", cost=CRAFT)
+            self.do("craft", cost=cost)
 
     def test_album(self):
         from game.skins import CATALOGS, REWARD

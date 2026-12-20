@@ -10,7 +10,13 @@ from game.media import SPECIES_TO_SLUG
 
 DAILY = 5
 REWARD = 30
-CRAFT = 50
+CRAFT_COSTS = {"shadow": 80, "cyber": 120, "undead": 120, "divine": 200, "cosmic": 300}
+
+
+def craft_cost(key):
+    return CRAFT_COSTS.get(key.rsplit("_", 1)[-1], 0)
+
+
 THEMES = {
     "royal": ("تاج پارس", 0),
     "shadow": ("شکارچی ماه", 80),
@@ -79,10 +85,10 @@ def wardrobe(user, c):
     catalog = CATALOGS[slug]
     owned = set(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", flat=True))
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
-    return dict(species=NAMES[slug], minimum=unlock_level(c), shards=album.shards, daily=DAILY, craft=CRAFT, reward=REWARD,
+    return dict(species=NAMES[slug], minimum=unlock_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
-                items=[dict(key=k, name=name, price=price, owned=k in owned, exclusive=k.endswith('_exclusive'),
+                items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=k.endswith('_exclusive'),
                             img=asset_img(f"kaijus/{k}.jpg"))
                        for k, (name, price) in catalog.items()])
 
@@ -140,11 +146,12 @@ def change(user, cid, data):
         if action == "gift" and owned:
             raise GameError("گیرنده این اسکین رو داره.")
         if action == "craft":
-            if owned or not catalog[key][1] or album.shards < CRAFT or data.get("cost") != CRAFT:
+            cost = craft_cost(key)
+            if owned or not cost or album.shards < cost or data.get("cost") != cost:
                 raise GameError("تعداد تکه‌ها یا وضعیت اسکین رو بررسی کن.")
-            album.shards -= CRAFT
+            album.shards -= cost
             album.save(update_fields=["shards"])
-            SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=0, spent_shards=CRAFT)
+            SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=0, spent_shards=cost)
         elif not owned:
             price = catalog[key][1]
             if data.get("price") != price or (action == "gift" and not price):

@@ -73,10 +73,28 @@
      strip from 86% of its height down: .lb-pic shows the middle 80% × 1–86% of it, so the whole
      body is in (wide wings too), the caption never is, and the feet land on the plate. */
   var PED = '<svg viewBox="0 0 180 46" aria-hidden="true"><defs><filter id="lbPedBl"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="lbPedTop" cx="45%" cy="40%"><stop offset="0" stop-color="#2e3758"/><stop offset="1" stop-color="#121729"/></radialGradient></defs><ellipse cx="90" cy="36" rx="84" ry="9" fill="#000" opacity=".8" filter="url(#lbPedBl)"/><polygon points="166.0,16.0 128.0,27.3 128.0,34.3 166.0,23.0" fill="#232a40" stroke="#e2a42a" stroke-width="1"/><polygon points="128.0,27.3 52.0,27.3 52.0,34.3 128.0,34.3" fill="#3b4566" stroke="#e2a42a" stroke-width="1"/><polygon points="52.0,27.3 14.0,16.0 14.0,23.0 52.0,34.3" fill="#2a3150" stroke="#e2a42a" stroke-width="1"/><polygon points="166.0,16.0 128.0,27.3 52.0,27.3 14.0,16.0 52.0,4.7 128.0,4.7" fill="url(#lbPedTop)" stroke="#ffd257" stroke-width="1.8"/><polygon points="142.0,16.0 116.0,22.9 64.0,22.9 38.0,16.0 64.0,9.1 116.0,9.1" fill="none" stroke="rgba(255,210,87,.45)"/></svg>';
+  const skinGlow = {
+    royal:"#ffc65d", shadow:"#ad8bff", cyber:"#4efbff", undead:"#90ed96", divine:"#ffeb9e", cosmic:"#d48aff",
+    zebarjad:"#42ffcf", yashmtan:"#ffad67", boloorzad:"#adefff", derakhshandeh:"#ff852c",
+    almasgoon:"#ff4258", akhgarzad:"#ff7439", shahabshekan:"#ffba69", tondarmehr:"#879fff",
+    azarakhshtan:"#88caff", sholehsay:"#e782ff"
+  };
+  function skinAura(key) {
+    const theme=key.endsWith("_exclusive") ? key.split("_")[0] : key.split("_").pop();
+    const hue=skinGlow[theme] || "#f4cf97";
+    let seed=0;
+    for(const ch of key) seed=(seed*31+ch.charCodeAt(0))%997;
+    let html='<span aria-hidden="true" class="lb-aura" style="--glow:'+hue+'">';
+    for(let i=0;i<14;i++){
+      const v=(seed+i*47)%101;
+      html+='<i style="left:'+(5+v*.9)+'%;top:'+(27+(v*13)%70)+'%;--drift:'+((v%25)-12)+'px;--speed:'+(2+v%17/6)+'s;animation-delay:-'+(v/13)+'s;--spark:'+(1.4+v%3*.65)+'px"></i>';
+    }
+    return html+"</span>";
+  }
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
     return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
-      '<span class="lb-pic' + (a.home_art ? " lb-skin" : "") + '"><img src="' + K.sized(a.home_art || a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + "</span>" +
+      '<span class="lb-pic' + (a.home_art ? " lb-skin" : "") + '"><img src="' + K.sized(a.home_art || a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + (a.home_art ? skinAura(a.home_skin || "") : "") + "</span>" +
       '<span class="lb-ped">' + PED + "</span>" +
       '<span class="lb-plate"><b class="lb-kn">' + K.esc(a.name) + "</b></span>" +
       '<span class="lb-st">' + K.elTag(a.element) + '<span class="lb-chip">' + K.stars(a.star) + '</span><span class="lb-chip">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b></span></span></button>";

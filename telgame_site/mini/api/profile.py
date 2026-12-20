@@ -62,6 +62,7 @@ def me(request, user):
         from telgame_site.mini.core import asset_img
         skin = equipped_skin(active)
         if skin:
+            out["active"]["home_skin"] = skin
             out["active"]["home_art"] = asset_img(f"kaijus/{skin}.jpg")
     # the label tables are written into the shell page; the app asks for `?meta=0`. They stay
     # the default so a copy of the app that was opened before a deploy keeps working.

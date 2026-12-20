@@ -897,18 +897,19 @@
           (item.exclusive && !d.complete ? '<p class="muted">برای دریافت رایگان، شش اسکین اصلی همین گونه رو جمع کن.</p>' :
             !d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · 💎 " + K.n(item.price) : "دریافت رایگان", "primary")) +
-          (d.unlocked && item.price && !item.owned && d.shards >= d.craft ? button("make", "ساخت با " + K.n(d.craft) + " تکه") : "") +
+          (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
           (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +
           (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
-          '<div class="panel pad mt"><div class="flex between"><b>تکه‌های اسکین</b><span>' + K.n(d.shards) + ' / ' + K.n(d.craft) + '</span></div>' +
-          K.bar(Math.min(1,d.shards/d.craft), "gold", "thick") +
+          '<div class="panel pad mt"><div class="flex between"><b>تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
+          (item.craft && !item.owned ? K.bar(Math.min(1,d.shards/item.craft), "gold", "thick") +
+          (d.shards < item.craft ? '<p class="xs muted">' + K.n(item.craft-d.shards) + ' تکه تا ساخت · ' + K.n(Math.ceil((item.craft-d.shards)/d.daily)) + ' صندوق روزانه</p>' : '') : '') +
           (d.unlocked ? (d.available ? button("chest", "🎁 صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '') +
           (d.rewarded ? '<p>🏆 جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · 💎 " + K.n(d.reward),"primary") :
           '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
       }
       function send(action, target, el) {
         var item = d.items[index];
-        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:d.craft, action:action, target:target}, el).then(function (state) {
+        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:item.craft, action:action, target:target}, el).then(function (state) {
           if (action === "chest" || action === "reward") {
             d = state;
             draw();
@@ -928,7 +929,7 @@
         if (!el) return;
         var a = el.dataset.skin, item = d.items[index], area = root.querySelector("[data-confirm]");
         if (a === "pick") { index = Number(el.dataset.index); draw(); return; }
-        if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(d.craft) + " تکه", "primary");
+        if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(item.craft) + " تکه", "primary");
         else if (["chest","reward","craft"].includes(a)) send(a,null,el);
         else if (a === "prev" || a === "next") {
           index = (index + (a === "prev" ? -1 : 1) + d.items.length) % d.items.length;
