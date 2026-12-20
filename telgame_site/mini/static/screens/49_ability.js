@@ -204,7 +204,7 @@
       const fx=battleFX(scene,field);
       const palette={royal:"#efbc59",shadow:"#c168ff",cyber:"#3aeaff",undead:"#86ef68",divine:"#fff5bc",cosmic:"#f178ef"};
       const style=(state.skin||"").split("_").pop();
-      const aura=palette[style] || (style==="exclusive"?(state.skin.startsWith("azarakhshtan")?"#57aaff":"#ff445e"):"#80f6ec");
+      const aura=palette[style] || (style==="exclusive"?K.skinGlow(state.skin):"#80f6ec");
       scene.style.setProperty("--aura",aura);
       if(style)scene.querySelector(".ab-me").style.setProperty("--sig",aura);
       let busy=false, combo=0, armed=false;

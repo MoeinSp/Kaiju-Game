@@ -74,14 +74,37 @@
      body is in (wide wings too), the caption never is, and the feet land on the plate. */
   var PED = '<svg viewBox="0 0 180 46" aria-hidden="true"><defs><filter id="lbPedBl"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="lbPedTop" cx="45%" cy="40%"><stop offset="0" stop-color="#2e3758"/><stop offset="1" stop-color="#121729"/></radialGradient></defs><ellipse cx="90" cy="36" rx="84" ry="9" fill="#000" opacity=".8" filter="url(#lbPedBl)"/><polygon points="166.0,16.0 128.0,27.3 128.0,34.3 166.0,23.0" fill="#232a40" stroke="#e2a42a" stroke-width="1"/><polygon points="128.0,27.3 52.0,27.3 52.0,34.3 128.0,34.3" fill="#3b4566" stroke="#e2a42a" stroke-width="1"/><polygon points="52.0,27.3 14.0,16.0 14.0,23.0 52.0,34.3" fill="#2a3150" stroke="#e2a42a" stroke-width="1"/><polygon points="166.0,16.0 128.0,27.3 52.0,27.3 14.0,16.0 52.0,4.7 128.0,4.7" fill="url(#lbPedTop)" stroke="#ffd257" stroke-width="1.8"/><polygon points="142.0,16.0 116.0,22.9 64.0,22.9 38.0,16.0 64.0,9.1 116.0,9.1" fill="none" stroke="rgba(255,210,87,.45)"/></svg>';
   const skinGlow = {
+    simurgh:"#49d5ff",
+    azhdahak:"#f6acff",
+    azargashasp:"#28ffd8",
+    zahhak:"#ff42b3",
+    farnbagh:"#59ffc2",
+    apam_napat:"#ff6938",
+    anahita:"#fe90cc",
+    tishtrya:"#84ffdb",
+    karkas_darya:"#aacc55",
+    mahivar:"#ffd25a",
+    karkadann:"#328cff",
+    alborzkuh:"#ffce75",
+    spandarmad:"#ff5879",
+    gav_barmayeh:"#37ffbf",
+    sang_div:"#bb61ff",
+    bahram:"#ff3773",
+    vayu:"#56f1ff",
+    homa:"#ffa7c5",
+    rakhsh:"#57ffde",
+    shahbaz:"#4bbdff",
     royal:"#ffc65d", shadow:"#ad8bff", cyber:"#4efbff", undead:"#90ed96", divine:"#ffeb9e", cosmic:"#d48aff",
     zebarjad:"#42ffcf", yashmtan:"#ffad67", boloorzad:"#adefff", derakhshandeh:"#ff852c",
     almasgoon:"#ff4258", akhgarzad:"#ff7439", shahabshekan:"#ffba69", tondarmehr:"#879fff",
     azarakhshtan:"#88caff", sholehsay:"#e782ff"
   };
+  K.skinGlow = function(key) {
+    const theme=key.endsWith("_exclusive") ? key.slice(0,-10) : key.split("_").pop();
+    return skinGlow[theme] || "#f4cf97";
+  };
   function skinAura(key) {
-    const theme=key.endsWith("_exclusive") ? key.split("_")[0] : key.split("_").pop();
-    const hue=skinGlow[theme] || "#f4cf97";
+    const hue=K.skinGlow(key);
     let seed=0;
     for(const ch of key) seed=(seed*31+ch.charCodeAt(0))%997;
     let html='<span aria-hidden="true" class="lb-aura" style="--glow:'+hue+'">';

@@ -116,7 +116,7 @@ class SkinTests(TestCase):
         with patch("telgame_site.mini.core.player", return_value=self.u):
             resp = skins(req)
             self.assertEqual(resp.status_code, 200)
-            self.assertEqual(len(json.loads(resp.content)["items"]), 6)
+            self.assertEqual(len(json.loads(resp.content)["items"]), 7)
             req = factory.post("/app/api/creature/skin/", {
                 "action":"buy", "id":self.c.pk, "key":"az_shadow", "price":80
             }, content_type="application/json")
@@ -134,7 +134,7 @@ class SkinTests(TestCase):
             self.c.name = name
             self.c.save()
             state = wardrobe(self.u, self.c)
-            self.assertEqual(len(state["items"]), 7 if SPECIES[name] in ("crystal","plasma") else 6)
+            self.assertEqual(len(state["items"]), 7)
             self.assertEqual(state["species"], name)
             for item in state["items"]:
                 k = item["key"]
@@ -148,7 +148,7 @@ class SkinTests(TestCase):
                 self.c.skin_key, self.c.skin_owner_id = k, self.u.pk
                 self.assertEqual(active(self.c), k)
                 self.assertIn(k, get_creature_image_path(self.c, mini_skin=True))
-        self.assertEqual(len(keys), len(SPECIES)*6 + 10)
+        self.assertEqual(len(keys), len(SPECIES)*7)
         self.assertEqual(len(CATALOGS), len(SPECIES))
 
     def test_species_boundary(self):
@@ -184,7 +184,7 @@ class SkinTests(TestCase):
 
     def test_exclusives(self):
         from game.skins import CATALOGS, EXCLUSIVES, REWARD
-        self.assertEqual(len(set(EXCLUSIVES.values())), 10)
+        self.assertEqual(len(set(EXCLUSIVES.values())), 30)
         self.u.diamonds = 20000
         self.u.save()
         for slug in EXCLUSIVES:
