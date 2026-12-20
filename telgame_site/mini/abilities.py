@@ -24,7 +24,6 @@ MOVES = [
     ("nova", "انفجار هسته", "charge", 3, 4),
     ("rift", "شکاف زمان", "strike shield charge", 3, 3),
 ]
-GOAL = 5
 RNG = secrets.SystemRandom()
 
 
@@ -59,10 +58,31 @@ def choices(level):
             for i, (k, n, v, c, p) in enumerate(MOVES[:2 + level//20])]
 
 
+INTENTS = ("strike", "shield", "charge")
+
+
 def pattern():
-    # A level-20 player can always counter: no consecutive charges.
-    positions = RNG.choice([(0, 2), (0, 3), (1, 3), (0,), (1,), (2,), (3,)])
-    return ["charge" if i in positions else RNG.choice(["strike", "shield"]) for i in range(4)]
+    # Each wave is a permutation. Never force a repeat across the wave boundary.
+    first = RNG.sample(INTENTS, 3)
+    second = RNG.sample(INTENTS, 3)
+    if second[0] == first[-1]:
+        second.reverse()
+    return first + second
+
+
+def clues(plan):
+    # A singleton, a pair with that singleton, then a pair with the second answer.
+    # Sorting avoids leaking the order. The three clues have one unique solution.
+    out = []
+    for offset in range(0, 6, 3):
+        a,b,c = RNG.sample(plan[offset:offset+3], 3)
+        options = {a:[a], b:sorted([b,a]), c:sorted([c,b])}
+        out.extend(options[x] for x in plan[offset:offset+3])
+    return out
+
+
+def goal(level):
+    return 10 if level < 60 else 12 if level < 100 else 14
 
 
 def public(row):
@@ -70,9 +90,31 @@ def public(row):
     t = s["turn"]
     result = {k: s[k] for k in ("turn", "score", "focus", "main", "level", "last", "reward")}
     result["field"] = s.get("field")
-    result.update(token=str(row.token), moves=choices(s["level"]), goal=GOAL,
-                  rounds=len(s["plan"]), incoming=s["plan"][t:t+2], done=t == len(s["plan"]))
+    start = min(t, len(s["plan"])-1)//3*3
+    hints = s.get("hints", [])
+    result.update(token=str(row.token), moves=choices(s["level"]), goal=s.get("goal", 5),
+                  rounds=len(s["plan"]), incoming=s["plan"][t:t+2] if not hints else [],
+                  clues=[[s["plan"][i]] if i<t else hints[i] for i in range(start,start+3)] if hints else [],
+                  lives=s.get("lives",3), boost=s.get("boost",False),
+                  done=t == len(s["plan"]) or s.get("lives",3)<=0)
     return result
+
+
+def resolve_turn(s, item, boost):
+    turn=s["turn"]
+    if boost and not s.get("boost"):
+        raise GameError("این موج از ضربهٔ دوبرابر استفاده کردی.")
+    repeated = bool(s.get("hints") and s["last"] and s["last"]["move"] == item["id"])
+    intent = s["plan"][turn]
+    points = item["points"] * (2 if boost else 1) if not repeated and intent in item["vs"] else 0
+    s["focus"] = min(3, s["focus"]-item["cost"])
+    s["score"] += points
+    s["last"] = dict(move=item["id"], points=points, intent=intent, repeated=repeated, boosted=boost)
+    s["turn"] += 1
+    if "lives" in s:
+        if not points:
+            s["lives"] = max(0, s["lives"]-(2 if boost else 1))
+        s["boost"] = s["turn"] == 3 or (s["boost"] and not boost)
 
 
 def offer(user, creature, result, mode, *, card=None, level=None, field_value=None):
@@ -95,8 +137,10 @@ def offer(user, creature, result, mode, *, card=None, level=None, field_value=No
                 gold, dna = card["loot_gold"], card["loot_dna"]
             if field_value is None:
                 field_value = power if mode == "hunt" else user.cup
+            plan = pattern()
             state = dict(field=battlefield(mode, field_value), level=level, main=result["won"], mode=mode, power=power,
-                         gold=max(0, gold), dna=max(0, dna), plan=pattern(), turn=0,
+                         gold=max(0, gold), dna=max(0, dna), plan=plan, hints=clues(plan), turn=0,
+                         goal=goal(level), lives=3, boost=True,
                          score=0, focus=1, last=None, reward=None)
             row, _ = AbilityDuel.objects.update_or_create(user=user, defaults=dict(
                 token=uuid.uuid4(), expires=timezone.now()+timedelta(minutes=10), state=state))
@@ -147,23 +191,19 @@ def pay(user, reward):
 
 
 @transaction.atomic
-def play(user, token, turn, move):
+def play(user, token, turn, move, boost=False):
     user = User.objects.select_for_update().get(pk=user.pk)
     row = AbilityDuel.objects.select_for_update().filter(user=user, expires__gt=timezone.now()).first()
     if not row or str(row.token) != token:
         raise GameError("فرصت دوئل تموم شده.")
     s = row.state
-    if turn < s["turn"] or s["turn"] == len(s["plan"]):
+    if turn < s["turn"] or s["turn"] == len(s["plan"]) or s.get("lives",3)<=0:
         return public(row)  # safe retry after lost network response
     item = next((m for m in choices(s["level"]) if m["id"] == move), None)
     if turn != s["turn"] or not item or item["cost"] > s["focus"]:
         raise GameError("حرکت در دسترس نیست.")
-    points = item["points"] if s["plan"][turn] in item["vs"] else 0
-    s["focus"] = min(3, s["focus"]-item["cost"])
-    s["score"] += points
-    s["last"] = dict(move=move, points=points)
-    s["turn"] += 1
-    if s["turn"] == len(s["plan"]) and s["score"] >= GOAL:
+    resolve_turn(s, item, boost)
+    if s["turn"] == len(s["plan"]) and s.get("lives",3)>0 and s["score"] >= s.get("goal",5):
         s["reward"] = prize(s)
         pay(user, s["reward"])
     row.save(update_fields=["state"])

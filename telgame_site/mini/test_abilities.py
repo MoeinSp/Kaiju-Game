@@ -15,7 +15,7 @@ class DuelTests(TestCase):
         self.c = Creature.objects.create(owner=self.u, name="سیمرغ", element="fire", level=20)
 
     def start(self, won=True):
-        with patch.object(ab, "pattern", return_value=["strike","charge","shield","charge"]):
+        with patch.object(ab, "pattern", return_value=["strike","charge","shield","strike","shield","charge"]):
             return ab.offer(self.u, self.c, dict(won=won, loot=1000, dna=100),
                             "arena", card={"loot_gold": 450, "loot_dna": 22})
 
@@ -46,10 +46,10 @@ class DuelTests(TestCase):
         other = User.objects.create(pk=444)
         with self.assertRaises(GameError):
             ab.play(other,t,0,"guard")
-        for i, move in enumerate(["guard","spark","bait","spark"]):
-            r = ab.play(self.u,t,i,move)
+        for i, move in enumerate(["guard","spark","bait","guard","bait","spark"]):
+            r = ab.play(self.u,t,i,move,boost=i==1)
             self.assertEqual(ab.play(self.u,t,i,move),r)
-        self.assertEqual(r["score"],6)
+        self.assertEqual(r["score"],10)
         before = self.u.coins, self.u.cup
         self.u.refresh_from_db()
         self.assertEqual(self.u.coins,before[0]+r["reward"]["percent"]*10)
@@ -67,8 +67,8 @@ class DuelTests(TestCase):
         for roll in [0,40,45,55,70,85]:
             t=self.start(False)["token"]
             with patch.object(ab.RNG,"randrange",side_effect=lambda *args: roll if args == (100,) else args[0]):
-                for i,m in enumerate(["guard","spark","bait","spark"]):
-                    r=ab.play(self.u,t,i,m)
+                for i,m in enumerate(["guard","spark","bait","guard","bait","spark"]):
+                    r=ab.play(self.u,t,i,m,boost=i==1)
             self.assertFalse(r["main"])
             if roll==45:
                 self.assertEqual(r["reward"],dict(kind="salvage",coins=450,dna=22))
@@ -155,3 +155,49 @@ class DuelTests(TestCase):
         self.assertEqual(ab.play(self.u,state["token"],0,"guard")["field"],state["field"])
         r=ab.offer(self.u,self.c,dict(won=True,coins=50,dna=2),"hunt",field_value=7000)
         self.assertEqual(r["field"]["key"],"lava")
+
+    def test_puzzle(self):
+        from itertools import permutations
+        for _ in range(100):
+            plan=ab.pattern()
+            hints=ab.clues(plan)
+            self.assertNotEqual(plan[2],plan[3])
+            for i in [0,3]:
+                valid=[p for p in permutations(ab.INTENTS) if all(x in h for x,h in zip(p,hints[i:i+3]))]
+                self.assertEqual(valid,[tuple(plan[i:i+3])])
+
+    def test_blind_and_boost(self):
+        state=self.start()
+        self.assertFalse(state["incoming"])
+        t=state["token"]
+        state=ab.play(self.u,t,0,"guard",boost=True)
+        self.assertEqual(state["score"],2)
+        with self.assertRaises(GameError):
+            ab.play(self.u,t,1,"spark",boost=True)
+        state=ab.play(self.u,t,1,"guard")
+        self.assertTrue(state["last"]["repeated"])
+        self.assertEqual(state["lives"],2)
+        state=ab.play(self.u,t,2,"bait")
+        self.assertTrue(state["boost"])
+        state=ab.play(self.u,t,3,"bait",boost=True)
+        self.assertTrue(state["done"])
+        self.assertIsNone(state["reward"])
+
+    def test_all_waves_winnable(self):
+        from itertools import permutations, product
+        from functools import lru_cache
+        for level in range(20,141,20):
+            moves=ab.choices(level)
+            for a,b in product(permutations(ab.INTENTS),repeat=2):
+                if a[-1]==b[0]:
+                    continue
+                plan=a+b
+                @lru_cache(None)
+                def best(turn,focus,boost):
+                    if turn==6:
+                        return 0
+                    return max((m["points"]*(1+use)+best(turn+1,min(3,focus-m["cost"]),
+                               turn==2 or (boost and not use))
+                               for m in moves if plan[turn] in m["vs"] and m["cost"]<=focus
+                               for use in range(int(boost)+1)), default=-999)
+                self.assertGreaterEqual(best(0,1,True),ab.goal(level),(level,plan))
