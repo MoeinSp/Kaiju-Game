@@ -349,6 +349,18 @@ def feed(request, user, data):
 
 
 # ── renaming (bot: kaiju_rename_* → game.naming) ──────────────────────────────
+@endpoint()
+def skins(request, user):
+    from game.skins import wardrobe
+    return wardrobe(user, own_creature(user, _qint(request, "id")))
+
+
+@endpoint("POST")
+def skin(request, user, data):
+    from game.skins import change
+    return change(user, need_int(data, "id", 1), data)
+
+
 @endpoint("POST")
 def rename(request, user, data):
     from game.naming import rename_creature
@@ -833,6 +845,8 @@ routes = [
     ("part/", part),              # POST {id, part, count}
     ("feed/", feed_panel),        # GET  ?id=    capsules + exact previews
     ("feed/do/", feed),           # POST {id, kind: one|allt|all, tier}
+    ("skins/", skins),
+    ("skin/", skin),
     ("rename/", rename),          # POST {id, name}
     ("gear/", gear),              # GET  ?id=    slots, worn pieces, the best candidates of each
     ("gear/slot/", gear_slot),    # GET  ?id=&slot=&skip=&rarity=   one more page of a slot

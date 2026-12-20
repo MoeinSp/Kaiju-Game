@@ -357,6 +357,8 @@ def creature_img(creature) -> str:
     ver = f"{stage}{tier}{getattr(creature, 'star_level', 1)}{str(getattr(creature, 'rarity', ''))[:2]}"
     if getattr(creature, "shadow_level", 0):   # the black-form aura is part of the picture
         ver += f"s{creature.shadow_level}"
+    from game.skins import active
+    ver += active(creature)
     return f"/app/img/c/{creature.id}.jpg?k={_sig('c', creature.id)}&v={ver}"
 
 

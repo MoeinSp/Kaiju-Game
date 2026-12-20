@@ -870,6 +870,82 @@
   function path(act, icon, color, title, sub, lock) {
     return '<button class="cr-path' + (lock ? " dim" : "") + '" data-act="' + act + '" style="--pc:' + color + '"><span class="ico-box">' + K.ic(icon) + '</span><span class="grow"><b>' + title + "</b><small>" + sub + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
   }
+  function openSkins(c, ctx) {
+    K.api.get("creature/skins/?id=" + Number(c.id)).then(function (d) {
+      var index = Math.max(0, d.items.findIndex(function (x) { return x.key === d.current; }));
+      var box = K.sheet('<div class="grab"></div><div class="pad cr-sheet" data-closet></div>');
+      var root = box.querySelector("[data-closet]");
+      function button(act, label, style) {
+        return '<button class="btn block mt ' + (style || "ghost") + '" data-skin="' + act + '">' + label + '</button>';
+      }
+      function draw() {
+        var item = d.items[index];
+        root.innerHTML = '<div class="flex between"><b>کمد آذرگشسب · ' +
+          K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>💎 ' + K.n(d.balance) + '</span></div>' +
+          '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0">' +
+          d.items.map(function (x, i) {
+            return '<button aria-label="' + K.esc(x.name) + '" data-skin="pick" data-index="' + i +
+              '" style="position:relative;padding:0;border-radius:10px;overflow:hidden;border:2px solid ' +
+              (i === index ? '#f5cb70' : '#354461') + '"><img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
+              K.esc(x.img) + '">' + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : '') + '</button>';
+          }).join('') + '</div>' +
+          '<img alt="' + item.name + '" style="width:100%;height:32vh;object-fit:contain;margin:8px auto" src="' + K.esc(item.img) + '">' +
+          '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
+          '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
+          '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای تمام آذرگشسب‌های سطح ۸۱ به بالا" : "فعال‌سازی از سطح ۸۱") + '</p>' +
+          (!d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
+            button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · 💎 " + K.n(item.price) : "دریافت رایگان", "primary")) +
+          (d.unlocked && item.price && !item.owned && d.shards >= d.craft ? button("make", "ساخت با " + K.n(d.craft) + " تکه") : "") +
+          (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +
+          (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
+          '<div class="panel pad mt"><div class="flex between"><b>تکه‌های اسکین</b><span>' + K.n(d.shards) + ' / ' + K.n(d.craft) + '</span></div>' +
+          K.bar(Math.min(1,d.shards/d.craft), "gold", "thick") +
+          (d.unlocked && !d.complete ? (d.available ? button("chest", "🎁 صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '') +
+          (d.rewarded ? '<p>🏆 جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · 💎 " + K.n(d.reward),"primary") :
+          '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
+      }
+      function send(action, target, el) {
+        var item = d.items[index];
+        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:d.craft, action:action, target:target}, el).then(function (state) {
+          if (action === "chest" || action === "reward") {
+            d = state;
+            draw();
+            K.toast(action === "chest" ? K.n(d.daily) + " تکه گرفتی" : "جایزهٔ مجموعه رو گرفتی", "ok");
+            return;
+          }
+          K.closeSheet();
+          delete panels[c.id];
+          K.invalidate("profile/creatures/", "profile/equipment/", "creature/skins/", "creature/panel/");
+          K.toast(action === "gift" ? "هدیه ثبت شد" : "ظاهر ذخیره شد", "ok");
+          ctx.reload();
+        }).catch(noop);
+      }
+      root.onclick = function (e) {
+        var el = e.target.closest("[data-skin]");
+        if (!el) return;
+        var a = el.dataset.skin, item = d.items[index], area = root.querySelector("[data-confirm]");
+        if (a === "pick") { index = Number(el.dataset.index); draw(); return; }
+        if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(d.craft) + " تکه", "primary");
+        else if (["chest","reward","craft"].includes(a)) send(a,null,el);
+        else if (a === "prev" || a === "next") {
+          index = (index + (a === "prev" ? -1 : 1) + d.items.length) % d.items.length;
+          draw();
+        } else if (a === "reset" || a === "buy") send(a, null, el);
+        else if (a === "apply" && (item.owned || !item.price)) send(item.owned ? "equip" : "buy", null, el);
+        else if (a === "apply") area.innerHTML = button("buy", "تأیید خرید " + item.name + " · 💎 " + K.n(item.price), "primary");
+        else if (a === "gift") area.innerHTML = '<input class="input mt" inputmode="numeric" placeholder="شناسه عددی تلگرام گیرنده">' + button("review", "بررسی هدیه");
+        else if (a === "review") {
+          var id = Number(area.querySelector("input").value);
+          if (!Number.isSafeInteger(id) || id < 1) return K.toast("شناسه نامعتبره", "err");
+          area.dataset.target = id;
+          area.innerHTML = button("give", "تأیید هدیه به " + id + " · 💎 " + K.n(item.price), "primary");
+        } else if (a === "give") send("gift", Number(area.dataset.target), el);
+        if (area.childNodes.length) area.scrollIntoView({block:"nearest"});
+      };
+      draw();
+    }).catch(noop);
+  }
+
   function pathsHtml(c, d) {
     var cr = d && d.creature, h = "", caps = 0, slots = Object.keys((K.meta && K.meta.slots) || {}).length || 4;
     if (d) d.capsules.forEach(function (x) { caps += x.count; });
@@ -888,6 +964,9 @@
       path("cr-devour", "jaws", "var(--bad)", "بلعیدن", cr && cr.maxed ? "به سقف سطح رسیده" : "XP از هیولاهای اضافه", cr && cr.maxed) +
       "</div>";
     h += '<button class="btn ghost sm block" data-act="cr-rename">' + K.ic("pencil") + "تغییر نام" + (d ? (d.rename.cost ? '<span class="cost t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="cost t-good">رایگان</span>') : "") + "</button>";
+    if (d && ["آذرگشسب", "azargashasp"].includes(d.rename.species)) {
+      h += '<button class="btn primary block mt" data-act="cr-skins">کمد اسکین‌های آذرگشسب</button>';
+    }
     return h;
   }
 
@@ -906,6 +985,7 @@
       K.on(root, "cr-parts", function () { K.go("cr_parts", { id: c.id }); });
       K.on(root, "cr-gear", function () { K.go("cr_gear", { id: c.id }); });
       K.on(root, "cr-devour", function () { K.go("cr_devour", { id: c.id }); });
+      K.on(root, "cr-skins", function () { openSkins(c, ctx); });
       K.on(root, "cr-rename", function () { renameSheet(c, ctx); });
       if (!panelOf(c.id)) loadPanel(c.id).then(function (d) {
         var host = root.querySelector('[data-cr-hub="' + c.id + '"]');

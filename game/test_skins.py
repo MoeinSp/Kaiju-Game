@@ -1,0 +1,109 @@
+from django.test import TestCase
+from bio_lab.models import User, Creature, SkinUnlock
+from game.skins import active, change, wardrobe, GameError
+from game.media import get_creature_image_path
+from telgame_site.mini.core import creature_img
+
+
+class SkinTests(TestCase):
+    def setUp(self):
+        self.u = User.objects.create(id=111, diamonds=100)
+        self.v = User.objects.create(id=222)
+        self.c = Creature.objects.create(owner=self.u, name="آذرگشسب", level=81, element="fire")
+
+    def do(self, action="buy", **kw):
+        return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 80}, **kw))
+
+    def test_purchase(self):
+        url = creature_img(self.c)
+        self.assertTrue(all(i["img"] for i in wardrobe(self.u, self.c)["items"]))
+        self.do()
+        self.do()
+        self.c.refresh_from_db()
+        self.assertNotEqual(url, creature_img(self.c))
+        self.assertIn("az_shadow", get_creature_image_path(self.c))
+        self.assertEqual(self.u.diamonds, 20)
+        self.c.owner = self.v
+        self.assertEqual(active(self.c), "")
+        self.assertEqual(self.do("reset")["current"], "")
+        self.assertEqual(self.do("equip")["current"], "az_shadow")
+
+    def test_gift(self):
+        self.do("gift", target=222)
+        self.assertEqual(SkinUnlock.objects.get().user_id, 222)
+        with self.assertRaises(GameError):
+            self.do("gift", target=222)
+        self.assertEqual(self.u.diamonds, 20)
+
+    def test_rules(self):
+        for args in [dict(price=0), dict(action="equip"), dict(key="bad"),
+                     dict(key="az_cosmic", price=200), dict(action="gift", target=111)]:
+            with self.assertRaises(GameError):
+                self.do(**args)
+        with self.assertRaises(GameError):
+            change(self.v, self.c.pk, dict(action="reset"))
+        self.c.level = 80
+        self.c.save()
+        with self.assertRaises(GameError):
+            self.do()
+        self.u.refresh_from_db()
+        self.assertEqual(self.u.diamonds, 100)
+        self.assertFalse(SkinUnlock.objects.exists())
+
+    def test_daily_and_craft(self):
+        from game.skins import CRAFT, DAILY
+        from unittest.mock import patch
+        from datetime import date, timedelta
+        with self.assertRaises(GameError):
+            self.do("craft", cost=CRAFT)
+        for day in range(CRAFT // DAILY):
+            with patch("game.skins.timezone.localdate", return_value=date(2026, 1, 1)+timedelta(days=day)):
+                state = self.do("chest")
+                self.assertEqual(state["shards"], (day+1)*DAILY)
+                with self.assertRaises(GameError):
+                    self.do("chest")
+        with self.assertRaises(GameError):
+            self.do("craft", cost=0)
+        state = self.do("craft", cost=CRAFT)
+        self.assertEqual((state["balance"], state["shards"], state["current"]), (100, 0, "az_shadow"))
+        with self.assertRaises(GameError):
+            self.do("craft", cost=CRAFT)
+
+    def test_album(self):
+        from game.skins import CATALOG, REWARD
+        with self.assertRaises(GameError):
+            self.do("reward")
+        self.u.diamonds = 1000
+        self.u.save()
+        for key, (_, price) in CATALOG.items():
+            state = self.do(key=key, price=price)
+            self.c.refresh_from_db()
+            self.assertIn(key, get_creature_image_path(self.c))
+        self.assertTrue(state["complete"])
+        self.assertEqual(self.do("reward")["balance"], state["balance"] + REWARD)
+        with self.assertRaises(GameError):
+            self.do("reward")
+
+    def test_routes(self):
+        from django.urls import resolve
+        for path in ["skins", "skin"]:
+            self.assertTrue(resolve("/app/api/creature/" + path + "/").func)
+
+    def test_api(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory
+        from telgame_site.mini.api.creature import skins, skin
+        import json
+        factory = RequestFactory()
+        req = factory.get("/app/api/creature/skins/", {"id": self.c.pk})
+        self.assertEqual(skins(req).status_code, 401)
+        with patch("telgame_site.mini.core.player", return_value=self.u):
+            resp = skins(req)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(len(json.loads(resp.content)["items"]), 6)
+            req = factory.post("/app/api/creature/skin/", {
+                "action":"buy", "id":self.c.pk, "key":"az_shadow", "price":80
+            }, content_type="application/json")
+            resp = skin(req)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(json.loads(resp.content)["balance"], 20)

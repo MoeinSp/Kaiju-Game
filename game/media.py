@@ -412,6 +412,10 @@ def get_creature_image_path(creature) -> str | None:
     # 1. Species-based progression
     if slug:
         aura = f"_shadow{shadow}" if shadow else ""
+        from game.skins import active
+        skin = active(creature)
+        if skin:
+            aura += f"_{skin}_lv{level}"
         cache_file = CACHE_DIR / f"creature_{slug}_s{stage}_{rarity}_star{star_level}{aura}.jpg"
         if cache_file.exists() and cache_file.stat().st_size > 5000:
             return str(cache_file)
@@ -422,6 +426,8 @@ def get_creature_image_path(creature) -> str | None:
         if not stage_file.exists():
             stage_file = KAIJU_DIR / f"{slug}_base.jpg"
 
+        if skin:
+            stage_file = KAIJU_DIR / f"{skin}.jpg"
         if stage_file.exists():
             try:
                 base_img = Image.open(stage_file).convert("RGB")

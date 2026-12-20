@@ -501,7 +501,28 @@ class AllianceWarMember(models.Model):
         ]
 
 
+class SkinAlbum(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
+    shards = models.PositiveIntegerField(default=0)
+    chest_day = models.DateField(null=True)
+    rewarded = models.BooleanField(default=False)
+
+
+class SkinUnlock(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=32)
+    paid = models.PositiveIntegerField()
+    spent_shards = models.PositiveIntegerField(default=0)
+    buyer_id = models.BigIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "key")
+
+
 class Creature(models.Model):
+    skin_key = models.CharField(max_length=32, blank=True, default="")
+    skin_owner_id = models.BigIntegerField(null=True, blank=True)
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="creatures")
     name = models.CharField(max_length=64)  # the species/breed (نژاد) — never player-set
     # optional player-chosen display nickname (نام). Blank = show the breed. Validated in
