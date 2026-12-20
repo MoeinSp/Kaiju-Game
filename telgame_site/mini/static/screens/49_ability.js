@@ -2,7 +2,7 @@
   "use strict";
   const intents = {strike:"ضربه", shield:"سپر", charge:"شارژ"};
   const symbols = {guard:"◈",bait:"⤴",spark:"ϟ",mirror:"◉",break:"⚔",drain:"✧",storm:"✹",nova:"✺",rift:"⌛"};
-  const n = K.n;
+  const n = x=>Number(x||0).toLocaleString("en-US");
   function prize(r) {
     if (!r) return "پاداش اضافه نگرفتی. نتیجهٔ اصلی حفظ شد.";
     if (r.kind === "retry") return r.energy ? "یک انرژی گرفتی؛ دوباره تلاش کن!" : "انرژی‌ات از قبل پره.";
@@ -38,19 +38,21 @@
       const {id,hit,points}=fx, color=hit?(fx.aura||tones[id]):"#ff5137";
       c.save();
       if(!hit){c.translate(450,0);c.scale(-1,1)}
-      const t=Math.min(1,p/.52), x=342-240*t,y=145-44*Math.sin(t*Math.PI);
+      const t=Math.min(1,p/.46), x=342-240*t,y=145-44*Math.sin(t*Math.PI);
       c.globalAlpha=Math.min(1,(1-p)*3);
-      c.shadowColor=color;c.shadowBlur=12;
-      if(fx.boosted){
-        c.save();c.translate(225,140);c.rotate(p*.54);
-        for(let i=0;i<38;i++){
-          c.rotate(tau/38);
-          const edge=65+(i%6)*14+100*(1-p);
-          line([[edge,0],[290,0]],i%2?color:"#ffe89d",1+i%3);
+      c.shadowColor=color;c.shadowBlur=6;
+
+      if(p<.46){
+        c.globalAlpha=.64;
+        flare(x,y,fx.boosted?45:24,color);
+        for(let i=1;i<=13;i++){
+          const a=Math.max(0,t-i*.022);
+          c.globalAlpha=(14-i)*.024;
+          flare(342-240*a,145-44*Math.sin(a*Math.PI),17-i*.7,color)
         }
-        c.restore();
+        c.globalAlpha=.88;
       }
-      if(p<.65){
+      if(p<.49){
         if(id==="spark"||id==="storm"){
           for(let k=0;k<(id==="storm"?5:2);k++){
             const start=id==="storm"?[100+k*45,0]:[337,144];
@@ -79,19 +81,27 @@
           for(let i=5;i>=0;i--)flare(x+i*15,y+i*2,47-i*7,color);
         }
       }
-      if(p>.42){
-        const q=(p-.42)/.58;
+      if(p>.46){
+        const q=(p-.46)/.54;
         c.globalAlpha=1-q;
-        if(fx.boosted){
-          for(let i=0;i<4;i++)circle(102,145,25+q*(115+48*i),"#ffe382",1-i*.11);
-        }
-        flare(102,145,32+q*80,color);
-        circle(102,145,18+q*106,color);circle(102,145,10+q*82,"white",.75);
+
         c.shadowBlur=0;
-        for(let i=0;i<42;i++){
-          const a=i*2.39996,r=(i%7*13+62)*q,dx=Math.cos(a),dy=Math.sin(a);
-          const sx=102+dx*r,sy=145+dy*r+60*q*q;
-          line([[sx,sy],[sx-dx*13,sy-dy*13]],i%2?color:"white",2);
+        const power=fx.boosted?1.36:1;
+        c.globalAlpha=Math.pow(1-q,4)*.88;
+        flare(102,145,115*power,color);
+        c.globalAlpha=(1-q)*.34;
+        circle(102,145,(12+92*Math.sqrt(q))*power,color,.77);
+        for(let i=0;i<38;i++){
+          const angle=i*2.39996,speed=power*(62+((i*73)%126)),u=1-Math.exp(-q*2.4);
+          const vx=Math.cos(angle)*speed,vy=Math.sin(angle)*speed*.76-30;
+          const sx=102+vx*u,sy=145+vy*u+88*q*q;
+          c.globalAlpha=Math.max(0,1-q*(1+i%4*.19));
+          line([[sx,sy],[sx-vx*.065*(1-u),sy-(vy*(1-u)+73*q)*.065]],i%3?color:'#fff4c4',.8+i%3*.45);
+          if(i%3===0)flare(sx,sy,5,color)
+        }
+        for(let i=0;i<7;i++){
+          c.globalAlpha=.12*Math.sin(q*Math.PI);
+          flare(102+Math.sin(i*7)*q*78,145-q*(50+i*9),26+q*39,'#9b887b')
         }
       }
       c.restore();
@@ -124,35 +134,40 @@
     return {
       stop(){cancelAnimationFrame(frame)},
       async banner(text){
-        if(K.sfx && text.startsWith("موج")) K.sfx("wave");
+        if(K.combatCue && text.startsWith("موج")) K.combatCue("wave");
         if(reduced)return;
         const b=document.createElement("div");
         b.className="ab-flash";b.textContent=text;scene.appendChild(b);
         await new Promise(r=>setTimeout(r,760));b.remove();
       },
       async cast(id,points,boosted,art){
-        if(reduced){ if(K.sfx)K.sfx(points?id:"miss"); return; }
+        if(reduced){ if(K.combatCue)K.combatCue(points?id:"miss"); return; }
         if(boosted){
           const b=document.createElement("div");
           b.className="ab-flash";b.textContent="ضربهٔ دوبرابر";scene.appendChild(b);
-          if(K.sfx)K.sfx("boost");
+          if(K.combatCue)K.combatCue("boost");
           await new Promise(r=>setTimeout(r,570));b.remove();
         }
-        if(K.sfx)K.sfx(id);
+
         const special=art && (art.ultimate||art.rank===5);
         if(special){
           await this.banner(art.name);
           scene.classList.add("awake");
         }
-        fx={id,hit:!!points,points,boosted:boosted||special,aura:special?scene.style.getPropertyValue("--aura"):null,at:performance.now()};
+        K.combatCue(id);fx={id,hit:!!points,points,boosted:boosted||special,aura:special?scene.style.getPropertyValue("--aura"):null,at:performance.now()};
         const target=scene.querySelector(points?".ab-foe":".ab-me");
         if(scene.animate) {
-          scene.animate([{transform:"translateX(0)"},{transform:"translateX(-4px)"},{transform:"translateX(4px)"},{transform:"none"}],{delay:380,duration:190});
-          target.animate([{opacity:1},{opacity:.25},{opacity:1}],{delay:370,duration:260});
+
+          const dir=points?-1:1,attacker=scene.querySelector(points?".ab-me":".ab-foe");
+          const kick=(el,frames,duration,delay=0)=>el.animate(frames.map(([x,y,a])=>({transform:'translate('+dir*x+'px,'+y+'px) scale('+a+')'})),{duration,delay,easing:'ease-in-out'});
+          kick(attacker,[[0,0,1],[-5,2,.97],[17,-3,1.05],[5,0,1.01],[0,0,1]],640);
+          kick(target,[[0,0,1],[special?17:10,-3,.96],[-2,1,1.01],[0,0,1]],345,385);
+          kick(scene,[[0,0,1],[2,1,1.012],[-1,-1,1.006],[0,0,1]],185,385);
+          target.animate([{filter:'brightness(1)'},{filter:'brightness(1.48)'},{filter:'brightness(1)'}],{delay:378,duration:190});
         }
         await new Promise(r=>setTimeout(r,385));
         if(K.haptic)K.haptic(points?"ok":"");
-        if(K.sfx && (!points || !["nova","guard","break"].includes(id)))K.sfx(points?"hit":"miss");
+        if(K.combatCue)K.combatCue(points?"hit":"miss");
         await new Promise(r=>setTimeout(r,460));
         scene.classList.remove("awake");
       }
@@ -165,7 +180,6 @@
   K.abilityDuel = function(state, fight) {
     if (!state) return K.duel(fight);
     return new Promise(function(resolve) {
-      if(K.preloadSounds)K.preloadSounds(state.moves.map(m=>m.id).concat(["hit","miss","boost","wave"]));
       const dialog=document.createElement("dialog");
       dialog.className="ab-stage";
       dialog.dir="rtl";
@@ -173,6 +187,13 @@
       dialog.innerHTML='<header><b>دوئل ابیلیتی</b><span>نبرد اصلی · '+(state.main?"برد":"باخت")+'</span></header>'+
         '<div class="ab-scene">'+portrait(fight.me,"me")+portrait(fight.foe,"foe")+'<canvas aria-hidden="true"></canvas><i>VS</i></div>'+
         '<section aria-live="polite"></section><div class="ab-actions"></div><footer><button data-exit>رد کردن دوئل</button><span>فقط برای پاداش اضافه</span></footer>';
+      const volume=document.createElement("label");
+      volume.className="ab-volume";
+      volume.innerHTML='صدای نبرد <input type="range" min="0" max="70" value="'+K.combatVolume()+'"><span>'+K.combatVolume()+'%</span>';
+      const slider=volume.querySelector("input");
+      slider.oninput=()=>{K.setCombatVolume(slider.value);volume.lastChild.textContent=slider.value+"%"};
+      slider.onchange=()=>K.combatCue("tap");
+      dialog.querySelector("header").after(volume);
       document.body.appendChild(dialog);
       const area=dialog.querySelector("section"), buttons=dialog.querySelector(".ab-actions"), scene=dialog.querySelector(".ab-scene");
       const field=state.field||{name:"دروازهٔ خسوف",key:"master",value:0,unit:"کاپ"};
@@ -196,7 +217,7 @@
         if(s.done) {
           area.innerHTML+='<h2>'+(s.reward?"دوئل رو بردی!":"دوئل رو باختی")+'</h2><p>'+prize(s.reward)+(s.reward&&s.reward.stones?' · '+n(s.reward.stones)+' سنگ مهارت':'')+'</p>';
           buttons.innerHTML="";
-          if(K.sfx) K.sfx(s.reward?"win":"lose");
+          if(K.combatCue) K.combatCue(s.reward?"win":"lose");
           scene.classList.add(s.reward?"ab-victory":"ab-defeat");
           dialog.querySelector("footer").innerHTML='<button data-exit>نمایش نتیجهٔ اصلی</button>';
           return;
@@ -205,10 +226,10 @@
         const hints=s.clues||[];
         const sequence=hints.map((choices,i)=>'<div class="'+(i===current?"now":i<current?"past":"")+'"><small>'+
           (i<current?"✓":i===current?"اکنون":"بعدی")+" · "+n(s.turn-current+i+1)+'</small><b>'+choices.map(x=>intents[x]).join(" یا ")+'</b></div>').join("");
-        area.innerHTML+='<div class="ab-line"><strong>موج '+n(1+Math.floor(s.turn/3))+' از ۲</strong><span>حریف · یک ضربه، یک سپر، یک شارژ</span></div>'+
+        area.innerHTML+='<div class="ab-line"><strong>موج '+n(1+Math.floor(s.turn/3))+' از 2</strong><span>حریف · یک ضربه، یک سپر، یک شارژ</span></div>'+
           '<div class="ab-clues">'+sequence+'</div>'+
           '<div class="ab-line"><b>تمرکز '+n(s.focus)+' از '+n(s.cap||3)+'</b><button data-boost aria-pressed="'+armed+'" '+(!s.boost?"disabled":"")+'>'+
-          (!s.boost?"×۲ خرج شد":armed?"×۲ فعال · لغو":"ضربهٔ ×۲")+'</button><button data-guide>راهنما</button></div>'+
+          (!s.boost?"×2 خرج شد":armed?"×2 فعال · لغو":"ضربهٔ ×2")+'</button><button data-guide>راهنما</button></div>'+
           '<div class="ab-tip">'+(armed?"ریسک دوبرابر · خطا دو جان کم می‌کند":s.last?"حرکت قبلی حریف: "+intents[s.last.intent]+" · "+(s.last.repeated?"حرکتت رو خوند":s.last.points?"ضدحرکت موفق":"یک ضدحرکت دیگه لازم بود"):"اول سرنخ قطعی رو پیدا کن، بعد گزینه‌های تکراری رو حذف کن.")+'</div>';
         if(s.note)area.querySelector(".ab-tip").textContent=s.note;
         buttons.innerHTML=s.moves.map(function(m,i) {
@@ -229,12 +250,12 @@
         const btn=e.target.closest("button");
         if(!btn||busy)return;
         if(btn.hasAttribute("data-exit")){dialog.close();return;}
-        if(btn.hasAttribute("data-boost")){armed=!armed;if(K.sfx)K.sfx(armed?"card":"tap");draw();return;}
+        if(btn.hasAttribute("data-boost")){armed=!armed;if(K.combatCue)K.combatCue(armed?"card":"tap");draw();return;}
         if(btn.hasAttribute("data-guide")){
           const note=dialog.querySelector(".ab-tip");
           note.classList.toggle("expanded");
           if(!note.classList.contains("expanded")){draw();return;}
-          note.textContent="هر موج شامل یک ضربه، یک سپر و یک شارژ است. اگر خانهٔ سوم سپر قطعی و خانهٔ اول سپر یا ضربه است، خانهٔ اول حتماً ضربه است. ضدحرکت درست امتیاز می‌دهد. حرکت تکراری یا اشتباه یک جان می‌گیرد. ×۲ فقط یک بار در هر موج قابل استفاده است و خطایش دو جان می‌گیرد. هزینهٔ تمرکز حتی با خطا اعمال می‌شود. در پایان موج دوم با حداقل یک جان به هدف برس.";
+          note.textContent="هر موج شامل یک ضربه، یک سپر و یک شارژ است. اگر خانهٔ سوم سپر قطعی و خانهٔ اول سپر یا ضربه است، خانهٔ اول حتماً ضربه است. ضدحرکت درست امتیاز می‌دهد. حرکت تکراری یا اشتباه یک جان می‌گیرد. ×2 فقط یک بار در هر موج قابل استفاده است و خطایش دو جان می‌گیرد. هزینهٔ تمرکز حتی با خطا اعمال می‌شود. در پایان موج دوم با حداقل یک جان به هدف برس.";
           note.textContent+=" "+state.moves.filter(m=>m.desc).map(m=>m.name+" · "+m.desc).join(" | ");
           return;
         }
@@ -248,7 +269,7 @@
           combo=state.last.points?combo+1:0;
           armed=false;
           await fx.cast(state.last.move,state.last.points,state.last.boosted,state.moves.find(m=>m.id===state.last.move));
-          if(state.turn===3&&!state.done) await fx.banner("موج دوم · ×۲ تازه شد");
+          if(state.turn===3&&!state.done) await fx.banner("موج دوم · ×2 تازه شد");
           if(state.done) await fx.banner(state.reward?"پیروزی":"شکست");
           draw();
         } catch(err) {

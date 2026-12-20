@@ -21,7 +21,8 @@ class SkinTests(TestCase):
         self.do()
         self.c.refresh_from_db()
         self.assertNotEqual(url, creature_img(self.c))
-        self.assertIn("az_shadow", get_creature_image_path(self.c))
+        self.assertNotIn("az_shadow", get_creature_image_path(self.c))
+        self.assertIn("az_shadow", get_creature_image_path(self.c, mini_skin=True))
         self.assertEqual(self.u.diamonds, 20)
         self.c.owner = self.v
         self.assertEqual(active(self.c), "")
@@ -78,7 +79,7 @@ class SkinTests(TestCase):
         for key, (_, price) in CATALOGS["azargashasp"].items():
             state = self.do(key=key, price=price)
             self.c.refresh_from_db()
-            self.assertIn(key, get_creature_image_path(self.c))
+            self.assertIn(key, get_creature_image_path(self.c, mini_skin=True))
         self.assertTrue(state["complete"])
         self.assertEqual(self.do("reward")["balance"], state["balance"] + REWARD)
         with self.assertRaises(GameError):
@@ -131,7 +132,7 @@ class SkinTests(TestCase):
                     im.verify()
                 self.c.skin_key, self.c.skin_owner_id = k, self.u.pk
                 self.assertEqual(active(self.c), k)
-                self.assertIn(k, get_creature_image_path(self.c))
+                self.assertIn(k, get_creature_image_path(self.c, mini_skin=True))
         self.assertEqual(len(keys), len(SPECIES)*6 + 10)
         self.assertEqual(len(CATALOGS), len(SPECIES))
 

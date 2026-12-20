@@ -16,7 +16,7 @@
       const cards=rows.map((x,i)=>{
         const locked=study?d.lab<x.need:x.level>d.level;
         const key=x.key||x.id,chosen=draft.includes(x.id);
-        const info=study?"آزمایشگاه "+n(x.need):"سطح "+n(x.level)+" · رتبه "+n(x.rank)+" از ۵";
+        const info=study?"آزمایشگاه "+n(x.need):"سطح "+n(x.level)+" · رتبه "+n(x.rank)+" از 5";
         const detail=study?"":'<small>'+x.vs.map(v=>targets[v]).join(" / ")+" · "+n(x.points)+" امتیاز · "+(x.cost>0?"مصرف ":"بازیابی ")+n(Math.abs(x.cost))+" تمرکز</small>";
         const buy=locked?"قفل":x.owned?"پژوهش شد":x.blocked?"نیاز به بیداری باستانی":!x.price?"رتبه کامل":
           '<button data-buy="'+i+'">'+(confirm===key?"تأیید پرداخت":study?"پژوهش":"ارتقا")+" · "+price(x.price)+'</button>';
@@ -30,8 +30,8 @@
         '<div class="ms-row"><button data-tab="0" aria-pressed="'+(!study)+'">مهارت‌ها</button><button data-tab="1" aria-pressed="'+study+'">علوم رزمی</button></div>'+
         (study?"":'<button class="ms-save" data-save>ذخیرهٔ ترکیب · '+n(draft.length)+' از '+n(d.deck.length)+'</button>')+'</header>'+
         '<p>'+(study?"پژوهش آنی برای همهٔ کایجوها · آزمایشگاه سطح "+n(d.lab):
-        "حداکثر ۴ مهارت و یک نهایی. یک ضدشارژ نگه دار. نهایی یک بار در هر دوئل قابل استفاده است.")+'</p>'+
-        '<details><summary>راهنمای ارتقا و سنگ مهارت</summary>برد دوئل و نبرد دانجن هر کدام یک سنگ، صندوق مأموریت و جایزهٔ روزانهٔ رویداد هر کدام دو سنگ دارند. رتبهٔ ۲ یک امتیاز، رتبهٔ ۳ بازیابی یک تمرکز در موفقیت، رتبهٔ ۴ کاهش یک واحد هزینه و رتبهٔ ۵ یک امتیاز دیگر و جلوهٔ ویژه می‌دهد. ارتقا فقط برای همین کایجو است.</details>'+cards;
+        "حداکثر 4 مهارت و یک نهایی. یک ضدشارژ نگه دار. نهایی یک بار در هر دوئل قابل استفاده است.")+'</p>'+
+        '<details><summary>راهنمای ارتقا و سنگ مهارت</summary>برد دوئل و نبرد دانجن هر کدام یک سنگ، صندوق مأموریت و جایزهٔ روزانهٔ رویداد هر کدام دو سنگ دارند. رتبهٔ 2 یک امتیاز، رتبهٔ 3 بازیابی یک تمرکز در موفقیت، رتبهٔ 4 کاهش یک واحد هزینه و رتبهٔ 5 یک امتیاز دیگر و جلوهٔ ویژه می‌دهد. ارتقا فقط برای همین کایجو است.</details>'+cards;
     }
     root.onclick=async function(e){
       const b=e.target.closest("button");if(!b||busy)return;
@@ -59,7 +59,7 @@
       try{
         d=await K.api.post("ability/change/",body,b);
         if(body.action==="deck")draft=d.deck.slice();
-        K.sfx(body.action==="deck"?"equip":"research");
+        K.combatCue(body.action==="deck"?"equip":"research");
         K.toast(body.action==="deck"?"ترکیب ذخیره شد":"ارتقا انجام شد","ok");
       }catch(err){}finally{busy=false;confirm="";draw();}
     };

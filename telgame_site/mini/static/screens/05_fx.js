@@ -372,6 +372,56 @@
     }
     if (actx.state==="suspended") actx.resume().catch(function(){});
   }
+  let combatGain,combatVolume=22;
+  try {
+    const saved=localStorage.getItem('kaijuCombatVolume');
+    if(saved!==null && Number.isFinite(+saved))combatVolume=Math.max(0,Math.min(70,+saved));
+  }catch(e){}
+  K.combatVolume=()=>combatVolume;
+  K.setCombatVolume=function(value){
+    combatVolume=Math.min(70,Math.max(0,Number(value)||0));
+    if(combatGain)combatGain.gain.setTargetAtTime(combatVolume/100,actx.currentTime,.025);
+    try{localStorage.setItem('kaijuCombatVolume',String(combatVolume))}catch(e){}
+  };
+  K.combatCue=function(key){
+    if(!K.soundOn()||!actx)return;
+    if(!combatGain){
+      combatGain=actx.createGain();
+      combatGain.gain.value=combatVolume/100;
+      combatGain.connect(bus);
+    }
+    playCue(key);
+  };
+function playCue(key){
+ if(!K.soundOn()||document.hidden||!actx)return;
+ const ctx=actx,master=combatGain;
+ if(!master)return;
+ const now=ctx.currentTime;
+ function layer(f,end,len,amp,delay=0,kind='sine',attack=.02){
+ const at=now+delay,g=ctx.createGain();let v,p;
+ if(kind==='air'){
+ v=ctx.createBufferSource();let b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*len),ctx.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ v.buffer=b;let filter=ctx.createBiquadFilter();filter.type='bandpass';filter.Q.value=.85;v.connect(filter);filter.connect(g);p=filter.frequency;
+ }else{v=ctx.createOscillator();v.type=kind;p=v.frequency;v.connect(g)}
+ p.setValueAtTime(f,at);p.exponentialRampToValueAtTime(end,at+len*.85);
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(amp,at+attack);g.gain.exponentialRampToValueAtTime(.0001,at+len);
+ g.connect(master);v.start(at);v.stop(at+len)
+ }
+ const songs={win:[294,370,440,587],lose:[330,294,220],wave:[220,330,440],boost:[196,294,392],research:[330,494],equip:[247,370]};
+ if(songs[key])return songs[key].forEach((f,i)=>{layer(f,f,.78,.19,i*.113);layer(f*2,f*2,.4,.032,i*.113+.018)});
+ if(key==='hit'||key==='miss'){
+ const hit=key==='hit';layer(hit?156:109,59,.36,hit?.39:.18,0,'sine',.009);
+ layer(hit?980:530,160,.31,.26,0,'air',.013);return
+ }
+ const f=({guard:196,bait:247,mirror:440,spark:370,break:147,drain:220,storm:110,nova:165,rift:294})[key];
+ if(!f)return layer(392,330,.14,.12,0,'sine',.009);
+ const big=['nova','rift','storm'].includes(key);
+ layer(f*2, big?1650:1000,.56,.32,0,'air',.23);
+ layer(f*.75,f,.54,.16,0,'sine',.095);
+ layer(f*1.5,f*1.5,.51,.092,.135);
+ if(big){layer(84,56,.85,.23,.17);layer(f*2,f*2,.88,.08,.28)}
+}
   K.preloadSounds = function(names) { if(actx && K.soundOn()) names.filter(n=>SFX[n]).forEach(loadSound); };
   K.sfx = function(name, delay, rate) {
     if (!K.soundOn() || !actx || !SFX[name] || document.hidden) return;
@@ -416,9 +466,9 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target;
     if (!t || !t.closest) return;
-    if (t.closest("[data-move], [data-boost], .cv-bigegg")) return;
+    if (t.closest(".ab-stage, .ab-school, .cv-bigegg")) return;
     if (t.closest("nav.tabs button")) return K.sfx("tab");
-    if (t.closest('[data-act="attack"]')) return K.sfx("hit");
+    if (t.closest('[data-act="attack"]')) return K.combatCue("hit");
     if (t.closest("button, [data-hub], .tile, a")) K.sfx("tap");
   }, true);
   var baseHaptic = K.haptic;

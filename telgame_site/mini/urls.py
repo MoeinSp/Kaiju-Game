@@ -371,7 +371,7 @@ def object_image(request, kind: str, obj_id: int):
     obj = (Creature if kind == "c" else Equipment).objects.filter(id=obj_id).first()
     if obj is None:
         raise Http404
-    source = get_creature_image_path(obj) if kind == "c" else get_equipment_image_path(obj)
+    source = get_creature_image_path(obj, mini_skin=True) if kind == "c" else get_equipment_image_path(obj)
     # The art changes when the creature grows / the item is upgraded. URLs made by core.py
     # carry `v` (stage, star, rarity / level) and change with it → the browser may keep them
     # for a month; an old URL without `v` keeps the short cache.
