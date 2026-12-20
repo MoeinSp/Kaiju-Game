@@ -161,6 +161,7 @@
           '<div class="hu-adv">' + adv.html + "</div></div>" +
           '<div class="panel hu-prize"><span class="muted">' + K.ic("gift") + " جایزه‌ی برد</span><span class=\"hu-prize-v\">" + (K.amounts(t.reward) || "—") + "</span></div>" +
           K.serumRow(t.serum) +
+          (me.level>=20?'<button class="btn block mt" data-act="combat-book">چیدمان مهارت‌ها</button>':"") +
           '<button class="btn danger lg block" data-act="attack">' + K.ic("swords") + "حمله" + costChip("bolt", S.energy_cost, "", true) + "</button>" +
           '<div class="btns mt"><button class="btn" data-act="scout">' + K.ic("refresh") + "حریف بعدی" + costChip("coin", S.scout_cost, "t-coin") + "</button>" +
           '<button class="btn" data-act="swap">' + K.ic("swap") + "تعویض هیولا</button></div>" +
@@ -233,6 +234,7 @@
           K.haptic(d.target && d.target.kind === "encounter" ? "ok" : "hit");
         }).catch(function () {});
       });
+      K.on(root,"combat-book",()=>K.openAcademy(S.me.id));
       K.on(root, "attack", function (el) {
         if (lock || !token) return;
         var card = S.target || {};      // the wild being attacked: the result shows this very card

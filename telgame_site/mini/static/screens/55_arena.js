@@ -281,6 +281,7 @@
              : '<div class="callout warn mt">' + K.ic("warn") + "<div><b>این حریف از هیولات قوی‌تره.</b> «تعویض هیولا» یا «حریف بعدی» رو بزن.</div></div>") +
       '<div class="panel pad mt"><div class="flex between"><span class="muted">' + K.ic("gift") + " جایزه‌ی برد</span><span>" + (K.amounts(c.loot) || K.n(0)) + "</span></div>" + swing(c.cup_win, c.cup_loss) + "</div>" +
       weakNote(c) + shieldNote(c) + K.serumRow(c.serum) +
+      (c.my && c.my.level>=20?'<button class="btn block mt" data-act="combat-book">چیدمان مهارت‌ها</button>':"") +
       '<div class="mt">' + attackBtn("attack", "حمله", c) + "</div>" +
       '<div class="btns mt"><button class="btn" data-act="next">' + K.ic("refresh") + 'حریف بعدی</button><button class="btn" data-act="swap">' + K.ic("swap") + "تعویض هیولا</button></div>" +
       '<button class="btn ghost block mt" data-act="details">' + K.ic("search") + "جزئیات حریف</button>";
@@ -308,6 +309,7 @@
         window.scrollTo(0, 0);
         afterFight(r, card);
       }
+      K.on(root,"combat-book",()=>{if(held)K.openAcademy(held.my.id)});
       K.on(root, "attack", function (el) {
         if (!held || busy) return;
         hold(fight("arena/attack/", { token: held.token, seen: seen }, el)).then(function (r) {

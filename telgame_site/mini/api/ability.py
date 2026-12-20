@@ -8,4 +8,18 @@ def move(request, user, data):
                 need_str(data, "move", max_len=16), boost=data.get("boost") is True)
 
 
-routes = [("move/", move)]
+@endpoint()
+def academy(request,user):
+    from telgame_site.mini.core import own_creature, active_creature
+    from telgame_site.mini.mastery import panel
+    c = own_creature(user,need_int(request.GET,"id",1)) if request.GET.get("id") else active_creature(user)
+    return panel(user,c)
+
+
+@endpoint("POST")
+def change(request,user,data):
+    from telgame_site.mini.mastery import update
+    return update(user,need_int(data,"id",1),data)
+
+
+routes = [("move/", move),("academy/",academy),("change/",change)]

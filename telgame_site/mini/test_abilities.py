@@ -49,7 +49,7 @@ class DuelTests(TestCase):
         for i, move in enumerate(["guard","spark","bait","guard","bait","spark"]):
             r = ab.play(self.u,t,i,move,boost=i==1)
             self.assertEqual(ab.play(self.u,t,i,move),r)
-        self.assertEqual(r["score"],10)
+        self.assertEqual(r["score"],12)
         before = self.u.coins, self.u.cup
         self.u.refresh_from_db()
         self.assertEqual(self.u.coins,before[0]+r["reward"]["percent"]*10)
@@ -71,7 +71,7 @@ class DuelTests(TestCase):
                     r=ab.play(self.u,t,i,m,boost=i==1)
             self.assertFalse(r["main"])
             if roll==45:
-                self.assertEqual(r["reward"],dict(kind="salvage",coins=450,dna=22))
+                self.assertEqual(r["reward"],dict(kind="salvage",coins=450,dna=22,stones=1))
         self.u.refresh_from_db()
         self.assertEqual(self.u.energy,13)
         self.assertGreater(ForgeMaterials.objects.get(user=self.u).metal_dust,0)

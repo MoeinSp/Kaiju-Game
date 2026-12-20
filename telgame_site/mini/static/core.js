@@ -313,7 +313,7 @@ window.K = (function () {
           : r.status >= 500 ? "سرور الان جواب نمی‌ده. کمی بعد دوباره امتحان کن." : "این کار الان ممکن نیست.");
         e.status = r.status; e.code = j.code; e.data = j; throw e;
       }
-      if (method === "POST") { postSeq++; meStale = true; if(K.actionSound) K.actionSound(path,body||{}); }   // an action may have changed the profile
+      if (method === "POST") { postSeq++; meStale = true; if(K.actionSound) K.actionSound(path,body||{}); if(j.skill_stones) K.toast("💠 "+K.n(j.skill_stones)+" سنگ مهارت","ok"); }   // an action may have changed the profile
       return j;
     }, function (err) {
       err.message = !err.timeout ? "اتصال برقرار نشد. اینترنتت رو چک کن."

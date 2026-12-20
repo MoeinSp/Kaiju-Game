@@ -592,6 +592,7 @@
             return;
           }
           html += '<div class="callout mt">' + K.ic("info") + "<span>هر پژوهش به <b>همه‌ی هیولاهات</b> تقویت همیشگی می‌ده. سطح هر پژوهش از سطح ساختمون (" + K.n(d.lab_level) + ") جلو نمی‌زنه و هم‌زمان فقط یکی انجام می‌شه.</span></div>";
+          html += '<button class="btn primary block mt" data-act="academy">علوم رزمی · پژوهش دوئل</button>';
           var run = d.running && byKey[d.running];
           if (run) {
             html += '<div class="panel pad gold bs-run mt" data-act="track" data-key="' + run.key + '" role="button"><div class="flex"><span class="ico-box lg" style="color:' + trackColor(run) + '">' + K.ic(trackIcon(run)) + '</span><div class="grow"><div class="b cut">' + K.esc(run.label) + ' <span class="muted sm">تا سطح ' + K.n(run.upgrade.target) + "</span></div>" +
@@ -610,6 +611,7 @@
         }
         draw();
         acts(root, {
+          academy: function () { K.openAcademy(null,true); },
           track: function (el) { var t = byKey[el.dataset.key]; if (t) trackSheet(t); },
           finish: function (el) { finishResearch(el.dataset.key, el); },
           lab: function () { K.go("bs_building", { id: d.lab_id }); }

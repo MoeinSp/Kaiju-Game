@@ -247,6 +247,7 @@ def week_panel(request, user):
 
 
 @endpoint("POST")
+@transaction.atomic
 def week_claim(request, user, data):
     from game import events
 
@@ -255,7 +256,8 @@ def week_claim(request, user, data):
     if reward is None:
         raise GameError("جایزه‌ی امروزو قبلاً گرفتی.")
     # claim_daily locked and updated `user` in place, so the panel is rebuilt from it
-    return {"reward": _reward(reward), "state": _week_state(user)}
+    from telgame_site.mini.mastery import grant
+    return {"skill_stones": grant(user,2), "reward": _reward(reward), "state": _week_state(user)}
 
 
 # ── season pass ───────────────────────────────────────────────────────────────

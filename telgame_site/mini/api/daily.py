@@ -7,6 +7,8 @@ import datetime
 
 from django.utils import timezone
 
+from django.db import transaction
+
 from bio_lab.models import Creature, User
 from game import constants
 from telgame_site.mini.core import GameError, clean, creature_list, endpoint, equipment_img, need_int
@@ -288,13 +290,16 @@ def missions(request, user):
 
 
 @endpoint("POST")
+@transaction.atomic
 def mission_box(request, user, data):
     from game.daily import claim_box
 
     index = need_int(data, "index", minimum=1)
     contents = claim_box(user, index)
     out = loot_dict(user, contents)
+    from telgame_site.mini.mastery import grant
     out["index"] = index
+    out["skill_stones"] = grant(user,2)
     return out
 
 

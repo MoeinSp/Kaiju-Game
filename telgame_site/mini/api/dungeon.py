@@ -12,6 +12,8 @@ from __future__ import annotations
 import html
 import re
 
+from django.db import transaction
+
 from bio_lab.models import Creature, User
 from game import constants, dungeon as D, relics
 from telgame_site.mini.core import clean, creature_img, endpoint, need_int, need_str, species_img
@@ -163,12 +165,15 @@ def door(request, user, data):
 
 
 @endpoint("POST")
+@transaction.atomic
 def fight(request, user, data):
     res = D.fight(user, need_int(data, "creature_id", 1))
     out = _state(User.objects.get(id=user.id))
     out["fight"] = {"won": res["won"], "mine": res["mine"], "theirs": res["theirs"], "member": _txt(res["member"]),
                     "hp_lost": res.get("hp_lost", 0), "got": res.get("got"), "warded": bool(res.get("warded"))}
+    from telgame_site.mini.mastery import grant
     out["finish"] = _finish(res.get("finish"))
+    out["skill_stones"] = grant(user,1) if res["won"] else 0
     return out
 
 

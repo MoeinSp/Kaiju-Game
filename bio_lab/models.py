@@ -2431,3 +2431,19 @@ class AbilityDuel(models.Model):
     token = models.UUIDField(unique=True)
     expires = models.DateTimeField()
     state = models.JSONField()
+
+
+class CombatAcademy(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
+    stones = models.PositiveIntegerField(default=0)
+    studies = models.JSONField(default=list)
+
+
+class SkillBook(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    creature = models.ForeignKey(Creature, on_delete=models.CASCADE)
+    ranks = models.JSONField(default=dict)
+    deck = models.JSONField(default=list)
+
+    class Meta:
+        unique_together = ("user", "creature")

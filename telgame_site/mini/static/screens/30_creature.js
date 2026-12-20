@@ -966,6 +966,7 @@
       path("cr-devour", "jaws", "var(--bad)", "بلعیدن", cr && cr.maxed ? "به سقف سطح رسیده" : "XP از هیولاهای اضافه", cr && cr.maxed) +
       "</div>";
     h += '<button class="btn ghost sm block" data-act="cr-rename">' + K.ic("pencil") + "تغییر نام" + (d ? (d.rename.cost ? '<span class="cost t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="cost t-good">رایگان</span>') : "") + "</button>";
+    h += '<button class="btn block mt" data-act="combat-book">مهارت‌ها و ترکیب نبرد</button>';
     if (d && d.has_skins) {
       h += '<button class="btn primary block mt" data-act="cr-skins">کمد اسکین‌ها</button>';
     }
@@ -987,6 +988,7 @@
       K.on(root, "cr-parts", function () { K.go("cr_parts", { id: c.id }); });
       K.on(root, "cr-gear", function () { K.go("cr_gear", { id: c.id }); });
       K.on(root, "cr-devour", function () { K.go("cr_devour", { id: c.id }); });
+      K.on(root,"combat-book",()=>K.openAcademy(c.id));
       K.on(root, "cr-skins", function () { openSkins(c, ctx); });
       K.on(root, "cr-rename", function () { renameSheet(c, ctx); });
       if (!panelOf(c.id)) loadPanel(c.id).then(function (d) {

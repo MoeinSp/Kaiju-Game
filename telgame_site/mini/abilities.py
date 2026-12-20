@@ -11,6 +11,7 @@ from django.utils import timezone
 from bio_lab.models import AbilityDuel, ForgeMaterials, User
 from game.creature import GameError
 from game.ledger import record_gain, record_mat_gain
+from . import mastery
 
 # id, name, effective against, focus spent (negative regenerates), score
 MOVES = [
@@ -92,7 +93,8 @@ def public(row):
     result["field"] = s.get("field")
     start = min(t, len(s["plan"])-1)//3*3
     hints = s.get("hints", [])
-    result.update(token=str(row.token), moves=choices(s["level"]), goal=s.get("goal", 5),
+    result.update(cap=s.get("cap",3), used=s.get("used",False), skin=s.get("skin",""), note=s.get("note",""),
+                  token=str(row.token), moves=s.get("moves") or choices(s["level"]), goal=s.get("goal", 5),
                   rounds=len(s["plan"]), incoming=s["plan"][t:t+2] if not hints else [],
                   clues=[[s["plan"][i]] if i<t else hints[i] for i in range(start,start+3)] if hints else [],
                   lives=s.get("lives",3), boost=s.get("boost",False),
@@ -107,13 +109,21 @@ def resolve_turn(s, item, boost):
     repeated = bool(s.get("hints") and s["last"] and s["last"]["move"] == item["id"])
     intent = s["plan"][turn]
     points = item["points"] * (2 if boost else 1) if not repeated and intent in item["vs"] else 0
-    s["focus"] = min(3, s["focus"]-item["cost"])
+    s["focus_before"]=s["focus"]
+    s["focus"] = min(s.get("cap",3), s["focus"]-item["cost"])
+    protected=False
+    if "moves" in s:
+        points,protected=mastery.effect(s,item,points,boost)
     s["score"] += points
     s["last"] = dict(move=item["id"], points=points, intent=intent, repeated=repeated, boosted=boost)
     s["turn"] += 1
     if "lives" in s:
-        if not points:
+        if not points and not protected:
             s["lives"] = max(0, s["lives"]-(2 if boost else 1))
+        if not s["lives"] and "survival" in s.get("studies",[]) and not s.get("saved"):
+            s.update(lives=1,saved=True,note="استقامت تو رو نجات داد")
+        if s["turn"]==3 and "energy" in s.get("studies",[]):
+            s["focus"]=min(s["cap"],s["focus"]+1)
         s["boost"] = s["turn"] == 3 or (s["boost"] and not boost)
 
 
@@ -142,6 +152,7 @@ def offer(user, creature, result, mode, *, card=None, level=None, field_value=No
                          gold=max(0, gold), dna=max(0, dna), plan=plan, hints=clues(plan), turn=0,
                          goal=goal(level), lives=3, boost=True,
                          score=0, focus=1, last=None, reward=None)
+            mastery.snapshot(user,creature,state)
             row, _ = AbilityDuel.objects.update_or_create(user=user, defaults=dict(
                 token=uuid.uuid4(), expires=timezone.now()+timedelta(minutes=10), state=state))
             return public(row)
@@ -199,12 +210,13 @@ def play(user, token, turn, move, boost=False):
     s = row.state
     if turn < s["turn"] or s["turn"] == len(s["plan"]) or s.get("lives",3)<=0:
         return public(row)  # safe retry after lost network response
-    item = next((m for m in choices(s["level"]) if m["id"] == move), None)
-    if turn != s["turn"] or not item or item["cost"] > s["focus"]:
+    item = next((m for m in (s.get("moves") or choices(s["level"])) if m["id"] == move), None)
+    if turn != s["turn"] or not item or item["cost"] > s["focus"] or (item.get("ultimate") and s["used"]):
         raise GameError("حرکت در دسترس نیست.")
     resolve_turn(s, item, boost)
     if s["turn"] == len(s["plan"]) and s.get("lives",3)>0 and s["score"] >= s.get("goal",5):
         s["reward"] = prize(s)
         pay(user, s["reward"])
+        s["reward"]["stones"]=mastery.grant(user, 1 + int("stones" in s.get("studies",[])))
     row.save(update_fields=["state"])
     return public(row)
