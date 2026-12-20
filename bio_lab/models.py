@@ -505,7 +505,8 @@ class SkinAlbum(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
     shards = models.PositiveIntegerField(default=0)
     chest_day = models.DateField(null=True)
-    rewarded = models.BooleanField(default=False)
+    rewarded = models.BooleanField(default=False)  # legacy Azargashasp reward
+    claimed_species = models.JSONField(default=list, blank=True)
 
 
 class SkinUnlock(models.Model):

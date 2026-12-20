@@ -5,43 +5,65 @@ from django.db.models import F
 
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
 from game.creature import GameError
+from game.constants import SPECIES, STAR_MAX, creature_max_level
+from game.media import SPECIES_TO_SLUG
 
 DAILY = 5
 REWARD = 30
 CRAFT = 50
-CATALOG = {
-    "az_royal": ("تاج پارس", 0),
-    "az_shadow": ("شکارچی ماه", 80),
-    "az_cyber": ("نبض نئون", 100),
-    "az_undead": ("نگهبان دخمه", 100),
-    "az_divine": ("فرمانروای سپیده", 150),
-    "az_cosmic": ("بلعندهٔ ستارگان", 200),
+THEMES = {
+    "royal": ("تاج پارس", 0),
+    "shadow": ("شکارچی ماه", 80),
+    "cyber": ("نبض نئون", 100),
+    "undead": ("نگهبان دخمه", 100),
+    "divine": ("فرمانروای سپیده", 150),
+    "cosmic": ("بلعندهٔ ستارگان", 200),
 }
 
 
-def supported(c):
-    return getattr(c, "name", "") in ("آذرگشسب", "azargashasp")
+def collection(slug):
+    prefix = "az" if slug == "azargashasp" else slug
+    return {f"{prefix}_{theme}": spec for theme, spec in THEMES.items()}
+
+
+NAMES = {SPECIES_TO_SLUG[name]: name for name in SPECIES}
+CATALOGS = {slug: collection(slug) for slug in NAMES}
+
+
+def species(c):
+    name = getattr(c, "name", "")
+    return SPECIES_TO_SLUG.get(name, name) if name in SPECIES or name in NAMES else None
+
+
+def unlock_level(c):
+    return min(81, creature_max_level(getattr(c, "rarity", "mythic"), STAR_MAX))
+
+
+def claimed(album, slug):
+    return slug in album.claimed_species or (slug == "azargashasp" and album.rewarded)
 
 
 def active(c):
     key = getattr(c, "skin_key", "")
-    if key in CATALOG and supported(c) and c.level >= 81 and c.skin_owner_id == c.owner_id:
+    if key in CATALOGS.get(species(c), {}) and c.level >= unlock_level(c) and c.skin_owner_id == c.owner_id:
         return key
     return ""
 
 
 def wardrobe(user, c):
     from telgame_site.mini.core import asset_img
-    if not supported(c):
-        raise GameError("فعلاً فقط آذرگشسب اسکین داره.")
-    owned = set(SkinUnlock.objects.filter(user=user).values_list("key", flat=True))
+    slug = species(c)
+    if not slug:
+        raise GameError("برای این هیولا اسکینی پیدا نشد.")
+    catalog = CATALOGS[slug]
+    owned = set(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", flat=True))
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
-    return dict(shards=album.shards, daily=DAILY, craft=CRAFT, reward=REWARD,
-                available=album.chest_day != timezone.localdate(), rewarded=album.rewarded,
-                complete=owned.issuperset(CATALOG), current=active(c), unlocked=c.level >= 81, balance=user.diamonds,
+    return dict(species=NAMES[slug], minimum=unlock_level(c), shards=album.shards, daily=DAILY, craft=CRAFT, reward=REWARD,
+                available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
+                complete=owned.issuperset(catalog), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
                 items=[dict(key=k, name=name, price=price, owned=k in owned,
                             img=asset_img(f"kaijus/{k}.jpg"))
-                       for k, (name, price) in CATALOG.items()])
+                       for k, (name, price) in catalog.items()])
 
 
 @transaction.atomic
@@ -57,10 +79,12 @@ def change(user, cid, data):
     if target not in accounts:
         raise GameError("بازیکن پیدا نشد.")
     c = Creature.objects.select_for_update().filter(pk=cid, owner=user).first()
-    if not c or not supported(c):
+    if not c or not species(c):
         raise GameError("هیولای مناسب پیدا نشد.")
-    if action != "reset" and c.level < 81:
-        raise GameError("از سطح ۸۱ باز می‌شه.")
+    slug = species(c)
+    catalog = CATALOGS[slug]
+    if action != "reset" and c.level < unlock_level(c):
+        raise GameError(f"از سطح {unlock_level(c)} باز می‌شه.")
     if action in ("chest", "reward", "craft"):
         album, _ = SkinAlbum.objects.select_for_update().get_or_create(user=user)
         if action == "chest":
@@ -71,30 +95,30 @@ def change(user, cid, data):
             album.shards += DAILY
             album.save(update_fields=["chest_day", "shards"])
         elif action == "reward":
-            count = SkinUnlock.objects.filter(user=user, key__in=CATALOG).count()
-            if album.rewarded or count != len(CATALOG):
+            count = SkinUnlock.objects.filter(user=user, key__in=catalog).count()
+            if claimed(album, slug) or count != len(catalog):
                 raise GameError("جایزهٔ مجموعه در دسترس نیست.")
-            album.rewarded = True
-            album.save(update_fields=["rewarded"])
+            album.claimed_species.append(slug)
+            album.save(update_fields=["claimed_species"])
             User.objects.filter(pk=user.pk).update(diamonds=F("diamonds") + REWARD)
     if action == "reset":
         key = ""
     elif action not in ("chest", "reward"):
-        if not isinstance(key, str) or key not in CATALOG or c.level < 81:
-            raise GameError("اسکین از سطح ۸۱ آذرگشسب باز می‌شه.")
+        if not isinstance(key, str) or key not in catalog:
+            raise GameError("این اسکین برای این گونه نیست.")
         owned = SkinUnlock.objects.filter(user_id=target, key=key).exists()
         if action == "equip" and not owned:
             raise GameError("اول اسکین رو بگیر.")
         if action == "gift" and owned:
             raise GameError("گیرنده این اسکین رو داره.")
         if action == "craft":
-            if owned or not CATALOG[key][1] or album.shards < CRAFT or data.get("cost") != CRAFT:
+            if owned or not catalog[key][1] or album.shards < CRAFT or data.get("cost") != CRAFT:
                 raise GameError("تعداد تکه‌ها یا وضعیت اسکین رو بررسی کن.")
             album.shards -= CRAFT
             album.save(update_fields=["shards"])
             SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=0, spent_shards=CRAFT)
         elif not owned:
-            price = CATALOG[key][1]
+            price = catalog[key][1]
             if data.get("price") != price or (action == "gift" and not price):
                 raise GameError("قیمت رو دوباره بررسی کن.")
             if not User.objects.filter(pk=user.pk, diamonds__gte=price).update(diamonds=F("diamonds")-price):

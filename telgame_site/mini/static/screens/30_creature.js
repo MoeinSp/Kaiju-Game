@@ -880,7 +880,7 @@
       }
       function draw() {
         var item = d.items[index];
-        root.innerHTML = '<div class="flex between"><b>کمد آذرگشسب · ' +
+        root.innerHTML = '<div class="flex between"><b>کمد ' + K.esc(d.species) + ' · ' +
           K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>💎 ' + K.n(d.balance) + '</span></div>' +
           '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0">' +
           d.items.map(function (x, i) {
@@ -892,7 +892,7 @@
           '<img alt="' + item.name + '" style="width:100%;height:32vh;object-fit:contain;margin:8px auto" src="' + K.esc(item.img) + '">' +
           '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
           '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
-          '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای تمام آذرگشسب‌های سطح ۸۱ به بالا" : "فعال‌سازی از سطح ۸۱") + '</p>' +
+          '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای همین گونه از سطح " + K.n(d.minimum) : "فعال‌سازی از سطح " + K.n(d.minimum)) + '</p>' +
           (!d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · 💎 " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= d.craft ? button("make", "ساخت با " + K.n(d.craft) + " تکه") : "") +
@@ -900,7 +900,7 @@
           (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
           '<div class="panel pad mt"><div class="flex between"><b>تکه‌های اسکین</b><span>' + K.n(d.shards) + ' / ' + K.n(d.craft) + '</span></div>' +
           K.bar(Math.min(1,d.shards/d.craft), "gold", "thick") +
-          (d.unlocked && !d.complete ? (d.available ? button("chest", "🎁 صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '') +
+          (d.unlocked ? (d.available ? button("chest", "🎁 صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '') +
           (d.rewarded ? '<p>🏆 جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · 💎 " + K.n(d.reward),"primary") :
           '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
       }
@@ -964,8 +964,8 @@
       path("cr-devour", "jaws", "var(--bad)", "بلعیدن", cr && cr.maxed ? "به سقف سطح رسیده" : "XP از هیولاهای اضافه", cr && cr.maxed) +
       "</div>";
     h += '<button class="btn ghost sm block" data-act="cr-rename">' + K.ic("pencil") + "تغییر نام" + (d ? (d.rename.cost ? '<span class="cost t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="cost t-good">رایگان</span>') : "") + "</button>";
-    if (d && ["آذرگشسب", "azargashasp"].includes(d.rename.species)) {
-      h += '<button class="btn primary block mt" data-act="cr-skins">کمد اسکین‌های آذرگشسب</button>';
+    if (d && d.has_skins) {
+      h += '<button class="btn primary block mt" data-act="cr-skins">کمد اسکین‌ها</button>';
     }
     return h;
   }

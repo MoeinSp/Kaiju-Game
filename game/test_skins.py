@@ -9,7 +9,7 @@ class SkinTests(TestCase):
     def setUp(self):
         self.u = User.objects.create(id=111, diamonds=100)
         self.v = User.objects.create(id=222)
-        self.c = Creature.objects.create(owner=self.u, name="آذرگشسب", level=81, element="fire")
+        self.c = Creature.objects.create(owner=self.u, name="آذرگشسب", level=81, rarity="mythic", element="fire")
 
     def do(self, action="buy", **kw):
         return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 80}, **kw))
@@ -70,12 +70,12 @@ class SkinTests(TestCase):
             self.do("craft", cost=CRAFT)
 
     def test_album(self):
-        from game.skins import CATALOG, REWARD
+        from game.skins import CATALOGS, REWARD
         with self.assertRaises(GameError):
             self.do("reward")
         self.u.diamonds = 1000
         self.u.save()
-        for key, (_, price) in CATALOG.items():
+        for key, (_, price) in CATALOGS["azargashasp"].items():
             state = self.do(key=key, price=price)
             self.c.refresh_from_db()
             self.assertIn(key, get_creature_image_path(self.c))
@@ -107,3 +107,61 @@ class SkinTests(TestCase):
             resp = skin(req)
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(json.loads(resp.content)["balance"], 20)
+
+    def test_all_species(self):
+        from game.constants import SPECIES
+        from game.skins import CATALOGS
+        from game.media import KAIJU_DIR
+        from PIL import Image
+        keys = set()
+        for name in SPECIES:
+            self.c.name = name
+            self.c.save()
+            state = wardrobe(self.u, self.c)
+            self.assertEqual(len(state["items"]), 6)
+            self.assertEqual(state["species"], name)
+            for item in state["items"]:
+                k = item["key"]
+                self.assertNotIn(k, keys)
+                self.assertLessEqual(len(k), 32)
+                keys.add(k)
+                self.assertTrue(item["img"], k)
+                with Image.open(KAIJU_DIR / (k + ".jpg")) as im:
+                    self.assertGreater(min(im.size), 300)
+                    im.verify()
+                self.c.skin_key, self.c.skin_owner_id = k, self.u.pk
+                self.assertEqual(active(self.c), k)
+                self.assertIn(k, get_creature_image_path(self.c))
+        self.assertEqual(len(keys), len(SPECIES)*6)
+        self.assertEqual(len(CATALOGS), len(SPECIES))
+
+    def test_species_boundary(self):
+        from bio_lab.models import SkinAlbum
+        self.do("chest")
+        self.do()
+        self.c.name = "سیمرغ"
+        self.c.save()
+        self.c.refresh_from_db()
+        self.assertFalse(active(self.c))
+        with self.assertRaises(GameError):
+            self.do("equip")
+        with self.assertRaises(GameError):
+            self.do("chest")
+        state = self.do(key="simurgh_royal", price=0)
+        self.assertEqual(state["current"], "simurgh_royal")
+        self.assertEqual(sum(i["owned"] for i in state["items"]), 1)
+        SkinAlbum.objects.filter(user=self.u).update(rewarded=True)
+        self.assertFalse(wardrobe(self.u, self.c)["rewarded"])
+        self.c.name = "آذرگشسب"
+        self.assertTrue(wardrobe(self.u, self.c)["rewarded"])
+
+    def test_reachable_levels(self):
+        for rarity, minimum in [("common",60), ("rare",80), ("epic",81), ("legendary",81), ("mythic",81)]:
+            self.c.rarity = rarity
+            self.c.level = minimum-1
+            self.c.save()
+            with self.assertRaises(GameError):
+                self.do(key="az_royal", price=0)
+            self.c.level = minimum
+            self.c.save()
+            self.assertTrue(self.do(key="az_royal", price=0)["unlocked"])

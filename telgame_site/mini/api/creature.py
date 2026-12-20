@@ -209,6 +209,7 @@ def _parts(user: User, creature, gear: list) -> list[dict]:
 
 
 def _panel(user: User, creature, gear: list) -> dict:
+    from game.skins import species
     from game.naming import NAME_MAX_LEN, RENAME_STEP, rename_cost
 
     star = creature.star_level
@@ -225,6 +226,7 @@ def _panel(user: User, creature, gear: list) -> dict:
             "max_level": constants.creature_max_level(creature.rarity, star + 1),
         } if can_star else None,
         "capsules": _capsules(user),
+        "has_skins": bool(species(creature)),
         "rename": {"cost": rename_cost(creature), "step": RENAME_STEP, "max_len": NAME_MAX_LEN, "species": creature.name},
         "coins": user.coins,
     }
