@@ -12,3 +12,7 @@
 .kr-evo section img{mask-image:radial-gradient(ellipse closest-side,#000 66%,transparent);-webkit-mask-image:radial-gradient(ellipse closest-side,#000 66%,transparent)}
 .kr-evo b{display:block;font-size:21px}
 .kr-evo button{background:var(--kr)}
+
+.kr-reports button{position:relative;min-width:0}
+.kr-burst{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.kr-burst i{position:absolute;top:45%;left:50%;width:4px;height:7px;box-shadow:0 0 6px #ffffff80}
