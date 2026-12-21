@@ -2013,6 +2013,8 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
 
     warrior = serums.take(attacker, "warrior")   # «سرم جنگاور», spent by this attack
     a_power = round(_creature_power(a_creature) * warrior)
+    from bot.group_card import fighter_key
+    art_keys = (fighter_key(t_creature), fighter_key(a_creature))
     battle = resolve_battle(a_creature, t_creature, power_a=a_power if warrior > 1 else None)
     winner_creature = battle["winner"]
     log_text, detail_log = battle["compact"], battle["detail"]
@@ -2106,6 +2108,7 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
         "log_text": log_text,
         "defense_note": defense_note,   # the defender changed since the card (_defender_note)
         "detail_log": detail_log,
+        "group_art": (*art_keys, attacker_won),
         "battle_a": battle["a"],
         "battle_b": battle["b"],
         "battle_rounds": battle["rounds"],
@@ -2302,6 +2305,10 @@ async def _pvp_attack_show(update, context, query, result) -> None:
         victor_line=result["winner_name"], reward_block=reward_block,
     )
     text = "\n".join(header) + "\n" + text
+    from bot.group_card import publish
+    if await publish(query, context, update.effective_user.id, text,
+                     result.get("detail_log", ""), result.get("group_art")):
+        return
     context.user_data["pvp_last_detail"] = result.get("detail_log", "")
     context.user_data["pvp_last_summary"] = text  # so «جزئیات» can return to it
     await safe_edit_message_text(query, text, parse_mode="HTML",
@@ -2910,6 +2917,8 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(pvp_attack_callback, pattern=r"^gatk:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(pvp_attack_confirmed_callback, pattern=r"^gatkc:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(pvp_attack_cancel_callback, pattern=r"^gatk_cancel:\d+$"))
+    from bot.group_card import navigate
+    application.add_handler(CallbackQueryHandler(navigate, pattern=r"^gatk_(?:detail|sum):[0-9]+:[0-9]+$"))
     application.add_handler(CallbackQueryHandler(pvp_detail_callback, pattern=r"^gatk_detail:\d+$"))
     application.add_handler(CallbackQueryHandler(pvp_summary_callback, pattern=r"^gatk_sum:\d+$"))
     application.add_handler(CallbackQueryHandler(gatk_opp_callback, pattern=r"^gatk_opp:\d+:\d+$"))
