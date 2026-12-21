@@ -219,6 +219,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_tutorial": ("آموزش‌ها (فیلم)", "🎬", "nav"),
     "btn_stats": ("آمار کلی", "📊", "admin"),
     "btn_gift": ("هدیه به همه", "🎁", "admin"),
+    "btn_discount": ("کد تخفیف", "🏷", "features"),
     "btn_chat": ("گروه بازی", "🎮", "admin"),
     "btn_recycle": ("تبدیل و بازیافت", "♻️", "action"),
     "btn_cave_info": ("اطلاعات غار", "🎲", "action"),

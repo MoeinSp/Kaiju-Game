@@ -230,7 +230,18 @@ def damage_leaderboard(alliance_id: int) -> dict | None:
 
 
 RAID_WEEKLY_TOP_ALLIANCES = 3   # top-N alliances (by raid level) that get weekly rewards
-RAID_WEEKLY_MEMBERS_REWARDED = 10  # per rewarded alliance, split equally among its top raiders
+RAID_WEEKLY_MEMBERS_REWARDED = 15  # per rewarded alliance: its top raiders of the week (10 until 2026-12-21)
+RAID_WEEKLY_SPLIT = 10             # the rank's pot is split among at most this many, so raiders
+                                   # 11-15 get the same share and nobody's got smaller
+
+
+def weekly_raid_share(rank: int, raiders: int = RAID_WEEKLY_MEMBERS_REWARDED) -> dict | None:
+    """What each rewarded raider of the alliance at `rank` gets when `raiders` of them hit."""
+    pot = RAID_WEEKLY_REWARD_BY_RANK.get(rank)
+    if not pot or rank > RAID_WEEKLY_TOP_ALLIANCES or raiders < 1:
+        return None
+    n = min(raiders, RAID_WEEKLY_SPLIT)
+    return {k: v // n for k, v in pot.items()}
 
 
 def alliance_raid_members(alliance_id: int, limit: int = 10) -> list[dict]:
@@ -285,25 +296,15 @@ def reset_all_raids() -> None:
 
 
 def settle_weekly_raid() -> list[tuple[int, str]]:
-    """Weekly raid payout: the top-3 alliances (by raid level) each have their 10 best
-    raiders split that rank's reward EQUALLY. Then reset every raid. Returns DMs."""
+    """Weekly raid payout: the top-3 alliances (by raid level) each have their 15 best
+    raiders each take an equal share (weekly_raid_share). Then reset every raid. Returns DMs."""
     from game.battlepass import _grant
 
     out: list[tuple[int, str]] = []
     for entry in alliance_raid_ranking(limit=RAID_WEEKLY_TOP_ALLIANCES):
-        reward = RAID_WEEKLY_REWARD_BY_RANK.get(entry["rank"])
-        if not reward:
-            continue
         members = alliance_raid_members(entry["alliance"].id, limit=RAID_WEEKLY_MEMBERS_REWARDED)
-        if not members:
-            continue
-        n = len(members)
-        share = {
-            "coins": reward["coins"] // n,
-            "diamonds": reward["diamonds"] // n,
-            "dna": reward["dna"] // n,
-        }
-        if not any(share.values()):
+        share = weekly_raid_share(entry["rank"], len(members))
+        if not share or not any(share.values()):
             continue
         for m in members:
             u = User.objects.filter(id=m["user_id"]).first()

@@ -161,7 +161,7 @@ import os
 import re
 import threading
 from pathlib import Path
-from telegram import InputMediaPhoto
+from telegram import InlineKeyboardMarkup, InputMediaPhoto
 
 logger = logging.getLogger(__name__)
 
@@ -986,7 +986,22 @@ def _update_bot(update):
     return None
 
 
+def _group_keyboard(update, markup):
+    """In a group, a «بازگشت به شهر / منو» button only answers «the menu opens in the DM»: a panel
+    opened by a group word is shown without it."""
+    if not isinstance(markup, InlineKeyboardMarkup):
+        return markup
+    q = getattr(update, "callback_query", None)
+    chat = getattr(update, "effective_chat", None) or getattr(getattr(q, "message", None), "chat", None)
+    if getattr(chat, "type", None) not in ("group", "supergroup"):
+        return markup
+    dead = ("menu:hub_city", "menu:hub_shop", "menu:hub_base", "menu:hub_growth", "menu:me")
+    rows = [[b for b in row if b.callback_data not in dead] for row in markup.inline_keyboard]
+    return InlineKeyboardMarkup([r for r in rows if r]) if any(rows) else None
+
+
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
+    reply_markup = _group_keyboard(update, reply_markup)
     if isinstance(text, RichHtml):
         q = getattr(update, "callback_query", None)
         msg = getattr(update, "effective_message", None) or getattr(q, "message", None)

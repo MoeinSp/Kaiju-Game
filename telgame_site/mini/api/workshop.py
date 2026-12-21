@@ -207,9 +207,10 @@ def ascend_do(request, user, data):
 
 # ── powers (perks) ────────────────────────────────────────────────────────────
 def _perk_item_view(user: User, item: Equipment) -> dict:
-    from game import perks
+    from game import gear_note, perks
 
     perks.ensure_slots(item)
+    worn = gear_note.perk_screen(user, item)   # how the powers count on the kaiju wearing it
     slots = []
     for i, entry in enumerate(item.perks or []):
         if entry is None:
@@ -221,7 +222,9 @@ def _perk_item_view(user: User, item: Equipment) -> dict:
         nxt = constants.EQUIP_PERK_LEVELUP.get(lvl) if (key in perks.PERKS and lvl < 3) else None
         slots.append({"i": i, "key": key, "lvl": lvl, "name": data.get("name", key),
                       "label": perks.perk_label(key, lvl), "desc": clean(perks.perk_desc(key, lvl)),
-                      "rarity": data.get("rarity", "legendary"), "hybrid": hybrid, "levelup": nxt})
+                      "rarity": data.get("rarity", "legendary"), "hybrid": hybrid, "levelup": nxt,
+                      "pct": 0 if hybrid else round(perks.PERK_POWER_PCT[key][max(0, min(2, lvl - 1))] * 100, 1),
+                      "twin": gear_note.twin_text(key, worn["twins"][key]) if key in worn.get("twins", {}) else ""})
     hyb = perks.hybrid_ready(item)
     return {
         "item": _item_dict(item), "slots": slots, "mats": _mats(user), "coins": user.coins,
@@ -230,6 +233,7 @@ def _perk_item_view(user: User, item: Equipment) -> dict:
         "hybrid": {"key": hyb, "name": perks.HYBRIDS[hyb]["name"], "cores": constants.EQUIP_PERK_HYBRID_CORES} if hyb else None,
         "merge_dust": constants.EQUIP_PERK_MERGE_DUST_PER_LEVEL,
         "level": _smith_level(user), "need_level": constants.EQUIP_BLACKSMITH_PERK_LEVEL,
+        "worn": {k: worn[k] for k in ("power", "pct", "cap_pct", "full")} if worn else None,
     }
 
 

@@ -44,8 +44,9 @@ GOLD_PER_DNA_BUY = 10    # buy_dna:  spend 10 gold to gain 1 دی‌ان‌ای
 GOLD_PER_DNA_SELL = 10   # buy_gold: gain 10 gold for 1 دی‌ان‌ای spent
 
 PRESET_DNA = [10, 50, 200]     # quick-pick sizes (in دی‌ان‌ای) offered when BUYING دی‌ان‌ای
-# When BUYING GOLD the player thinks in gold, so its quick-picks are gold amounts.
-PRESET_GOLD = [500, 2_500, 10_000]
+# دی‌ان‌ای → gold: also in دی‌ان‌ای, the number the player GIVES. It used to be the gold to receive,
+# so «60000» typed as 60,000 دی‌ان‌ای sold only 6,000 («یه صفر می‌خوره», reported 2026-12-21).
+PRESET_SELL = [50, 250, 1_000]
 MAX_EXCHANGE_DNA = 1_000_000   # sane upper bound on a single custom exchange
 
 DIRECTIONS = ("buy_dna", "buy_gold")

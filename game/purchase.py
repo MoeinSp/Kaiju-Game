@@ -50,6 +50,11 @@ def price_for(coins: int, dna: int, diamonds: int, *, apply_sale: bool = True) -
     return globalsale.apply(raw) if apply_sale else raw
 
 
+def _sale_percent(price: int, list_price: int) -> int:
+    """How much of a running sale is already in `price` (discount codes ask)."""
+    return max(1, round(100 - price * 100 / list_price)) if 0 < price < list_price else 0
+
+
 def _validate_gift_to(buyer: User, gift_to: User | None) -> User | None:
     if gift_to is None:
         return None
@@ -83,11 +88,14 @@ def create_pending(
             f"حداقل مبلغ خرید {minimum:,} تومان است. الان سبد تو {price:,} تومانه — "
             f"مقدارِ بیشتری انتخاب کن."
         )
+    from game.discounts import custom_product
+
     # keep only one live draft per user — drop any older unfinished ones
     PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user, coins=coins, dna=dna, diamonds=diamonds, price_toman=price,
-        gift_to=gift_to, status="awaiting_receipt",
+        gift_to=gift_to, status="awaiting_receipt", product=custom_product(coins, dna, diamonds),
+        sale_percent=_sale_percent(price, price_for(coins, dna, diamonds, apply_sale=False)),
     )
 
 
@@ -106,7 +114,7 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
     gift_to = _validate_gift_to(user, gift_to)
     from game.subscription import effective_price
 
-    price, _list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
+    price, list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
     PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
         user=user,
@@ -117,6 +125,8 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
         gift_to=gift_to,
         price_toman=price,
         status="awaiting_receipt",
+        product=f"vip:{tier}",
+        sale_percent=_sale_percent(price, list_price),
     )
 
 
@@ -280,11 +290,11 @@ def create_pack_pending(user: User, pack_id: int, gift_to: User | None = None) -
     if p is None:
         raise GameError("این پک دیگه در دسترس نیست.")
     sale = globalsale.active_sync()
+    price = globalsale.apply(p.price_toman, sale)
     PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
     return PurchaseRequest.objects.create(
-        user=user, coins=p.coins, dna=p.dna, diamonds=p.diamonds,
-        price_toman=globalsale.apply(p.price_toman, sale), gift_to=gift_to,
-        status="awaiting_receipt",
+        user=user, coins=p.coins, dna=p.dna, diamonds=p.diamonds, price_toman=price, gift_to=gift_to,
+        status="awaiting_receipt", product=f"pack:{p.id}", sale_percent=_sale_percent(price, p.price_toman),
     )
 
 
@@ -343,9 +353,11 @@ def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -
         from game import paid_offers
 
         snapshot["period_key"] = paid_offers.period_key(cadence)
+    price = globalsale.apply(item.price_toman, sale)
     return PurchaseRequest.objects.create(
-        user=user, price_toman=globalsale.apply(item.price_toman, sale), status="awaiting_receipt",
+        user=user, price_toman=price, status="awaiting_receipt",
         shop_item=item, item_json=json.dumps(snapshot, ensure_ascii=False), gift_to=gift_to,
+        product=f"item:{item.id}", sale_percent=_sale_percent(price, item.price_toman),
     )
 
 
@@ -433,6 +445,9 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
 
     if not botconfig.zibal_ready():
         raise GameError("درگاه بانکی آنلاین الان فعال نیست.")
+    from game import discounts
+
+    discounts.settle(req_id, user_id)
 
     with transaction.atomic():
         qs = PurchaseRequest.objects.select_for_update().filter(id=req_id)
@@ -483,6 +498,8 @@ def start_zibal(req_id: int, user_id: int | None = None) -> dict:
         locked = PurchaseRequest.objects.select_for_update().filter(id=pid).first()
         if locked is None or locked.status not in ("awaiting_receipt", "awaiting_payment"):
             raise GameError("این سفارش دیگه قابل پرداخت نیست.")
+        if int(locked.price_toman) != price_toman:   # a discount code landed while Zibal was answering
+            raise GameError("مبلغ سفارش همین الان عوض شد؛ دوباره دکمه‌ی پرداخت رو بزن.")
         # Another concurrent start may have just set a fresh track — keep that one.
         if (
             locked.zibal_track_id
@@ -617,6 +634,8 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
         f"🛒 {_html.escape(str(res.get('summary') or '—'))}",
         f"💰 مبلغ: <b>{int(res.get('price') or 0):,}</b> تومان",
     ]
+    if res.get("code"):
+        lines.append(f"🏷 کد تخفیف: <code>{_html.escape(res['code'])}</code> ({int(res['code_off']):,} تومان)")
     if res.get("req_id"):
         lines.append(f"🧾 سفارش: <code>#{int(res['req_id'])}</code>")
     if ref:
@@ -1145,7 +1164,7 @@ def approve(req_id: int) -> dict:
         "subscription_tier": req.subscription_tier,
         "gift_to_id": gift_to.id if gift_to else None,
         "gift_to_lab": lab_plain(gift_to) if gift_to else "",
-        "price": req.price_toman,
+        "price": req.price_toman, "code": req.discount_code, "code_off": req.discount_off,
         "channel_chat_id": req.channel_chat_id,
         "channel_message_id": req.channel_message_id,
         "item": snap["title"] if snap else None, "notes": notes,
@@ -1158,9 +1177,16 @@ def approve(req_id: int) -> dict:
     }
 
 
-@transaction.atomic
 def pay_with_store_credit(req_id: int, user_id: int | None = None) -> dict:
     """Fulfill an open order by spending ``User.store_credit_toman`` (full price only)."""
+    from game import discounts
+
+    discounts.settle(req_id, user_id)
+    return _pay_with_store_credit(req_id, user_id)
+
+
+@transaction.atomic
+def _pay_with_store_credit(req_id: int, user_id: int | None) -> dict:
     from game import store_credit
 
     qs = PurchaseRequest.objects.select_for_update().filter(id=req_id)
@@ -1316,6 +1342,8 @@ def payment_choice_html(req: PurchaseRequest, *, store_credit: int = 0) -> str:
     """
     import html as _html
 
+    from game.discounts import price_html
+
     summary = _html.escape(request_summary(req))
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
@@ -1324,7 +1352,7 @@ def payment_choice_html(req: PurchaseRequest, *, store_credit: int = 0) -> str:
         "🧾 <b>پرداخت سفارش</b>",
         "",
         f"سفارش تو: {summary}",
-        f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
+        price_html(req),
     ]
     if credit > 0:
         lines.append(f"🎫 اعتبار فروشگاه: <b>{credit:,} تومان</b>")
@@ -1350,12 +1378,14 @@ def receipt_instructions_html(req: PurchaseRequest, card: str = "", holder: str 
 
     if not card:
         card, holder = botconfig.get_buy_card()
+    from game.discounts import price_html
+
     summary = _html.escape(request_summary(req))
     lines = [
         "🏦 <b>پرداخت کارت‌به‌کارت</b>",
         "",
         f"سفارش تو: {summary}",
-        f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>",
+        price_html(req),
         "",
         "💳 <b>مبلغ رو به این کارت واریز کن:</b>",
         f"<code>{_html.escape(card)}</code>",

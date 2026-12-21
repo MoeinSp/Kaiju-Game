@@ -351,11 +351,13 @@
     render: function (root, params, ctx) {
       return K.api.get("creature/gear/?id=" + Number(params.id)).then(function (d) {
         function slotOf(name) { for (var i = 0; i < d.slots.length; i++) if (d.slots[i].slot === name) return d.slots[i]; return null; }
+        var notes = [];   // why the last swap didn't add power (game/gear_note.py)
         function draw(flashSlot) {
           var filled = d.slots.filter(function (s) { return s.item; }).length;
           root.innerHTML = creatureHead(d.creature, '<div class="cr-slots-dots">' + d.slots.map(function (s) {
               return '<span class="' + (s.item ? "on c-" + s.item.rarity : "") + '">' + K.ic(K.SLOT_ICON[s.slot] || "chest") + "</span>"; }).join("") +
               '<span class="xs muted grow">' + K.n(filled) + " از " + K.n(d.slots.length) + " جایگاه پره</span></div>", flashSlot === "*") +
+            notes.concat(d.cap_note && notes.indexOf(d.cap_note) < 0 ? [d.cap_note] : []).map(function (t) { return '<div class="callout mb">' + K.ic("info") + "<span>" + K.esc(t) + "</span></div>"; }).join("") +
             d.slots.map(function (s) {
               var it = s.item, n = s.all, icon = K.SLOT_ICON[s.slot] || "chest";
               var main = it
@@ -371,7 +373,7 @@
             }).join("") +
             '<p class="note">عدد کنار هر تجهیزات یعنی الان چقدر به قدرت این هیولا اضافه کرده.</p>';
         }
-        function apply(r, slot, text) { var before = d.power; d = r; touched(); if (!ctx.alive()) return; draw(slot); K.haptic("ok"); K.toast(text + " · " + powerText(before, r.power), "ok"); }
+        function apply(r, slot, text) { var before = d.power; d = r; notes = r.notes || []; touched(); if (!ctx.alive()) return; draw(slot); K.haptic("ok"); K.toast(text + " · " + powerText(before, r.power), "ok"); }
         /* the candidates of one slot: the best for this creature first, more pages and rarity tabs from the server */
         function openSlot(s) {
           var st = { rarity: "", list: s.candidates.slice(), total: s.total, busy: false };
@@ -831,11 +833,15 @@
             '<span class="pow"><b>' + K.n(it.power) + "</b><small>قدرت</small></span></div>" + matsStrip(d.mats);
           if (d.level < d.need_level) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>قدرت‌ها آهنگری سطح " + K.n(d.need_level) + " لازم دارن (الان " + K.n(d.level) + ").</span></div>";
           h += '<div class="h2">' + K.ic("rune") + "جاهای قدرت</div>";
+          h += '<div class="callout mb">' + K.ic("info") + "<span>هر قدرت چند درصد به قدرت هیولایی که این رو پوشیده اضافه می‌کنه (جمعاً حداکثر " + K.n(d.worn ? d.worn.cap_pct : 20) + "٪). " +
+            (d.worn ? "«" + K.esc(d.item.on) + "» الان +" + K.n(d.worn.pct) + "٪ می‌گیره · قدرتش " + K.n(d.worn.power) + (d.worn.full ? "؛ به سقف رسیده و قدرت بیشتر اضافه نمی‌کنه" : "") + "."
+                    : "الان تن هیچ هیولایی نیست، پس قدرتی اضافه نمی‌کنه.") + "</span></div>";
           h += d.slots.map(function (s) {
             if (s.empty) return '<div class="panel pad ws-slot empty"><div class="ws-sh"><span class="ws-ti">' + K.ic("plus") + '</span><div class="grow"><b>جای خالی ' + K.n(s.i + 1) + '</b><small class="muted">یه قدرت تصادفی سطح I حکاکی می‌شه</small></div></div>' +
               needChips(d.engrave, d.mats, d.coins) + '<button class="btn primary block mt" data-act="eng">' + K.ic("rune") + "حکاکی</button></div>";
             var lvUp = s.levelup ? needChips(s.levelup, d.mats, d.coins) + '<button class="btn gold block mt" data-act="lvl" data-i="' + s.i + '">' + K.ic("up") + "تقویت به سطح " + (s.lvl === 1 ? "II" : "III") + "</button>" : "";
-            return '<div class="panel pad ws-slot r-' + (PERK_RC[s.rarity] || "legendary") + (s.hybrid ? " hyb" : "") + '"><div class="ws-sh"><span class="ws-ti">' + K.ic("rune") + '</span><div class="grow"><b>' + K.esc(s.label) + "</b>" + (s.hybrid ? "" : pips(s.lvl)) + '<small class="muted">' + K.esc(s.desc) + "</small></div></div>" +
+            return '<div class="panel pad ws-slot r-' + (PERK_RC[s.rarity] || "legendary") + (s.hybrid ? " hyb" : "") + '"><div class="ws-sh"><span class="ws-ti">' + K.ic("rune") + '</span><div class="grow"><b>' + K.esc(s.label) + "</b>" + (s.hybrid ? "" : pips(s.lvl)) + '<small class="muted">' + K.esc(s.desc) + (s.pct ? " · قدرت +" + K.n(s.pct) + "٪" : "") + "</small>" +
+              (s.twin ? '<small class="t-warn">' + K.esc(s.twin) + "</small>" : "") + "</div></div>" +
               lvUp + '<div class="btns mt"><button class="btn sm" data-act="mrg" data-i="' + s.i + '"' + (s.lvl >= 3 || s.hybrid ? " disabled" : "") + ">" + K.ic("link") + 'ادغام سطح</button><button class="btn sm danger" data-act="ref" data-i="' + s.i + '">' + K.ic("refresh") + "بازحکاکی</button></div></div>";
           }).join("");
           if (d.hybrid) h += '<div class="panel pad ws-slot hyb mt"><div class="ws-sh"><span class="ws-ti">' + K.ic("atom") + '</span><div class="grow"><b>ترکیب آماده: ' + K.esc(d.hybrid.name) + '</b><small class="muted">دو قدرت سطح III این تجهیزات یه قدرت دورگه می‌سازن.</small></div></div>' +
@@ -1066,6 +1072,8 @@
           if (!c) return;
           K.api.post("creature/equip/", { id: c.id, item: e.id, brief: true }).then(function (r) {
             touched(); K.haptic("ok"); K.toast(c.name + " «" + e.name + "» رو پوشید · " + powerText(c.power, r.power), "ok"); ctx.reload();
+            if (r.notes && r.notes.length) K.sheet('<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">چرا قدرت این‌قدر شد؟</div>' +
+              r.notes.map(function (t) { return '<div class="callout mt">' + K.ic("info") + "<span>" + K.esc(t) + "</span></div>"; }).join("") + '<button class="btn primary block mt" data-close>فهمیدم</button></div>');
           }).catch(noop);
         });
       });

@@ -425,7 +425,7 @@ def test_handler_smoke():
     u, items, mats, guide = inv._perk_home_sync(TG())
     _ok("perk home sync", u.id == UID and isinstance(guide, str))
     res = perks.engrave(user, item.id, rng=random.Random(1))
-    u2, it2, mats2, hyb = inv._perk_item_sync(TG(), item.id)
+    u2, it2, mats2, hyb, _worn = inv._perk_item_sync(TG(), item.id)
     _ok("perk item sync", it2.id == item.id and res["key"])
     text, kb = inv._perk_item_render(u2, it2, mats2, hyb)
     _ok("perk item render", "قدرت" in text or "حکاکی" in text)

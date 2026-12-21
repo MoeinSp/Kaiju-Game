@@ -32,7 +32,7 @@ from game.emoji import get_emoji
 UNLOCK_STAGE = 50          # campaign stages to clear first
 ROOMS = 7                  # rooms before the boss (the boss is room ROOMS + 1)
 DAILY_KEYS = 2
-KEY_CAP = 4                # the daily refill stops here (bought keys may go above)
+KEY_DAYS = 2               # free keys pile up to this many days' worth (bought keys may go above)
 KEY_HARD_CAP = 10
 RESTART_GAP = 3            # seconds after a run ends before the next may start (stray fast taps)
 LOSS_PAYOUT = 0.5          # share of the banked loot kept after a defeat / quitting
@@ -177,6 +177,21 @@ def unlocked(user: User) -> bool:
     return user.campaign_stage >= UNLOCK_STAGE
 
 
+def key_cap(extra: int = 0) -> int:
+    """Where the free daily keys stop piling up, for a player with `extra` bonus keys a day."""
+    return KEY_DAYS * (DAILY_KEYS + extra)
+
+
+def _days_since(day: str) -> int:
+    """Game days from `day` to today, at least 1 (a new profile starts with one day's keys)."""
+    import datetime
+
+    try:
+        return max(1, (timezone.localdate() - datetime.date.fromisoformat(day)).days)
+    except ValueError:
+        return 1
+
+
 def profile(user: User) -> DungeonProfile:
     """The player's dungeon wallet, with today's free keys added (once per game day).
 
@@ -184,6 +199,9 @@ def profile(user: User) -> DungeonProfile:
     apart (`keys_extra`): a «کلید سایه» that dropped AFTER today's refill used to pay nothing
     until the next day, which players reported as «the relic doesn't work» (2026-11-24). Now
     the bonus is topped up the moment it is held — at most once a day, never taking keys away.
+
+    Days the dungeon wasn't opened are paid too, up to `key_cap` (2026-12-21: they were lost
+    without a word, and the cap was a flat 4 + bonus, less than two days for a 4-a-day player).
     """
     from game import relics
     from game.daily import today_str
@@ -198,15 +216,16 @@ def profile(user: User) -> DungeonProfile:
         prof = DungeonProfile.objects.select_for_update().get(pk=prof.pk)
         fields = []
         if prof.keys_day != today:
-            prof.keys = max(prof.keys, min(KEY_CAP + extra, prof.keys + DAILY_KEYS + extra))
+            missed = _days_since(prof.keys_day) - 1   # the bonus may be newer than those days: base keys only
+            prof.keys = max(prof.keys, min(key_cap(extra), prof.keys + DAILY_KEYS * (1 + missed) + extra))
             prof.keys_day = today
             prof.keys_extra = extra
             fields += ["keys", "keys_day", "keys_extra"]
         elif extra > prof.keys_extra:   # the relic (or the subscription) arrived mid-day
             owed = extra - prof.keys_extra
             prof.keys_extra = extra
-            if prof.keys < KEY_CAP + extra:   # below the cap it raises it; above, untouched
-                prof.keys = min(prof.keys + owed, KEY_CAP + extra)
+            if prof.keys < key_cap(extra):   # below the cap it raises it; above, untouched
+                prof.keys = min(prof.keys + owed, key_cap(extra))
             fields += ["keys", "keys_extra"]
         if fields:
             prof.save(update_fields=fields)
@@ -837,6 +856,7 @@ def view(user: User) -> dict:
     out = {
         "unlocked": unlocked(user), "stage": user.campaign_stage, "unlock_stage": UNLOCK_STAGE,
         "keys": prof.keys if prof else 0, "black_runes": prof.black_runes if prof else 0,
+        "daily_keys": DAILY_KEYS + (prof.keys_extra if prof else 0), "key_cap": key_cap(prof.keys_extra if prof else 0),
         "runs": prof.runs if prof else 0, "clears": prof.clears if prof else 0,
         "shadow_cores": prof.shadow_cores if prof else 0,
         "shop": shop_items(prof) if prof else [],

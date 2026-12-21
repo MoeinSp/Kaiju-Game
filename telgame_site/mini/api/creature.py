@@ -398,7 +398,12 @@ def _slot_page(creature, others: list, slot: str, rarity: str, skip: int) -> tup
     # groups that give the same power share a bucket, so ties order exactly like before:
     # spare pieces first, then by id
     buckets: dict[int, list] = {}
-    for r, lvl, n in qs.order_by().values("rarity", "level").annotate(n=Count("id")).values_list("rarity", "level", "n"):
+    # titan / cosmic pieces carry engraved powers, so two of the same level differ: one by one
+    # (a player owns a handful); counted without them, the shown gain was not what wearing it gave
+    ascended = list(constants.EQUIP_ASCENDED_RARITIES)
+    for piece in qs.filter(rarity__in=ascended).only("id", "slot", "rarity", "level", "perks"):
+        buckets.setdefault(creature_power(creature, others + [piece]), []).append((piece.id, None, 1))
+    for r, lvl, n in qs.exclude(rarity__in=ascended).order_by().values("rarity", "level").annotate(n=Count("id")).values_list("rarity", "level", "n"):
         power = creature_power(creature, others + [Equipment(slot=slot, rarity=r, level=lvl)])
         buckets.setdefault(power, []).append((r, lvl, n))
     total = sum(n for groups in buckets.values() for _r, _l, n in groups)
@@ -413,7 +418,7 @@ def _slot_page(creature, others: list, slot: str, rarity: str, skip: int) -> tup
         if lo < hi:
             match = Q()
             for r, lvl, _n in groups:
-                match |= Q(rarity=r, level=lvl)
+                match |= Q(id=r) if lvl is None else Q(rarity=r, level=lvl)
             rows = (qs.filter(match).select_related("equipped_on")
                     .order_by(F("equipped_on").asc(nulls_first=True), "id")[lo:hi])
             page += [(power, piece) for piece in rows]
@@ -441,14 +446,16 @@ def _slot_block(creature, worn: list, row: dict, skip: int = 0, rarity: str = ""
 
 
 def _gear_view(user: User, creature) -> dict:
-    from game import research
+    from game import gear_note, research
     from game.creature import creature_power
     from game.equipment import get_equipped_items, slot_loadout
 
     research.attach_research(user, creature)
     worn = get_equipped_items(creature)
     slots = [_slot_block(creature, worn, row) for row in slot_loadout(user, creature)]
-    return {"creature": _creature_block(user, creature, worn), "power": creature_power(creature, worn), "slots": slots}
+    cap = gear_note.at_cap(creature, worn)
+    return {"creature": _creature_block(user, creature, worn), "power": creature_power(creature, worn), "slots": slots,
+            "cap_note": gear_note.cap_text(cap) if cap else ""}
 
 
 @endpoint()
@@ -481,18 +488,14 @@ def gear_slot(request, user):
 def equip(request, user, data):
     """bot: `_equip_do_sync` (any creature of the player; the piece moves if it was worn elsewhere).
     `brief` (sent by the item screen, which shows no loadout) skips the candidate lists."""
-    from game import research
-    from game.creature import creature_power
-    from game.equipment import equip_item, get_equipped_items
+    from game import gear_note
+    from game.equipment import equip_item
 
     creature = own_creature(user, need_int(data, "id", 1))
-    item = equip_item(user, creature, need_int(data, "item", 1))
-    if data.get("brief"):
-        research.attach_research(user, creature)
-        out = {"power": creature_power(creature, get_equipped_items(creature))}
-    else:
-        out = _gear_view(user, creature)
-    out["item"] = _item_dict(item)
+    item_id = need_int(data, "item", 1)
+    item, note = gear_note.swap(user, creature, lambda: equip_item(user, creature, item_id))
+    out = {"power": note["after"]} if data.get("brief") else _gear_view(user, creature)
+    out["item"], out["notes"] = _item_dict(item), note["notes"]
     return out
 
 

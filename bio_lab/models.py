@@ -1010,6 +1010,33 @@ class GlobalSale(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class DiscountCode(models.Model):
+    """One «کد تخفیف» for real-money orders. All rules live in game/discounts.py; made in the web
+    panel or the bot's admin menu. 0 / empty always means «no limit»."""
+
+    PERCENT, AMOUNT = "percent", "amount"
+
+    code = models.CharField(max_length=32, unique=True)   # game.discounts.normalize()d
+    kind = models.CharField(max_length=8, default=PERCENT)
+    value = models.PositiveIntegerField()                 # percent, or Toman
+    max_off = models.PositiveIntegerField(default=0)      # Toman ceiling of a percent code
+    min_order = models.PositiveIntegerField(default=0)
+    targets = models.JSONField(default=list, blank=True)  # ["pack", "vip:gold", "item:12", …]; [] = everything but skins
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    max_uses = models.PositiveIntegerField(default=0)
+    per_user = models.PositiveIntegerField(default=1)
+    first_buy = models.BooleanField(default=False)
+    on_sale = models.BooleanField(default=False)          # also on an order that is already on sale
+    only_user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    active = models.BooleanField(default=True)
+    note = models.CharField(max_length=120, default="", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return self.code
+
+
 class MiniAppError(models.Model):
     """A failure kept so the owner can see it in the admin panel (container logs are
     wiped on every deploy). kind = "server" (an API view crashed), "client" (a script error
@@ -2230,6 +2257,14 @@ class PurchaseRequest(models.Model):
     # {"id", "title", "contents"} — approval grants this snapshot even if the item is edited later
     shop_item = models.ForeignKey("ShopItem", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     item_json = models.TextField(default="", blank=True)
+    # what was ordered, for discount codes: "pack:5" / "item:12" / "vip:gold" / "custom:diamonds" / "skin:…"
+    product = models.CharField(max_length=64, default="", blank=True)
+    sale_percent = models.PositiveSmallIntegerField(default=0)   # the running sale already in the price
+    # «کد تخفیف» on this order (game/discounts.py): price_toman is what is left to pay
+    discount = models.ForeignKey(DiscountCode, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders")
+    discount_code = models.CharField(max_length=32, default="", blank=True)
+    discount_off = models.BigIntegerField(default=0)
+    discount_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
 

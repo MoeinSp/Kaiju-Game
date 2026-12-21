@@ -15,6 +15,7 @@ plain keyword table — none of these phrases is a keyword there.
 
 from __future__ import annotations
 
+import html
 import re
 
 from telegram import InlineKeyboardMarkup, Update
@@ -25,6 +26,7 @@ from bot import gates
 from bot.buttons import CONFIRM, PRIMARY, btn
 from bot.utils import alert_text, run_db, send_screen
 from game.creature import GameError
+from game.emoji import get_emoji
 
 _remember = gates.remember_card_owner   # a word's message / its panel → who typed it
 
@@ -65,6 +67,17 @@ WORDS = {
     **{w: "dungeon" for w in ("سیاهچال", "پنلسیاهچال")},
     **{w: "dungeon_run" for w in ("ادامهسیاهچال", "ادامهورود")},
     **{w: "dungeon_board" for w in ("جدولبیانتها", "جدولسیاهچال", "جدولهفتگیبیانتها")},
+    # the tables (owner's list 2026-12-21); a bare «جدول» stays this group's own table
+    **{w: "boards" for w in ("جدولها", "لیستجدولها", "رتبهبندیها")},
+    **{w: "arena_board" for w in ("جدولآرنا", "جدولارنا", "جدولکاپ", "جدولفصل", "رتبهآرنا", "رتبهارنا")},
+    **{w: "arena_last" for w in ("فصلقبل", "جدولفصلقبل", "نتایجفصل", "نتیجهفصل")},
+    **{w: "league" for w in ("لیگ", "جدوللیگ", "لیگآرنا", "لیگارنا")},
+    **{w: "raid_board" for w in ("جدولرید", "جدولدمیج")},
+    **{w: "raid_rank" for w in ("رتبهرید", "رتبهبندیرید", "جدولریداتحادها")},
+    **{w: "ally_board" for w in ("جدولاتحادها", "جدولاتحاد", "لیگاتحادها", "رتبهاتحادها")},
+    **{w: "treasury_board" for w in ("جدولخزانه", "رتبهخزانه")},
+    **{w: "tower_board" for w in ("جدولبرج", "جدولفاتحان", "رتبهبرج")},
+    **{w: "spit_board" for w in ("جدولتف", "جدولتفبازی", "رتبهتف")},
     **{w: "shadow" for w in ("فرمسیاه", "فرمسایه")},
     **{w: "today" for w in ("امروز", "پاداشامروز", "پاداشهایامروز")},
     **{w: "today_all" for w in ("دریافتهمه", "دریافتهمهپاداشها", "گرفتنهمه")},
@@ -169,6 +182,99 @@ async def _dungeon_board(update, context, _arg):
     b = await run_db(DH._board_sync, update.effective_user)
     text, kb = DH._board_render(b)
     return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+
+
+# word shown to players → what the table is (also the «گروه» page of the command list)
+BOARDS = (
+    ("جدول آرنا", "جدول کاپ این فصل · «فصل قبل» = نتیجه‌ی فصل قبل"),
+    ("لیگ", "لیگ تو و جایزه‌ی آخر فصل"),
+    ("جدول رید", "دمیج باس رید اتحادت · «رتبه رید» = رتبه‌ی اتحادها"),
+    ("جدول اتحادها", "قوی‌ترین اتحادها · «جدول خزانه» = خزانه‌ها"),
+    ("جدول بی‌انتها", "جدول هفتگی سیاه‌چال بی‌انتها"),
+    ("جدول برج", "برترین فاتحان برج موگن"),
+    ("جدول تف", "جدول هفتگی تف‌بازی"),
+    ("جدول گروه‌ها", "رتبه‌ی گروه‌ها"),
+)
+
+
+async def _boards(update, context, _arg):
+    lines = [f"{get_emoji('trophy')} <b>جدول‌ها</b>", "<i>هر کدوم رو بنویسی همین‌جا میاد:</i>", ""]
+    lines += [f"• <code>{word}</code> — {what}" for word, what in BOARDS]
+    lines.append("• <code>جدول</code> — برترین‌های همین گروه")
+    return await send_screen(update, "\n".join(lines), parse_mode="HTML")
+
+
+async def _arena_board(update, context, _arg):
+    from bot.handlers import arena as AH
+
+    text, kb = AH._arena_top_render(await run_db(AH._top_sync, update.effective_user.id, 1))
+    return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+
+
+async def _arena_last(update, context, _arg):
+    from bot.handlers import arena as AH
+
+    text, kb = AH._last_season_render(*await run_db(AH._last_season_sync))
+    return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+
+
+async def _league(update, context, _arg):
+    from bot.handlers.league import league_panel
+
+    return await league_panel(update, context)
+
+
+async def _raid_board(update, context, _arg):
+    from bot.handlers import group as GH
+
+    lb = await run_db(GH._raid_lb_for_user_sync, update.effective_user)
+    if lb is None:
+        return await update.effective_message.reply_text(
+            "الان باس رید فعالی برای اتحادت نیست (یا عضو اتحاد نیستی).\nرتبه‌ی همه‌ی اتحادها: «رتبه رید»")
+    return await send_screen(update, GH._raid_leaderboard_text(lb), parse_mode="HTML", reply_markup=GH._raid_lb_keyboard())
+
+
+async def _raid_rank(update, context, _arg):
+    from bot.handlers.private import raid_rank_panel
+
+    return await raid_rank_panel(update, context)
+
+
+async def _ally_board(update, context, _arg):
+    from bot.handlers.private import alliance_league_panel
+
+    return await alliance_league_panel(update, context)
+
+
+async def _treasury_board(update, context, _arg):
+    from bot.handlers.private import rank
+
+    return await rank(update, context)
+
+
+async def _tower_board(update, context, _arg):
+    from bot.handlers import mugen_tower as MH
+    from game import mugen_tower
+
+    text, kb = MH._lb_render(await run_db(mugen_tower.top_climbers, 15))
+    return await send_screen(update, text, parse_mode="HTML", reply_markup=kb)
+
+
+async def _spit_board(update, context, _arg):
+    from game import spitgame
+
+    info = await run_db(spitgame.week_info, update.effective_user.id)
+    lines = [f"{get_emoji('trophy')} <b>جدول هفتگی تف‌بازی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    medals = ["🥇", "🥈", "🥉"]
+    for row in info["top"]:
+        badge = medals[row["rank"] - 1] if row["rank"] <= 3 else f"{row['rank']}."
+        lines.append(f"{badge} <b>{html.escape(row['name'])}</b> · {row['wins']} برد{' 📍' if row['me'] else ''}")
+    if not info["top"]:
+        lines.append("<i>این هفته هنوز کسی نبرده — با کلمه‌ی «تف» شروع کن.</i>")
+    elif info["rank"]:
+        lines += ["", f"📍 رتبه‌ی تو: <b>{info['rank']}</b> با {info['wins']} برد"]
+    lines.append(f"⏳ {info['left'] // 86400} روز و {info['left'] % 86400 // 3600} ساعت تا جایزه‌ی 3 نفر اول")
+    return await send_screen(update, "\n".join(lines), parse_mode="HTML")
 
 
 async def _shadow(update, context, _arg):
@@ -546,6 +652,9 @@ _ACTIONS = {
     "dispatch_all": _dispatch_all, "worldboss": _worldboss, "worldboss_hit": _worldboss_hit,
     "tournament": _tournament, "tournament_join": _tournament_join, "festival": _festival,
     "merchant": _merchant, "energy": _energy, "campaign": _campaign, "peek": _peek,
+    "boards": _boards, "arena_board": _arena_board, "arena_last": _arena_last, "league": _league,
+    "raid_board": _raid_board, "raid_rank": _raid_rank, "ally_board": _ally_board,
+    "treasury_board": _treasury_board, "tower_board": _tower_board, "spit_board": _spit_board,
 }
 
 

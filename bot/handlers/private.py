@@ -604,7 +604,7 @@ def upgrade_panel_keyboard(creature_id: int, is_active: bool = True, step: int =
     return InlineKeyboardMarkup(rows)
 
 
-def equip_panel_text(user, creature, slots: list[dict]) -> RichHtml:
+def equip_panel_text(user, creature, slots: list[dict], note: str = "") -> RichHtml:
     filled = sum(1 for row in slots if not row["is_empty"])
     rows = []
     for row in slots:
@@ -626,7 +626,8 @@ def equip_panel_text(user, creature, slots: list[dict]) -> RichHtml:
     wallet = wallet_line(user).replace("\n", "<br/>")
     return rich_page(
         f"🎒 <b>تجهیزات {creature_name(creature)}</b> — "
-        f"<code>{filled}/{len(slots)}</code> پر<br/>{wallet}",
+        f"<code>{filled}/{len(slots)}</code> پر<br/>{wallet}"
+        + (f"<br/>{note.replace(chr(10), '<br/>')}" if note else ""),
         html_table(["جایگاه", "آیتم", "سطح", "اثر"], rows),
     )
 
@@ -966,8 +967,10 @@ def _equip_do_sync(tg_user, creature_id, item_id):
         creature = Creature.objects.get(id=creature_id, owner=user)
     except Creature.DoesNotExist:
         raise GameError("این موجود توی کلکسیون تو نیست.")
-    item = equip_item(user, creature, item_id)
-    return user, creature, slot_loadout(user, creature), item
+    from game import gear_note
+
+    item, note = gear_note.swap(user, creature, lambda: equip_item(user, creature, item_id))
+    return user, creature, slot_loadout(user, creature), item, gear_note.lines(note)
 
 
 def _unequip_do_sync(tg_user, creature_id, item_id):
@@ -976,8 +979,10 @@ def _unequip_do_sync(tg_user, creature_id, item_id):
         creature = Creature.objects.get(id=creature_id, owner=user)
     except Creature.DoesNotExist:
         raise GameError("این موجود توی کلکسیون تو نیست.")
-    item = unequip_item(user, item_id)
-    return user, creature, slot_loadout(user, creature), item
+    from game import gear_note
+
+    item, note = gear_note.swap(user, creature, lambda: unequip_item(user, item_id))
+    return user, creature, slot_loadout(user, creature), item, gear_note.lines(note)
 
 
 async def equip_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -985,7 +990,7 @@ async def equip_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     action, creature_id_raw, item_id_raw = query.data.split(":")
     handler = _equip_do_sync if action == "upg_equip" else _unequip_do_sync
     try:
-        user, creature, slots, item = await run_db(
+        user, creature, slots, item, note = await run_db(
             handler, update.effective_user, int(creature_id_raw), int(item_id_raw)
         )
     except GameError as exc:
@@ -995,7 +1000,7 @@ async def equip_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer(f"{item.name} {verb}")
     await safe_edit_message_text(
         query,
-        equip_panel_text(user, creature, slots),
+        equip_panel_text(user, creature, slots, note),
         parse_mode="HTML",
         reply_markup=equip_panel_keyboard(creature.id, slots),
     )
@@ -4529,7 +4534,7 @@ def _alliance_info_sync(tg_user):
 
 def _ally_raidtable_sync(tg_user):
     from bio_lab.models import Alliance
-    from game.raid import alliance_raid_members, get_active_boss
+    from game.raid import RAID_WEEKLY_MEMBERS_REWARDED, alliance_raid_members, get_active_boss
 
     user, _ = get_or_create_user(tg_user)
     if user.alliance_id is None:
@@ -4540,7 +4545,7 @@ def _ally_raidtable_sync(tg_user):
         "name": al.name, "raid_level": al.raid_level,
         "boss": ({"name": boss.name, "level": boss.level, "hp": max(0, boss.current_hp),
                   "max_hp": boss.max_hp} if boss else None),
-        "members": alliance_raid_members(user.alliance_id, 10),
+        "members": alliance_raid_members(user.alliance_id, RAID_WEEKLY_MEMBERS_REWARDED),
     }
 
 
@@ -4563,7 +4568,7 @@ async def ally_raidtable_callback(update: Update, context: ContextTypes.DEFAULT_
                      f"❤️ سلامت: <code>{b['hp']:,}/{b['max_hp']:,}</code> HP")
     else:
         lines.append("<i>الان باس فعالی نیست — یکی از اعضا توی گروه «احضار» بزنه.</i>")
-    lines += ["", "━━━━━━━━━━━━━━━━━━━━", "🏆 <b>۱۰ رِیدرِ برترِ این هفته:</b>"]
+    lines += ["", "━━━━━━━━━━━━━━━━━━━━", "🏆 <b>15 ریدر برتر این هفته:</b>"]
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
     if not data["members"]:
         lines.append("<i>این هفته هنوز کسی اتک رید نزده.</i>")
@@ -6343,6 +6348,12 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
         await message.reply_text(text_pad, parse_mode="HTML", reply_markup=kb)
         return True
 
+    if action == "discount_code":
+        from bot.handlers.purchase import handle_code_text
+
+        await handle_code_text(update, context, awaiting)
+        return True
+
     if action == "purchase_gift_lookup":
         from bot.handlers.purchase import handle_purchase_gift_text
 
@@ -6570,19 +6581,22 @@ async def rank(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def _raid_rank_sync():
-    from game.raid import RAID_WEEKLY_REWARD_BY_RANK, alliance_raid_ranking
+    from game.raid import alliance_raid_ranking, weekly_raid_share
 
-    return alliance_raid_ranking(limit=10), RAID_WEEKLY_REWARD_BY_RANK
+    rows = alliance_raid_ranking(limit=10)
+    return rows, {r["rank"]: weekly_raid_share(r["rank"]) for r in rows}
 
 
 async def raid_rank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """🐲 رتبه‌بندی رید — alliances ranked by raid level. At week's end the 10 best
-    raiders of each of the top-3 alliances split that rank's reward equally."""
+    """🐲 رتبه‌بندی رید — alliances ranked by raid level. At week's end the 15 best
+    raiders of each of the top-3 alliances get that rank's share."""
+    from game.raid import RAID_WEEKLY_MEMBERS_REWARDED
+
     rows, reward_by_rank = await run_db(_raid_rank_sync)
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
     caption = (
         "🐲 <b>رتبه‌بندی رید اتحادها</b><br/>"
-        "بر اساس سطح رید · جایزهٔ آخر هفته بین ۱۰ ریدر برتر اتحاد تقسیم می‌شه"
+        f"بر اساس سطح رید · آخر هفته {RAID_WEEKLY_MEMBERS_REWARDED} ریدر برتر هر اتحاد جایزه می‌گیرن"
     )
     if not rows:
         text = rich_page(caption, "<p><i>هنوز هیچ اتحادی رید نکرده.</i></p>")
@@ -6605,7 +6619,7 @@ async def raid_rank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             ])
         text = rich_page(
             caption,
-            html_table(["#", "اتحاد", "سطح رید", "اعضا", "جایزه"], table_rows),
+            html_table(["#", "اتحاد", "سطح رید", "اعضا", "سهم هر نفر"], table_rows),
         )
     await send_screen(
         update, text, parse_mode="HTML",

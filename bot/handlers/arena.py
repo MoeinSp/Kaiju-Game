@@ -1406,10 +1406,15 @@ async def arena_top_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     query = update.callback_query
     raw = (query.data or "arena_top").split(":")
     page = int(raw[1]) if len(raw) > 1 and raw[1].isdigit() else 1
-    ranked, page, total_pages, week, season_secs, me = await run_db(
-        _top_sync, update.effective_user.id, page,
-    )
+    data = await run_db(_top_sync, update.effective_user.id, page)
     await query.answer()
+    text, kb = _arena_top_render(data)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _arena_top_render(data) -> tuple[str, InlineKeyboardMarkup]:
+    """«جدول فصل» (the button and the group word «جدول آرنا»)."""
+    ranked, page, total_pages, week, season_secs, me = data
     lo = (page - 1) * ARENA_TOP_PAGE_SIZE + 1
     hi = lo + ARENA_TOP_PAGE_SIZE - 1
     caption = (
@@ -1435,10 +1440,7 @@ async def arena_top_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 f"{row['cup']:,}",
             ])
         text = rich_page(caption, html_table(["#", "آزمایشگاه", "کاپ"], rows))
-    await safe_edit_message_text(
-        query, text, parse_mode="HTML",
-        reply_markup=_arena_top_keyboard(page, total_pages),
-    )
+    return text, _arena_top_keyboard(page, total_pages)
 
 
 def _last_season_sync():
@@ -1448,22 +1450,22 @@ def _last_season_sync():
 
 async def arena_last_season_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    week, results = await run_db(_last_season_sync)
+    data = await run_db(_last_season_sync)
     await query.answer()
+    text, kb = _last_season_render(*data)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _last_season_render(week, results) -> tuple[str, InlineKeyboardMarkup]:
     keyboard = InlineKeyboardMarkup([[back_btn("arena_top", "بازگشت به جدول فصل")]])
     if not results:
-        await safe_edit_message_text(
-            query,
-            "🗓 هنوز هیچ فصلی تموم نشده — اولین ریست آخر همین فصله (هر دو هفته یک بار).",
-            reply_markup=keyboard,
-        )
-        return
+        return "🗓 هنوز هیچ فصلی تموم نشده — اولین ریست آخر همین فصله (هر دو هفته یک بار).", keyboard
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
     lines = [f"🗓 <b>نتایج فصل <code>{week}</code></b>", _ARENA_DIV]
     for r in results:
         rank = medals[r.rank - 1] if r.rank <= 3 else f"{r.rank}."
         lines.append(f"{rank} {mention(r.user)}\n  🏆 کاپ: <code>{r.cup_before:,}</code> ➔ <code>{r.cup_after:,}</code>")
-    await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
+    return "\n".join(lines), keyboard
 
 
 # ── Arena Chests UI ────────────────────────────────────────────────────────────

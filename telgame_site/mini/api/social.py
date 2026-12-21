@@ -61,7 +61,7 @@ def _unlocked(user, action: str) -> tuple[bool, int]:
 # ── alliance ──────────────────────────────────────────────────────────────────
 def _alliance_dict(user, al: Alliance) -> dict:
     from game import alliance as alliance_mod
-    from game.raid import _joined_alliance_today, alliance_raid_members, get_active_boss
+    from game.raid import RAID_WEEKLY_MEMBERS_REWARDED, _joined_alliance_today, alliance_raid_members, get_active_boss
 
     info = alliance_mod.alliance_info(al)
     cups = dict(User.objects.filter(alliance_id=al.id).values_list("id", "cup"))
@@ -137,7 +137,7 @@ def _alliance_dict(user, al: Alliance) -> dict:
             "boss": ({"name": boss.name, "level": boss.level, "element": boss.element,
                       "hp": max(0, boss.current_hp), "max_hp": boss.max_hp} if boss else None),
             "top": [{"rank": m["rank"], "name": _text(m.get("lab") or m["name"]), "damage": m["damage"], "me": m["user_id"] == user.id}
-                    for m in alliance_raid_members(al.id, 10)],
+                    for m in alliance_raid_members(al.id, RAID_WEEKLY_MEMBERS_REWARDED)],
         },
         "joined_today": _joined_alliance_today(user),
         "flag": al.flag or None,

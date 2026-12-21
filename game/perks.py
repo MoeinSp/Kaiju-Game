@@ -268,8 +268,11 @@ def format_item_perk_lines(item: Equipment) -> list[str]:
             continue
         key, lvl = entry["key"], int(entry.get("lvl", 1))
         data = PERKS.get(key) or HYBRIDS.get(key) or {}
+        desc = perk_desc(key, lvl)
+        if key in PERKS:   # what it adds to the kaiju's power (hybrids already say theirs)
+            desc += f" · قدرت +{PERK_POWER_PCT[key][lvl - 1] * 100:g}٪"
         icon = get_emoji(f"perk_{key}", "⚡")
-        lines.append(f"{icon} {perk_label(key, lvl)} — {perk_desc(key, lvl)}")
+        lines.append(f"{icon} {perk_label(key, lvl)} — {desc}")
         _ = data  # silence unused in some builds
     return lines
 

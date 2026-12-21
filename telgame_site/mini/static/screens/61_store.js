@@ -18,6 +18,15 @@
     window.open(url, "_blank");
   }
 
+  /* «کد تخفیف» on the open order: hidden while no code is running (game/discounts.py) */
+  function codeRow(p) {
+    if (p.code) return '<div class="st-code on">' + K.ic("check") + '<span class="grow">کد <b class="num" dir="ltr">' + K.esc(p.code) + "</b> · " + toman(p.off) + ' تخفیف</span><button class="btn sm ghost" data-codeoff>بردار</button></div>';
+    if (!p.codes) return "";
+    return '<button class="st-codeq" data-codeopen>' + K.ic("gift") + 'کد تخفیف داری؟</button><form class="st-code" data-codeform hidden>' +
+      '<input class="input num" name="code" dir="ltr" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="کد تخفیف" aria-label="کد تخفیف">' +
+      '<button class="btn primary sm" type="submit">اعمال</button></form>';
+  }
+
   /* Pay sheet: gateway first (default), card-to-card second.
      Store credit only appears when balance > 0 (and pay-with-credit when it covers price). */
   function paySheet(p, onCancel) {
@@ -59,12 +68,30 @@
     var box = K.sheet('<div class="grab"></div><div class="pad st-pay">' +
       '<div class="ttl" style="font-size:20px">پرداخت سفارش</div>' +
       '<div class="panel pad st-order"><span class="muted sm">سفارش تو</span><b>' + K.esc(p.summary) +
-      '</b><span class="st-sum">' + toman(p.price) + "</span></div>" +
+      '</b><span class="st-sum">' + (p.code ? '<s class="muted">' + pn(p.price + p.off) + "</s> " : "") + toman(p.price) + "</span></div>" +
+      codeRow(p) +
       creditLine +
       '<div class="sm muted" style="margin:10px 0 4px">روش پرداخت رو انتخاب کن:</div>' +
       methods +
       '<button class="btn ghost block mt t-bad" data-cancel>' + K.ic("close") + "لغو سفارش</button></div>");
+    function sendCode(code) {
+      if (box.dataset.busy) return;
+      box.dataset.busy = 1;
+      K.api.post("shop/paid/code/", { id: p.id, code: code }, box.querySelector("[data-codeform] button") || box).then(function (n) {
+        delete box.dataset.busy;
+        K.haptic("ok"); K.toast(n.code ? "کد تخفیف اعمال شد" : "کد برداشته شد", "ok");
+        K.closeSheet(); paySheet(n, onCancel);
+      }, function () { delete box.dataset.busy; });
+    }
+    var form = box.querySelector("[data-codeform]");
+    if (form) form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var v = form.elements.code.value.trim();
+      if (v) sendCode(v); else form.elements.code.focus();
+    });
     box.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-codeopen]")) { ev.target.closest("[data-codeopen]").hidden = true; form.hidden = false; form.elements.code.focus(); return; }
+      if (ev.target.closest("[data-codeoff]")) { sendCode(""); return; }
       var c = ev.target.closest("[data-copy]");
       if (c) {
         var done = function () { K.toast("شماره کارت کپی شد", "ok"); };

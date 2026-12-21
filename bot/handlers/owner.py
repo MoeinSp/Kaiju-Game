@@ -438,6 +438,7 @@ _ADMIN_HUBS = {
                 ("تخفیف همگانی", "btn_gift", "admin_menu:global_sale"),
                 ("تخفیف اشتراک", "btn_vip", "admin_menu:sub_discount"),
             ],
+            [("کد تخفیف", "btn_discount", "admin_menu:discount_codes")],
             [
                 ("خرید درون‌بازی / زیبال", "btn_shop", "admin_menu:buy_link"),
                 ("اسکین انحصاری", "btn_gift", "admin_menu:skin_sale"),
@@ -4390,6 +4391,12 @@ async def _global_sale_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await sale_panel(update, context)
 
 
+async def _discount_codes_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from bot.handlers.discount_admin import codes_panel
+
+    await codes_panel(update, context)
+
+
 async def app_errors_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update):
         return
@@ -6260,6 +6267,12 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         await capture_reason(update, context, text)
         return
 
+    if action == "discount_field":
+        from bot.handlers.discount_admin import capture_value
+
+        await capture_value(update, context, awaiting["field"], text)
+        return
+
     if action in ("user_info", "user_search"):
         # exact id/username → open directly; otherwise show matching candidates.
         # never stay silent: paste like «ر@Rytck» used to miss, and a bad HTML
@@ -7532,6 +7545,7 @@ _ADMIN_MENU_ACTIONS.update(
         "wboss_times_set": wboss_times_set_start,
         "sub_discount": _sub_discount_panel,
         "global_sale": _global_sale_panel,
+        "discount_codes": _discount_codes_panel,
         "skin_sale": _skin_sale_panel,
         "autogift_toggle": autogift_toggle,
         "autogift_set": autogift_set_start,

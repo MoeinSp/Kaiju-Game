@@ -67,3 +67,11 @@
 .st-copy { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); direction: rtl; }
 .st-copy svg { width: 14px; height: 14px; }
 .callout.gold { border-color: rgba(255,196,64,.55); background: rgba(255,196,64,.1); } .callout.gold > svg { color: var(--coin); }
+/* discount code on the pay sheet */
+.st-codeq { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 4px; background: none; border: 0; color: var(--accent); font-size: 14px; font-weight: 700; }
+.st-codeq svg, .st-code svg { width: 18px; height: 18px; }
+.st-codeq[hidden], .st-code[hidden] { display: none; }
+.st-code { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.st-code .input { flex: 1; min-width: 0; text-align: center; letter-spacing: 1px; text-transform: uppercase; }
+.st-code.on { padding: 8px 12px; border-radius: 14px; border: 1px solid rgba(70,227,154,.4); background: rgba(70,227,154,.08); font-size: 14px; }
+.st-code.on > svg { color: var(--good); }

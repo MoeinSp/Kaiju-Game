@@ -1341,9 +1341,10 @@ def _raid_leaderboard_text(lb: dict):
 
 
 def _raid_overall_rank_sync():
-    from game.raid import RAID_WEEKLY_REWARD_BY_RANK, alliance_raid_ranking
+    from game.raid import alliance_raid_ranking, weekly_raid_share
 
-    return alliance_raid_ranking(limit=10), RAID_WEEKLY_REWARD_BY_RANK
+    rows = alliance_raid_ranking(limit=10)
+    return rows, {r["rank"]: weekly_raid_share(r["rank"]) for r in rows}
 
 
 async def raid_overall_rank_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1355,7 +1356,7 @@ async def raid_overall_rank_callback(update: Update, context: ContextTypes.DEFAU
     lines = [
         "🐲 <b>رتبه‌بندی کلی رید اتحادها</b>",
         _RULE,
-        "<i>بر اساس لِوِل رید اتحاد. آخر هفته پاداش بین ۱۰ رِیدرِ برترِ هر اتحاد تقسیم می‌شود.</i>",
+        "<i>بر اساس لِوِل رید اتحاد. آخر هفته 15 ریدر برتر سه اتحاد اول، هر نفر این پاداش رو می‌گیره.</i>",
         _RULE,
     ]
     if not rows:
@@ -1394,12 +1395,14 @@ async def raid_leaderboard_callback(update: Update, context: ContextTypes.DEFAUL
         await query.answer("الان باس رید فعالی برای اتحادت نیست (یا عضو اتحاد نیستی).", show_alert=True)
         return
     await query.answer()
-    text = _raid_leaderboard_text(lb)
-    kb = InlineKeyboardMarkup([[
+    await safe_edit_message_text(query, _raid_leaderboard_text(lb), parse_mode="HTML", reply_markup=_raid_lb_keyboard())
+
+
+def _raid_lb_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
         btn("بروزرسانی", emoji_key="btn_recheck", style=NAV, callback_data="raidlb"),
         btn("رتبه رید", emoji_key="btn_raid_rank", style=NAV, callback_data="raidrankall"),
     ]])
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
 # ── PvP: reply-to-attack another player ───────────────────────────────────────

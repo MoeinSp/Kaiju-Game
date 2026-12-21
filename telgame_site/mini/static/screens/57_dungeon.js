@@ -85,6 +85,9 @@
       '<div class="tiles mt">' +
       '<div class="panel info" style="color:var(--good)"><span class="ic">' + K.ic("trophy") + "</span><span><small>ورود موفق</small><b>" + K.frac(d.clears, d.runs) + "</b></span></div>" +
       '<div class="panel info" style="color:var(--accent)"><span class="ic">' + K.ic("ring") + "</span><span><small>آثار فعال</small><b>" + K.n(d.relics) + "</b></span></div></div>" +
+      '<p class="note' + (d.keys >= d.key_cap ? " t-warn" : "") + '">' + (d.keys >= d.key_cap
+        ? "کلیدهات پره؛ از " + K.n(d.key_cap) + " تا به بالا، کلید رایگان روزانه اضافه نمی‌شه."
+        : "کلیدهای رایگان تا " + K.n(d.key_cap) + " تا جمع می‌شن، حتی روزهایی که سر نزنی.") + "</p>" +
       (d.week_el ? '<div class="panel pad mt dg-week"><div class="flex between"><span class="b">' + K.ic("spark") + " عنصر هفته</span>" + K.elTag(d.week_el) + "</div>" +
         '<div class="sm muted" style="margin-top:6px">بیشتر دشمن‌ها این عنصرن. برکت هفته: هیولاهای ' +
         d.week_favoured.map(function (e) { return K.esc(K.elLabel(e)); }).join("، ") + " +" + K.n(d.week_boost) + "٪ قدرت.</div></div>" : "") +

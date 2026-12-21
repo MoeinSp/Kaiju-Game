@@ -489,10 +489,10 @@ def _exchange_payload(user, ex) -> dict:
     return {
         "coins": user.coins, "dna": user.dna_fragments,
         "rate_buy": ex.GOLD_PER_DNA_BUY, "rate_sell": ex.GOLD_PER_DNA_SELL, "max_dna": ex.MAX_EXCHANGE_DNA,
-        # quick picks: دی‌ان‌ای amounts when buying دی‌ان‌ای, gold amounts (→ whole دی‌ان‌ای) when buying gold
+        # quick picks: always whole دی‌ان‌ای amounts (to get for buy_dna, to give for buy_gold)
         "presets": {
             "buy_dna": [ex.describe("buy_dna", amt) for amt in ex.PRESET_DNA],
-            "buy_gold": [ex.describe("buy_gold", ex.dna_for_gold(g)) for g in ex.PRESET_GOLD],
+            "buy_gold": [ex.describe("buy_gold", amt) for amt in ex.PRESET_SELL],
         },
         "recycle": {"locked": recycle["locked"], "req": recycle["req"]},
         "img": feature_img("exchange"),
@@ -506,12 +506,14 @@ def exchange_panel(request, user):
 
 @endpoint()
 def exchange_preview(request, user):
-    """?direction=buy_dna|buy_gold&amount=N — N is what the player wants to RECEIVE (دی‌ان‌ای for
-    buy_dna, gold for buy_gold, like the bot's «عدد دلخواه»)."""
+    """?direction=buy_dna|buy_gold&amount=N&unit=dna — N is always دی‌ان‌ای: what the player gets
+    (buy_dna) or gives (buy_gold). Without `unit` (an app page opened before 2026-12-21) buy_gold
+    still reads N as gold to receive."""
     ex = _exchange_open(user)
     direction = need_str(request.GET, "direction", ex.DIRECTIONS)
     amount = need_int(request.GET, "amount", 1, 10**12)
-    deal = ex.describe(direction, ex.dna_for_gold(amount) if direction == "buy_gold" else amount)
+    old_gold = direction == "buy_gold" and request.GET.get("unit") != "dna"
+    deal = ex.describe(direction, ex.dna_for_gold(amount) if old_gold else amount)
     if direction == "buy_dna":
         enough = user.coins >= deal["gold"]
     else:
@@ -687,7 +689,7 @@ def _pending(user):
 
 def _pay_info(req, user=None) -> dict:
     from config import get_bot_username
-    from game import botconfig, purchase, store_credit
+    from game import botconfig, discounts, purchase, store_credit
 
     card, holder = botconfig.get_buy_card()
     credit = 0
@@ -707,6 +709,8 @@ def _pay_info(req, user=None) -> dict:
         "zibal": botconfig.zibal_ready(),
         "bot": get_bot_username() or None,
         "hours": RECEIPT_WINDOW_H,
+        "code": req.discount_code, "off": req.discount_off,
+        "codes": bool(req.discount_code) or discounts.any_live(),
     }
     # Only expose credit when the player actually has some — keep it off empty wallets.
     if credit > 0:
@@ -870,6 +874,18 @@ def paid_card(request, user):
 
 
 @endpoint("POST")
+def paid_code(request, user, data):
+    """Put a discount code on the open order, or take it off with an empty one."""
+    from game import botconfig, discounts, purchase
+
+    req_id, code = need_int(data, "id", 1), str(data.get("code") or "")[:64]
+    req = discounts.apply(req_id, user.id, code) if code.strip() else discounts.remove(req_id, user.id)
+    if botconfig.get_buy_card()[0]:   # the card message in the chat still says the old amount
+        purchase.deliver_receipt_card(user.id, req)
+    return _pay_info(req, user)
+
+
+@endpoint("POST")
 def paid_cancel(request, user, data):
     """Cancel the open awaiting-receipt draft (before a photo was sent)."""
     from game import purchase
@@ -906,5 +922,6 @@ routes = [
     ("paid/card/", paid_card),      # GET  the card again for the open order
     ("paid/zibal/", paid_zibal),    # POST start Zibal gateway → {url}
     ("paid/credit/", paid_credit),  # POST pay with store credit → {ok}
+    ("paid/code/", paid_code),      # POST {id, code} discount code on the open order ("" = take it off)
     ("paid/cancel/", paid_cancel),  # POST cancel awaiting-receipt / awaiting-payment draft
 ]

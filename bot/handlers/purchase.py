@@ -491,7 +491,7 @@ async def handle_custom_amount(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     if res in purchase.STEP:
         _amounts(context)[res] = max(0, min(purchase.MAX_UNITS.get(res, 0), int(raw)))
-    packs, _ = await run_db(_store_state_sync)
+    packs = await run_db(purchase.list_active_packs)
     text, kb = _amount_screen(context, is_sub=bool(packs))
     await message.reply_text(text, parse_mode="HTML", reply_markup=kb)
 
@@ -554,6 +554,17 @@ def _store_credit_of(req) -> int:
     )
 
 
+def _code_rows(req) -> list[list]:
+    """«کد تخفیف» on an open order (game/discounts.py) — hidden while no code is running."""
+    from game import discounts
+
+    if req.discount_code:
+        return [[btn(f"برداشتن کد {req.discount_code}", emoji_key="btn_cancel", style=NAV, callback_data=f"buy_codeoff:{req.id}")]]
+    if req.status in discounts.OPEN and discounts.any_live():
+        return [[btn("کد تخفیف دارم", emoji_key="btn_discount", style=PRIMARY, callback_data=f"buy_code:{req.id}")]]
+    return []
+
+
 def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     """Method picker for an open order: gateway first (default), card-to-card second.
 
@@ -584,6 +595,7 @@ def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKe
             emoji_key="btn_confirm", style=NAV,
             callback_data=f"buy_card:{req.id}",
         )])
+    rows += _code_rows(req)
     rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
     return text, InlineKeyboardMarkup(rows)
 
@@ -594,6 +606,7 @@ def _card_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKeybo
     rows = []
     if botconfig.zibal_ready():
         rows.append([_zibal_pay_btn(req.id, url=zibal_url or _existing_zibal_url(req))])
+    rows += _code_rows(req)
     rows.append([btn("لغو سفارش", emoji_key="btn_cancel", style=DANGER, callback_data="buy_cancel")])
     return text, InlineKeyboardMarkup(rows)
 
@@ -618,6 +631,7 @@ def _open_receipt_screen(req_id: int) -> tuple[str, InlineKeyboardMarkup]:
             zibal_url = purchase.start_zibal(req.id, user_id=req.user_id)["url"]
         except GameError:
             zibal_url = _existing_zibal_url(req)
+        req.refresh_from_db()   # a code that ran out may have been taken off just now
     return _receipt_screen(req, zibal_url=zibal_url)
 
 
@@ -1177,11 +1191,62 @@ async def buy_zibal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     except (IndexError, ValueError):
         await query.answer("سفارش نامعتبر.", show_alert=True)
         return
+    if (context.user_data.get(AWAITING_PLAYER_KEY) or {}).get("action") == "discount_code":
+        context.user_data.pop(AWAITING_PLAYER_KEY)   # «برگشت به سفارش» from the code prompt
     try:
         await deliver_payment_screen(query, context, req_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
+
+
+# ── discount code on an open order ────────────────────────────────────────────
+def _code_sync(tg_user, req_id: int, raw: str | None):
+    from game import discounts
+
+    user, _ = get_or_create_user(tg_user)
+    if raw is None:
+        return discounts.remove(req_id, user.id)
+    return discounts.apply(req_id, user.id, raw)
+
+
+def _code_prompt_keyboard(req_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[back_btn(f"buy_zibal:{req_id}", "برگشت به سفارش")]])
+
+
+async def buy_code_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«کد تخفیف دارم»: ask for the code; «برداشتن کد»: take it off and show the order again."""
+    from bot.handlers.private import AWAITING_PLAYER_KEY as _AW
+
+    query = update.callback_query
+    action, req_id = query.data.split(":")
+    if action == "buy_codeoff":
+        try:
+            await run_db(_code_sync, update.effective_user, int(req_id), None)
+            await deliver_payment_screen(query, context, int(req_id))
+        except GameError as exc:
+            await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    context.user_data[_AW] = {"action": "discount_code", "req": int(req_id)}
+    await safe_edit_message_text(
+        query, "🏷 <b>کد تخفیف</b>\n\nکد رو همین‌جا بنویس و بفرست.", parse_mode="HTML",
+        reply_markup=_code_prompt_keyboard(int(req_id)),
+    )
+
+
+async def handle_code_text(update: Update, context: ContextTypes.DEFAULT_TYPE, awaiting: dict) -> None:
+    """The code the player typed (private.capture_player_text_reply, action «discount_code»)."""
+    from bot.handlers.private import AWAITING_PLAYER_KEY as _AW
+
+    message, req_id = update.effective_message, int(awaiting["req"])
+    try:
+        await run_db(_code_sync, update.effective_user, req_id, message.text or "")
+    except GameError as exc:
+        context.user_data[_AW] = awaiting   # let them try another one
+        await message.reply_text(f"⚠️ {alert_text(exc, 3500)}", reply_markup=_code_prompt_keyboard(req_id))
+        return
+    await deliver_payment_screen(update, context, req_id)
 
 
 def _pay_credit_sync(tg_user, req_id: int):
@@ -1327,11 +1392,13 @@ def _receipt_file_id(message) -> str | None:
 
 
 def _review_caption(user, req) -> str:
+    from game.discounts import price_html
+
     return (
         f"🧾 <b>درخواست خرید جدید</b>\n"
         f"👤 {display_name(user)} (<code>{user.id}</code>)\n"
         f"🛒 {purchase.request_summary(req)}\n"
-        f"💰 مبلغ: <b>{req.price_toman:,} تومان</b>"
+        f"{price_html(req)}"
     )
 
 
@@ -1844,6 +1911,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_card_callback, pattern=r"^buy_card:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_credit_callback, pattern=r"^buy_credit:\d+$"))
+    application.add_handler(CallbackQueryHandler(buy_code_callback, pattern=r"^buy_code(off)?:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_cancel_callback, pattern=r"^buy_cancel$"))
     application.add_handler(CallbackQueryHandler(buy_approve_callback, pattern=r"^buyok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_reject_callback, pattern=r"^buyno:\d+$"))

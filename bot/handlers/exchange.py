@@ -55,11 +55,11 @@ def _home_render(oid: int, coins: int, dna: int, in_group: bool) -> tuple[str, I
         f"{get_emoji('dna')} <b>{dna:,}</b> دی‌ان‌ای\n"
         f"نرخ: هر <b>{exchange.GOLD_PER_DNA_BUY}</b> طلا = ۱ دی‌ان‌ای · "
         f"هر ۱ دی‌ان‌ای = <b>{exchange.GOLD_PER_DNA_SELL}</b> طلا</blockquote>\n\n"
-        "می‌خوای کدوم رو بخری؟"
+        "کدوم رو می‌خوای تبدیل کنی؟"
     )
     rows = [
-        [btn("خرید طلا", emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:pick:buy_gold:{oid}")],
-        [btn("خرید دی‌ان‌ای", emoji_key="btn_exchange", style=SHOP, callback_data=f"exch:pick:buy_dna:{oid}")],
+        [btn("دی‌ان‌ای به طلا", emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:pick:buy_gold:{oid}")],
+        [btn("طلا به دی‌ان‌ای", emoji_key="btn_exchange", style=SHOP, callback_data=f"exch:pick:buy_dna:{oid}")],
         [btn("همهٔ طلا به دی‌ان‌ای", emoji_key="btn_exchange", style=SHOP, callback_data=f"exch:all:buy_dna:{oid}")],
         [btn("همهٔ دی‌ان‌ای به طلا", emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:all:buy_gold:{oid}")],
         [btn("تجهیزات ← بلیط", emoji_key="btn_ticket_exchange", style=NAV,
@@ -72,23 +72,16 @@ def _home_render(oid: int, coins: int, dna: int, in_group: bool) -> tuple[str, I
 
 
 # ── screen 2: pick an amount for the chosen direction ────────────────────────
-def _dir_labels(direction: str) -> tuple[str, str]:
-    """(what you're buying, what you're paying-with) in Persian."""
-    if direction == "buy_gold":
-        return "طلا", "دی‌ان‌ای"
-    return "دی‌ان‌ای", "طلا"
-
-
 def _amount_render(oid: int, direction: str, coins: int, dna: int, in_group: bool) -> tuple[str, InlineKeyboardMarkup]:
-    buying, paying = _dir_labels(direction)
+    # the number is always دی‌ان‌ای: what the player gives (→ gold) or gets (gold →)
     if direction == "buy_gold":
-        rate_line = f"هر ۱ دی‌ان‌ای که بدی → <b>{exchange.GOLD_PER_DNA_SELL}</b> طلا می‌گیری."
-        prompt = "چند <b>طلا</b> می‌خوای بگیری؟"
+        title, prompt = "دی‌ان‌ای به طلا", "چند <b>دی‌ان‌ای</b> می‌دی؟"
+        rate_line = f"هر ۱ دی‌ان‌ای که بدی، <b>{exchange.GOLD_PER_DNA_SELL}</b> طلا می‌گیری."
     else:
-        rate_line = f"هر ۱ دی‌ان‌ای → <b>{exchange.GOLD_PER_DNA_BUY}</b> طلا می‌دی."
-        prompt = "چند <b>دی‌ان‌ای</b> می‌خوای بگیری؟"
+        title, prompt = "طلا به دی‌ان‌ای", "چند <b>دی‌ان‌ای</b> می‌خوای بگیری؟"
+        rate_line = f"هر ۱ دی‌ان‌ای، <b>{exchange.GOLD_PER_DNA_BUY}</b> طلا می‌خواد."
     lines = [
-        f"🔄 <b>خرید {buying}</b>  <i>(با دادن {paying})</i>",
+        f"🔄 <b>{title}</b>",
         f"<blockquote>{rate_line}\n"
         f"موجودی: {get_emoji('coin')} <b>{coins:,}</b> طلا · {get_emoji('dna')} <b>{dna:,}</b> دی‌ان‌ای</blockquote>",
         "",
@@ -96,16 +89,12 @@ def _amount_render(oid: int, direction: str, coins: int, dna: int, in_group: boo
     ]
     rows = []
     if direction == "buy_gold":
-        # gold-denominated: the player picks how much GOLD to receive; we convert to the
-        # nearest whole دی‌ان‌ای to sell and show the exact gold that yields.
-        for gold in exchange.PRESET_GOLD:
-            need_dna = exchange.dna_for_gold(gold)
-            got_gold = exchange.sell_gold_gain(need_dna)
-            label = f"دریافت {got_gold:,} طلا"
-            rows.append([btn(label, emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:amt:{direction}:{need_dna}:{oid}")])
+        for amt in exchange.PRESET_SELL:
+            label = f"{amt:,} دی‌ان‌ای = {exchange.sell_gold_gain(amt):,} طلا"
+            rows.append([btn(label, emoji_key="btn_gold_shop", style=BUILD, callback_data=f"exch:amt:{direction}:{amt}:{oid}")])
     else:
         for amt in exchange.PRESET_DNA:
-            label = f"دریافت {amt:,} دی‌ان‌ای"
+            label = f"{amt:,} دی‌ان‌ای = {exchange.buy_gold_cost(amt):,} طلا"
             rows.append([btn(label, emoji_key="btn_exchange", style=SHOP, callback_data=f"exch:amt:{direction}:{amt}:{oid}")])
     rows.append([btn("تبدیل همه", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"exch:all:{direction}:{oid}")])
     rows.append([btn("عدد دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data=f"exch:custom:{direction}:{oid}")])
@@ -274,21 +263,19 @@ async def exchange_nav_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
         from bot.handlers.private import AWAITING_PLAYER_KEY
 
-        unit = "gold" if direction == "buy_gold" else "dna"
         context.user_data[AWAITING_PLAYER_KEY] = {
             "action": "exchange_custom",
             "direction": direction,
             "oid": str(oid),
-            "unit": unit,
+            "unit": "dna",
             "started_at": time.time(),
         }
         await query.answer()
-        buying, _paying = _dir_labels(direction)
         hint = "همینجا عدد رو بفرست." if not _is_group(update) else "روی همین پیام <b>ریپلای</b> کن و عدد رو بفرست."
-        unit_word = "طلا" if unit == "gold" else "دی‌ان‌ای"
+        ask = "می‌دی" if direction == "buy_gold" else "می‌خوای بگیری"
         await safe_edit_message_text(
             query,
-            f"✏️ چند <b>{unit_word}</b> می‌خوای بگیری؟\n{hint}\n<i>مثلاً <code>120</code></i>",
+            f"✏️ چند <b>دی‌ان‌ای</b> {ask}؟\n{hint}\n<i>مثلاً <code>120</code></i>",
             parse_mode="HTML",
         )
         return
@@ -345,7 +332,7 @@ async def handle_custom_amount(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data[AWAITING_PLAYER_KEY] = awaiting  # keep waiting
         await message.reply_text(f"{get_emoji('warning')} یه عدد درست بفرست (مثلاً 120).", parse_mode="HTML")
         return
-    # for buy_gold the number is GOLD to receive → convert to the whole دی‌ان‌ای to sell
+    # the number is دی‌ان‌ای; "gold" is only left in a prompt sent before 2026-12-21
     amount_dna = exchange.dna_for_gold(int(norm)) if unit == "gold" else int(norm)
     try:
         pack = exchange.describe(direction, amount_dna)

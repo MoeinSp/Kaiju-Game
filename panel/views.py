@@ -881,6 +881,74 @@ def rewards_panel(request):
     })
 
 
+# --- discount codes (game/discounts.py) -------------------------------------
+
+
+def _local_dt(raw: str):
+    """A datetime-local field (Tehran time) → aware datetime, empty → None."""
+    import datetime
+
+    from game.creature import GameError
+
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return timezone.make_aware(datetime.datetime.fromisoformat(raw))
+    except ValueError:
+        raise GameError("تاریخ و ساعت درست نیست.")
+
+
+@staff_member_required(login_url="panel:login")
+def discounts_panel(request):
+    from bio_lab.models import DiscountCode
+    from game import discounts
+    from game.creature import GameError
+
+    form = None
+    if request.method == "POST":
+        action, pk = _post_action(request), _int(request, "id")
+        try:
+            if action == "save":
+                form = {k: request.POST.get(k, "") for k in (
+                    "code", "kind", "value", "max_off", "min_order", "max_uses", "per_user", "only_user", "note",
+                    "starts_at", "ends_at", "first_buy", "on_sale")}
+                form["targets"] = request.POST.getlist("targets")
+                form["id"] = pk
+                row = DiscountCode.objects.filter(pk=pk).first() if pk else None
+                if pk and row is None:
+                    raise GameError("این کد پیدا نشد.")
+                row = discounts.save({**form, "starts_at": _local_dt(form["starts_at"]), "ends_at": _local_dt(form["ends_at"])}, row)
+                messages.success(request, f"کد {row.code} {'ذخیره شد' if pk else 'ساخته شد'}.")
+            elif action in ("on", "off"):
+                row = discounts.set_active(pk, action == "on")
+                messages.success(request, f"کد {row.code} {'روشن' if row.active else 'خاموش'} شد.")
+            elif action == "delete":
+                discounts.delete(pk)
+                messages.success(request, "کد پاک شد.")
+            return redirect("panel:discounts")
+        except GameError as exc:
+            messages.error(request, str(exc))
+            if form is None:
+                return redirect("panel:discounts")   # else: show the form again with what was typed
+
+    rows = discounts.report()
+    if form is None:
+        edit = next((r["row"] for r in rows if str(r["row"].id) == request.GET.get("edit")), None)
+        local = lambda dt: timezone.localtime(dt).strftime("%Y-%m-%dT%H:%M") if dt else ""  # noqa: E731
+        form = {
+            "id": edit.id, "code": edit.code, "kind": edit.kind, "value": edit.value, "max_off": edit.max_off or "",
+            "min_order": edit.min_order or "", "max_uses": edit.max_uses or "", "per_user": edit.per_user, "note": edit.note,
+            "only_user": edit.only_user_id or "", "starts_at": local(edit.starts_at), "ends_at": local(edit.ends_at),
+            "first_buy": edit.first_buy, "on_sale": edit.on_sale, "targets": edit.targets,
+        } if edit else {"id": 0, "kind": "percent", "per_user": 1, "targets": []}
+    return render(request, "panel/discounts.html", {
+        "page": "discounts", "rows": rows, "f": form, "groups": discounts.products(), "max_percent": discounts.MAX_PERCENT,
+        "sold": sum(r["sold"] for r in rows), "given": sum(r["given"] for r in rows), "used": sum(r["used"] for r in rows),
+        "live": sum(r["status"] == "on" for r in rows),
+    })
+
+
 # --- black market auctions -------------------------------------------------
 
 

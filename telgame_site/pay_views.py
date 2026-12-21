@@ -24,6 +24,16 @@ def zibal_go(request: HttpRequest, pid: int) -> HttpResponse:
     from game import geoip, zibal as zibal_api
 
     req = PurchaseRequest.objects.filter(id=pid).first()
+    if req is not None and not req.zibal_track_id and req.status in ("awaiting_payment", "awaiting_receipt"):
+        # an older button of an order whose price changed since (a discount code): open the new checkout
+        from game import purchase
+        from game.creature import GameError
+
+        try:
+            purchase.start_zibal(req.id)
+            req.refresh_from_db()
+        except GameError as exc:
+            return HttpResponse(str(exc), status=409, content_type="text/plain; charset=utf-8")
     if req is None or not req.zibal_track_id:
         return HttpResponse(
             "سفارش پرداخت پیدا نشد یا منقضی شده. به ربات برگرد و دوباره سفارش بده.",

@@ -51,7 +51,7 @@ def _state(user: User) -> dict:
         "unlocked": v["unlocked"], "stage": v["stage"], "unlock_stage": v["unlock_stage"],
         "keys": v["keys"], "black_runes": v["black_runes"], "runs": v["runs"], "clears": v["clears"],
         "relics": len(relics.active(user)) if v["unlocked"] else 0,
-        "daily_keys": D.DAILY_KEYS, "rooms": D.ROOMS, "run": None,
+        "daily_keys": v["daily_keys"], "key_cap": v["key_cap"], "rooms": D.ROOMS, "run": None,
         "shadow_cores": v["shadow_cores"], "difficulties": v["difficulties"],
         "endless_open": v.get("endless_open", False),
         "week_el": v.get("week_el"), "week_favoured": v.get("week_favoured", []),

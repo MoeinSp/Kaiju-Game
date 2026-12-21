@@ -223,7 +223,12 @@ async def mugen_lb_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     def _get_lb():
         return mugen_tower.top_climbers(15)
 
-    lb = await run_db(_get_lb)
+    text, kb = _lb_render(await run_db(_get_lb))
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
+
+
+def _lb_render(lb: list[dict]) -> tuple[str, InlineKeyboardMarkup]:
+    """«برترین فاتحان» (the button and the group word «جدول برج»)."""
     lines = [f"{get_emoji('trophy')} <b>برترین فاتحان برج موگن</b>", "━━━━━━━━━━━━━━━━━━━━"]
     if not lb:
         lines.append("<i>هنوز کسی طبقات اول رو فتح نکرده است!</i>")
@@ -238,7 +243,7 @@ async def mugen_lb_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     kb = InlineKeyboardMarkup([
         [back_btn("mugen:panel", "بازگشت به برج")],
     ])
-    await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
+    return "\n".join(lines), kb
 
 
 async def mugen_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

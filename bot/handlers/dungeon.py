@@ -59,7 +59,9 @@ def _home_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"{_E('dungeon_pit')} <b>سیاه‌چال</b>",
         _DIV,
-        f"{_E('dungeon_key')} کلید: <b>{v['keys']}</b> · روزی 2 تا رایگان",
+        f"{_E('dungeon_key')} کلید: <b>{v['keys']}</b> · روزی {v['daily_keys']} تا رایگان",
+        *([f"      ⚠️ پره: از {v['key_cap']} تا به بالا، کلید رایگان اضافه نمی‌شه"] if v["keys"] >= v["key_cap"]
+          else [f"      تا {v['key_cap']} تا برات جمع می‌شه"]),
         f"{_E('black_rune')} رون سیاه: <b>{v['black_runes']:,}</b>",
         f"{_E('shadow_core')} هسته‌ی سایه: <b>{v['shadow_cores']:,}</b>",
         f"🏆 ورود موفق: <code>{v['clears']}/{v['runs']}</code>",

@@ -499,6 +499,9 @@ def main() -> None:
     from bot.handlers import globalsale_admin
 
     globalsale_admin.register(application)
+    from bot.handlers import discount_admin
+
+    discount_admin.register(application)
     from bot.handlers import skins_admin
 
     skins_admin.register(application)

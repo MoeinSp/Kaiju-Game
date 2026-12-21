@@ -246,6 +246,7 @@ class Command(BaseCommand):
             "btn_chest_rewards": ["📊", "🎁", "ℹ️", "📜"],
             "btn_subscription": ["⭐", "👑", "💎", "✨"],
             "btn_vip": ["⭐", "👑", "💎", "✨"],
+            "btn_discount": ["🏷", "🎟", "🎫", "🎁"],
             "btn_sub_silver": ["🥈", "🪙", "⭐", "🥈"],
             "btn_sub_gold": ["👑", "🥇", "⭐", "💎"],
             "btn_sub_mgr": ["⭐", "👑", "⚙️", "🛠"],

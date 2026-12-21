@@ -618,14 +618,15 @@
       // ── gold ↔ دی‌ان‌ای ──
       function drawSwap(d) {
         var dir = tabs.exDir, buyDna = dir === "buy_dna";
-        if (!amount[dir]) amount[dir] = buyDna ? d.presets.buy_dna[0].dna : d.presets.buy_gold[0].gold;
-        var presets = buyDna ? d.presets.buy_dna.map(function (p) { return [p.dna, K.n(p.dna) + " دی‌ان‌ای"]; }) : d.presets.buy_gold.map(function (p) { return [p.gold, K.n(p.gold) + " طلا"]; });
-        var allAmt = buyDna ? Math.min(Math.floor((d.coins || 0) / d.rate_buy), d.max_dna) : Math.min(d.dna || 0, d.max_dna) * d.rate_sell;
+        // the number is always دی‌ان‌ای: what you get in one direction, what you give in the other
+        if (!amount[dir]) amount[dir] = d.presets[dir][0].dna;
+        var presets = d.presets[dir].map(function (p) { return [p.dna, K.n(p.dna)]; });
+        var allAmt = Math.min(buyDna ? Math.floor((d.coins || 0) / d.rate_buy) : d.dna || 0, d.max_dna);
         if (allAmt > 0) presets.push([allAmt, "همه"]);
         body().innerHTML = banner(d.img, "صرافی طلا و دی‌ان‌ای", "رفت و برگشتش ضرر داره؛ فقط وقتی لازمه تبدیل کن") +
-          seg([["buy_dna", "خرید دی‌ان‌ای", "dna"], ["buy_gold", "خرید طلا", "coin"]], dir, "dir") +
+          seg([["buy_dna", "طلا به دی‌ان‌ای", "dna"], ["buy_gold", "دی‌ان‌ای به طلا", "coin"]], dir, "dir") +
           '<div class="callout mb">' + K.ic("info") + "<div>" + (buyDna ? "برای هر ۱ دی‌ان‌ای، " + K.n(d.rate_buy) + " طلا می‌دی." : "برای هر ۱ دی‌ان‌ای که بدی، " + K.n(d.rate_sell) + " طلا می‌گیری.") + "</div></div>" +
-          '<div class="panel pad"><div class="sm muted">' + (buyDna ? "چند دی‌ان‌ای می‌خوای بگیری؟" : "چند طلا می‌خوای بگیری؟") + "</div>" +
+          '<div class="panel pad"><div class="sm muted">' + (buyDna ? "چند <b class=\"t-dna\">دی‌ان‌ای</b> می‌خوای بگیری؟" : "چند <b class=\"t-dna\">دی‌ان‌ای</b> می‌دی؟") + "</div>" +
           '<div class="shx-amt"><button class="iconbtn" data-step="-1" aria-label="کمتر">' + K.ic("minus") + '</button><input class="input num" id="shx-in" inputmode="numeric" autocomplete="off" value="' + amount[dir] + '">' +
           '<button class="iconbtn" data-step="1" aria-label="بیشتر">' + K.ic("plus") + "</button></div>" +
           '<div class="row" style="padding-bottom:0">' + presets.map(function (p) { return '<button class="chip" data-amt="' + p[0] + '">' + p[1] + "</button>"; }).join("") + "</div></div>" +
@@ -649,7 +650,7 @@
         box.classList.add("shx-wait");
         timer = setTimeout(function () {
           if (mine !== seq || !ctx.alive()) return;
-          K.api.get("shop/exchange/preview/?direction=" + dir + "&amount=" + amount[dir]).then(function (p) {
+          K.api.get("shop/exchange/preview/?direction=" + dir + "&unit=dna&amount=" + amount[dir]).then(function (p) {
             if (mine !== seq || !ctx.alive() || !document.body.contains(box)) return;
             deal = p; box.classList.remove("shx-wait");
             var buyDna = p.direction === "buy_dna";

@@ -1,0 +1,184 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}کد تخفیف — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .dc-grid{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .dc-grid label{display:flex; flex-direction:column; gap:6px; color:var(--ink-2); font-size:13px}
+  .dc-grid input,.dc-grid select{width:100%}
+  .dc-grid small{color:var(--muted); font-size:12px}
+  .dc-inline{display:flex; gap:6px}
+  .dc-inline input{flex:1; min-width:0}
+  .dc-quick{display:flex; flex-wrap:wrap; gap:6px}
+  .dc-quick button{padding:3px 10px; font-size:12px; font-weight:500}
+  .dc-t{border:1px solid var(--line); border-radius:12px; padding:0 12px; margin-top:8px}
+  .dc-t summary{cursor:pointer; padding:10px 0; font-size:14px; font-weight:600}
+  .dc-t summary span{color:#9cc2ff; font-weight:500; font-size:12px}
+  .dc-items{display:grid; gap:4px 14px; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); padding:0 0 12px}
+  .dc-check{display:flex; align-items:center; gap:8px; font-size:13.5px; padding:4px 0; cursor:pointer}
+  .dc-check input{width:17px; height:17px; flex:none}
+  .dc-items.whole .dc-item{opacity:.4; pointer-events:none}
+  .dc-table td{vertical-align:top}
+  .dc-table td small{display:block; color:var(--muted); font-size:12px; margin-top:3px; max-width:300px}
+  .dc-table .nowrap{white-space:nowrap}
+  .dc-code{font-weight:800; font-size:15px; cursor:copy}
+  .dc-table form{display:inline}
+  .dc-table .row button,.dc-table .row a.b{padding:4px 11px; font-size:13px}
+  .dc-table a.b{display:inline-flex; background:var(--panel-3); color:var(--ink); border:1px solid var(--line-2); border-radius:10px; font-weight:600}
+</style>
+{% endblock %}
+{% block content %}
+{% localize off %}
+<h2>کد تخفیف</h2>
+<p class="lead">بازیکن موقع ثبت سفارش (ربات و مینی‌اپ) کد رو می‌زنه و همون لحظه مبلغ کم می‌شه. تا وقتی هیچ کد فعالی نباشه، دکمه‌ی کد تخفیف اصلاً نشون داده نمی‌شه.</p>
+
+<div class="grid" style="margin-bottom:16px">
+  <div class="stat"><div class="n">{{ live }}</div><div class="l">کد فعال</div></div>
+  <div class="stat"><div class="n">{{ used|num }}</div><div class="l">خرید با کد</div></div>
+  <div class="stat"><div class="n">{{ sold|num }}</div><div class="l">فروش با کد (تومان)</div></div>
+  <div class="stat"><div class="n">{{ given|num }}</div><div class="l">تخفیف داده‌شده (تومان)</div></div>
+</div>
+
+<div class="card">
+  <h3>{% if f.id %}ویرایش کد {{ f.code }}{% else %}کد جدید{% endif %}</h3>
+  <form method="post" id="dc">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{ f.id }}">
+    <div class="dc-grid">
+      <label>کد
+        <span class="dc-inline"><input name="code" value="{{ f.code|default:'' }}" maxlength="24" dir="ltr" placeholder="خالی = کد تصادفی" autocomplete="off"><button type="button" id="dc-rand">تصادفی</button></span>
+        <small>بزرگ و کوچیکی حرف‌ها فرقی نداره. فارسی هم می‌شه.</small>
+      </label>
+      <label>نوع تخفیف
+        <select name="kind"><option value="percent">درصدی</option><option value="amount"{% if f.kind == "amount" %} selected{% endif %}>مبلغ ثابت (تومان)</option></select>
+      </label>
+      <label><span id="dc-vl">درصد تخفیف</span>
+        <input name="value" inputmode="numeric" dir="ltr" required value="{{ f.value|default:'' }}">
+        <small id="dc-vh"></small>
+      </label>
+      <label id="dc-max">سقف تخفیف (تومان)
+        <input name="max_off" inputmode="numeric" dir="ltr" value="{{ f.max_off|default:'' }}" placeholder="بدون سقف">
+      </label>
+      <label>حداقل مبلغ سفارش (تومان)
+        <input name="min_order" inputmode="numeric" dir="ltr" value="{{ f.min_order|default:'' }}" placeholder="بدون حداقل">
+      </label>
+      <label>تعداد کل استفاده
+        <input name="max_uses" inputmode="numeric" dir="ltr" value="{{ f.max_uses|default:'' }}" placeholder="نامحدود">
+      </label>
+      <label>هر نفر چند بار؟
+        <input name="per_user" inputmode="numeric" dir="ltr" value="{{ f.per_user|default_if_none:'' }}" placeholder="نامحدود">
+        <small>0 یا خالی یعنی نامحدود</small>
+      </label>
+      <label>شروع (به وقت تهران)
+        <input type="datetime-local" name="starts_at" value="{{ f.starts_at|default:'' }}">
+        <small>خالی = از همین الان</small>
+      </label>
+      <label>پایان (به وقت تهران)
+        <input type="datetime-local" name="ends_at" value="{{ f.ends_at|default:'' }}">
+        <span class="dc-quick"><button type="button" data-h="24">1 روز</button><button type="button" data-h="72">3 روز</button><button type="button" data-h="168">7 روز</button><button type="button" data-h="720">30 روز</button><button type="button" data-h="0">بی‌پایان</button></span>
+      </label>
+      <label>فقط برای یک بازیکن
+        <input name="only_user" dir="ltr" value="{{ f.only_user|default:'' }}" placeholder="آیدی عددی یا @username">
+        <small>خالی = همه</small>
+      </label>
+      <label>یادداشت (فقط خودت می‌بینی)
+        <input name="note" maxlength="120" value="{{ f.note|default:'' }}">
+      </label>
+    </div>
+    <div style="margin-top:12px">
+      <label class="dc-check"><input type="checkbox" name="first_buy" value="1"{% if f.first_buy %} checked{% endif %}>فقط برای اولین خرید بازیکن</label>
+      <label class="dc-check"><input type="checkbox" name="on_sale" value="1"{% if f.on_sale %} checked{% endif %}>با تخفیف همگانی و تخفیف اشتراک هم جمع بشه</label>
+    </div>
+
+    <h3 style="margin-top:18px">روی چی کار کنه؟</h3>
+    <p class="hint">هیچ‌کدوم رو نزنی، روی همه‌ی محصولات کار می‌کنه به‌جز اسکین‌های انحصاری؛ برای اون‌ها باید همین‌جا تیکش رو بزنی.</p>
+    {% for g in groups %}
+    <details class="dc-t">
+      <summary>{{ g.label }} <span></span></summary>
+      <div class="dc-items">
+        <label class="dc-check" style="grid-column:1/-1"><input type="checkbox" name="targets" value="{{ g.key }}" data-whole{% if g.key in f.targets %} checked{% endif %}><b>همه‌ی این گروه</b></label>
+        {% for key, label in g.goods %}
+        <label class="dc-check dc-item"><input type="checkbox" name="targets" value="{{ key }}"{% if key in f.targets %} checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+    <div class="row" style="margin-top:16px">
+      <button class="blue">{% if f.id %}ذخیره{% else %}ساخت کد{% endif %}</button>
+      {% if f.id %}<a href="{% url 'panel:discounts' %}">انصراف</a>{% endif %}
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>کدها</h3>
+  {% if rows %}
+  <div class="scroll"><table class="dc-table">
+    <thead><tr><th>کد</th><th>تخفیف</th><th>شرط‌ها</th><th>زمان</th><th>استفاده</th><th>فروش (تومان)</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><code class="dc-code" title="کپی">{{ r.row.code }}</code><small><span class="pill {% if r.status == 'on' %}on{% elif r.status != 'soon' %}off{% endif %}">{{ r.status_label }}</span></small>{% if r.row.note %}<small>{{ r.row.note }}</small>{% endif %}</td>
+      <td class="nowrap">{{ r.off }}</td>
+      <td>{{ r.targets_text }}
+        {% if r.row.min_order %}<small>سفارش از {{ r.row.min_order|num }} تومان</small>{% endif %}
+        {% if r.row.first_buy %}<small>فقط اولین خرید</small>{% endif %}
+        {% if r.row.on_sale %}<small>با تخفیف همگانی جمع می‌شه</small>{% endif %}
+        {% if r.row.only_user_id %}<small>فقط {{ r.row.only_user.first_name }} ({{ r.row.only_user_id }})</small>{% endif %}
+      </td>
+      <td class="nowrap">{% if r.row.starts_at %}از <span dir="ltr">{{ r.row.starts_at|date:"Y/m/d H:i" }}</span><br>{% endif %}{% if r.row.ends_at %}تا <span dir="ltr">{{ r.row.ends_at|date:"Y/m/d H:i" }}</span>{% else %}بی‌پایان{% endif %}</td>
+      <td class="nowrap"><span dir="ltr">{{ r.used }}{% if r.row.max_uses %} / {{ r.row.max_uses }}{% endif %}</span>
+        <small>{% if r.row.per_user %}هر نفر {{ r.row.per_user }} بار{% else %}هر نفر نامحدود{% endif %}</small>
+        {% if r.waiting %}<small>{{ r.waiting }} منتظر تأیید رسید</small>{% endif %}</td>
+      <td class="nowrap">{{ r.sold|num }}<small>تخفیف: {{ r.given|num }}</small></td>
+      <td><div class="row">
+        <a class="b" href="?edit={{ r.row.id }}">ویرایش</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.row.id }}"><button name="action" value="{% if r.row.active %}off{% else %}on{% endif %}">{% if r.row.active %}خاموش{% else %}روشن{% endif %}</button></form>
+        {% if not r.used and not r.waiting %}<form method="post" onsubmit="return confirm('کد {{ r.row.code }} پاک بشه؟')">{% csrf_token %}<input type="hidden" name="id" value="{{ r.row.id }}"><button name="action" value="delete" class="red">حذف</button></form>{% endif %}
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">هنوز کدی نساختی.</p>{% endif %}
+</div>
+{% endlocalize %}
+<script>
+(function () {
+  var f = document.getElementById("dc"), el = f.elements;
+  function kind() {
+    var pct = el.kind.value === "percent";
+    document.getElementById("dc-vl").textContent = pct ? "درصد تخفیف" : "مبلغ تخفیف (تومان)";
+    document.getElementById("dc-vh").textContent = pct ? "1 تا {{ max_percent }}" : "حداقل 1,000 تومان؛ چیزی که می‌مونه هیچ‌وقت کمتر از 1,000 نمی‌شه";
+    document.getElementById("dc-max").hidden = !pct;
+    document.getElementById("dc-max").style.display = pct ? "" : "none";
+  }
+  el.kind.addEventListener("change", kind); kind();
+  document.getElementById("dc-rand").addEventListener("click", function () {
+    var abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = crypto.getRandomValues(new Uint32Array(8)), s = "";
+    for (var i = 0; i < 8; i++) s += abc[r[i] % abc.length];
+    el.code.value = s;
+  });
+  f.querySelectorAll("[data-h]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var h = +b.dataset.h; if (!h) { el.ends_at.value = ""; return; }
+      var from = el.starts_at.value ? new Date(el.starts_at.value + ":00Z").getTime()
+                                    : Date.now() + 3.5 * 36e5;   // Tehran is UTC+3:30, no summer time
+      el.ends_at.value = new Date(from + h * 36e5).toISOString().slice(0, 16);
+    });
+  });
+  function marks() {
+    f.querySelectorAll(".dc-t").forEach(function (d) {
+      var whole = d.querySelector("[data-whole]").checked, n = d.querySelectorAll(".dc-item input:checked").length;
+      d.querySelector(".dc-items").classList.toggle("whole", whole);
+      d.querySelector("summary span").textContent = whole ? "همه" : n ? n + " مورد" : "";
+    });
+  }
+  f.addEventListener("change", marks); marks();
+  f.querySelectorAll(".dc-t").forEach(function (d) { d.open = !!d.querySelector("input:checked"); });
+  document.querySelectorAll(".dc-code").forEach(function (c) {
+    c.addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText(c.textContent); });
+  });
+})();
+</script>
+{% endblock %}

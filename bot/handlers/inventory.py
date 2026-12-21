@@ -404,14 +404,17 @@ def _equip_sync(tg_user, item_id):
     creature = get_active_creature(user)
     if creature is None:
         raise GameError("اول یه موجود فعال انتخاب کن.")
-    return equip_item(user, creature, item_id)
+    from game import gear_note
+
+    item, note = gear_note.swap(user, creature, lambda: equip_item(user, creature, item_id))
+    return item, gear_note.lines(note)
 
 
 async def inventory_equip_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
     try:
-        item = await run_db(_equip_sync, update.effective_user, item_id)
+        item, note = await run_db(_equip_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
@@ -419,7 +422,7 @@ async def inventory_equip_callback(update: Update, context: ContextTypes.DEFAULT
     from game.media import get_equipment_image_path
     photo_path = get_equipment_image_path(item)
     await safe_edit_message_text(query,
-        f"⚔️ <b>{item.name}</b> روی موجود فعالت تجهیز شد!\n\n"
+        f"⚔️ <b>{item.name}</b> روی موجود فعالت تجهیز شد!\n{note}\n\n"
         + _item_detail_text(item),
         photo=photo_path,
         parse_mode="HTML",
@@ -518,7 +521,7 @@ async def equip_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(f"{get_emoji('collection')} برای تجهیز از /inventory استفاده کن.", parse_mode="HTML")
         return
     try:
-        item = await run_db(_equip_sync, update.effective_user, int(context.args[0]))
+        item, note = await run_db(_equip_sync, update.effective_user, int(context.args[0]))
     except GameError as exc:
         await update.message.reply_text(alert_text(exc, 3500))
         return
@@ -526,7 +529,7 @@ async def equip_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"⚔️ <b>تجهیزات روی موجود فعال قرار گرفت:</b>\n"
         f"📦 جایگاه: {constants.EQUIPMENT_SLOT_LABELS[item.slot]}\n"
         f"🏷 نام: <b>{item.name}</b>\n"
-        f"🎖 سطح: <code>+{item.level}</code>",
+        f"🎖 سطح: <code>+{item.level}</code>\n{note}",
         parse_mode="HTML",
     )
 
@@ -1458,22 +1461,22 @@ async def perk_home_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 def _perk_item_sync(tg_user, item_id):
-    from game import forge_mats, perks
+    from game import forge_mats, gear_note, perks
 
     user, _ = get_or_create_user(tg_user)
     item = Equipment.objects.filter(id=item_id, owner=user).first()
     if item is None:
         raise GameError("تجهیز پیدا نشد.")
     perks.ensure_slots(item)
-    return user, item, forge_mats.snapshot(user), perks.hybrid_ready(item)
+    return user, item, forge_mats.snapshot(user), perks.hybrid_ready(item), gear_note.perk_screen(user, item)
 
 
-def _perk_item_render(user, item, mats, hybrid_key) -> tuple[str, InlineKeyboardMarkup]:
+def _perk_item_render(user, item, mats, hybrid_key, worn=None) -> tuple[str, InlineKeyboardMarkup]:
     from game.perks import format_item_perk_lines, HYBRIDS, perk_label
 
     lines = [
         "✒️ <b>قدرت‌ها</b>", _RCY_DIV, _item_line(item), _RCY_DIV,
-        *format_item_perk_lines(item), _RCY_DIV,
+        *format_item_perk_lines(item), *_perk_worn_lines(worn), _RCY_DIV,
         f"هزینه حکاکی: {constants.EQUIP_PERK_ENGRAVE['cores']} هسته · "
         f"{constants.EQUIP_PERK_ENGRAVE['shards']} خرده · "
         f"{constants.EQUIP_PERK_ENGRAVE['dust']:,} خاکه",
@@ -1509,16 +1512,26 @@ def _perk_item_render(user, item, mats, hybrid_key) -> tuple[str, InlineKeyboard
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _perk_worn_lines(worn: dict | None) -> list[str]:
+    """How these powers count on the kaiju that wears the piece (game/gear_note.py)."""
+    from game.gear_note import twin_text
+
+    if not worn:
+        return ["<i>تن هیچ هیولایی نیست، پس الان قدرتی اضافه نمی‌کنه.</i>"]
+    out = [f"💪 هیولاش الان <b>+{worn['pct']:g}٪</b> می‌گیره (سقف {worn['cap_pct']}٪) · قدرت <code>{worn['power']:,}</code>"]
+    return out + [f"⚠️ <i>{twin_text(key, name)}</i>" for key, name in worn["twins"].items()]
+
+
 async def perk_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     item_id = int(query.data.split(":")[2])
     try:
-        user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
+        user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer()
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1540,8 +1553,8 @@ async def perk_lvl_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     from game.perks import perk_label
 
     await query.answer(f"⬆️ {perk_label(res['key'], res['lvl'])}")
-    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(item_id))
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(item_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = f"⬆️ <b>تقویت شد:</b> {perk_label(res['key'], res['lvl'])}\n\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1564,8 +1577,8 @@ async def perk_eng_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     from game.perks import perk_label
 
     await query.answer(f"⚡ {perk_label(res['key'], 1)}!")
-    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, item_id)
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = f"✨ <b>حکاکی شد:</b> {perk_label(res['key'], 1)}\n\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1603,8 +1616,8 @@ async def perk_ref_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     from game.perks import perk_label
 
     await query.answer(f"🔄 {perk_label(res['key'], 1)}")
-    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(item_id))
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(item_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = f"🔄 قدرت جدید: <b>{perk_label(res['key'], 1)}</b>\n\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1628,8 +1641,8 @@ async def perk_hyb_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     name = HYBRIDS[res["hybrid"]]["name"]
     await query.answer(f"🧬 {name}!")
-    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, item_id)
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, item_id)
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = f"🧬 <b>{name}</b> ساخته شد!" + (" (اولین کشف سرور!)" if res["first_ever"] else "") + "\n\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1711,8 +1724,8 @@ async def perk_mergedo_callback(update: Update, context: ContextTypes.DEFAULT_TY
     from game.perks import perk_label
 
     await query.answer(f"⬆️ {perk_label(key, res['lvl'])}")
-    user, item, mats, hybrid = await run_db(_perk_item_sync, update.effective_user, int(target_id))
-    text, kb = _perk_item_render(user, item, mats, hybrid)
+    user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(target_id))
+    text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = (
         f"⬆️ <b>{perk_label(key, res['lvl'])}</b> — اهداکننده «{res['donor_name']}» مصرف شد.\n\n"
     )
