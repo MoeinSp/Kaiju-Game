@@ -322,6 +322,8 @@
   // The cast is registered by the match screen before playback.
   K.registerSpitVoices = function (names) { names.forEach(function (name) { SFX[name] = "ui"; }); };
   SFX.evolve_2 = SFX.evolve_3 = SFX.evolve_4 = SFX.evolve_5 = SFX.evolve_6 = "reward";
+  SFX.charge_2 = SFX.charge_3 = SFX.charge_4 = SFX.charge_5 = "reward";
+  SFX.strike_0 = SFX.strike_1 = SFX.strike_2 = "ui";
   SFX.fusion_2 = SFX.fusion_3 = SFX.fusion_4 = SFX.fusion_5 = "reward";
   SFX.cave_common = SFX.cave_rare = SFX.cave_epic = SFX.cave_legendary = SFX.cave_mythic = "reward";
   SFX.birth_pulse = SFX.birth_rise = SFX.birth_anthem = "reward";
