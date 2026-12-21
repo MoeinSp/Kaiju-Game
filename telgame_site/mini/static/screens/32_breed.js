@@ -121,6 +121,7 @@
             dust.push({u:u-.5,v:v-.5,k:index,when:clamp(field[i]),color:color,seed:Math.random()});
           }
         }
+        if(index===2)traceChild(img,sample,N,edge);
         layers[index]=function(x,y,width,tilt,phase,alpha){
           var height=width*plate.height/side;
           for(var i=0;i<N*N;i++){
@@ -135,9 +136,60 @@
           g.drawImage(plate,-width/2,-height/2,width,height);g.restore();
         };
       }
+      // Sample bright contours on the result; each half inherits one parent's texture.
+      var scales=[];
+      function traceChild(img,pixels,N,edge){
+        if(!pixels)return;
+        for(var y=3;y<N-3;y+=2)for(var x=3;x<N-3;x+=2){
+          var i=y*N+x,j=i*4;
+          var contrast=Math.abs(pixels[j-8]-pixels[j+8])+Math.abs(pixels[j-N*8]-pixels[j+N*8]);
+          if(edge[i]<.36||contrast<54||Math.random()>.52)continue;
+          var k=x<N/2?0:1;
+          scales.push({k:k,x:x/N-.5,y:(y/N-.5)*img.naturalHeight/img.naturalWidth,
+            start:.03+.27*Math.random()+.13*y/N,spin:Math.random()*1.8,
+            sx:.13+Math.random()*.7,sy:.12+Math.random()*.73,depth:Math.random()});
+        }
+      }
+      function weave(t,u){
+        var intensity=Math.sin(Math.PI*u),formed=clamp((u-.39)/.56);
+        if(formed&&layers[2]){
+          g.globalCompositeOperation="source-over";
+          layers[2](0,0,size*(.58+.33*formed),0,formed*.83,.83*formed);
+        }
+        // Two streams wind around the same vertical axis, crossing in front and behind.
+        g.globalCompositeOperation="lighter";
+        for(var side=0;side<2;side++){
+          for(var j=0;j<76;j++){
+            var f=j/76,a=f*tau*1.65+t*.004+side*Math.PI;
+            var z=Math.cos(a),r=size*(.1+.22*Math.sin(Math.PI*f))*(1-formed*.76);
+            var x=Math.sin(a)*r,y=(f-.5)*size*.9;
+            g.globalAlpha=clamp(intensity*(.52+.42*z)*Math.sin(f*Math.PI));
+            g.lineWidth=1.7+z;g.strokeStyle=colors[side];
+            g.beginPath();g.moveTo(x,y);g.lineTo(Math.sin(a+.16)*r,y+size*.014);g.stroke();
+            if(j%4===0)glow(x,y,size*.043,colors[side],g.globalAlpha*.42);
+          }
+        }
+        g.globalCompositeOperation="source-over";
+        scales.forEach(function(s){
+          var v=clamp((u-s.start)/(.86-s.start+s.depth*.12));
+          if(!v)return;
+          var side=s.k?1:-1,img=art[s.k],ease=v*v*(3-2*v),flight=Math.sin(v*Math.PI);
+          if(!img.naturalWidth)return;
+          var angle=s.spin+v*tau*1.1,depth=Math.cos(angle)*flight;
+          var x=side*(.29+(s.sx-.5)*.51)*(1-ease)+side*Math.sin(angle)*flight*.24+s.x*ease*.91;
+          var y=(s.sy-.5)*.62*(1-ease)+s.y*ease*.91+flight*(s.depth-.5)*.42;
+          var w=size*(.009+.021*s.depth+.012*depth)*(1-.68*ease);
+          g.save();g.translate(x*size,y*size);g.rotate(angle+Math.PI*s.k);
+          g.globalAlpha=clamp(v*6)*(.65+.3*depth);
+          g.drawImage(img,s.sx*img.width,s.sy*img.height,img.width*.055,img.height*.025,-w,-w*.44,2*w,w*.88);
+          g.globalAlpha=clamp(v*5)*(.5+.4*ease);g.fillStyle=ease>.86?"#ffe9af":colors[s.k];
+          g.fillRect(-w,-w*.44,2*w,.85);g.restore();
+        });
+        g.globalCompositeOperation="lighter";
+      }
       function streams(t,u){
         g.globalCompositeOperation="lighter";
-        var strength=Math.sin(Math.PI*u);
+        var strength=.46*Math.sin(Math.PI*u);
         for(var k=0;k<2;k++){
           var sign=k?1:-1;
           for(var j=0;j<3+n;j++){
@@ -159,7 +211,7 @@
           var r=Math.sin(z*Math.PI)*(.1+d.seed*.19);
           var x=size*(x0*(1-z)+sign*Math.sin(spin)*r);
           var y=size*(y0*(1-z)+sign*Math.cos(spin)*r);
-          g.globalAlpha=Math.sin(Math.PI*z)*.94;
+          g.globalAlpha=Math.sin(Math.PI*z)*.46;
           g.lineWidth=.55+d.seed*1.65;g.strokeStyle=d.color;
           g.beginPath();g.moveTo(x,y);
           g.lineTo(x-sign*Math.cos(spin)*r*size*.14-x*.048,y+sign*Math.sin(spin)*r*size*.14-y*.048);g.stroke();
@@ -206,17 +258,18 @@
           }
           for(var k=0;k<2;k++){
             var sign=k?1:-1,enter=clamp((t-k*175)/440);
-            var x=sign*size*(.246*(1-pull)+.7*Math.pow(1-enter,3));
-            var y=sign*size*(.034+.09*Math.sin(u*tau)+.04*tension*Math.sin(t*.005))*(1-pull);
+            var x=sign*size*(.246+.1*Math.sin(u*Math.PI)-.17*pull+.7*Math.pow(1-enter,3));
+            var y=sign*size*(.034+.17*Math.sin(u*tau)+.04*tension*Math.sin(t*.005))*(1-pull);
             glow(x,y,size*.56,colors[k],.38*enter);
             g.globalCompositeOperation="source-over";
-            if(layers[k])layers[k](x,y,size*(.82+.08*u),-sign*(.14+u*.36),u*.98-.13,enter);
+            if(layers[k])layers[k](x,y,size*(.82+.08*u),-sign*(.14+u*.36),u*.87-.12,enter);
             g.globalCompositeOperation="lighter";
           }
           streams(t,u);
-          glow(0,0,size*(.05+.49*pull),"#ffffff",u*u);
+          weave(t,u);
+          glow(0,0,size*(.04+.14*pull),"#ffebc5",u*u*.4);
           if(n===5 && dt>-670){
-            var collapse=clamp((dt+670)/360);
+            var collapse=clamp((dt+670)/440);
             g.globalCompositeOperation="source-over";g.globalAlpha=collapse*.96;
             g.fillStyle="#040310";g.fillRect(-w/2,-h/2,w,h);
             glow(0,0,size*(.23-.2*collapse),"#ffeabc",1);
@@ -226,6 +279,15 @@
           var after=dt-finale,shock=n>=4?Math.pow(1-clamp(after/1050),2)*(after>=0?1:0):0;
           if(shock)g.translate(Math.sin(after*.09)*shock*n,Math.cos(after*.12)*shock*n);
           var bloom=clamp(dt/760);
+          // Project light through the newly formed figure.
+          for(var i=0;i<34;i++){
+            var a=i*2.399+t*.00017,span=.009+.037*Math.sin(i*9)**2;
+            var radius=size*(.66+.23*Math.sin(i*81+t*.001));
+            g.globalAlpha=(.07+.15*shock+.25*(1-bloom))*(.64+.35*Math.sin(i+t*.004));
+            g.fillStyle=i%2?hue:"#fff3b7";
+            g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*radius,Math.sin(a)*radius);
+            g.lineTo(Math.cos(a+span)*radius,Math.sin(a+span)*radius);g.closePath();g.fill();
+          }
           // Both streams fan out from the impact, settling into the newborn silhouette.
           dust.forEach(function(d){
             var v=clamp((dt-d.seed*135)/580);
@@ -236,7 +298,7 @@
             g.lineTo(targetX*v*1.1,targetY*v*1.1);g.stroke();
           });
           g.globalCompositeOperation="source-over";
-          if(layers[2])layers[2](0,0,size*(1.25+.32*Math.exp(-dt/400)+shock*.21),0,.08+bloom,bloom*.45+.55);
+          if(layers[2])layers[2](0,0,size*(1.25-.46*Math.exp(-dt/280)+shock*.21),0,.43+bloom,bloom*.45+.55);
           g.globalCompositeOperation="lighter";
           var spread=clamp(dt/1150),ease=1-Math.pow(1-spread,3);
           for(var j=0;j<n*23;j++){
