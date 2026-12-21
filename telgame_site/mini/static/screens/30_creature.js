@@ -213,21 +213,31 @@
     title: "بلعیدن هیولا", tab: "creatures",
     render: function (root, params, ctx) {
       return K.api.get("creature/devour/?id=" + Number(params.id)).then(function (d) {
-        var sel = {}, filt = "";
+        /* x.why = reasons the player would regret losing it (game/valuable.py); x.own = about the kaiju
+           itself, not only its rarity. sure: the ones said yes to; okRar: rarities said yes to once. */
+        var sel = {}, sure = {}, okRar = {}, filt = "", el = "", q = "", hide = false, sort = "low", timer = null;
+        var ro = K.meta.rarity_order, SORTS = { low: "کم‌ارزش اول", high: "XP بیشتر اول" };
         function chosen() { return d.candidates.filter(function (x) { return sel[x.id]; }); }
         function sumXp(list) { var s = 0; list.forEach(function (x) { s += x.xp; }); return s; }
-        function tile(x) { return K.creatureTile(x, { attrs: 'data-act="tick"', sel: !!sel[x.id], flag: "+" + fmt(x.xp) + " XP" }); }
+        function tile(x) { return K.creatureTile(x, { attrs: 'data-act="tick"', sel: !!sel[x.id], flag: "+" + fmt(x.xp) + " XP" }).replace('class="tile ', 'class="tile ' + (x.why ? "cr-vip " : "")); }
+        function shown() {
+          var t = q.trim().toLowerCase();
+          return d.candidates.filter(function (x) {
+            return (!filt || x.rarity === filt) && (!el || x.element === el) && !(hide && x.why) &&
+              (!t || String(x.name).toLowerCase().indexOf(t) >= 0 || String(x.species).toLowerCase().indexOf(t) >= 0);
+          }).sort(function (a, b) {   // the valuable ones are always at the end
+            var r = ro.indexOf(a.rarity) - ro.indexOf(b.rarity) || a.star - b.star || a.level - b.level;
+            return (a.why ? 1 : 0) - (b.why ? 1 : 0) || (sort === "low" ? r : -r);
+          });
+        }
         function foot() {
           var list = chosen(), xp = sumXp(list), enough = xp >= d.need;
           return '<div class="flex between sm"><span class="muted">انتخاب‌شده: <b class="num" style="color:var(--text)">' + list.length + '</b></span><span class="' + (enough ? "t-good" : "t-xp") + ' b">' + plus(xp) + " XP" + (enough ? " · کافیه" : "") + "</span></div>" +
             K.bar(d.need ? xp / d.need : 0, enough ? "good" : "") +
-            '<div class="btns mt"><button class="btn" data-act="all">' + (list.length ? "لغو انتخاب‌ها" : "انتخاب خودکار") + '</button><button class="btn danger" data-act="eat"' + (list.length ? "" : " disabled") + ">" + K.ic("jaws") + 'بلعیدن <span class="num">(' + list.length + ")</span></button></div>";
+            '<div class="btns mt"><button class="btn" data-act="' + (list.length ? "none" : "all") + '">' + (list.length ? "لغو انتخاب‌ها" : "انتخاب خودکار") + '</button><button class="btn danger" data-act="eat"' + (list.length ? "" : " disabled") + ">" + K.ic("jaws") + 'بلعیدن <span class="num">(' + list.length + ")</span></button></div>";
         }
         function draw(flash) {
-          var c = d.creature, counts = {}, list, html;
-          d.candidates.forEach(function (x) { counts[x.rarity] = (counts[x.rarity] || 0) + 1; });
-          if (filt && !counts[filt]) filt = "";
-          list = d.candidates.filter(function (x) { return !filt || x.rarity === filt; });
+          var c = d.creature, html;
           html = creatureHead(c, xpBlock(c) + (c.maxed ? "" : '<div class="xs muted" style="margin-top:6px">تا سقف سطح ' + K.n(d.need) + " XP دیگه لازمه.</div>"), flash);
           if (c.maxed || d.need <= 0) {
             root.innerHTML = html + K.state("lock", "به سقف سطحش رسیده", "این هیولا دیگه نمی‌تونه هیولا بخوره. برای ادامه‌ی رشد باید با ادغام ستاره‌ش رو بالا ببری تا سقف سطح بالاتر بره.");
@@ -237,50 +247,93 @@
             root.innerHTML = html + K.state("claw", "هیولای آزادی نداری", "هیولای فعال و هیولاهایی که سر کار، توی غار یا مأموریت اعزامی‌ان رو نمی‌شه قربانی کرد.");
             return;
           }
-          html += '<div class="callout warn mt">' + K.ic("warn") + "<span>هیولاهایی که تیک می‌زنی <b>برای همیشه حذف می‌شن</b> و XPشون به این هیولا می‌رسه. هرچی نایاب‌تر، XP بیشتر. بیشتر از سقف سطح هدر می‌ره، پس فقط تا همون‌جا می‌شه انتخاب کرد.</span></div>" +
-            '<div class="h2">' + K.ic("jaws") + "قربانی‌ها</div>" + rarChips(counts, filt, "filt", d.candidates.length) +
-            K.grid(list, tile, 60) + '<div class="cr-foot" id="cr-dfoot">' + foot() + "</div>";
+          html += '<div class="callout warn mt">' + K.ic("warn") + "<span>هیولاهایی که تیک می‌زنی <b>برای همیشه حذف می‌شن</b> و XPشون به این هیولا می‌رسه. هرچی نایاب‌تر، XP بیشتر. اونایی که نشان «مهم» دارن رو انتخاب خودکار برنمی‌داره.</span></div>" +
+            '<div class="h2">' + K.ic("jaws") + "قربانی‌ها</div>" +
+            '<div class="cl-bar"><div class="search">' + K.ic("search") + '<input id="cr-dq" type="search" enterkeyhint="search" placeholder="جستجوی اسم هیولا" value="' + K.esc(q) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
+            '<button class="cl-sort" data-act="sort">' + K.ic("swap") + "<span>" + SORTS[sort] + "</span></button></div>" +
+            '<div id="cr-dchips"></div><div id="cr-dlist"></div><div class="cr-foot" id="cr-dfoot">' + foot() + "</div>";
           root.innerHTML = html;
+          var box = root.querySelector("#cr-dq");
+          box.oninput = function () { q = box.value; clearTimeout(timer); timer = setTimeout(drawList, 220); };
+          box.onkeydown = function (ev) { if (ev.key === "Enter") box.blur(); };
+          drawChips(); drawList();
+        }
+        function drawChips() {
+          var counts = {}, els = {}, vip = 0;
+          d.candidates.forEach(function (x) { counts[x.rarity] = (counts[x.rarity] || 0) + 1; els[x.element] = 1; if (x.why) vip++; });
+          if (filt && !counts[filt]) filt = "";
+          if (el && !els[el]) el = "";
+          var keys = Object.keys(K.meta.elements).filter(function (k) { return els[k]; }), row = "";
+          if (vip) row += '<button class="chip' + (hide ? " on" : "") + '" data-act="hide">' + K.ic("star") + 'پنهان کردن مهم‌ها <span class="num">(' + fmt(vip) + ")</span></button>";
+          if (keys.length > 1) row += keys.map(function (k) {
+            return '<button class="chip ' + (el === k ? "on" : "e-" + k) + '" data-act="elem" data-e="' + k + '">' + K.ic(K.EL_ICON[k]) + K.esc(K.elLabel(k)) + "</button>"; }).join("");
+          var host = root.querySelector("#cr-dchips"), at = Array.prototype.map.call(host.children, function (r) { return r.scrollLeft; });
+          host.innerHTML = rarChips(counts, filt, "filt", d.candidates.length) + (row ? '<div class="row">' + row + "</div>" : "");
+          at.forEach(function (x, i) { if (host.children[i]) host.children[i].scrollLeft = x; });
+        }
+        function drawList() {
+          var list = shown(), on = filt || el || q.trim() || hide, host = root.querySelector("#cr-dlist"); if (!host) return;
+          host.innerHTML = '<div class="count"><span>' + K.n(list.length) + " هیولا</span>" + (on ? '<button class="clear" data-act="clear">' + K.ic("close") + "حذف فیلتر</button>" : "") + "</div>" +
+            (list.length ? K.grid(list, tile, 60) : K.state("search", "چیزی پیدا نشد", "هیولایی با این فیلتر نداری."));
         }
         function refoot() { var f = root.querySelector("#cr-dfoot"); if (f) f.innerHTML = foot(); }
         draw();
-        K.on(root, "filt", function (el) { K.haptic(); filt = el.dataset.r; draw(); });
-        K.on(root, "tick", function (el) {
-          var id = +el.dataset.creature;
-          if (sel[id]) delete sel[id];
+        function refilter() { K.haptic(); drawChips(); drawList(); }
+        K.on(root, "filt", function (b) { filt = b.dataset.r; refilter(); });
+        K.on(root, "elem", function (b) { el = el === b.dataset.e ? "" : b.dataset.e; refilter(); });
+        K.on(root, "hide", function () { hide = !hide; refilter(); });
+        K.on(root, "sort", function (b) { K.haptic(); sort = sort === "low" ? "high" : "low"; b.querySelector("span").textContent = SORTS[sort]; drawList(); });
+        K.on(root, "clear", function () { filt = el = q = ""; hide = false; root.querySelector("#cr-dq").value = ""; refilter(); });
+        K.on(root, "none", function () { K.haptic(); sel = {}; drawList(); refoot(); });
+        K.on(root, "tick", function (b) {
+          var id = +b.dataset.creature, x = d.candidates.filter(function (c) { return c.id === id; })[0]; if (!x) return;
+          function flip() { K.haptic(); b.classList.toggle("sel", !!sel[id]); refoot(); }
+          if (sel[id]) { delete sel[id]; flip(); }
           else {
             // the bot's rule: nothing more once the ticked ones already reach the level cap
             if (sumXp(chosen()) >= d.need) { K.haptic("err"); K.toast("همین‌ها برای رسیدن به سقف سطح کافیه — بیشتر از این هدر می‌ره.", "err"); return; }
             if (chosen().length >= d.max_batch) { K.haptic("err"); K.toast("هر بار حداکثر " + d.max_batch + " هیولا رو می‌شه بلعید.", "err"); return; }
-            sel[id] = 1;
+            if (!x.why || sure[id] || (!x.own && okRar[x.rarity])) { sel[id] = 1; flip(); return; }
+            K.confirm({ title: "«" + x.name + "» مهمه، مطمئنی؟", danger: true, icon: "warn", ok: "آره، انتخابش کن", cancel: "نه",
+              html: whyHtml([x]) + "<p>اگه خورده بشه دیگه برنمی‌گرده.</p>" }).then(function (yes) {
+              if (!yes) return;
+              sure[id] = 1; if (!x.own) okRar[x.rarity] = 1;
+              sel[id] = 1; flip();
+            });
           }
-          K.haptic(); el.classList.toggle("sel", !!sel[id]); refoot();
         });
+        function whyHtml(list) {
+          return '<div class="cr-eatlist vip">' + list.slice(0, 12).map(function (x) {
+            return "<div><span class=\"c-" + x.rarity + '">' + K.ic("star") + '</span><span class="grow"><b>' + K.esc(x.name) + '</b><small class="muted">' + K.esc(x.why.join("، ")) + "</small></span></div>"; }).join("") +
+            (list.length > 12 ? '<div class="muted">… و ' + K.n(list.length - 12) + " هیولای دیگه</div>" : "") + "</div>";
+        }
         K.on(root, "all", function () {
           K.haptic();
-          if (chosen().length) { sel = {}; draw(); return; }
-          // like the bot's «انتخاب همه»: the least valuable first, and only up to the level cap
-          var ro = K.meta.rarity_order, run = 0, n = 0;
-          d.candidates.slice().sort(function (a, b) { return ro.indexOf(a.rarity) - ro.indexOf(b.rarity) || a.star - b.star || a.xp - b.xp; }).forEach(function (x) {
+          // like the bot's «انتخاب خودکار»: inside the open filter, the least valuable first, only up to the
+          // level cap, and never a valuable one (a rarity the player filtered for is fine)
+          var run = 0, n = 0, all = shown(), pool = all.filter(function (x) { return !x.why || (!x.own && filt === x.rarity); });
+          if (!pool.length) { K.toast(all.length ? "هیولاهای این لیست مهمن؛ اگه می‌خوای، خودت تک‌تک انتخابشون کن." : "با این فیلتر هیولایی نیست.", "err"); return; }
+          pool.sort(function (a, b) { return ro.indexOf(a.rarity) - ro.indexOf(b.rarity) || a.star - b.star || a.xp - b.xp; }).forEach(function (x) {
             if (run >= d.need || n >= d.max_batch) return;
             sel[x.id] = 1; run += x.xp; n++;
           });
-          filt = ""; draw();
-          K.toast("کم‌ارزش‌ترین‌ها تا سقف سطح انتخاب شدن؛ قبل از بلعیدن یه نگاه بنداز.", "ok");
+          drawList(); refoot();
+          K.toast(n + " هیولای کم‌ارزش انتخاب شد" + (pool.length < all.length ? "؛ مهم‌ها رو برنداشتم." : "؛ قبل از بلعیدن یه نگاه بنداز."), "ok");
         });
-        K.on(root, "eat", function (el) {
+        K.on(root, "eat", function (btn) {
           var list = chosen(); if (!list.length) return;
-          var ro = K.meta.rarity_order;
           list.sort(function (a, b) { return ro.indexOf(b.rarity) - ro.indexOf(a.rarity) || b.star - a.star || b.xp - a.xp; });
-          K.confirm({ title: "بلعیدن " + list.length + " هیولا — مطمئنی؟", danger: true, icon: "jaws", ok: "آره، بلعیده بشن", cancel: "نه، برگرد",
-            html: "<p>این هیولاها <b>برای همیشه حذف می‌شن</b> و تجربه‌شون به «" + K.esc(d.creature.name) + "» می‌رسه:</p>" +
-              '<div class="cr-eatlist">' + list.slice(0, 8).map(function (x) { return "<div><span class=\"c-" + x.rarity + '">' + K.ic("gem") + "</span><span class=\"grow cut\">" + K.esc(x.name) + '</span><span class="muted num">' + x.star + " ستاره · سطح " + x.level + "</span></div>"; }).join("") +
-              (list.length > 8 ? '<div class="muted">… و ' + K.n(list.length - 8) + " هیولای دیگه</div>" : "") + "</div>" +
+          var vip = list.filter(function (x) { return x.why; }), rest = list.filter(function (x) { return !x.why; }), most = vip.length ? 4 : 8;
+          K.confirm({ title: "بلعیدن " + list.length + " هیولا — مطمئنی؟", danger: true, icon: "jaws", ok: vip.length ? "آره، حتی مهم‌ها" : "آره، بلعیده بشن", cancel: "نه، برگرد",
+            html: "<p>این هیولاها <b>برای همیشه حذف می‌شن</b> و تجربه‌شون به «" + K.esc(d.creature.name) + "» می‌رسه.</p>" +
+              (vip.length ? '<p class="t-bad b">' + "مهم‌ها (" + K.n(vip.length) + " تا):</p>" + whyHtml(vip) : "") +
+              (rest.length ? '<div class="cr-eatlist">' : "") + rest.slice(0, most).map(function (x) { return "<div><span class=\"c-" + x.rarity + '">' + K.ic("gem") + "</span><span class=\"grow cut\">" + K.esc(x.name) + '</span><span class="muted">' + K.n(x.star) + " ستاره · سطح " + K.n(x.level) + "</span></div>"; }).join("") +
+              (rest.length > most ? '<div class="muted">… و ' + K.n(rest.length - most) + " هیولای دیگه</div>" : "") + (rest.length ? "</div>" : "") +
               '<div class="items"><span class="it t-xp">' + K.ic("xp") + '<span style="color:var(--text)">' + plus(sumXp(list)) + " XP</span></span></div>" }).then(function (yes) {
             if (!yes) return;
-            K.api.post("creature/devour/do/", { id: d.creature.id, sacrifices: list.map(function (x) { return x.id; }) }, el).then(function (r) {
+            K.api.post("creature/devour/do/", { id: d.creature.id, sacrifices: list.map(function (x) { return x.id; }), sure: vip.map(function (x) { return x.id; }) }, btn).then(function (r) {
               var done = r.done;
-              d = r; sel = {}; touched();
+              d = r; sel = {}; sure = {}; touched();
               if (!ctx.alive()) return;
               draw(true);
               if (done.levels > 0) levelUp(done, [K.ic("jaws") + K.n(done.count) + " هیولا خورده شد"]);

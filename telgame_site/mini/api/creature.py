@@ -517,14 +517,19 @@ def _devour_view(user: User, creature, gear: list) -> dict:
     order as `game.creature.devour_candidates` (not active, not working / breeding / on a
     mission; rarest first) without its status queries per creature."""
     from bio_lab.repository import creature_name
+    from game import valuable
     from game.creature import _devour_xp, xp_to_max_level
     from game.workers import free_creatures
     from telgame_site.mini.core import creature_img
 
+    free = [c for c in free_creatures(user) if c.id != creature.id]
+    worth = valuable.judge(user, free)
     rows = [{
         "id": c.id, "name": creature_name(c, mark=False), "species": c.name, "element": c.element, "rarity": c.rarity,
         "star": c.star_level, "level": c.level, "img": creature_img(c), "xp": _devour_xp(c, creature),
-    } for c in free_creatures(user) if c.id != creature.id]
+        # why the player would regret it; `own` = about this kaiju itself, not only its rarity
+        **({"why": list(worth[c.id].reasons), "own": bool(worth[c.id].hard)} if c.id in worth else {}),
+    } for c in free]
     return {"creature": _creature_block(user, creature, gear), "need": xp_to_max_level(creature),
             "candidates": rows, "max_batch": MAX_DEVOUR_BATCH}
 
@@ -537,8 +542,10 @@ def devour_panel(request, user):
 
 @endpoint("POST")
 def devour(request, user, data):
-    """bot: `_devour_multi_sync` after the tick rules of `_devour_can_add_sync` (a maxed
-    target eats nothing; no extra sacrifice once the ticked ones already reach the cap)."""
+    """bot: `_devour_multi_sync` after the tick rules of `_devour_can_add` (a maxed
+    target eats nothing; no extra sacrifice once the ticked ones already reach the cap).
+    `sure`: the valuable ones the player said yes to; any other valuable one stops the request."""
+    from game import valuable
     from game.creature import _devour_xp, creature_power, devour_creatures, xp_to_max_level
 
     creature, gear = _load(user, need_int(data, "id", 1))
@@ -554,7 +561,13 @@ def devour(request, user, data):
     need = xp_to_max_level(creature)
     if need <= 0:
         raise GameError("این موجود به سقف سطحش رسیده و دیگه نمی‌تونه هیولا بخوره.")
-    worth = {c.id: _devour_xp(c, creature) for c in Creature.objects.filter(id__in=ids, owner=user)}
+    food = list(Creature.objects.filter(id__in=ids, owner=user))
+    sure = data.get("sure") if isinstance(data.get("sure"), list) else []
+    precious = valuable.judge(user, food)
+    for c in food:
+        if c.id in precious and c.id not in sure:
+            raise GameError(f"«{c.custom_name or c.name}» مهمه ({'، '.join(precious[c.id].reasons)}). صفحه رو دوباره باز کن و اگه مطمئنی انتخابش کن.")
+    worth = {c.id: _devour_xp(c, creature) for c in food}
     running = 0
     for sac_id in ids:
         if running >= need:

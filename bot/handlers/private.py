@@ -2696,8 +2696,18 @@ def _devour_selection(context, target_id: int) -> set[int]:
     return store.setdefault(target_id, set())
 
 
+def _devour_view(context, target_id: int) -> dict:
+    """What this player is looking at: rarity tab, element, are the valuable ones hidden, and which
+    warnings they already answered (`armed`: the one whose next tap ticks it; `okayed`: rarities)."""
+    store = context.user_data.setdefault("devour_view", {})
+    return store.setdefault(target_id, {"rarity": "all", "element": "all", "hide": False, "armed": None,
+                                        "okayed": set(), "shown": set()})
+
+
 def _devour_list_sync(tg_user, target_id):
+    """(target, [(creature, xp)], xp to the level cap, {id: valuable.Worth}); valuable ones come last."""
     user, _ = get_or_create_user(tg_user)
+    from game import valuable
     from game.creature import _devour_xp, xp_to_max_level
 
     try:
@@ -2705,33 +2715,38 @@ def _devour_list_sync(tg_user, target_id):
     except Creature.DoesNotExist:
         raise GameError("این موجود توی کلکسیون تو نیست.")
     candidates = devour_candidates(user, target_id)
-    return target, [(c, _devour_xp(c, target)) for c in candidates], xp_to_max_level(target)
+    worth = valuable.judge(user, candidates)
+    candidates.sort(key=lambda c: c.id in worth)   # stable: rarest first inside both halves
+    return target, [(c, _devour_xp(c, target)) for c in candidates], xp_to_max_level(target), worth
 
 
-def _devour_can_add_sync(tg_user, target_id, current_ids, sac_id):
+def _devour_can_add(scored, xp_to_max, current_ids) -> tuple[bool, str]:
     """Whether the player may add one more sacrifice: blocked when the target is
     already maxed, or when the picks already cover the XP needed to max (so the extra
     one would be wasted). A single pick that overshoots on its own is allowed."""
-    from game.creature import _devour_xp, xp_to_max_level
-
-    user, _ = get_or_create_user(tg_user)
-    try:
-        target = Creature.objects.get(id=target_id, owner=user)
-    except Creature.DoesNotExist:
-        raise GameError("این موجود توی کلکسیون تو نیست.")
-    need = xp_to_max_level(target)
-    if need <= 0:
+    if xp_to_max <= 0:
         return False, "این موجود به سقف سطحش رسیده و دیگه نمی‌تونه هیولا بخوره."
-    selected_xp = sum(_devour_xp(c, target) for c in Creature.objects.filter(id__in=list(current_ids), owner=user))
-    if selected_xp >= need:
+    if sum(xp for c, xp in scored if c.id in current_ids) >= xp_to_max:
         return False, "همین‌ها برای رسیدن به سقف سطح کافیه — بیشتر از این، قربانی هدر می‌ره. اول همین‌ها رو بخورون."
     return True, ""
+
+
+def _devour_filtered(scored, view, worth) -> list:
+    return [(c, xp) for c, xp in scored
+            if view["rarity"] in ("all", c.rarity) and view["element"] in ("all", c.element)
+            and not (view["hide"] and c.id in worth)]
+
+
+def _devour_autopick_ok(c, view, worth) -> bool:
+    """May «انتخاب خودکار» take it? Never a valuable one; a rarity the player opened the tab of is fine."""
+    w = worth.get(c.id)
+    return w is None or (not w.hard and view["rarity"] == c.rarity)
 
 
 _DEVOUR_PAGE = 12
 
 
-def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to_max: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max: int, worth: dict, view: dict) -> tuple[str, InlineKeyboardMarkup]:
     if xp_to_max <= 0:
         return (
             f"🍖 <b>تقویت {target.name}</b> (Lv<code>{target.level}</code>)\n\n"
@@ -2747,16 +2762,38 @@ def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to
         )
     all_ids = {c.id for c, _ in scored}
     selected = selected & all_ids  # drop picks that are no longer valid candidates
-    total_pages = max(1, (len(scored) + _DEVOUR_PAGE - 1) // _DEVOUR_PAGE)
+    counts: dict[str, int] = {}
+    for c, _xp in scored:
+        counts[c.rarity] = counts.get(c.rarity, 0) + 1
+    elements = [e for e in constants.ELEMENT_WORDS if any(c.element == e for c, _xp in scored)]
+    if view["rarity"] not in counts:      # that rarity was just eaten up
+        view["rarity"] = "all"
+    if view["element"] not in elements:
+        view["element"] = "all"
+    tabs = [("all", f"همه ({len(scored)})")] + [
+        (r, f"{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})") for r in reversed(constants.RARITY_ORDER) if counts.get(r)]
+    tabs = [btn(("• " if view["rarity"] == key else "") + label, style=NAV, callback_data=f"devour_tab:{target.id}:{key}")
+            for key, label in tabs]
+    rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)] if len(tabs) > 2 else []
+    extra = []
+    if len(elements) > 1:
+        word = "همه" if view["element"] == "all" else constants.ELEMENT_WORDS[view["element"]]
+        extra.append(btn(f"عنصر: {word}", emoji_key="btn_filter", style=NAV, callback_data=f"devour_el:{target.id}"))
+    if worth:
+        extra.append(btn("مهم‌ها: " + ("پنهان" if view["hide"] else "نمایش"), emoji_key="btn_filter", style=NAV,
+                         callback_data=f"devour_hide:{target.id}"))
+    if extra:
+        rows.append(extra)
+    shown = _devour_filtered(scored, view, worth)
+    total_pages = max(1, (len(shown) + _DEVOUR_PAGE - 1) // _DEVOUR_PAGE)
     page = max(0, min(page, total_pages - 1))
-    chunk = scored[page * _DEVOUR_PAGE:(page + 1) * _DEVOUR_PAGE]
-    rows = []
+    chunk = shown[page * _DEVOUR_PAGE:(page + 1) * _DEVOUR_PAGE]
     for c, xp in chunk:
         mark = "✅" if c.id in selected else "▫️"
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
             btn(f"{mark} {creature_name(c)} ({rarity_short})", style=LIST, callback_data=f"devour_tog:{target.id}:{c.id}"),
-            btn(f"{c.star_level}★ · {xp:,} تجربه", emoji_key="btn_star", style=NAV, callback_data=f"devour_tog:{target.id}:{c.id}"),
+            btn(("مهم · " if c.id in worth else "") + f"{c.star_level}★ · {xp:,} تجربه", emoji_key="btn_star", style=NAV, callback_data=f"devour_tog:{target.id}:{c.id}"),
         ])
     if total_pages > 1:
         nav = []
@@ -2767,10 +2804,10 @@ def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to
         if nav:
             rows.append(nav)
     total_xp = sum(xp for c, xp in scored if c.id in selected)
-    if selected and len(selected) >= len(all_ids):
-        rows.append([btn("لغو انتخاب‌ها", emoji_key="btn_cancel", style=NAV, callback_data=f"devour_none:{target.id}")])
-    else:
-        rows.append([btn("انتخاب همه", emoji_key="btn_confirm", style=NAV, callback_data=f"devour_all:{target.id}")])
+    pick = [btn("انتخاب خودکار", emoji_key="btn_confirm", style=NAV, callback_data=f"devour_all:{target.id}")]
+    if selected:
+        pick.append(btn("لغو انتخاب‌ها", emoji_key="btn_cancel", style=NAV, callback_data=f"devour_none:{target.id}"))
+    rows.append(pick)
     if selected:
         rows.append([btn(
             f"بلعیدن ({len(selected)} موجود)", emoji_key="btn_devour",
@@ -2784,12 +2821,14 @@ def _devour_list_render(target, scored, selected: set[int], page: int = 0, xp_to
         f"🎯 XP تا سقف سطح: <code>{xp_to_max:,}</code>",
         f"➕ XP انتخاب‌شده: <code>{total_xp:,}</code>" + (" <i>(کافیه! ✅)</i>" if enough else ""),
         "",
-        "<blockquote>هرچند تا موجود که می‌خوای رو <b>تیک بزن</b> تا با هم خورده بشن و XP‌شون به این منتقل شه.\n"
-        "هم‌نایابی: هر رده با ۲۰۰ تا هم‌رده‌ی خودش تا سقف می‌ره.\n"
-        "هر پله نایابی بالاتر اثر رو دو برابر می‌کنه؛ هر پله پایین‌تر نصف.\n"
-        "لول و ستارهٔ قربانی فرق نمی‌کنه. فقط تا سقف سطح — بیشترش هدر می‌ره.\n"
-        "قربانی‌ها برای همیشه حذف می‌شن.</blockquote>",
+        "<blockquote>هرچند تا که می‌خوای رو <b>تیک بزن</b>؛ قربانی‌ها <b>برای همیشه حذف می‌شن</b> و XP‌شون به این می‌رسه.\n"
+        "هر رده با 200 تا هم‌رده‌ی خودش تا سقف می‌ره؛ یه رده بالاتر 2 برابر XP می‌ده، یه رده پایین‌تر نصف.\n"
+        "سطح و ستاره‌ی قربانی فرقی نداره.</blockquote>",
     ]
+    if worth:
+        lines.append("<i>«مهم» یعنی هیولای خاصت (تیم، ستاره، تجهیزات، سطح بالا…). انتخاب خودکار برشون نمی‌داره و موقع تیک زدن ازت می‌پرسم.</i>")
+    if not shown:
+        lines.append("با این فیلتر هیولایی نیست.")
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -2800,15 +2839,16 @@ def _devour_page(context, target_id: int, page: int | None = None) -> int:
     return store.get(target_id, 0)
 
 
-async def _devour_rerender(update, context, target_id: int) -> None:
+async def _devour_rerender(update, context, target_id: int, data=None) -> None:
     query = update.callback_query
     try:
-        target, scored, xp_to_max = await run_db(_devour_list_sync, update.effective_user, target_id)
+        target, scored, xp_to_max, worth = data or await run_db(_devour_list_sync, update.effective_user, target_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     selected = _devour_selection(context, target_id)
-    text, keyboard = _devour_list_render(target, scored, selected, _devour_page(context, target_id), xp_to_max)
+    text, keyboard = _devour_list_render(target, scored, selected, _devour_page(context, target_id), xp_to_max,
+                                         worth, _devour_view(context, target_id))
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
@@ -2824,9 +2864,35 @@ async def devour_start_callback(update: Update, context: ContextTypes.DEFAULT_TY
     query = update.callback_query
     target_id = int(query.data.split(":")[1])
     context.user_data.setdefault(_DEVOUR_SEL, {})[target_id] = set()  # fresh selection
+    context.user_data.setdefault("devour_view", {}).pop(target_id, None)
     _devour_page(context, target_id, 0)  # start on the first page
     await query.answer()
     await _devour_rerender(update, context, target_id)
+
+
+async def devour_filter_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The filter buttons: devour_tab:<target>:<rarity|all>, devour_el:<target> (next element),
+    devour_hide:<target> (hide / show the valuable ones)."""
+    query = update.callback_query
+    action, target_id, *rest = query.data.split(":")
+    target_id = int(target_id)
+    try:
+        data = await run_db(_devour_list_sync, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    view = _devour_view(context, target_id)
+    if action == "devour_tab":
+        view["rarity"] = rest[0]
+    elif action == "devour_hide":
+        view["hide"] = not view["hide"]
+    else:
+        ring = ["all"] + [e for e in constants.ELEMENT_WORDS if any(c.element == e for c, _xp in data[1])]
+        view["element"] = ring[(ring.index(view["element"]) + 1) % len(ring)] if view["element"] in ring else "all"
+    view["armed"] = None
+    _devour_page(context, target_id, 0)
+    await query.answer()
+    await _devour_rerender(update, context, target_id, data)
 
 
 async def devour_toggle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2834,16 +2900,37 @@ async def devour_toggle_callback(update: Update, context: ContextTypes.DEFAULT_T
     _, target_id, sac_id = query.data.split(":")
     target_id, sac_id = int(target_id), int(sac_id)
     selection = _devour_selection(context, target_id)
+    view = _devour_view(context, target_id)
+    try:
+        data = await run_db(_devour_list_sync, update.effective_user, target_id)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    _target, scored, xp_to_max, worth = data
     if sac_id in selection:
         selection.discard(sac_id)  # unticking is always allowed
     else:
-        ok, reason = await run_db(_devour_can_add_sync, update.effective_user, target_id, set(selection), sac_id)
+        creature = next((c for c, _xp in scored if c.id == sac_id), None)
+        if creature is None:
+            await query.answer("این هیولا دیگه آزاد نیست (فعال یا مشغوله).", show_alert=True)
+            await _devour_rerender(update, context, target_id, data)
+            return
+        ok, reason = _devour_can_add(scored, xp_to_max, selection)
         if not ok:
             await query.answer(reason, show_alert=True)
             return
+        w = worth.get(sac_id)
+        if w and view["armed"] != sac_id and (w.hard or creature.rarity not in view["okayed"]):
+            view["armed"] = sac_id   # the second tap on the same one is the yes
+            await query.answer(alert_text("⚠️ این هیولا مهمه! اگه مطمئنی، یه بار دیگه روش بزن تا انتخاب بشه.\n\n"
+                                          f"{creature_name(creature)}: {'، '.join(w.reasons)}"), show_alert=True)
+            return
+        if w and not w.hard:
+            view["okayed"].add(creature.rarity)
         selection.add(sac_id)
+    view["armed"] = None
     await query.answer()
-    await _devour_rerender(update, context, target_id)
+    await _devour_rerender(update, context, target_id, data)
 
 
 async def devour_select_all_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2855,32 +2942,45 @@ async def devour_select_all_callback(update: Update, context: ContextTypes.DEFAU
         await query.answer()
     else:
         try:
-            _target, scored, xp_to_max = await run_db(_devour_list_sync, update.effective_user, target_id)
+            _target, scored, xp_to_max, worth = await run_db(_devour_list_sync, update.effective_user, target_id)
         except GameError as exc:
             await query.answer(alert_text(exc), show_alert=True)
             return
-        # «انتخاب همه» caps at the XP needed to max, and feeds the LEAST valuable first
-        # (lowest rarity, then star, then XP) — it used to take the highest-XP ones, i.e.
-        # the rarest/most-starred creatures, so two taps could burn the best of a roster.
-        picked, running = set(), 0
+        # «انتخاب خودکار» works inside the open filter, never takes a valuable one, caps at the XP
+        # needed to max, and feeds the LEAST valuable first (lowest rarity, then star, then XP).
+        view = _devour_view(context, target_id)
+        shown = _devour_filtered(scored, view, worth)
+        pool = [(c, xp) for c, xp in shown if _devour_autopick_ok(c, view, worth)]
+        # what was ticked by hand stays ticked
+        picked = {c.id for c, _xp in scored} & _devour_selection(context, target_id)
+        running = sum(xp for c, xp in scored if c.id in picked)
+        before = len(picked)
         _rk = constants.RARITY_ORDER.index
-        for c, xp in sorted(scored, key=lambda t: (_rk(t[0].rarity), t[0].star_level, t[1])):
+        for c, xp in sorted((t for t in pool if t[0].id not in picked), key=lambda t: (_rk(t[0].rarity), t[0].star_level, t[1])):
             if running >= xp_to_max:
                 break
             picked.add(c.id)
             running += xp
         context.user_data.setdefault(_DEVOUR_SEL, {})[target_id] = picked
-        if len(picked) < len(scored):
-            await query.answer("فقط تا سقف سطح انتخاب شد — بقیه هدر می‌رفت.", show_alert=True)
+        if running >= xp_to_max:
+            await query.answer("تا سقف سطح انتخاب شد؛ بیشترش هدر می‌رفت.", show_alert=True)
+        elif len(picked) == before and len(pool) < len(shown):
+            await query.answer("هیولاهای این لیست مهمن؛ اگه می‌خوای بخوریشون، خودت تک‌تک تیکشون بزن.", show_alert=True)
+        elif len(pool) < len(shown):
+            await query.answer(f"{len(shown) - len(pool)} هیولای مهم انتخاب نشد.", show_alert=True)
         else:
             await query.answer()
     await _devour_rerender(update, context, target_id)
 
 
-def _devour_multi_sync(tg_user, target_id, sac_ids):
+def _devour_multi_sync(tg_user, target_id, sac_ids, shown_ids):
+    """None when a valuable kaiju is in the picks that the confirmation screen didn't show as one."""
     user, _ = get_or_create_user(tg_user)
+    from game import valuable
     from game.creature import devour_creatures
 
+    if set(valuable.judge(user, list(Creature.objects.filter(owner=user, id__in=sac_ids)))) - set(shown_ids):
+        return None
     result = devour_creatures(user, target_id, sac_ids)
     result["equipped"] = get_equipped_items(result["target"])
     result["user"] = user
@@ -2889,38 +2989,55 @@ def _devour_multi_sync(tg_user, target_id, sac_ids):
 
 async def devour_multi_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """«بلعیدن» → a confirmation screen first: devouring deletes creatures for good, so
-    the player sees exactly who is about to be eaten before it happens."""
+    the player sees exactly who is about to be eaten before it happens. The valuable ones are
+    listed first with the reason, and «بدون مهم‌ها» (devour_safe) drops them in one tap."""
     query = update.callback_query
-    target_id = int(query.data.split(":")[1])
+    action, target_id = query.data.split(":")
+    target_id = int(target_id)
     selection = _devour_selection(context, target_id)
     if not selection:
         await query.answer("اول حداقل یه موجود رو تیک بزن.", show_alert=True)
         return
     try:
-        target, scored, _xp_to_max = await run_db(_devour_list_sync, update.effective_user, target_id)
+        target, scored, _xp_to_max, worth = await run_db(_devour_list_sync, update.effective_user, target_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
+    if action == "devour_safe":
+        selection.difference_update(worth)
     chosen = [(c, xp) for c, xp in scored if c.id in selection]
     if not chosen:
-        await query.answer("انتخاب‌هات دیگه معتبر نیستن؛ دوباره تیک بزن.", show_alert=True)
+        await query.answer("چیزی برای خوردن نموند؛ دوباره تیک بزن.", show_alert=True)
+        await _devour_rerender(update, context, target_id)
         return
     await query.answer()
     chosen.sort(key=lambda t: (-constants.RARITY_ORDER.index(t[0].rarity), -t[0].star_level, -t[1]))
+    precious = [c for c, _ in chosen if c.id in worth]
+    plain = [c for c, _ in chosen if c.id not in worth]
+    _devour_view(context, target_id)["shown"] = {c.id for c in precious}
+
+    def block(creatures, line, limit) -> str:
+        more = f"\n… و {len(creatures) - limit} هیولای دیگه" if len(creatures) > limit else ""
+        return "<blockquote>" + "\n".join(line(c) for c in creatures[:limit]) + more + "</blockquote>"
+
     lines = [
         f"⚠️ <b>بلعیدن {len(chosen)} هیولا — مطمئنی؟</b>",
-        "",
-        f"این هیولاها <b>برای همیشه حذف می‌شن</b> و تجربه‌شون به <b>{creature_name(target)}</b> می‌رسه:",
-        "<blockquote>" + "\n".join(
-            f"• {creature_name(c)} — {constants.RARITY_LABELS[c.rarity]} · {c.star_level}⭐ · سطح {c.level}"
-            for c, _ in chosen[:15]
-        ) + (f"\n… و {len(chosen) - 15} هیولای دیگه" if len(chosen) > 15 else "") + "</blockquote>",
-        f"مجموع تجربه: <code>+{sum(xp for _, xp in chosen):,}</code>",
+        f"<b>برای همیشه حذف می‌شن</b> و تجربه‌شون به <b>{creature_name(target)}</b> می‌رسه.",
     ]
+    if precious:
+        lines += ["", f"🚨 <b>مهم‌ها ({len(precious)} تا):</b>",
+                  block(precious, lambda c: f"• <b>{creature_name(c)}</b>: {'، '.join(worth[c.id].reasons)}", 10)]
+    if plain:
+        lines += ["", f"بقیه ({len(plain)} تا):" if precious else "هیولاها:",
+                  block(plain, lambda c: f"• {creature_name(c)} — {constants.RARITY_LABELS[c.rarity]} · {c.star_level}⭐ · سطح {c.level}", 12)]
+    lines.append(f"مجموع تجربه: <code>+{sum(xp for _, xp in chosen):,}</code>")
+    safe = [[btn(f"بدون مهم‌ها ({len(plain)} تا)", emoji_key="btn_confirm", style=CONFIRM,
+                 callback_data=f"devour_safe:{target_id}")]] if precious and plain else []
     await safe_edit_message_text(
         query, "\n".join(lines), parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([
-            [btn(f"بله، {len(chosen)} تا رو ببلعه", emoji_key="btn_devour", style=DANGER,
+        reply_markup=InlineKeyboardMarkup(safe + [
+            [btn((f"بله، حتی {len(precious)} تا مهم رو ببلعه" if precious else f"بله، {len(chosen)} تا رو ببلعه"),
+                 emoji_key="btn_devour", style=DANGER,
                  callback_data=f"devour_ok:{target_id}")],
             [btn("نه، برگرد", emoji_key="btn_cancel", style=NAV, callback_data=f"devour_page:{target_id}:0")],
         ]),
@@ -2935,9 +3052,14 @@ async def devour_confirm_callback(update: Update, context: ContextTypes.DEFAULT_
         await query.answer("انتخابی ثبت نشده؛ دوباره از «تقویت» شروع کن.", show_alert=True)
         return
     try:
-        result = await run_db(_devour_multi_sync, update.effective_user, target_id, selection)
+        result = await run_db(_devour_multi_sync, update.effective_user, target_id, selection,
+                              _devour_view(context, target_id)["shown"])
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
+        return
+    if result is None:   # something became valuable after the confirmation screen (joined a team, wears gear …)
+        await query.answer("وضعیت یکی از هیولاها عوض شده؛ دوباره لیست رو چک کن.", show_alert=True)
+        await _devour_rerender(update, context, target_id)
         return
     context.user_data.get(_DEVOUR_SEL, {}).pop(target_id, None)  # consumed
     target = result["target"]
@@ -7602,7 +7724,8 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(devour_toggle_callback, pattern=r"^devour_tog:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(devour_select_all_callback, pattern=r"^devour_(all|none):\d+$"))
     application.add_handler(CallbackQueryHandler(devour_page_callback, pattern=r"^devour_page:\d+:\d+$"))
-    application.add_handler(CallbackQueryHandler(devour_multi_callback, pattern=r"^devour_multi:\d+$"))
+    application.add_handler(CallbackQueryHandler(devour_multi_callback, pattern=r"^devour_(multi|safe):\d+$"))
+    application.add_handler(CallbackQueryHandler(devour_filter_callback, pattern=r"^devour_(tab:\d+:[a-z]+|el:\d+|hide:\d+)$"))
     application.add_handler(CallbackQueryHandler(devour_confirm_callback, pattern=r"^devour_ok:\d+$"))
     application.add_handler(CallbackQueryHandler(fusion_pick_a_callback, pattern=r"^fus_a:"))
     application.add_handler(CallbackQueryHandler(fusion_busy_callback, pattern=r"^fus_busy:\d+$"))
