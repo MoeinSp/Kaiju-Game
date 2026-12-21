@@ -365,6 +365,8 @@ def creature_img(creature) -> str:
 
 def equipment_img(item) -> str:
     ver = f"{getattr(item, 'level', 1)}{str(getattr(item, 'rarity', ''))[:2]}"   # the card shows both
+    if getattr(item, "rarity", "") in ("titan", "cosmic"):
+        ver += "-art2"
     return f"/app/img/e/{item.id}.jpg?k={_sig('e', item.id)}&v={ver}"
 
 

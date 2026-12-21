@@ -211,3 +211,6 @@
 .ws-pline svg { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--gold); }
 .ws-guide { font-size: 12.5px; line-height: 1.8; color: var(--muted); }
 @media (max-width: 360px) { .ws-mat b { font-size: 12.5px; } .ws-tile { padding: 8px; column-gap: 7px; } .ws-ti { width: 32px; height: 36px; } .ws-tile small { font-size: 10px; } }
+
+.cr-cele .cr-ascended {display:block;width:min(100%,48vh,420px);height:auto;aspect-ratio:4/3;margin:10px auto 20px;border-radius:16px;box-shadow:0 0 25px #ff832955}
+.cr-cele .cr-ascended.cosmic {box-shadow:0 0 26px #8e6dff88,0 0 8px #52e8ff77}
