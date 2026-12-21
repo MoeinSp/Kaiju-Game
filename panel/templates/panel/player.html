@@ -114,6 +114,7 @@
       <dt>اشتراک</dt><dd>{% if sub_active %}{{ p.subscription_tier|default:"فعال" }} تا <span class="ltrn">{{ p.subscription_until|date:"Y-m-d H:i" }}</span>{% else %}ندارد{% endif %}</dd>
       <dt>انرژی</dt><dd class="ltrn">{{ p.energy }}</dd>
       <dt>استریک ورود</dt><dd>{{ p.login_streak }} روز</dd>
+      <dt>از کجا اومده</dt><dd>{% for part in origin %}<div>{{ part|safe }}</div>{% endfor %}</dd>
       <dt>دعوت‌کننده</dt><dd>{% if referrer %}<a href="{% url 'panel:player_detail' referrer.id %}"><bdi>{{ referrer_name }}</bdi></a>{% else %}—{% endif %}</dd>
       <dt>دعوت کرده</dt><dd>{{ invited|num }} نفر</dd>
       <dt>آموزش</dt><dd>{% if p.onboarding_completed %}تموم کرده{% else %}تموم نکرده{% endif %}</dd>

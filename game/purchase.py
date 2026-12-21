@@ -622,6 +622,8 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
     """Ops / buy-channel status line after approve (escaped)."""
     import html as _html
 
+    from game import origin
+
     if method == "zibal":
         method_label = "درگاه زیبال"
     elif method == "credit":
@@ -638,6 +640,9 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
         lines.append(f"🏷 کد تخفیف: <code>{_html.escape(res['code'])}</code> ({int(res['code_off']):,} تومان)")
     if res.get("req_id"):
         lines.append(f"🧾 سفارش: <code>#{int(res['req_id'])}</code>")
+    came = origin.report_html(int(res.get("user_id") or 0))
+    if came:
+        lines.append(came)
     if ref:
         lines.append(f"🔖 پیگیری: <code>{_html.escape(str(ref))}</code>")
     if card_masked:

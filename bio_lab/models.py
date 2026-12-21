@@ -121,6 +121,8 @@ class User(models.Model):
     # how many separate days they have played (the anti-fake gate).
     referred_at = models.DateTimeField(null=True, blank=True)
     referral_paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # what brought the very first update from this player (game/origin.py); "" = older than the record
+    came_from = models.CharField(max_length=160, blank=True, default="")
     active_days = models.IntegerField(default=0)
     last_active_day = models.CharField(max_length=10, blank=True, default="")
     referral_step = models.IntegerField(default=0)   # growth steps of THIS invited player already paid

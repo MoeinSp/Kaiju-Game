@@ -1929,6 +1929,7 @@ def _user_info_text(data: dict) -> str:
         # don't wrap get_emoji() inside <b> — nested <tg-emoji> has made Telegram drop the reply
         f"🚫 وضعیت: {banned_txt}   📅 عضویت: <code>{joined_txt}</code>",
         f"{get_emoji('creature')} کایجوی فعال: {active_txt} (مجموع موجودات: <b>{creature_count}</b>)",
+        *([data["origin"]] if data.get("origin") else []),
         "",
         f"📊 <b>دریافتی امروز ({t_day}):</b>",
         f"  🪙 {c_today:,} طلا  ·  🧬 {dna_today:,} دی‌ان‌ای  ·  💎 {dia_today:,} الماس",

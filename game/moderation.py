@@ -559,8 +559,10 @@ def user_info(identifier: str) -> dict:
     # energy/max must be computed here too — get_max_energy reads alliance boosts (ORM)
     energy = sync_energy(user)
     max_energy = get_max_energy(user)
+    from game import origin
+
     return {
-        "user": user, "creatures": creatures, "creature_count": creature_count,
+        "user": user, "creatures": creatures, "creature_count": creature_count, "origin": origin.report_html(user.id),
         "alliance_name": alliance_name, "gains": _recent_gains_safe(user),
         "mat_gains": _recent_mat_gains_safe(user),
         "energy": energy, "max_energy": max_energy,

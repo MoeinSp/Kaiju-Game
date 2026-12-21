@@ -199,7 +199,7 @@ def player_detail(request, user_id: int):
     _, n = g.clean(None, request.GET.get("n") or 3)
     day = g.parse_day(request.GET.get("d"))
     keys = g.day_keys(7)
-    from game import offer_gift
+    from game import offer_gift, origin
     creatures = Creature.objects.filter(owner=user)
     by_rarity = dict(creatures.values_list("rarity").annotate(c=Count("id")))
     activity = dict(ActivityHour.objects.filter(user_id=user.id, day__in=keys).values_list("day").annotate(c=Count("id")))
@@ -230,6 +230,7 @@ def player_detail(request, user_id: int):
         "recent_attacks": AttackLog.objects.filter(attacker=user).order_by("-id")[:8],
         "purchases": PurchaseRequest.objects.filter(user=user).order_by("-id")[:10],
         "invited": User.objects.filter(referred_by=user.id).count(),
+        "origin": origin.describe(user),
         "referrer": referrer, "referrer_name": g.plain_name(referrer) if referrer else None,
         "reset_phrase": PLAYER_RESET_PHRASE,
         "gift_offers": offer_gift.catalog(),

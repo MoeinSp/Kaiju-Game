@@ -44,9 +44,12 @@ def sync_user_profile(user: User, *, username=None, first_name=None) -> User:
 def get_or_create_user(tg_user) -> tuple[User, bool]:
     username = normalize_username(getattr(tg_user, "username", None))
     first_name = normalize_first_name(getattr(tg_user, "first_name", None))
+    from game.origin import first_seen
+
     user, created = User.objects.get_or_create(
         id=tg_user.id,
         defaults={
+            "came_from": first_seen(tg_user.id),
             "username": username,
             "first_name": first_name,
             "newbie_eligible": True,  # «تقویم تازه‌وارد» for every new player (game/newbie.py)

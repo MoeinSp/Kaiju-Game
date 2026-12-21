@@ -57,6 +57,17 @@ def _mark_started_sync(tg_user) -> None:
         user.save(update_fields=["started_gate"])
 
 
+async def note_origin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """First of all: what this update is, so a player created while it is handled gets the right
+    «از کجا اومده» (game/origin.py). In memory only, no DB."""
+    from game.origin import note_update
+
+    user, chat, message = update.effective_user, update.effective_chat, update.message
+    if user is not None:
+        note_update(user.id, chat.type if chat else None, chat.id if chat else None, chat.title if chat else None,
+                    message.text if message else None)
+
+
 async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Runs before every gate (group=-3). Marks the user 'started' on the raw /start, and
     stashes a `/start ref_<id>` payload in user_data so it survives the force-join gate —
@@ -522,6 +533,7 @@ async def track_group_title(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 def register(application) -> None:
     # the ❤ reaction on every private message was turned off 2026-10-16 (owner's request)
+    application.add_handler(TypeHandler(Update, note_origin), group=-95)   # its own group: one per group runs
     application.add_handler(TypeHandler(Update, track_group_title), group=-4)
     application.add_handler(TypeHandler(Update, capture_referral), group=-3)
     application.add_handler(TypeHandler(Update, enforce_ban), group=-2)

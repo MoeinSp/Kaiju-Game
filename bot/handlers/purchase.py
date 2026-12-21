@@ -1391,7 +1391,7 @@ def _receipt_file_id(message) -> str | None:
     return None
 
 
-def _review_caption(user, req) -> str:
+def _review_caption(user, req, came: str = "") -> str:
     from game.discounts import price_html
 
     return (
@@ -1399,6 +1399,7 @@ def _review_caption(user, req) -> str:
         f"👤 {display_name(user)} (<code>{user.id}</code>)\n"
         f"🛒 {purchase.request_summary(req)}\n"
         f"{price_html(req)}"
+        + (f"\n{came}" if came else "")
     )
 
 
@@ -1430,9 +1431,9 @@ async def deliver_receipt_review(
     `queue_retry=False` for the outbox worker so a failed retry doesn't re-enqueue forever."""
     import logging
 
-    from game import botconfig, ops_hub, outbox
+    from game import botconfig, ops_hub, origin, outbox
 
-    base_caption = _review_caption(user, req)
+    base_caption = _review_caption(user, req, await run_db(origin.report_html, user.id))
     kb = _review_keyboard(user, req)
     owner_ok = False
     try:
@@ -1559,13 +1560,15 @@ async def _update_channel_status(context, res: dict, status_html: str) -> None:
         bits.append(f"{res['dna']:,} 🧬")
     if res.get("diamonds"):
         bits.append(f"{res['diamonds']:,} 💎")
+    from game import origin
     from game.purchase import buyer_label_html
 
+    came = await run_db(origin.report_html, int(res["user_id"]))
     caption = (
         f"🧾 <b>درخواست خرید</b>\n"
         f"👤 کاربر: {buyer_label_html(res)}\n"
         f"🛒 {' · '.join(bits) or '—'}\n"
-        f"💰 مبلغ: <b>{res['price']:,} تومان</b>\n\n{status_html}"
+        f"💰 مبلغ: <b>{res['price']:,} تومان</b>\n{came}\n\n{status_html}"
     )
     # Always mirror approve/reject into the ops purchases topic (informational).
     try:
