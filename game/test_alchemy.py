@@ -25,6 +25,29 @@ class AlchemyTests(TestCase):
     def picks(self, *objs):
         return [{"kind": "creature" if isinstance(o, Creature) else "equipment", "id": o.id} for o in objs]
 
+    def test_the_app_points_at_the_furnace(self):
+        """Seals in hand show on the «پایگاه» tile; the lobby speaks only when something is being missed."""
+        from telgame_site.mini.api import market
+        from telgame_site.mini.core import resources
+
+        self.assertEqual(resources(self.u)["seals"], 72)
+        self.assertEqual(market.hub_badges(self.u), {"market": 72})
+        self.assertEqual(market.home_line(self.u, 4), {"full": "مُهر سیمرغ"})
+        self.assertIsNone(market.home_line(self.u, 3))   # alchemy still locked
+        self.u.alchemy_ticket_6, self.u.alchemy_ticket_4, self.u.alchemy_ticket_2 = 11, 19, 39
+        self.assertIsNone(market.home_line(self.u, 4))
+        self.u.dna_fragments = al.dna_cost_for(4)        # enough for the two cheaper rites only
+        self.assertEqual(market.hub_badges(self.u), {"market": 58})
+        CreaturePickTicket.objects.create(user=self.u, rarity="mythic")
+        self.assertEqual(market.home_line(self.u, 4), {"picks": 1})
+
+    def test_the_bot_box_result_links_to_the_furnace(self):
+        from bot.handlers.lootbox import _seal_row
+
+        self.assertEqual(_seal_row({"seal_ok": True, "prizes": {"alchemy_t2": 2, "alchemy_t6": 1}})[0].callback_data, "menu:blackmarket")
+        self.assertIsNone(_seal_row({"seal_ok": False, "prizes": {"alchemy_t2": 2}}))
+        self.assertIsNone(_seal_row({"seal_ok": True, "prizes": {"dna": 5}}))
+
     def test_points_as_the_owner_set_them(self):
         order = ("common", "rare", "epic", "legendary", "mythic")
         gear = [al.score_equipment(self.gear(r)[0]).raw_score for r in order]

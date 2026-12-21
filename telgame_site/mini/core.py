@@ -176,6 +176,7 @@ def player(request) -> User | None:
 
 def resources(user: User) -> dict:
     """The top bar. Always re-read from the DB: the view's `user` may be stale after an action."""
+    from game import alchemy
     from game.energy import get_max_energy, seconds_until_next_point, sync_energy
 
     fresh = User.objects.get(id=user.id)
@@ -185,6 +186,7 @@ def resources(user: User) -> dict:
         "energy": energy, "max_energy": max_energy,
         "energy_in": 0 if energy >= max_energy else seconds_until_next_point(fresh),
         "cup": fresh.cup,
+        "seals": alchemy.seals_total(fresh),   # the app notices new alchemy seals by itself (core.js sealGain)
     }
 
 

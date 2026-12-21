@@ -305,7 +305,16 @@ window.K = (function () {
     }
     return attempt().then(function (x) {
       var r = x.r, j = x.j;
-      if (j && j.res) K.setRes(j.res);
+      if (j && j.res) {
+        // more alchemy seals than before this action: the next result sheet links to the furnace
+        // (the next action forgets it, so an old gain never shows under another prize)
+        if (method === "POST" && r.ok && K.res && path !== "profile/coach/") {
+          var got = j.res.seals - K.res.seals;
+          sealGain = got > 0 ? { n: got, at: Date.now() } : null;
+          if (got > 0) { K.badges.market = (Number(K.badges.market) || 0) + got; paintDots(); }
+        }
+        K.setRes(j.res);
+      }
       if (!r.ok) {
         var e = new Error(j.error && r.status !== 401 && r.status !== 404 && r.status !== 405 ? j.error
           : r.status === 401 ? (initData ? "نشستت تموم شده. مینی‌اپ رو ببند و دوباره از ربات بازش کن." : "این صفحه فقط از داخل تلگرام باز می‌شه.")
@@ -516,6 +525,18 @@ window.K = (function () {
   };
   /* Reward reveal. K.reward({title, text, coins, dna, diamonds, xp, energy, cup, extra: ["…html…"],
      creatures: [creatureDict], items: [{name,rarity,level,img}], button: "عالیه"}) → Promise (resolves when closed) */
+  /* «برو سر کوره» under a result sheet, only when that very action brought alchemy seals (whatever
+     the screen: boxes, chests, boss, cup, war …) and alchemy is open for this player. */
+  var sealGain = null;
+  K.sealLink = function () {
+    var g = sealGain, t = K.hubTile("market"); sealGain = null;
+    if (!g || Date.now() - g.at > 120000 || !t || !K.unlocked("base") || K.hallNeed(t, K.me || {})) return "";
+    return '<button class="btn block seal-link" data-seal-go>' + K.ic("flask") + g.n + " مُهر گرفتی؛ برو سر کوره</button>";
+  };
+  sheet.addEventListener("click", function (ev) {
+    if (!ev.target.closest("[data-seal-go]")) return;
+    K.closeSheet(); setTimeout(function () { K.go("mk_market"); }, 0);   // after whatever the sheet's own «close» does
+  });
   K.reward = function (o) {
     return new Promise(function (resolve) {
       var chips = [];
@@ -527,7 +548,7 @@ window.K = (function () {
       var cards = (o.creatures || []).map(function (c) { return K.creatureTile(c, { tag: "div" }); }).concat((o.items || []).map(function (e) { return K.itemTile(e, { tag: "div" }); })).join("");
       var box = K.sheet('<div class="grab"></div><div class="loot"><div class="burst">' + K.ic(o.icon || "gift") + "</div><h3>" + K.esc(o.title || "جایزه گرفتی!") + "</h3>" +
         (o.text ? "<p>" + K.esc(o.text) + "</p>" : "") + (chips.length ? '<div class="items">' + chips.join("") + "</div>" : "") + (cards ? '<div class="cards">' + cards + "</div>" : "") + "</div>" +
-        '<div class="pad" style="margin-top:16px"><button class="btn primary block" data-close>' + K.esc(o.button || "عالیه") + "</button></div>", { onClose: settle(function () { resolve(); }) });
+        '<div class="pad" style="margin-top:16px">' + K.sealLink() + '<button class="btn primary block" data-close>' + K.esc(o.button || "عالیه") + "</button></div>", { onClose: settle(function () { resolve(); }) });
       K.haptic("ok"); return box;
     });
   };
@@ -919,6 +940,7 @@ window.K = (function () {
      sideways carousel of tall cards, the rest as a compact grid — or, in a hub with groups
      («بیشتر»), as rows of app-like icons under each group title. */
   var HUB_HERO = { base: ["buildings", "research"] };
+  var HUB_WIDE = { base: "market" };   // one full-width card under the big ones
   var HX_LOCK = '<svg class="hx-lock" viewBox="0 0 12 13" aria-hidden="true"><rect x="1" y="5.5" width="10" height="7" rx="2" fill="currentColor"/><path d="M3.3 5.5V4a2.7 2.7 0 0 1 5.4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
   /* «نبرد» is a hall of gates («تالار دروازه‌ها»): every mode is an arched portal with its art
      inside and a rim in its own colour. Hunt is the big gate on top; the Mugen tower is a tall
@@ -940,8 +962,10 @@ window.K = (function () {
     var map = HUB_HALL[hub];
     if (map) { html += hallHtml(); heroIds = []; }
     var hero = heroIds.map(function (id) { return items.filter(function (t) { return t.id === id; })[0]; }).filter(Boolean);
-    var rest = map ? [] : items.filter(function (t) { return hero.indexOf(t) < 0; });
-    if (hero.length) html += '<div class="hx-hero' + (hero.length < 3 ? " duo" : "") + '">' + hero.map(heroHtml).join("") + "</div>";
+    var wide = map ? null : items.filter(function (t) { return t.id === HUB_WIDE[hub]; })[0];
+    var rest = map ? [] : items.filter(function (t) { return hero.indexOf(t) < 0 && t !== wide; });
+    if (hero.length) html += '<div class="hx-hero' + (hero.length < 3 ? " duo" : "") + '">' + hero.map(function (t) { return heroHtml(t); }).join("") + "</div>";
+    if (wide) html += heroHtml(wide, true);
     if (groups.length) {
       var gi = -1, out = "";
       rest.forEach(function (t) {
@@ -993,9 +1017,9 @@ window.K = (function () {
       for (var i = 0; i < extra.length; i += 3) row(extra.slice(i, i + 3), 104);
       return '<div class="pt-hall">' + out + "</div>";
     }
-    function heroHtml(t) {
+    function heroHtml(t, wide) {
       var p = parts(t);
-      return '<button class="hx-hcard' + (p.need ? " locked" : "") + '"' + p.attrs + ">" + p.art + p.icon + p.badge +
+      return '<button class="hx-hcard' + (wide ? " hx-wide" : "") + (p.need ? " locked" : "") + '"' + p.attrs + ">" + p.art + p.icon + p.badge +
         '<span class="hx-txt"><b>' + K.esc(t.title) + "</b><small>" + K.esc(p.sub) + "</small></span>" +
         '<span class="hx-go">' + (p.need ? K.ic("lock") : "ورود" + K.ic("chevron")) + "</span></button>";
     }

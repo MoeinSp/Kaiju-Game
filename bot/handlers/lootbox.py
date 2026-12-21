@@ -41,6 +41,7 @@ def _biocrate_bulk_sync(tg_user, tier):
     user, _ = get_or_create_user(tg_user)
     summary = open_biocrate_bulk(user, tier)
     summary["melt_ok"] = melt_unlocked(user)
+    summary["seal_ok"] = _alchemy_open(user)
     return summary
 
 
@@ -84,6 +85,7 @@ def _biocrate_open_sync(tg_user, tier, count):
     user, _ = get_or_create_user(tg_user)
     summary = open_biocrate_batch(user, tier, count)
     summary["melt_ok"] = melt_unlocked(user)
+    summary["seal_ok"] = _alchemy_open(user)
     return summary
 
 
@@ -167,6 +169,25 @@ def _side_prize_lines(cfg: dict) -> list[str]:
             f"<code>{share * weight / total * 100:.2g}٪</code>"
         )
     return lines
+
+
+def _alchemy_open(user) -> bool:
+    from bot.handlers.private import SECTION_HALL_REQ
+    from game.alchemy import ALCHEMY_ENABLED
+    from game.buildings import main_hall_level
+
+    return ALCHEMY_ENABLED and main_hall_level(user) >= SECTION_HALL_REQ["blackmarket"]
+
+
+def _seal_row(summary: dict) -> list | None:
+    """«برو سر کوره» under a box result that brought alchemy seals."""
+    from bot.loot_text import _ALCHEMY_PRIZE
+
+    prizes = summary.get("prizes") or {}
+    got = sum(int(prizes.get(k, 0)) - int(prizes.get("over_" + k, 0)) for k in _ALCHEMY_PRIZE)   # the ones that became gold are not seals
+    if not got or not summary.get("seal_ok"):
+        return None
+    return [btn(f"{got} مُهر گرفتی؛ برو سر کوره", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")]
 
 
 def _quick_melt_row(context, summary: dict) -> list | None:
@@ -429,8 +450,9 @@ async def biocrate_open_callback(update: Update, context: ContextTypes.DEFAULT_T
             from game.media import get_feature_image_path
             photo = get_feature_image_path("biocrate")
     melt_row = _quick_melt_row(context, summary)
-    if melt_row:
-        keyboard = InlineKeyboardMarkup([melt_row] + list(keyboard.inline_keyboard))
+    top = [row for row in (_seal_row(summary), melt_row) if row]
+    if top:
+        keyboard = InlineKeyboardMarkup(top + list(keyboard.inline_keyboard))
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
 
 
@@ -453,7 +475,7 @@ async def biocrate_bulk_callback(update: Update, context: ContextTypes.DEFAULT_T
         [back_btn("menu:biocrate", "لیست باکس‌ها")],
     ]
     melt_row = _quick_melt_row(context, summary)   # «ذوب تجهیزات» here too, not only 1×/10×
-    keyboard = InlineKeyboardMarkup(([melt_row] if melt_row else []) + rows)
+    keyboard = InlineKeyboardMarkup([row for row in (_seal_row(summary), melt_row) if row] + rows)
     photo = composite_lootbox_batch_image(summary["rolls"], label)
     if photo is None:
         from game.media import get_feature_image_path

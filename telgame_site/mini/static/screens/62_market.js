@@ -9,8 +9,8 @@
     flame: '<path d="M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.200 2-4.200.3 1.700 1 2.400 1.800 2.700C10.500 9 10.500 6 12 3z"/>'
   });
 
-  K.hub("more", {
-    id: "market", title: "کیمیاگری", sub: "قربانی بده، جایزه‌ی اساطیری بگیر",
+  K.hub("base", {
+    id: "market", title: "کیمیاگری", sub: "قربانی بده، شانس اساطیری بگیر",
     icon: "flask", color: "var(--accent-2)", go: "mk_market", order: 12, hall: 4
   });
 
@@ -38,10 +38,10 @@
   }
 
   K.screen("mk_market", {
-    title: "کیمیاگری", tab: "more",
+    title: "کیمیاگری", tab: "base",
     render: function (root) {
       return K.api.get("market/").then(function (d) {
-        var h = '<div class="banner mk-top"' + (d.img ? ' style="background-image:url(\'' + d.img + '&s=l\')"' : "") + '><div class="grow"><div class="ttl">کیمیاگری</div>' +
+        var h = '<div class="banner mk-top"' + ' style="background-image:url(\'' + K.hubArt(K.hubTile("market"), "l") + '\')"' + '><div class="grow"><div class="ttl">کیمیاگری</div>' +
           '<div class="sm" style="color:#e9dcff">هیولا و تجهیز اضافه رو توی کوره بنداز.</div></div></div>';
         if (d.disabled) h += K.state("flask", "فعلاً خاموشه", d.message || "");
         else {
@@ -81,7 +81,7 @@
   }
 
   K.screen("mk_rite", {
-    title: "آیین کیمیا", tab: "more",
+    title: "آیین کیمیا", tab: "base",
     render: function (root, params, ctx) {
       var size = SIZES.indexOf(+params.size) >= 0 ? +params.size : 2;
       var tab = "creature", lists = {}, picks = [], d = null, prev = null, seq = 0, busy = false;

@@ -102,6 +102,22 @@ def ticket_balance(user: User) -> dict[int, int]:
     return {n: max(0, int(getattr(user, TICKET_FIELD[n], 0) or 0)) for n in TICKET_SIZES}
 
 
+def seals_total(user: User) -> int:
+    return sum(ticket_balance(user).values()) if ALCHEMY_ENABLED else 0
+
+
+def seals_ready(user: User) -> int:
+    """Seals whose rite the player can pay for now."""
+    dna = int(user.dna_fragments or 0)
+    return sum(n for size, n in ticket_balance(user).items() if dna >= dna_cost_for(size)) if ALCHEMY_ENABLED else 0
+
+
+def full_seal(user: User) -> int | None:
+    """The dearest seal that is at its cap (a new one becomes gold)."""
+    have = ticket_balance(user)
+    return next((size for size in reversed(TICKET_SIZES) if have[size] >= TICKET_CAP[size]), None)
+
+
 def grant_tickets(user: User, size: int, amount: int = 1) -> int:
     """Add tickets clamped to TICKET_CAP. Returns how many were actually added."""
     if size not in TICKET_FIELD or amount <= 0:

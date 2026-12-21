@@ -75,6 +75,25 @@ def panel(request, user):
     }
 
 
+def hub_badges(user) -> dict:
+    """The number on the tile: seals the player can burn right now (their DNA is enough)."""
+    return {"market": alch.seals_ready(user)}
+
+
+def home_line(user, hall: int) -> dict | None:
+    """The lobby's chip, only when something is being missed: a mythic waiting to be picked, or a
+    full seal pouch (every new seal of that kind turns into gold)."""
+    from bot.handlers.private import SECTION_HALL_REQ
+
+    picks = _picks_waiting(user)
+    if picks:
+        return {"picks": picks}
+    if not alch.ALCHEMY_ENABLED or hall < SECTION_HALL_REQ["blackmarket"]:
+        return None
+    full = alch.full_seal(user)
+    return {"full": alch.TICKET_LABEL[full]} if full else None
+
+
 def _picks_waiting(user) -> int:
     from game import creature_pick
 

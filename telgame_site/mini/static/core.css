@@ -523,6 +523,15 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 }
 .hx-hero.duo { overflow: visible; } .hx-hero.duo .hx-hcard { flex: 1 1 0; min-width: 0; max-width: none; height: 236px; }
 .hx-hero.duo .hx-txt b { font-size: 18px; }
+/* one full-width card under them (alchemy): the art on the far side, the words over a dark start side */
+.hx-hcard.hx-wide { display: flex; width: 100%; max-width: none; height: 148px; margin: 0 0 14px; }
+.hx-hcard.hx-wide::before { background: linear-gradient(270deg, color-mix(in srgb, var(--tc) 22%, #0b0716) 34%, transparent 62%); z-index: 0; }
+.hx-hcard.hx-wide > * { z-index: 1; }
+.hx-hcard.hx-wide img.bg { z-index: -1; right: auto; left: 0; width: 66%; object-position: center 55%; }
+.hx-hcard.hx-wide .hx-txt { position: relative; width: 50%; }
+.hx-hcard.hx-wide .hx-go { position: relative; }
+.hx-hcard.hx-wide .hx-ic { display: none; }
+.btn.seal-link { margin-bottom: 10px; color: #fff; border-color: rgba(199,123,255,.7); background: linear-gradient(180deg, #8a3fd0, #5b2296); }
 
 /* ── resource bar (K.setRes in core.js): energy, diamonds, DNA, gold as dark pills — a coloured
    coin, the number, a green «+» square at the end — and the settings gear at the far end.

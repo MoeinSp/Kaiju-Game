@@ -88,6 +88,9 @@
     if (d.boss) out.push('<button class="lb-live" style="--c:var(--bad)" data-act="go" data-go="' + (tileGo("boss") || "") + '">' + K.ic("skull") + '<span class="cut">غول سرگردان · ' + K.n(d.boss.hits_left) + " ضربه</span></button>");
     if (d.tournament_open) out.push('<button class="lb-live" style="--c:var(--gold)" data-act="go" data-go="' + (tileGo("tournament") || "") + '">' + K.ic("trophy") + '<span class="cut">ثبت‌نام جام بازه</span></button>');
     if (d.festival) out.push('<button class="lb-live" style="--c:var(--accent-2)" data-act="go" data-go="' + (tileGo("festival") || "") + '">' + K.ic("spark") + '<span class="cut">' + K.esc(d.festival.title) + "</span></button>");
+    var al = d.alchemy;
+    if (al) out.push('<button class="lb-live" style="--c:#c77bff" data-act="go" data-go="' + (al.picks ? "cp_pick" : "mk_market") + '">' + K.ic(al.picks ? "star" : "flask") +
+      '<span class="cut">' + (al.picks ? "اساطیریت رو انتخاب کن" : K.esc(al.full) + " پر شده") + "</span></button>");
     return out.length ? '<div class="lb-strip">' + out.join("") + "</div>" : "";
   }
 

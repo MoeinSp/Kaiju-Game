@@ -165,6 +165,7 @@ def _pass_line(user, hall: int) -> dict | None:
 @endpoint()
 def home(request, user):
     from game import story, today
+    from telgame_site.mini.api import market
 
     st = today.state(user, full=False)
     out = _live(st)
@@ -176,6 +177,7 @@ def home(request, user):
         "pass": _pass_line(user, st["hall"]),
         "players": _players_this_hour(),
         "fight": _fight_info(user),
+        "alchemy": market.home_line(user, st["hall"]),
     })
     return out
 

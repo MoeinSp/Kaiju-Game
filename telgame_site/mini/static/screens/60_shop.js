@@ -91,9 +91,12 @@
   var PRZ = {
     coins: ["coin", "طلا"], dna: ["dna", "دی‌ان‌ای"], dust: ["mdust", "خاکه‌ی فلز"],
     shards: ["mshard", "خرده‌ی ستاره"], ticket: ["ticket", "بلیط باکس"],
-    alchemy_t2: ["gem", "مُهر خرد"], alchemy_t4: ["gem", "مُهر آذر"], alchemy_t6: ["gem", "مُهر سیمرغ"]
+    alchemy_t2: ["flask", "مُهر خرد"], alchemy_t4: ["flask", "مُهر آذر"], alchemy_t6: ["flask", "مُهر سیمرغ"],
+    speedup: ["hourglass", "کارت سرعت"]
   };
   function prizeMeta(k) { return PRZ[k] || ["gift", k]; }
+  // a single roll's amount: a speed card counts its minutes there (the batch total counts cards)
+  function rollWord(k) { return k === "speedup" ? "دقیقه کارت سرعت" : prizeMeta(k)[1]; }
   function prizeChips(p) {
     return Object.keys(PRZ).filter(function (k) { return p && p[k]; }).map(function (k) {
       var m = prizeMeta(k);
@@ -122,7 +125,7 @@
     var flag = best ? "بهترین" : "";
     if (roll.kind === "skin") return '<div class="shb-cell"><img style="width:100%" alt="" src="' + K.esc(roll.skin.img) + '"><b>' + K.esc(roll.skin.name) + '</b></div>';
     var inner = roll.kind === "creature" ? K.creatureTile(roll.creature, { tag: "div", flag: flag })
-      : roll.kind === "prize" ? (function () { var m = prizeMeta(roll.prize); return '<div class="shb-prize p-' + roll.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })()
+      : roll.kind === "prize" ? (function () { var m = prizeMeta(roll.prize); return '<div class="shb-prize p-' + roll.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(rollWord(roll.prize)) + "</small></div>"; })()
       : K.itemTile(roll.item, { tag: "div" });
     return '<div class="shb-cell' + (best ? " best" : "") + '" style="animation-delay:' + Math.min(i * 55, 700) + 'ms">' + inner + "</div>";
   }
@@ -140,7 +143,7 @@
     var best = r.rolls[r.best] || r.rolls[0], html = "";
     if (r.rolls.length === 1 && r.rolls[0].kind === "prize") {
       var pz = r.rolls[0];
-      html += (function () { var m = prizeMeta(pz.prize); return '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })() +
+      html += (function () { var m = prizeMeta(pz.prize); return '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(rollWord(pz.prize)) + "</small></div>"; })() +
               '<p class="note" style="margin-top:12px">' + (pz.prize === "ticket" ? "یه بلیط گرفتی — باکس بعدی رایگانه." : "به حسابت اضافه شد.") + "</p>";
     } else if (r.rolls.length === 1 && best.kind === "skin") {
       html += rollTile(best, 0, true);
@@ -220,8 +223,9 @@
     setTimeout(function () {
       if (!document.body.contains(stage) || box.querySelector(".shb-rv") !== stage) return;
       stage.classList.add("done");
-      var melt = r.melt && r.melt.length ? r.melt : null;
+      var melt = r.melt && r.melt.length ? r.melt : null, link = K.sealLink();
       stage.innerHTML = '<h3 class="shb-ttl">' + title + "</h3>" + resultHtml(r) + (melt ? meltHtml(melt, r.mythic_daily) : "") +
+        (link ? '<div class="mt">' + link + "</div>" : "") +
         '<div class="btns" style="margin-top:14px">' + (again ? '<button class="btn" data-again>' + K.ic("refresh") + "یکی دیگه</button>" : "") +
         '<button class="btn primary" data-close>عالیه</button></div>';
       K.haptic("ok");

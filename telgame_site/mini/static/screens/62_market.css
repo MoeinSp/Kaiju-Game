@@ -1,5 +1,5 @@
 /* 62_market — «کیمیاگری» (mk-). --c is the seal's colour, --f how full the furnace is (0..1). */
-.mk-top { min-height: 150px; background-position: center 30%; }
+.mk-top { min-height: 150px; background-position: center 82%; }
 .mk-card { padding: 14px; margin-top: 12px; border-color: color-mix(in srgb, var(--c) 40%, transparent);
   background: linear-gradient(150deg, color-mix(in srgb, var(--c) 15%, var(--surface)), var(--surface) 60%); }
 .mk-card.none { opacity: .62; }
