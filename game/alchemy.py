@@ -500,13 +500,14 @@ def _make_creature(user: User, rarity: str, element: str | None = None) -> Creat
 
 
 def _grant_buff_day(user: User) -> str:
-    """One-day timed buff (or a charge buff). Returns label."""
+    """One-day timed buff (or a charge buff, which waits until it is used). Returns the full label."""
     from game import alchemy_buffs
 
     # Prefer timed day buffs; sometimes a charge utility.
     if random.random() < 0.65:
         key = random.choice(("hunt_loot", "mine_prod"))
         alchemy_buffs.grant(user, key, hours=24)
+        return f"{alchemy_buffs.label(key)} تا 24 ساعت"
     else:
         key = random.choice(("free_hunt", "arena_no_shield_cost", "fusion_free"))
         alchemy_buffs.grant(user, key)
@@ -534,26 +535,26 @@ def grant_alchemy_rewards(
             c = _make_creature(user, rarity, shared_element(inputs))
             out["creature"] = c
             out["primary"] = {"kind": "creature", "rarity": rarity}
-            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)}")
+            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} «{c.name}»")
         else:
             item = roll_equipment(user, rarity)
             out["equipment"] = item
             out["primary"] = {"kind": "equip", "rarity": rarity}
-            lines.append(f"تجهیز {constants.equip_rarity_label(rarity)}")
+            lines.append(f"تجهیز {constants.equip_rarity_label(rarity)} «{item.name}»")
     elif kind == "mats":
         from game import forge_mats
 
         dust, shards = _mats_amount(size, fill)
         forge_mats.add(user, metal_dust=dust, star_shards=shards, source="alchemy")
         out["mats"] = {"dust": dust, "shards": shards}
-        bit = [f"{dust:,} خاکه"]
+        bit = [f"{dust:,} خاکه‌ی فلز"]
         if shards:
-            bit.append(f"{shards:,} خرده")
+            bit.append(f"{shards:,} خرده‌ی ستاره")
         lines.append(" + ".join(bit))
     elif kind == "buff":
         label = _grant_buff_day(user)
         out["buff"] = {"label": label}
-        lines.append(f"بوست ۱روزه: {label}")
+        lines.append(f"بوست: {label}")
     elif kind == "diamonds":
         from game.daily import record_action
 

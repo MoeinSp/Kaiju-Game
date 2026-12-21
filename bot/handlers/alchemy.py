@@ -339,6 +339,40 @@ def _perform_sync(tg_user, size: int, picks: list[dict]):
     return alch.perform(user, size, picks)
 
 
+def _prize_lines(reward: dict) -> list[str]:
+    """What exactly came out: the kaiju or piece by name, amounts, or the boost."""
+    from bot.loot_text import drop_line, loot_lines
+    from game import constants
+    from game.emoji import get_emoji
+
+    creature, item, mats = reward.get("creature"), reward.get("equipment"), reward.get("mats") or {}
+    if creature is not None:
+        lines = [drop_line(creature.rarity, creature),
+                 f"{constants.element_label(creature.element)} · ⭐️ 1 ستاره · سطح <code>1</code>"]
+    elif item is not None:
+        slot = constants.EQUIPMENT_SLOT_LABELS.get(item.slot, item.slot)
+        lines = [drop_line(item.rarity, item=item), f"{slot} · سطح <code>1</code>"]
+    elif reward.get("buff"):
+        lines = [f"✨ بوست: <b>{reward['buff']['label']}</b>"]
+    else:
+        lines = loot_lines(diamonds=reward.get("diamonds", 0))
+        if mats.get("dust"):
+            lines.append(f"{get_emoji('metal_dust')} خاکه‌ی فلز: <code>+{mats['dust']:,}</code>")
+        if mats.get("shards"):
+            lines.append(f"{get_emoji('star_shard')} خرده‌ی ستاره: <code>+{mats['shards']:,}</code>")
+    if reward.get("pity"):
+        lines.append("🌟 صبر طلایی پر شد: یه هیولای اساطیری به انتخاب خودت")
+    return lines
+
+
+def _prize_photo(reward: dict) -> str | None:
+    from game.media import get_creature_image_path, get_equipment_image_path
+
+    if reward.get("creature") is not None:
+        return get_creature_image_path(reward["creature"])
+    return get_equipment_image_path(reward["equipment"]) if reward.get("equipment") is not None else None
+
+
 async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     size = int(context.user_data.get(_SIZE_KEY) or 0)
@@ -357,17 +391,21 @@ async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"🧬 مصرف‌شده: <code>{result.get('dna_cost', 0):,}</code> دی‌ان‌ای",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🎁 جایزه:",
-        f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",
+        *_prize_lines(reward),
         *(["", f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>"] if result["pity_counts"] else []),
     ]
     kb = InlineKeyboardMarkup([
         *([[btn("انتخاب اساطیری دلخواه", emoji_key="btn_confirm", style=CONFIRM, callback_data="cpick:open")]]
           if reward.get("pity") else []),
+        *([[btn("دیدن هیولا", emoji_key="btn_hub_creature", style=CONFIRM, callback_data=f"upg_pick:{reward['creature'].id}")]]
+          if reward.get("creature") is not None else []),
+        *([[btn("دیدن تجهیز", emoji_key="btn_inventory", style=CONFIRM, callback_data=f"inv_pick:{reward['equipment'].id}")]]
+          if reward.get("equipment") is not None else []),
         [btn("دوباره", emoji_key="btn_alchemy", style=PRIMARY, callback_data="alch:home")],
         [back_btn("menu:hub_shop", "فروشگاه")],
     ])
     await query.answer("انجام شد!")
-    await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=kb)
+    await send_screen(update, "\n".join(lines), photo=_prize_photo(reward), parse_mode="HTML", reply_markup=kb)
 
 
 def register(application) -> None:

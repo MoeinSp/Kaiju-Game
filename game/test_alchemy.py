@@ -249,3 +249,28 @@ class AlchemyTests(TestCase):
                         {"size": 2, "picks": [{"kind": "creature", "id": "a"}] * 2}):
                 with self.assertRaises(GameError):
                     raw(market.perform)(None, self.u, bad)
+
+    def test_the_result_names_the_exact_prize(self):
+        """Owner 2026-12-21: «هیولای اساطیری» alone did not say which kaiju came out."""
+        from bot.handlers.alchemy import _prize_lines, _prize_photo
+
+        seen = set()
+        for row in ("unit_mythic", "unit_weak", "mats", "buff", "diamonds"):
+            for _ in range(12):
+                with patch.object(al, "_pick_weighted", return_value=row):
+                    reward = al.grant_alchemy_rewards(self.u, 6, 90.0, [], "S")
+                text = "\n".join(_prize_lines(reward))
+                got = reward.get("creature") or reward.get("equipment")
+                if got is not None:
+                    seen.add(type(got).__name__)
+                    self.assertIn(f"«{got.name}»", text)
+                    self.assertIn(f"«{got.name}»", reward["text"])
+                    self.assertTrue(_prize_photo(reward))
+                elif row == "mats":
+                    self.assertIn(f"{reward['mats']['dust']:,}", text)
+                    self.assertIn("خرده‌ی ستاره", text)
+                elif row == "buff":
+                    self.assertIn(reward["buff"]["label"], text)
+                else:
+                    self.assertIn(f"+{reward['diamonds']:,}", text)
+        self.assertEqual(seen, {"Creature", "Equipment"})

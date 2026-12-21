@@ -144,11 +144,11 @@
       }
       function reveal(r) {
         var extra = [];
-        if (r.mats) { if (r.mats.dust) extra.push(K.ic("mdust") + "+" + K.n(r.mats.dust) + " خاکه"); if (r.mats.shards) extra.push(K.ic("mshard") + "+" + K.n(r.mats.shards) + " خرده"); }
+        if (r.mats) { if (r.mats.dust) extra.push(K.ic("mdust") + "+" + K.n(r.mats.dust) + " خاکه‌ی فلز"); if (r.mats.shards) extra.push(K.ic("mshard") + "+" + K.n(r.mats.shards) + " خرده‌ی ستاره"); }
         if (r.buff) extra.push(K.ic("spark") + K.esc(r.buff));
         if (r.pity_on) extra.push(K.ic("star", "f") + "صبر طلایی " + K.n(r.pity) + " / " + K.n(r.pity_goal));
         var top = (r.creature || r.item || {}).rarity;
-        return K.reward({ icon: "flask", title: top === "mythic" ? "اساطیری!" : "کوره جواب داد", text: r.pity_paid ? "صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : "",
+        return K.reward({ icon: "flask", title: top === "mythic" ? "اساطیری!" : "کوره جواب داد", text: (r.creature ? "هیولای «" + r.creature.name + "» گرفتی." : r.item ? "تجهیز «" + r.item.name + "» گرفتی." : "") + (r.pity_paid ? " صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : ""),
           creatures: r.creature ? [r.creature] : [], items: r.item ? [r.item] : [], diamonds: r.diamonds, extra: extra, button: r.pity_paid ? "انتخاب اساطیری" : "عالیه" });
       }
       function fire(el) {
