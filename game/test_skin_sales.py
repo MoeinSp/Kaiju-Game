@@ -150,6 +150,25 @@ class CapsuleTests(TestCase):
         for d in ago:
             DailyActionLog.objects.create(user=self.u, action=action, count=n, day=cap._shift(today_str(), -d))
 
+    def test_mini_double_capsule(self):
+        from telgame_site.mini.api.skins import capsule
+        SkinAlbum.objects.create(user=self.u, capsule_from=cap._shift(today_str(), -16))
+        self.play(*range(14))
+        result = capsule.__wrapped__(None, self.u, {"count": 2})
+        self.assertEqual(len({s["key"] for s in result["skins"]}), 2)
+        self.assertEqual(result["state"]["capsule"]["ready"], 0)
+        self.assertEqual(SkinUnlock.objects.filter(user=self.u).count(), 2)
+
+    def test_mini_double_capsule_rolls_back_partial_grant(self):
+        from telgame_site.mini.api.skins import capsule
+        self.play(*range(7))
+        with self.assertRaises(GameError):
+            capsule.__wrapped__(None, self.u, {"count": 2})
+        self.assertFalse(SkinUnlock.objects.filter(user=self.u).exists())
+        self.assertEqual(cap.progress(self.u)["ready"], 1)
+        result = capsule.__wrapped__(None, self.u, {})
+        self.assertEqual(result["skins"], [result["skin"]])
+
     def test_active_days_fill_it(self):
         self.assertEqual((cap.DAY_FIGHTS, cap.NEED), (30, 7))
         self.play(1, 2, 4, 9, 15, 20)            # skipped days are fine

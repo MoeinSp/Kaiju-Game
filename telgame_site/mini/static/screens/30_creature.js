@@ -973,7 +973,9 @@
           delete panels[c.id];
           if (K.me && K.me.active && K.me.active.id === c.id) K.refreshMe(true).catch(noop);
           K.invalidate("profile/creatures/", "profile/equipment/", "creature/skins/", "creature/panel/");
-          K.toast("ظاهر ذخیره شد", "ok");
+          if (!item.owned && (action === "buy" || action === "craft")) {
+            K.revealDrops([Object.assign({species:d.species}, item)]);
+          } else K.toast("ظاهر ذخیره شد", "ok");
           ctx.reload();
         }).catch(noop);
       }

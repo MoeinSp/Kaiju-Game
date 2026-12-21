@@ -160,101 +160,140 @@
     }
   };
   K.evolve=async function(e){
-    if(!e || e.end<=e.start || document.hidden)return;
-    const [old,next]=await Promise.race([Promise.all([image(e.old),image(e.new)]),new Promise(r=>setTimeout(()=>r([]),1800))]);
-    if(!next||!old||document.hidden)return;
-    const d=dialog(),tone=({fire:"#ff9953",electric:"#ffdb68",water:"#68dfff",earth:"#a7f587",crystal:"#74f4d9",plasma:"#e39aff"})[e.element]||"#ffcf83";
+    // Star changes already have a two-parent sequence in the fusion screen.
+    if(!e || e.end<=e.start || document.hidden || (e.star && K.fusionShow))return;
+    const [old,next]=await Promise.all([image(e.old),image(e.new)]);
+    if(!old||!next||document.hidden)return;
+    const tier=Math.max(2,Math.min(6,e.end)),sound="evolve_"+tier;
+    const tone=({fire:"#ff9953",electric:"#ffdb68",water:"#68dfff",earth:"#a7f587",crystal:"#74f4d9",plasma:"#e39aff"})[e.element]||"#ffcf83";
+    const accent=["#8beeff","#bca0ff","#ffd472","#ff676b","#fff2b0"][tier-2];
+    const d=dialog(),cue={},quiet=matchMedia("(prefers-reduced-motion: reduce)").matches;
     d.classList.add("kr-evo");d.style.setProperty("--kr",tone);
-    d.innerHTML='<header></header><section><div></div><canvas width="840" height="660"></canvas></section><div class="kr-gauge"><i></i><i></i><i></i></div><b aria-live="polite"></b><small></small>';
-    const stage=d.querySelector("section"),box=stage.querySelector("div"),title=d.querySelector("header"),sub=d.querySelector("b"),name=d.querySelector("small");
-    box.append(old,next);next.style.opacity=0;
+    d.innerHTML='<header></header><section role="button" aria-label="ضربه برای تکامل" tabindex="0"><canvas></canvas></section><div class="kr-gauge"><i></i><i></i><i></i></div><b aria-live="polite"></b><small></small>';
+    const sky=old.cloneNode();sky.className="kr-sky";sky.alt="";d.prepend(sky);
+    const stage=d.querySelector("section"),title=d.querySelector("header"),sub=d.querySelector("b"),name=d.querySelector("small"),bars=d.querySelectorAll("i");
     const skip=button(d,"رد کردن"),unit=e.star?"ستاره":"استیج";
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const c=d.querySelector("canvas").getContext("2d");c.scale(2,2);
-    const tau=Math.PI*2,clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>x*x*(3-2*x);
-    let frame,timer,hits=0,ended=false,done=false,at=0,duration=0,from=0,target=0,progress=0;
-    title.textContent=e.name+" · "+unit+" "+n(e.start);
-    sub.textContent="برای تکامل، 3 ضربه بزن";
-    name.textContent="روی کایجو بزن";
-    stage.tabIndex=0;stage.setAttribute("role","button");stage.setAttribute("aria-label","ضربه برای تکامل");
-    const bars=d.querySelectorAll(".kr-gauge i");
+    const canvas=stage.firstChild,c=canvas.getContext("2d");
+    const mask=document.createElement("canvas"),layer=document.createElement("canvas");
+    const m=mask.getContext("2d"),l=layer.getContext("2d"),N=160;
+    mask.width=mask.height=N;layer.width=layer.height=720;
+    const clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>x*x*(3-2*x);
+    const shade=document.createElement("canvas"),sc=shade.getContext("2d");
+    shade.width=shade.height=N;
+    const feather=sc.createImageData(N,N);
+    for(let i=0;i<N*N;i++){
+      const u=(i%N)/N,v=Math.floor(i/N)/N;
+      const edge=Math.min(u,1-u,v,1-v);
+      feather.data[i*4+3]=255*smooth(clamp(edge*(6+.7*Math.sin(16*u)+.6*Math.cos(23*v))));
+    }
+    sc.putImageData(feather,0,0);
+    const pixels=m.createImageData(N,N),field=new Float32Array(N*N);
+
+    const front=(x,y)=>.09+.8*(1-y)+.054*Math.sin(x*11+y*7)+.035*Math.cos(x*31-y*21)+.018*Math.sin(x*77+y*54);
+    for(let i=0;i<field.length;i++)field[i]=front((i%N)/N,Math.floor(i/N)/N)+Math.random()*.025;
+    let hits=0,at=0,from=0,z=0,done=false,ended=false,blast=false,frame,timer,w,h,S;
+    function resize(){
+      w=stage.clientWidth;h=stage.clientHeight;S=Math.min(w*1.14,h*1.06,760);
+      const ratio=Math.min(2,devicePixelRatio||1);
+      canvas.width=w*ratio;canvas.height=h*ratio;c.setTransform(ratio,0,0,ratio,w*ratio/2,h*ratio/2);
+    }
+    function renderArt(img,amount,width){
+      const height=width*img.naturalHeight/img.naturalWidth;
+
+      if(amount<1)for(let i=0;i<field.length;i++){
+        const f=amount-field[i],j=i*4;
+        pixels.data[j]=255;pixels.data[j+1]=205;pixels.data[j+2]=105;
+        pixels.data[j+3]=255*clamp(f*12+.5);
+      }
+      if(amount<1)m.putImageData(pixels,0,0);
+      l.globalCompositeOperation="source-over";l.drawImage(img,0,0,720,720);
+      l.globalCompositeOperation="destination-in";l.drawImage(shade,0,0,720,720);
+      if(amount<1)l.drawImage(mask,0,0,720,720);
+      c.drawImage(layer,-width/2,-height/2,width,height);
+    }
+    function glow(x,y,r,color,a){
+      const grad=c.createRadialGradient(x,y,0,x,y,r);
+      grad.addColorStop(0,color);grad.addColorStop(1,color+"00");
+      c.globalAlpha=clamp(a);c.fillStyle=grad;c.fillRect(x-r,y-r,2*r,2*r);
+    }
     function hit(){
-      if(ended||hits===3||(hits&&performance.now()-at<120))return;
-      hits++;at=performance.now();from=progress;
-      target=[0,.24,.55,1][hits];duration=reduced?260:hits===3?1650:770;
+      if(ended||hits===3||(hits&&performance.now()-at<300))return;
+      hits++;at=performance.now();from=z;
       bars[hits-1].classList.add("lit");
       sub.textContent=hits===3?"در حال تکامل…":n(3-hits)+" ضربهٔ دیگه";
-      name.textContent=hits===3?"سطح "+n(e.level):"روی کایجو بزن";
-      if(!reduced&&box.animate)box.animate([{transform:"translateY(0)"},{transform:"translateY(5px)"},{transform:"translateY(-3px)"},{transform:"none"}],{duration:280});
-      K.haptic("ok");K.combatCue("evo"+hits);
-
+      name.textContent=hits===3?"":e.name;
+      K.haptic("hit");
+      if(hits===3)K.sfx(sound,0,1,cue);
+      else K.sfx(hits===1?"birth_pulse":"birth_rise",0,1.19-tier*.055);
     }
+    if(K.preloadSounds)K.preloadSounds(["birth_pulse","birth_rise",sound]);
     stage.onclick=hit;
-    stage.onkeydown=ev=>{if(ev.key===" "||ev.key==="Enter"){ev.preventDefault();hit()}};
-    function arc(r,angle,len,alpha,w){
-      c.globalAlpha=clamp(alpha);c.lineWidth=w;c.beginPath();c.arc(210,165,r,angle,angle+len);c.stroke();
-    }
+    stage.onkeydown=ev=>{if(ev.key===" "||ev.key==="Enter"){ev.preventDefault();if(!ev.repeat)hit();}};
+    title.textContent=e.name+" · "+unit+" "+n(e.start);
+    sub.textContent="برای تکامل، 3 ضربه بزن";
+    name.textContent=unit+" بعدی  "+n(e.end);
     function run(t){
       if(ended)return;
-      const p=hits?clamp((t-at)/duration):0,u=smooth(p);
-      progress=from+(target-from)*u;
-      const z=progress,blend=hits===3?u:0,edge=blend*155;
-      next.style.opacity=String(smooth(clamp(blend*1.35)));
-      old.style.opacity=String(1-smooth(blend));
-      if(!reduced){
-        const mask="radial-gradient(ellipse at 50% 46%, black "+Math.max(0,edge-48)+"%,transparent "+(edge+12)+"%)";
-        next.style.maskImage=mask;next.style.webkitMaskImage=mask;
+      const elapsed=Math.max(0,t-at),last=hits===3,dt=elapsed-680;
+      const p=hits?clamp(elapsed/(last?1120:600)):0;
+      z=from+([0,.31,.54,1][hits]-from)*smooth(p);
+      const strike=quiet||!hits?0:Math.pow(1-clamp(elapsed/480),2);
+      const shock=quiet||!last||dt<0?0:Math.pow(1-clamp(dt/850),2);
+      if(last&&dt>=0&&!blast){blast=true;sky.src=next.src;K.haptic("ok");}
+      c.clearRect(-w/2,-h/2,w,h);c.save();
+      const push=(strike*hits+shock*4)*tier;
+      c.translate(push*Math.sin(t*.094),push*.65*Math.cos(t*.074));
+      const size=S*(1+shock*.18+(quiet?0:.012*Math.sin(t/490))-.024*strike);
+      if(z<1){c.globalAlpha=1-smooth(clamp((z-.72)/.28));renderArt(old,1,size);}
+      c.globalAlpha=1;
+      if(z>0)renderArt(next,z,size);
+      c.globalCompositeOperation="lighter";
+      if(z>0&&z<1){
+        const height=size*next.naturalHeight/next.naturalWidth;
+        for(let i=0;i<145;i++){
+          const x=i/145,y=clamp(1-(z-.09)/.8);
+          const edge=y+(front(x,y)-z)/.8;
+          glow((x-.5)*size,(edge-.5)*height,12+2*tier,i%3?tone:accent,.12+strike*.25);
+        }
       }
-      c.clearRect(0,0,420,330);
-      c.save();c.globalCompositeOperation="lighter";c.strokeStyle=tone;c.shadowColor=tone;c.shadowBlur=6;
-      if(!reduced){
-        const pulse=hits?Math.pow(1-p,3):0;
-        for(let i=0;i<12;i++){
-          arc(130+4*Math.sin(t/410),i*tau/12+t*.00032,.38,.48*(1-z),1.6);
-          arc(143,i*tau/12-t*.0002,.12,(1-z)*.8,2);
+      if(!quiet){
+        const power=shock+strike*.56;
+        for(let i=0;i<32*tier;i++){
+          const a=i*2.39996,u=(i*.417+t*.00023)%1;
+          const radius=S*(.025+(i%21)*.023)*(1-power*.72);
+          const x=Math.cos(a)*radius,y=Math.sin(a)*radius;
+          c.globalAlpha=clamp(power+.36*Math.sin(u*Math.PI));
+          c.strokeStyle=i%3?tone:accent;c.lineWidth=.5+(i%4)*.43;
+          c.beginPath();c.moveTo(x,y);c.lineTo(x*(1+power*.54),y*(1+power*.54)-3*u);c.stroke();
         }
-        if(pulse){
-          arc(24+205*Math.sqrt(p),0,tau,pulse,3);
-          let light=c.createRadialGradient(210,165,0,210,165,165);
-          light.addColorStop(0,"#fff");light.addColorStop(.28,tone);light.addColorStop(1,tone+"00");
-          c.globalAlpha=pulse*.72;c.fillStyle=light;c.fillRect(0,0,420,330);
-          for(let j=0;j<7;j++){
-            c.beginPath();c.moveTo(210,165);
-            for(let k=1;k<=10;k++){
-              const a=j*tau/7+.13*Math.sin(k*27+j+hits)+hits;
-              c.lineTo(210+k*17*Math.cos(a),165+k*17*Math.sin(a));
+        if(power>.05){
+          for(let i=0;i<tier-1;i++){
+            const angle=i*2.4+t*.003;
+            c.beginPath();c.moveTo(0,0);
+            for(let j=1;j<20;j++){
+              const r=S*j*.025,b=angle+.13*Math.sin(j*145+Math.floor(t/65));
+              c.lineTo(Math.cos(b)*r,Math.sin(b)*r);
             }
-            c.lineWidth=1.6;c.stroke();
+            c.globalAlpha=power*.66;c.strokeStyle=accent;c.lineWidth=1.5;c.stroke();
           }
-        }
-        c.shadowBlur=0;
-        for(let i=0;i<82;i++){
-          const a=i*2.39996,rad=(t*.00027+i*.193)%1;
-          const r=hits&&p<1?18+(1-Math.pow(1-p,3))*(86+i%13*16):80+rad*118;
-          const x=210+Math.cos(a)*r,y=165+Math.sin(a)*r*.83;
-          c.globalAlpha=hits&&p<1?(1-p)*.95:Math.sin(rad*Math.PI)*.65*(1-z);
-          c.fillStyle=i%3?tone:"#fff";
-          c.beginPath();c.arc(x,y,1+i%3*.56,0,tau);c.fill();
+          glow(0,0,S*.66,tone,power*.85);
+          glow(0,0,S*.55,"#fff9e6",shock);
         }
       }
       c.restore();
-      if(hits===3&&p===1&&!done){
+      if(last&&p===1&&!done){
         done=true;title.textContent="تکامل پیدا کرد!";
         sub.textContent=e.name+" · "+unit+" "+n(e.end);
-        name.textContent="از "+unit+" "+n(e.start)+" به "+n(e.end)+" در سطح "+n(e.level);
-        skip.textContent="ادامه";K.combatCue("evoRise");
-        clearTimeout(timer);timer=setTimeout(finish,2300);return;
+        name.textContent="سطح "+n(e.level);skip.textContent="ادامه";
+        timer=setTimeout(finish,2600);
       }
       frame=requestAnimationFrame(run);
     }
     let finish;
     return new Promise(resolve=>{
-      finish=()=>{if(ended)return;ended=true;cancelAnimationFrame(frame);clearTimeout(timer);d.remove();resolve()};
+      finish=()=>{if(ended)return;ended=cue.closed=true;if(cue.fade)cue.fade();cancelAnimationFrame(frame);clearTimeout(timer);window.removeEventListener("resize",resize);d.remove();resolve();};
       d.onclose=finish;
-      try{
-        d.showModal();
-        frame=requestAnimationFrame(run);
-      }catch(_){finish()}
+      try{d.showModal();resize();window.addEventListener("resize",resize);frame=requestAnimationFrame(run);}catch(_){finish();}
     });
   };
 })(window.K);

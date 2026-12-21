@@ -1,5 +1,7 @@
 """«گالری اسکین‌ها»: the capsule (game/skin_capsule.py), the exclusives on sale (game/skin_sales.py)
 and the player's collection."""
+from django.db import transaction
+
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
 from game import skin_capsule, skin_sales, skins
 from telgame_site.mini.core import GameError, asset_img, creature_img, endpoint, need_int, need_str
@@ -56,16 +58,24 @@ def gallery(request, user):
 
 
 @endpoint("POST")
+@transaction.atomic
 def capsule(request, user, data):
-    got = skin_capsule.open_capsule(user)
-    key = got.get("key")
-    out = {"shards": got.get("shards", 0)}
-    if key:
-        slug = next(s for s, catalog in skins.CATALOGS.items() if key in catalog)
-        c = _best(user)[slug]
-        out["skin"] = {"key": key, "theme": got["theme"], "name": skins.CATALOGS[slug][key][0], "species": skins.NAMES[slug],
-                       "img": _art(key), "kaiju": c.id, "need": skins.unlock_level(c), "can_wear": c.level >= skins.unlock_level(c)}
-    return {**out, "state": _state(user)}
+    count = need_int(data, "count", 1, 2) if "count" in data else 1
+    rewards, shards = [], 0
+    best = _best(user)
+    for _ in range(count):
+        got = skin_capsule.open_capsule(user)
+        shards += got.get("shards", 0)
+        key = got.get("key")
+        if key:
+            slug = next(s for s, catalog in skins.CATALOGS.items() if key in catalog)
+            c = best[slug]
+            rewards.append({"key": key, "theme": got["theme"], "name": skins.CATALOGS[slug][key][0], "species": skins.NAMES[slug],
+                            "img": _art(key), "kaiju": c.id, "need": skins.unlock_level(c), "can_wear": c.level >= skins.unlock_level(c)})
+    out = {"skins": rewards, "shards": shards, "state": _state(user)}
+    if rewards:
+        out["skin"] = rewards[0]
+    return out
 
 
 @endpoint("POST")

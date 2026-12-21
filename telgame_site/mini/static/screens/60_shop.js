@@ -120,6 +120,7 @@
 
   function rollTile(roll, i, best) {
     var flag = best ? "بهترین" : "";
+    if (roll.kind === "skin") return '<div class="shb-cell"><img style="width:100%" alt="" src="' + K.esc(roll.skin.img) + '"><b>' + K.esc(roll.skin.name) + '</b></div>';
     var inner = roll.kind === "creature" ? K.creatureTile(roll.creature, { tag: "div", flag: flag })
       : roll.kind === "prize" ? (function () { var m = prizeMeta(roll.prize); return '<div class="shb-prize p-' + roll.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.short(roll.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })()
       : K.itemTile(roll.item, { tag: "div" });
@@ -141,6 +142,8 @@
       var pz = r.rolls[0];
       html += (function () { var m = prizeMeta(pz.prize); return '<div class="shb-prize big p-' + pz.prize + '">' + K.ic(m[0]) + '<b class="num">+' + K.n(pz.amount) + "</b><small>" + K.esc(m[1]) + "</small></div>"; })() +
               '<p class="note" style="margin-top:12px">' + (pz.prize === "ticket" ? "یه بلیط گرفتی — باکس بعدی رایگانه." : "به حسابت اضافه شد.") + "</p>";
+    } else if (r.rolls.length === 1 && best.kind === "skin") {
+      html += rollTile(best, 0, true);
     } else if (r.rolls.length === 1) {
       var roll = r.rolls[0], o = roll.kind === "creature" ? roll.creature : roll.item;
       html += '<div class="shb-big ' + roll.rarity + '"><img src="' + o.img + '&s=l" alt=""><div class="cap"><div class="ttl">' + K.esc(o.name) + "</div>" +
@@ -207,7 +210,7 @@
     };
   }
   /* The reveal: a shaking crate first, then the big card (one box) or the grid (a batch). */
-  function reveal(r, again) {
+  function reveal(r, again, shown) {
     var best = r.rolls[r.best] || r.rolls[0];
     var title = r.rolls.length === 1 ? K.esc(r.label) + " باز شد" : K.n(r.opened) + " " + K.esc(r.label) + " باز شد";
     var box = K.sheet('<div class="grab"></div><div class="shb-rv"><div class="shb-crate ' + best.rarity + '">' + K.ic(r.box === "diamond" ? "gem" : "box") + "</div>" +
@@ -225,7 +228,7 @@
       var b = stage.querySelector("[data-again]");
       if (b) b.onclick = function () { K.closeSheet(); again(); };
       if (melt) meltWire(stage, melt);
-    }, 950);
+    }, shown ? 0 : 950);
   }
 
   K.screen("sh_boxes", {
@@ -276,8 +279,12 @@
       function opened(r, again) {
         busy = false;
         K.invalidate("profile/creatures/", "profile/equipment/");
-        reveal(r, again);
         scr.set(r.boxes);
+        var drops = r.rolls.map(function (roll) {
+          return roll.kind === "creature" ? roll.creature : roll.kind === "skin" ? roll.skin : null;
+        }).filter(Boolean);
+        if (!drops.length) return reveal(r, again);
+        K.revealDrops(drops).then(function () { reveal(r, again, true); });
       }
       function failed(reload) { return function () { busy = false; if (reload) scr.refresh(); }; }
       function openGold(key, count, el) {

@@ -290,3 +290,78 @@
   --fade:radial-gradient(ellipse 52% 47% at 50% 50%, #000 61%, #000c 77%, transparent 100%);
   -webkit-mask-image:var(--fade); mask-image:var(--fade); }
 .lb-pic.lb-skin .sk-no { top: auto; bottom: 2px; inset-inline-start: 50%; transform: translateX(50%); }
+
+.hello.hl-born {overflow-y:auto;justify-content:safe center}
+.hl-born .hl-cap:disabled {opacity:1;filter:none}
+.hl-born .hl-explore {min-height:44px;background:transparent;color:#c0e8ff;font-size:14px;font-weight:700}
+.hl-born .hl-lines p {background:#0b1939b5;border:1px solid #a2dcff2e}
+.birth-rock {position:absolute;inset:0;transform:scale(1.1);background:linear-gradient(#03070d40,transparent 58%,#07030777),var(--origin-cave) center/cover}
+.cv-origin .cv-htxt {text-shadow:0 2px 6px #000}
+.cv-origin .cv-hdots i.on {box-shadow:0 0 12px var(--rc)}
+@media(prefers-reduced-motion:no-preference) {
+ .cv-origin:not(.c1) .cv-leak {animation:firstBeat 1.5s ease-in-out infinite}
+ @keyframes firstBeat {0%,36%,100% {opacity:.05} 12%,24% {opacity:.54} 18% {opacity:.17}}
+}
+
+
+.cv-origin {isolation:isolate}
+.birth-rock {filter:saturate(1.05);transition:filter .45s}
+.cv-origin.c2 .birth-rock {filter:saturate(1.3) brightness(.81)}
+.birth-sky,.birth-bit,.birth-wave {position:absolute;pointer-events:none}
+.birth-sky {inset:0;background:radial-gradient(ellipse at 50% 49%,transparent 24%,#0506156b 60%,#030414ec),linear-gradient(0deg,#ff44003b,transparent 36%)}
+.cv-origin .cv-htxt {font-size:clamp(16px,4.6vw,21px);text-wrap:balance;color:#fff4d8}
+.cv-origin .cv-bigegg {top:-5vh;touch-action:manipulation;width:min(63vw,29vh,275px)}
+.birth-bit {width:3px;height:13px;border-radius:70%;background:#fff7d1;box-shadow:0 0 8px #ffb638,0 0 16px var(--rc);z-index:3}
+.birth-wave {width:160px;height:160px;margin:-80px;border:3px solid #fff4bb;border-radius:50%;box-shadow:0 0 26px var(--rc),inset 0 0 20px #ffbd5377}
+.hl-born .hl-q,.hl-born .hl-name,.hl-born .hl-top {text-shadow:0 2px 6px #000}
+.hl-born.hl-awaken .hl-bg {opacity:.32;filter:blur(4px) brightness(.74)}
+.hl-born.hl-awaken .hl-rays {opacity:.64}
+@media(prefers-reduced-motion:no-preference) {
+ .cv-origin.c2:not(.breach) .cv-bigegg {animation:eggTremor .23s infinite alternate}
+ .cv-origin.breach:not(.burst) .cv-bigegg {animation:birthCompress .63s ease-in both}
+ .cv-origin.breach .birth-sky {animation:birthDark .65s ease-in both}
+ .cv-origin.burst .birth-sky {animation:none}
+ .hello.hl-awaken.on {transition:opacity .09s}
+ .hello.hl-awaken .hl-bg {animation:birthLandscape 1.65s both}
+ .hello.hl-awaken .hl-cap {animation:birthRush .87s cubic-bezier(.15,.64,.22,1) .41s both, hl-float 3s ease-in-out 1.3s infinite}
+ .hello.hl-awaken .hl-cap img {animation:birthFocus .83s .41s both}
+ .hello.hl-awaken .hl-glass {animation:birthSeal 1.3s both,hl-glow 2.4s 1.3s infinite}
+ .hello.hl-awaken .hl-top,.hello.hl-awaken .hl-after {animation:hl-up .56s ease-out 1s both}
+ @keyframes eggTremor {0%,100%{transform:scale(1.07) rotate(-1deg)}30%{transform:scale(1.09) translateX(6px) rotate(3deg)}65%{transform:scale(1.08) translateX(-6px)}}
+ @keyframes birthCompress {0%{transform:scale(1.07)}55%{transform:scale(.88) rotate(-4deg)}85%{transform:scale(.82) rotate(5deg)}100%{transform:scale(1.02)}}
+ @keyframes birthDark {to{background:#01020ae0}}
+ @keyframes birthLandscape {0%{opacity:.95;transform:scale(1.32);filter:brightness(.26) saturate(.1)}25%{opacity:.94;transform:scale(1.06);filter:brightness(1.15)}42%,100%{opacity:.32;transform:scale(1);filter:blur(4px) brightness(.74)}}
+ @keyframes birthRush {0%{opacity:0;transform:translateY(14vh) scale(.3)}24%{opacity:.92;transform:translateY(10vh) scale(1.07)}53%{opacity:1;transform:translateY(9vh) scale(1.46)}81%{transform:translateY(-1vh) scale(.95)}100%{transform:none}}
+ @keyframes birthFocus {0%,15%{filter:brightness(.04) saturate(.2)}55%{filter:brightness(1.3) saturate(1.24)}100%{filter:none}}
+ @keyframes birthSeal {0%,45%{opacity:0;transform:scale(1.8)}80%{opacity:1;transform:scale(.93)}100%{transform:none}}
+}
+@media(prefers-reduced-motion:reduce) {
+ .cv-origin *, .cv-origin::after,.hello.hl-born * {animation:none!important;transition:none!important}
+ .cv-origin.burst::after {display:none}
+}
+
+.birth-shell {position:relative;display:block;width:100%;aspect-ratio:640/853;pointer-events:none;transform-origin:50% 88%;transition:filter .25s}
+.cv-origin .cv-bigegg::before {content:"";position:absolute;inset:86% -10% -5%;background:radial-gradient(ellipse,#020000 15%,#170800db 38%,transparent 68%);pointer-events:none}
+.cv-origin:not(.c1) .cv-bigegg {animation:none}
+.cv-origin.c1 .birth-shell {filter:brightness(1.18) saturate(1.35) drop-shadow(0 0 12px #ff5d103d)}
+.cv-origin.c2 .birth-shell {filter:brightness(1.46) saturate(1.6) drop-shadow(0 0 19px #ff5d1077)}
+.cv-origin .cv-hlight {display:none}
+.cv-origin .cv-hdots,.cv-origin .cv-htxt {position:relative;top:-5vh}
+.cv-origin .cv-leak {background:radial-gradient(ellipse,#ff7c1644,transparent 68%)}
+
+.birth-shell img,.shell-light,.shell-light svg {position:absolute;inset:0;width:100%;height:100%;display:block}
+.shell-light {mask:var(--skin) center/100% 100% no-repeat;-webkit-mask:var(--skin) center/100% 100% no-repeat}
+.shell-light svg {fill:none;stroke:#fffde3;stroke-linejoin:round;filter:drop-shadow(0 0 2px #ffef57) drop-shadow(0 0 5px #ff6100) drop-shadow(0 0 9px #ff3c00)}
+.seam {opacity:0;stroke-width:.2;transition:opacity .15s,stroke-width .36s}
+.cv-origin.c1 .seam1,.cv-origin.c2 .seam2,.cv-origin.c3 .seam3 {opacity:1;stroke-width:.48}
+.cv-origin.c2 .seam1,.cv-origin.c3 .seam2 {stroke-width:.93}
+.cv-origin.c3 .seam1 {stroke-width:1.55}
+.cv-origin.burst .cv-bigegg {visibility:hidden}
+.shell-piece {position:absolute;pointer-events:none;z-index:4;max-width:none}
+.cv-origin.burst::after {background:radial-gradient(circle at 50% 45%,white 3%,#ffb52eaa 19%,transparent 55%)}
+
+.shell-beam {position:absolute;width:18%;height:62%;transform-origin:50% 100%;clip-path:polygon(0 0,100% 0,53% 100%,47% 100%);background:linear-gradient(transparent,#ffb33155 55%,#fffbd9);opacity:0;transition:opacity .32s}
+.c1 .ray1 {opacity:.42}
+.c2 .ray1,.c2 .ray2 {opacity:.72}
+.c3 .shell-beam {opacity:1}
+.cv-origin.burst .cv-htxt,.cv-origin.burst .cv-hdots {opacity:0}

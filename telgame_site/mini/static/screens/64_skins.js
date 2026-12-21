@@ -19,7 +19,8 @@
     for (var i = 0; i < c.need; i++) dots += '<i class="' + (i < c.days ? "on" : "") + '">' + (i < c.days ? K.ic("check") : "") + "</i>";
     return '<div class="panel pad sk-cap' + (full ? " full" : "") + '"><div class="sk-pod" aria-hidden="true"><span></span>' + K.ic("mask") + '</div><div class="grow"><b>کپسول اسکین</b>' +
       '<div class="sk-days">' + dots + "</div>" +
-      (full ? '<button class="btn good block" data-act="open">باز کن' + (c.ready > 1 ? " · " + K.n(c.ready) + " تا" : "") + "</button>"
+      (full ? '<button class="btn good block" data-act="open">باز کردن 1 کپسول</button>' +
+          (c.ready > 1 ? '<button class="btn gold block" data-act="open" data-count="2">باز کردن 2 کپسول</button>' : "")
         : '<small class="muted">امروز: ' + K.n(c.today) + " از " + K.n(c.today_need) + " شکار یا نبرد آرنا" + (c.today >= c.today_need ? " " + K.ic("check") : "") + "</small>") + "</div></div>" +
       '<details class="panel pad sk-odds"><summary>توش چی هست و چطور شانسم رو بالا ببرم؟</summary><p class="xs muted">هر ' + K.n(c.need) + " روزی که " + K.n(c.today_need) + " نبرد داشته باشی، یه اسکین تازه برای یکی از هیولاهای خودت می‌گیری. راه هر سبک رو بری، شانسش بیشتر می‌شه.</p>" +
       d.odds.map(function (o) {
@@ -52,17 +53,47 @@
       function set(n) { d = n; if (ctx.alive()) draw(); }
       function changed() { K.invalidate("profile/creatures/"); K.refreshMe(true).catch(noop); }
 
+      function pendingSales(key) {
+        var user = K.tg && K.tg.initDataUnsafe && K.tg.initDataUnsafe.user;
+        if (!user) return;
+        try {
+          var id = "kaiju:pending-skins:" + user.id;
+          var pending = JSON.parse(localStorage.getItem(id) || "[]");
+          if (key && pending.indexOf(key) < 0) pending.push(key);
+          var confirmed = d.exclusives.filter(function(x){return x.owned && pending.indexOf(x.key) >= 0;});
+          confirmed.forEach(function(x){pending.splice(pending.indexOf(x.key),1);});
+          localStorage.setItem(id,JSON.stringify(pending));
+          if (confirmed.length) K.revealDrops(confirmed);
+        } catch (ignore) {}
+      }
+      var opening = false;
       function openCapsule(el) {
-        K.api.post("skins/capsule/", {}, el).then(function (r) {
-          set(r.state); K.refreshMe(true).catch(noop);
-          if (!r.skin) return K.reward({ title: "همه‌ی اسکین‌ها رو داری!", icon: "mask", extra: [K.ic("skin_shard") + "+" + K.n(r.shards) + " تکه"] });
-          var s = r.skin, box = K.sheet('<div class="grab"></div><div class="sk-reveal" style="--g:' + K.skinGlow(s.key) + '"><div class="sk-burst"><span></span></div>' + stage(s.key, s.img) + "<h3>" + K.esc(s.name) + '</h3><p class="lead">' + K.esc(s.species) + "</p>" +
-            (s.can_wear ? "" : '<p class="sm muted">وقتی ' + K.esc(s.species) + " به سطح " + K.n(s.need) + " برسه می‌تونی تنش کنی.</p>") + '<div class="pad btns">' +
-            (s.can_wear ? '<button class="btn primary" data-wear>بپوش</button>' : "") + '<button class="btn" data-close>' + (s.can_wear ? "بعداً" : "عالیه") + "</button></div></div>");
-          K.sfx("chest"); K.sfx("levelup", .9); K.haptic("ok");
-          var w = box.querySelector("[data-wear]");
-          if (w) w.onclick = function () { K.api.post("skins/wear/", { id: s.kaiju, key: s.key }, w).then(function (n) { K.closeSheet(); changed(); set(n); K.toast("تنش کردی", "ok"); }).catch(noop); };
-        }).catch(noop);
+        if (opening) return;
+        opening = true;
+        K.api.post("skins/capsule/", {count:Number(el.dataset.count || 1)}, el).then(function (r) {
+          set(r.state); changed();
+          K.invalidate("creature/skins/", "creature/panel/");
+          var list = r.skins || (r.skin ? [r.skin] : []);
+          if (!list.length) return K.reward({ title:"همه‌ی اسکین‌ها رو داری!", icon:"mask", extra:[K.ic("skin_shard") + "+" + K.n(r.shards) + " تکه"] });
+          return K.revealDrops(list).then(function () {
+            if (!ctx.alive()) return;
+            var box = K.sheet('<div class="grab"></div><div class="pad">' + list.map(function (skin,i) {
+              return '<div class="flex panel pad"><img width="66" height="66" style="border-radius:14px" alt="" src="' + K.esc(skin.img) + '"><div class="grow"><b>' + K.esc(skin.name) + '</b><div class="sm">' + K.esc(skin.species) + '</div></div>' +
+                (skin.can_wear ? '<button class="btn primary" data-wear="'+i+'">بپوش</button>' : '<small>از سطح '+K.n(skin.need)+'</small>') + '</div>';
+            }).join("") + (r.shards ? '<p>'+K.ic("skin_shard")+" +"+K.n(r.shards)+" تکه</p>" : "") + '<button class="btn block" data-close>تمام</button></div>');
+            box.querySelectorAll("[data-wear]").forEach(function (w) {
+              w.onclick = function () {
+                var skin = list[Number(w.dataset.wear)];
+                K.api.post("skins/wear/", {id:skin.kaiju,key:skin.key}, w).then(function (n) {
+                  changed(); set(n); K.toast("تنش کردی","ok");
+                  box.querySelectorAll("[data-wear]").forEach(function (btn) {
+                    if (list[Number(btn.dataset.wear)].kaiju === skin.kaiju) btn.textContent = btn === w ? "فعال" : "بپوش";
+                  });
+                }).catch(noop);
+              };
+            });
+          });
+        }).catch(noop).finally(function () { opening = false; });
       }
 
       function show(i) {
@@ -75,7 +106,7 @@
             : (x.kaiju ? "" : '<p class="callout warn">' + K.ic("warn") + "<span>الان " + K.esc(x.species) + " نداری. می‌تونی بخری و وقتی گرفتیش بپوشونیش.</span></p>") +
               (d.sale.ready && x.open ? '<button class="btn primary block lg" data-do="buy">خرید · ' + price(x) + "</button>" : '<button class="btn block lg" disabled>فروش الان بسته‌ست</button>')) + "</div></div>");
         K.sfx("mirror");
-        function pay(body, el) { K.api.post("skins/buy/", body, el).then(function (p) { if (K.paySheet) K.paySheet(p); }).catch(noop); }
+        function pay(body, el) { K.api.post("skins/buy/", body, el).then(function (p) { pendingSales(body.key); if (K.paySheet) K.paySheet(p); }).catch(noop); }
         box.addEventListener("click", function (ev) {
           var el = ev.target.closest("[data-do]"); if (!el) return;
           var act = el.dataset.do;
@@ -85,6 +116,7 @@
       }
       return K.api.get("skins/").then(function (n) {
         d = n; draw();
+        pendingSales();
         K.on(root, "open", openCapsule);
         K.on(root, "show", function (el) { show(+el.dataset.i); });
         K.on(root, "closet", function (el) { K.closetFor = +el.dataset.id; K.go("creature", { id: K.closetFor }); });

@@ -68,6 +68,7 @@ async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     chat = update.effective_chat
     if chat is not None and chat.type == "private":
         await run_db(_mark_started_sync, update.effective_user)
+    context.user_data.pop("resume_hatch", None)
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         return
@@ -389,6 +390,14 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
             context.user_data.get("pending_referrer"),
             context.user_data.get("pending_campaign"),
         )
+        # Other deep links have their own continuations. Never replace those with an egg.
+        if not is_check_callback:
+            parts = (getattr(update.effective_message, "text", "") or "").split(maxsplit=1)
+            if parts and parts[0].split("@")[0] == "/start":
+                from game.ads import parse_payload as campaign
+                from game.referral import parse_payload as referral
+                if len(parts) == 1 or campaign(parts[1]) is not None or referral(parts[1]) is not None:
+                    context.user_data["resume_hatch"] = True
         context.user_data["force_join_passed_ids"] = frozenset()
         if update.callback_query is not None:
             try:
@@ -445,6 +454,16 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
             text = "\n".join(lines)
         else:
             text = confirm_line
+        if context.user_data.pop("resume_hatch", False) and not any(
+            context.user_data.get(key) for key in ("pending_duel", "pending_spit", "pending_axfer")
+        ):
+            from bot.handlers.private import first_hatch_card, prepare_first_hatch
+            if await run_db(prepare_first_hatch, user):
+                # The gate already persisted referral and campaign before asking for membership.
+                context.user_data.pop("pending_campaign", None)
+                context.user_data.pop("pending_referrer", None)
+                await first_hatch_card(update, text.replace(confirm_line, "✅ عضویتت تأیید شد!") + "\n\n")
+                raise ApplicationHandlerStop
         await safe_edit_message_text(update.callback_query, text, parse_mode="HTML")
         raise ApplicationHandlerStop
 

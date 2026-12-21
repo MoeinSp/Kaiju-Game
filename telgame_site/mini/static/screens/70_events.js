@@ -355,8 +355,8 @@
             busy = false; update(r.state);
             if (r.shards) return K.reward({ title: "تکه‌ی اسکین گرفتی!", icon: "mask", extra: [K.ic("skin_shard") + "+" + K.n(r.shards) + " تکه"] });
             var o = r.state.skin.options.filter(function (x) { return x.key === r.key; })[0];
-            K.sheet('<div class="grab"></div><div class="sk-reveal" style="--g:' + K.skinGlow(r.key) + '"><div class="sk-burst"><span></span></div>' + stage(o, "") + "<h3>" + K.esc(r.name) + '</h3><p class="lead">انحصاری ' + K.esc(r.species) + '</p><p class="sm muted">شماره‌ی نسخه‌ی تو: ' + K.n(r.serial) + '</p><div class="pad btns"><button class="btn" data-close>عالیه</button></div></div>');
-            K.sfx("chest"); K.sfx("levelup", .9); K.haptic("ok");
+            if (o) K.revealDrops([Object.assign({}, o, {name:r.name, species:r.species, serial:r.serial})]);
+            else K.toast(r.name, "ok");
             K.invalidate("profile/creatures/", "creature/skins/", "creature/panel/");
           }, function () { busy = false; });
         }
