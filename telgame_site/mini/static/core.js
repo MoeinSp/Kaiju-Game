@@ -727,7 +727,16 @@ window.K = (function () {
       // their first egg here (10_home.js); afterwards the app starts as usual
       if (K.firstEgg) {
         view.innerHTML = "";
-        K.firstEgg().then(function () { K.refreshMe(true).then(function () { paint(); }, function () { paint(); }); }, function () {
+        var entry = current();
+        K.firstEgg(entry.name === "home" && stack.length === 1).then(function (hunt) {
+          if (current() !== entry) return;
+          K.refreshMe(true).then(function (me) {
+            if (current() !== entry) return;
+            var target = hunt && K.hubTile("hunt");
+            if (target && target.go && !K.hallNeed(target, me)) K.go(target.go, target.params);
+            else paint();
+          }, function () { if (current() === entry) paint(); });
+        }, function () {
           view.innerHTML = K.state("wifi", "اتصال برقرار نشد", "اینترنتت رو چک کن و دوباره امتحان کن.", '<button class="btn primary" id="retry" style="margin-top:16px">' + K.ic("refresh") + "تلاش دوباره</button>");
           document.getElementById("retry").onclick = function () { paint(); };
         });

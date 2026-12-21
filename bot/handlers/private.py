@@ -1843,6 +1843,32 @@ async def axfer_confirm_callback(update: Update, context: ContextTypes.DEFAULT_T
     )
 
 
+async def first_hatch_card(update, prefix=""):
+    from bot.handlers import tour
+    from game.media import FEATURES_DIR
+
+    app = tour.app_button("شکستن تخم در مینی‌اپ", style=CONFIRM)
+    rows = [[app]] if app else []
+    rows.append([btn("شکستن توی چت" if app else "شکستن اولین تخم", emoji_key="btn_hatch",
+                     style=NAV if app else CONFIRM, callback_data="onboarding:hatch")])
+    text = (prefix + "🥚 <b>از توی غار صدای ضربان میاد…</b>\n\n"
+            "یه تخم ترک‌خورده پیدا کردی. اولین کایجوت پشت این پوسته‌ست!\n"
+            + ("<i>توی مینی‌اپ با 3 ضربه بیدارش کن.</i>" if app else "بزن ببین چی ازش بیرون میاد!"))
+    await send_screen(update, text, photo=str(FEATURES_DIR / "first_hatch.png"),
+                      reply_markup=InlineKeyboardMarkup(rows))
+
+
+def prepare_first_hatch(tg_user):
+    """Continue a gated start only for a player who still needs their first egg."""
+    user, _ = get_or_create_user(tg_user)
+    if user.onboarding_completed or get_active_creature(user) is not None:
+        return False
+    if user.lab_name is None:
+        _auto_lab_name(user, tg_user)
+    get_or_create_buildings(user)
+    return True
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args and context.user_data.get("pending_duel"):
         # a challenge link whose first /start the force-join gate stopped (bot/middleware.py)
@@ -1959,28 +1985,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     if not user.onboarding_completed and creature is None:
-        from bot.handlers import tour
-
-        # owner 2026-12-11: choose where to play first — in the Mini App the first egg is broken
-        # there (telgame_site/mini: profile/first_egg/), here it's the chat onboarding
-        app_btn = tour.app_button("ادامه در مینی‌اپ (پیشنهادی)", style=CONFIRM)
-        text = (
-            f"{get_emoji('egg')} <b>به Kaiju Legends خوش اومدی فرمانده!</b>\n\n"
-            "<blockquote>یه تخم هیولا توی آزمایشگاهت منتظره. بشکنش تا اولین کایجوت به دنیا بیاد!</blockquote>\n"
-            + (
-                "\n📱 <b>کجا بازی کنی؟</b>\n"
-                "<blockquote><b>مینی‌اپ:</b> تصویری و راحت؛ تخم رو همون‌جا با دستت می‌شکنی و قدم‌به‌قدم بازی رو یادت می‌ده.\n"
-                "<b>همین‌جا:</b> بازی با دکمه‌ها توی همین چت.</blockquote>\n"
-                "<i>هر دو یه حسابن؛ هر وقت خواستی می‌تونی جات رو عوض کنی.</i>\n\n"
-                if app_btn else "\n"
-            )
-            + f"<i>اسم آزمایشگاهت فعلاً «{lab_display(user)}»ـه؛ هر وقت خواستی از «شهر ← پروفایل» رایگان عوضش کن.</i>"
-        )
-        rows = [[app_btn]] if app_btn else []
-        rows.append([btn("بدون مینی‌اپ، همین‌جا" if app_btn else "شکستن اولین تخم", emoji_key="btn_hatch",
-                         style=NAV if app_btn else CONFIRM, callback_data="onboarding:hatch")])
-        keyboard = InlineKeyboardMarkup(rows)
-        await send_screen(update, text, parse_mode="HTML", reply_markup=keyboard)
+        await first_hatch_card(update)
         return
 
     lines = []
@@ -5880,15 +5885,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
             return True
 
         if not user.onboarding_completed and creature is None:
-            text_msg = (
-                f"🧪 <b>«{lab_titled(user)}» با موفقیت تأسیس شد!</b>\n\n"
-                "<blockquote>فرمانده گرامی، یک کپسول زیستی حاوی تخم هیولای اولیه کشف شده است.\n"
-                "با شکستن تخم، اولین کایجوی خودت رو متولد کن و ماجراجویی رو آغاز کن! 👇</blockquote>"
-            )
-            keyboard = InlineKeyboardMarkup([
-                [btn("شکستن اولین تخم", emoji_key="btn_hatch", style=CONFIRM, callback_data="onboarding:hatch")]
-            ])
-            await message.reply_text(text_msg, parse_mode="HTML", reply_markup=keyboard)
+            await first_hatch_card(update)
             return True
 
         is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
@@ -7344,30 +7341,19 @@ async def onboarding_hatch_callback(update: Update, context: ContextTypes.DEFAUL
     query = update.callback_query
     await query.answer("🥚 تخم داره تکون می‌خوره…")
     user, creature, equipped_items = await run_db(_onboarding_hatch_sync, update.effective_user)
-    # «اولین تخم» (owner 2026-12-11): the same three-beat crack as the cave, in the newborn's
-    # element colour; no buttons meanwhile, so a second tap has nothing to press
-    for beat in (
-        "🥚 <b>تخم داره تکون می‌خوره…</b>\n<i>یه چیزی اون تو بیدار شده!</i>",
-        "🐣 <b>ترک برداشت!</b>\n<i>صدای خِرخِر از توی تخم میاد…</i>",
-        f"🐣💥 <b>داره می‌شکنه!</b>\nیه نور {_FIRST_GLOW.get(creature.element, '✨ درخشان')} از ترک‌ها بیرون می‌زنه…",
-    ):
-        await safe_edit_message_text(query, beat, parse_mode="HTML")
-        await asyncio.sleep(1.1)
+    glow = _FIRST_GLOW.get(creature.element, "✨ درخشان")
+    await safe_edit_message_text(query, f"🥚 <b>ترک برداشت!</b> نور {glow} از پوسته بیرون می‌زنه…",
+                                 parse_mode="HTML")
+    await asyncio.sleep(.8)
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)
     stats = effective_stats(creature, equipped_items)
-    app_btn = tour.app_button("ادامه توی مینی‌اپ (تصویری‌تر)", style=CONFIRM)
+    app_btn = tour.app_button("باز کردن مینی‌اپ", style=NAV)
     text = (
-        f"🎉 <b>اولین کایجوت به دنیا اومد!</b>\n\n"
-        f"<blockquote>نام: <b>{creature.name}</b> | عنصر: {constants.element_label(creature.element)}\n"
-        f"❤️ سلامت: <code>{stats['hp']:,}</code> | ⚔️ قدرت: <code>{stats['atk']:,}</code>\n"
-        f"🛡 دفاع: <code>{stats['def']:,}</code> | ⚡ سرعت: <code>{stats['spd']:,}</code></blockquote>\n\n"
-        f"<blockquote>یه هیولای وحشی ضعیف توی جنگل تاریک پیدا شده! برای اولین نبرد آماده‌ای؟ 👇</blockquote>"
-        + (
-            "\n\n📱 <b>پیشنهاد:</b> بازی توی <b>مینی‌اپ</b> خیلی قشنگ‌تر و راحت‌تره؛ نبردها رو زنده می‌بینی، "
-            "همه‌ی جایزه‌ها با یه لمس جمع می‌شن و یه مسیر یادگیری قدم‌به‌قدم داره. همون حساب، همون کایجو."
-            if app_btn else ""
-        )
+        f"🐣 <b>{creature.name}</b> از تخم بیرون اومد!\n"
+        f"{constants.element_label(creature.element)}  ·  ❤️ {stats['hp']:,}  ·  ⚔️ {stats['atk']:,}\n\n"
+        "از پشت درخت‌ها صدای غرش میاد. وقت اولین شکاره!\n"
+        "<i>با غنیمتش می‌تونی کایجوت رو قوی‌تر کنی.</i>"
     )
     rows = [[btn("اولین شکار", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]]
     if app_btn:

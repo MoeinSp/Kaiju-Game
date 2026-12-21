@@ -197,7 +197,7 @@
      kaiju waits as a dark shape in a glass capsule; one tap and light bursts in its element colour,
      the colours flood in, the name appears and three lines say why the app is the better way to play.
      «بزن بریم» hands over to the lobby tour. Shown while the tour is unseen (it saves the seen key). */
-  function welcome(a, awake) {
+  function welcome(a, awake, offerHunt) {
     return new Promise(function (resolve) {
       var ov = document.createElement("div"), woke = false;
       ov.className = "hello " + (a.rarity || "") + "";
@@ -215,7 +215,24 @@
         '<button class="btn gold lg block hl-go">' + K.ic("play") + "بزن بریم!</button><small class=\"hl-same\">همون حساب ربات؛ هر کاری اینجا بکنی اونجا هم هست.</small></div>";
       document.body.appendChild(ov);
       requestAnimationFrame(function () { ov.classList.add("on"); });
-      if (awake) { woke = true; ov.classList.add("woke"); ov.querySelector(".hl-q").textContent = "اولین کایجوت به دنیا اومد!"; }
+      if (awake) {
+        woke = true;
+        ov.classList.add("woke", "hl-born");
+        ov.querySelector(".hl-top small").textContent = "اولین کایجوت به دنیا اومد!";
+        ov.querySelector(".hl-q").textContent = "از پشت درخت‌ها صدای غرش میاد…";
+        ov.querySelector(".hl-cap").disabled = true;
+        ov.querySelector(".hl-lines").innerHTML = "<p>" + K.ic("swords") +
+          "<span><b>اولین شکار</b>قدرت حریف رو ببین، بعد تصمیم بگیر حمله کنی یا نه.</span></p>";
+        ov.querySelector(".hl-go").innerHTML = K.ic(offerHunt ? "swords" : "play") +
+          (offerHunt ? "بریم شکار" : "ادامه");
+        ov.querySelector(".hl-same").textContent = "با تالار مِهر سطح 2 می‌تونی غار هیولا رو بسازی.";
+        if (offerHunt) {
+          var home = document.createElement("button");
+          home.className = "hl-explore"; home.textContent = "اول پایگاهم رو ببینم";
+          ov.querySelector(".hl-after").appendChild(home);
+          home.onclick = function () { close(false); };
+        }
+      }
       function wake() {
         if (woke) return; woke = true;
         K.haptic("ok"); K.sfx("levelup");
@@ -224,10 +241,12 @@
       }
       ov.querySelector(".hl-cap").onclick = wake;
       ov.querySelector(".hl-tap").onclick = wake;
-      ov.querySelector(".hl-go").onclick = function () {
+      function close(hunt) {
+        if (ov.classList.contains("out")) return;
         K.haptic(); ov.classList.add("out");
-        setTimeout(function () { ov.remove(); resolve(); }, 320);
-      };
+        setTimeout(function () { ov.remove(); resolve(hunt); }, 320);
+      }
+      ov.querySelector(".hl-go").onclick = function () { close(!!offerHunt); };
     });
   }
   /* «آموزش قدم‌به‌قدم» of the lobby (owner 2026-12-04) — once per player, on the server. */
@@ -236,13 +255,13 @@
   /* «اولین تخم» (owner 2026-12-11): core.js calls this when the player has no kaiju yet (they chose
      the Mini App right after /start). The kaiju is hatched on the server first, then the egg is
      cracked in three taps in its element's light, then the «اولین ورود» card shows it awake. */
-  K.firstEgg = function () {
+  K.firstEgg = function (offerHunt) {
     return K.api.post("profile/first_egg/", {}).then(function (r) {
       var c = r.creature;
-      return (K.crackEgg ? K.crackEgg({ color: "var(--" + c.element + ")", word: EL_WORD[c.element] || "", wordCls: "b",
-        intro: "یه تخم کایجو توی آزمایشگاهت منتظره! سه بار بزن تا بشکنه" }) : Promise.resolve()).then(function () {
+      return (K.crackEgg ? K.crackEgg({ first: true, color: "var(--" + c.element + ")", word: EL_WORD[c.element] || "", wordCls: "b",
+        intro: "صدا از توی تخمه… 3 بار بزن تا بشکنه" }) : Promise.resolve()).then(function () {
         K.justHatched = true;
-        return welcome(c, true);
+        return welcome(c, true, offerHunt);
       });
     });
   };
@@ -393,11 +412,15 @@
           var again = K.tourAgain; K.tourAgain = false;
           if (K.tour && !K.tourSeen("tour_home") && me0.active && me0.active.img && !welcomed) {
             welcomed = true;
-            if (K.justHatched) { K.justHatched = false; homeTour(root, again); return; }
+            if (K.justHatched && !again) {
+              K.justHatched = false;
+              K.coach(root.querySelector(".lb-goal"), "هدف بعدی و جایزه‌ت اینجاست.", "lb_goal");
+              return;
+            }
             welcome(me0.active).then(function () { if (ctx.alive()) setTimeout(function () { homeTour(root, again); }, 250); });
             return;
           }
-          if (K.tour && (again || !K.tourSeen("tour_home")) && homeTour(root, again)) return;
+          if (K.tour && (again || (!welcomed && !K.tourSeen("tour_home"))) && homeTour(root, again)) return;
           if (unlockHint(root)) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");

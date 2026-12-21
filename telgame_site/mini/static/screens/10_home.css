@@ -290,3 +290,18 @@
   --fade:radial-gradient(ellipse 52% 47% at 50% 50%, #000 61%, #000c 77%, transparent 100%);
   -webkit-mask-image:var(--fade); mask-image:var(--fade); }
 .lb-pic.lb-skin .sk-no { top: auto; bottom: 2px; inset-inline-start: 50%; transform: translateX(50%); }
+
+.hello.hl-born {overflow-y:auto;justify-content:safe center}
+.hl-born .hl-cap:disabled {opacity:1;filter:none}
+.hl-born .hl-explore {min-height:44px;background:transparent;color:#c0e8ff;font-size:14px;font-weight:700}
+.hl-born .hl-lines p {background:#0b1939b5;border:1px solid #a2dcff2e}
+.cv-origin::before {content:"";position:absolute;inset:0;background:linear-gradient(#050b1ae8,#0b142654 50%,#060d20f2),var(--origin-cave) center/cover}
+.cv-origin .cv-htxt {text-shadow:0 2px 6px #000}
+.cv-origin .cv-hdots i.on {box-shadow:0 0 12px var(--rc)}
+@media(prefers-reduced-motion:no-preference) {
+ .cv-origin:not(.c1) .cv-leak {animation:firstBeat 1.5s ease-in-out infinite}
+ @keyframes firstBeat {0%,36%,100% {opacity:.05} 12%,24% {opacity:.54} 18% {opacity:.17}}
+}
+
+.cv-origin .cks {stroke:#fff4ab;filter:drop-shadow(0 0 3px #ff8e25)}
+.cv-origin .cv-bigegg .cv-eggsvg {filter:drop-shadow(0 0 15px #fd984975) drop-shadow(0 20px 30px #040417cc)}

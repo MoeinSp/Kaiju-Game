@@ -278,12 +278,21 @@
     }
     return '<div class="cv-embers" aria-hidden="true">' + h + "</div>";
   }
-  function eggSvg(cls) {
+  function firstShell() {
+    var shape="M50 4C76 4 94 46 94 76c0 26-19 44-44 44S6 102 6 76C6 46 24 4 50 4z";
+    return '<defs><linearGradient id="birthScale" x2="0" y2="1"><stop stop-color="#0b102b"/><stop offset=".68" stop-color="#333861"/><stop offset="1" stop-color="#8672a1"/></linearGradient>' +
+      '<pattern id="birthScales" width="16" height="14" patternUnits="userSpaceOnUse"><path d="M0 0H16V14H0Z" fill="#121732"/>' +
+      '<path fill="url(#birthScale)" stroke="#0a1126" stroke-width=".75" d="M-8 -3H8Q8 5 0 8Q-8 5-8-3M8-3H24Q24 5 16 8Q8 5 8-3M0 4H16Q16 12 8 15Q0 12 0 4"/></pattern>' +
+      '<radialGradient id="birthRim" cx=".35" cy=".29" r=".72"><stop stop-color="#99eaff" stop-opacity=".85"/><stop offset=".4" stop-color="#68abff" stop-opacity=".07"/><stop offset=".8" stop-color="#09051d" stop-opacity=".81"/><stop offset="1" stop-color="#ff8437" stop-opacity=".74"/></radialGradient></defs>' +
+      '<path d="'+shape+'" fill="url(#birthScales)"/><path d="'+shape+'" fill="url(#birthRim)" stroke="#ffce88" stroke-width="1"/>' +
+      '<path d="M22 104L34 97 31 90 43 86 39 75 50 65 46 54M39 75L30 71 27 64M50 65L63 70 70 66M34 97L48 105 53 114" fill="none" stroke="#ffe49c" stroke-width="1.25" style="filter:drop-shadow(0 0 2px orange)"/>';
+  }
+  function eggSvg(cls, first) {
     return '<svg class="cv-eggsvg ' + (cls || "") + '" viewBox="0 0 100 124" aria-hidden="true">' +
-      '<defs><radialGradient id="cvEg" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#f0dcb8"/><stop offset="1" stop-color="#b08a5e"/></radialGradient></defs>' +
+      (first ? firstShell() : '<defs><radialGradient id="cvEg" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#f0dcb8"/><stop offset="1" stop-color="#b08a5e"/></radialGradient></defs>' +
       '<path d="M50 4C76 4 94 46 94 76c0 26-19 44-44 44S6 102 6 76C6 46 24 4 50 4z" fill="url(#cvEg)"/>' +
       '<g fill="#9c7a52" opacity=".5"><circle cx="34" cy="42" r="4"/><circle cx="63" cy="30" r="2.6"/><circle cx="71" cy="63" r="5"/><circle cx="29" cy="80" r="3.2"/><circle cx="57" cy="94" r="2.4"/><circle cx="47" cy="60" r="2"/></g>' +
-      '<ellipse cx="35" cy="34" rx="8" ry="15" fill="#fff" opacity=".4" transform="rotate(-22 35 34)"/>' +
+      '<ellipse cx="35" cy="34" rx="8" ry="15" fill="#fff" opacity=".4" transform="rotate(-22 35 34)"/>') +
       '<g class="cks" fill="none" stroke="#3a2714" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">' +
       '<path class="ck ck1" d="M52 26l-7 11 8 7-7 10"/><path class="ck ck2" d="M46 54l-15 5 5 9-14 6M53 44l14 5-3 10 15 3"/>' +
       '<path class="ck ck3" d="M7 80l13-5 7 8 10-7 8 9 9-8 9 8 10-8 8 6 13-5"/></g></svg>';
@@ -355,9 +364,13 @@
       var rc = o.cls || "", taps = 0, done = false;
       var ov = document.createElement("div");
       ov.className = "cv-hatch " + rc;
+      if (o.first) {
+        ov.classList.add("cv-origin");
+        ov.style.setProperty("--origin-cave", "url(" + JSON.stringify(K.asset("img/hub_cave.jpg")) + ")");
+      }
       if (o.color) ov.style.setProperty("--rc", o.color);
       ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
-        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big") + '<span class="cv-leak"></span></button>' +
+        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big", o.first) + '<span class="cv-leak"></span></button>' +
         '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
       document.body.appendChild(ov);
       requestAnimationFrame(function () { ov.classList.add("on"); });
@@ -369,7 +382,7 @@
         setTimeout(function () { ov.remove(); resolve(); }, 620);
       }
       egg.onclick = function () {
-        if (done) return;
+        if (done || taps >= 3) return;
         taps++;
         ov.classList.add("c" + taps);
         egg.classList.remove("hit"); void egg.offsetWidth; egg.classList.add("hit");
