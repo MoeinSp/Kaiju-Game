@@ -421,12 +421,10 @@ def _unit_rarity(kind: str, size: int, fill: float) -> tuple[str, str]:
 
 def _mats_amount(size: int, fill: float) -> tuple[int, int]:
     """(dust, shards) — scales with ticket + fill."""
-    base = {2: (80, 1), 4: (250, 2), 6: (600, 4)}[size]   # dust ×10, owner 2026-12-21
+    base = {2: (80, 2), 4: (250, 4), 6: (600, 8)}[size]   # dust ×10, shards ×2: owner 2026-12-21
     mult = 0.4 + 0.9 * fill
     dust = max(1, int(round(base[0] * mult * random.uniform(0.85, 1.15))))
-    shards = max(0, int(round(base[1] * mult * random.uniform(0.7, 1.2))))
-    if shards < 1 and fill >= 0.5 and size >= 4:
-        shards = 1
+    shards = max(1, int(round(base[1] * mult * random.uniform(0.7, 1.2))))
     return dust, shards
 
 

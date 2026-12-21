@@ -121,9 +121,10 @@ class TimedPassTests(TestCase):
 
     def test_pick(self):
         a, b, c = battlepass.season_skins(battlepass.season_key())
-        with self.day(20), self.assertRaises(GameError):      # no premium pass
-            battlepass.pick_skin(self.u, a)
         PassProgress.objects.update(premium=True)
+        with self.day(20), self.assertRaises(GameError):      # the premium pass is not enough
+            battlepass.pick_skin(self.u, a)
+        _gold(self.u)
         with self.day(19), self.assertRaises(GameError):      # too early
             battlepass.pick_skin(self.u, a)
         other = next(k for k in map(skin_sales.key_of, skin_sales.ORDER) if k not in (a, b, c))
@@ -137,8 +138,22 @@ class TimedPassTests(TestCase):
         self.assertEqual(list(SkinUnlock.objects.filter(user=self.u).values_list("key", flat=True)), [b])
         self.assertEqual(skin_sales.from_pass(), {b: 1})
 
+    def test_gold_plan_page_names_the_skin(self):
+        from bot.handlers import subscription as page
+        from telgame_site.mini.api.shop import _vip_data
+
+        def texts():
+            info = {**page.get_subscription_info(self.u), "prices": page._prices_sync(), "pass_skin": battlepass.gold_skin_perk()}
+            return page._render_subscription_text(info), {t["key"]: " ".join(t["perks"]) for t in _vip_data(self.u)["tiers"]}
+
+        bot, mini = texts()
+        self.assertEqual((bot.count("اسکین انحصاری"), "اسکین انحصاری" in mini["gold"], "اسکین انحصاری" in mini["silver"]), (1, True, False))
+        battlepass.set_skin_for("all")
+        bot, mini = texts()
+        self.assertNotIn("اسکین انحصاری", bot + mini["gold"])
+
     def test_owner_of_all_three_gets_shards(self):
-        PassProgress.objects.update(premium=True)
+        _gold(self.u)
         for k in battlepass.season_skins(battlepass.season_key()):
             skin_sales.grant(self.u, k)
         with self.day(22):
@@ -158,7 +173,7 @@ class TimedPassTests(TestCase):
             _pass_sync(["draw", "sh_1400_01"])
         _pass_sync(["draw", season])
         self.assertEqual(len(set(battlepass.season_skins(season))), 3)
-        for expected in ("gold", "all", "premium"):
+        for expected in ("all", "premium", "gold"):
             _pass_sync(["who"])
             self.assertEqual(BotConfig.objects.get(id=1).pass_skin_for, expected)
         for parts in (["pass"], ["slot", season, "2"]):

@@ -2023,7 +2023,7 @@ class BotConfig(models.Model):
     # ("" = every season), the owner's own choice of a season's three skins, and who gets one
     pass_timed_from = models.CharField(max_length=10, default="", blank=True)
     pass_skins = models.JSONField(default=dict, blank=True)   # {"sh_1405_11": ["simurgh_exclusive", ...]}
-    pass_skin_for = models.CharField(max_length=8, default="premium")   # all / premium / gold
+    pass_skin_for = models.CharField(max_length=8, default="gold")   # all / premium / gold
     # the owner's own prize sizes (game/rewards.py): {"all": percent, "rates": {key: hunts}}
     reward_rates = models.JSONField(default=dict, blank=True)
     # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land

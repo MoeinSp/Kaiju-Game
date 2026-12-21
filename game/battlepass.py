@@ -154,7 +154,7 @@ def _config() -> dict:
     from bio_lab.models import BotConfig
 
     return (BotConfig.objects.filter(id=1).values("pass_timed_from", "pass_skins", "pass_skin_for").first()
-            or {"pass_timed_from": "", "pass_skins": {}, "pass_skin_for": "premium"})
+            or {"pass_timed_from": "", "pass_skins": {}, "pass_skin_for": "gold"})
 
 
 def is_timed(key: str, cfg: dict | None = None) -> bool:
@@ -215,6 +215,16 @@ def set_skin_for(who: str) -> None:
         BotConfig.objects.filter(id=1).update(pass_skin_for=who)
 
 
+def gold_skin_perk() -> str:
+    """The skin as a perk of the gold plan, for the plan's page; "" while the panel gives it to others."""
+    cfg = _config()
+    if cfg["pass_skin_for"] != "gold":
+        return ""
+    start = cfg["pass_timed_from"]
+    since = "" if is_timed(season_key(), cfg) else f" (از پاس {SHAMSI_MONTH_NAMES[int(start[8:10])]})"
+    return f"🎭 جایزه‌ی آخر پاس ماهانه{since}: یکی از {SKIN_CHOICES} اسکین انحصاری ماه به انتخاب خودت (سطح {MAX_TIER} پاس، از روز {OPEN_DAYS} ماه)"
+
+
 def _skin_state(user: User, progress: PassProgress, cfg: dict, tier: int, royal: bool) -> dict:
     """The last tier's prize: pick one of the month's three exclusives. `tier` = the highest open one."""
     from bio_lab.models import SkinUnlock
@@ -222,10 +232,10 @@ def _skin_state(user: User, progress: PassProgress, cfg: dict, tier: int, royal:
 
     keys, who = season_skins(progress.season_key, cfg), cfg["pass_skin_for"]
     owned = set(SkinUnlock.objects.filter(user=user, key__in=keys).values_list("key", flat=True))
-    allowed = {"all": True, "premium": progress.premium, "gold": royal}.get(who, progress.premium)
+    allowed = {"all": True, "premium": progress.premium, "gold": royal}.get(who, royal)
     slugs = [skin_sales.slug_of(k) for k in keys]
     return {
-        "who": who, "who_label": SKIN_FOR.get(who, SKIN_FOR["premium"]), "allowed": allowed, "picked": progress.skin_key,
+        "who": who, "who_label": SKIN_FOR.get(who, SKIN_FOR["gold"]), "allowed": allowed, "picked": progress.skin_key,
         "ready": bool(allowed and tier >= MAX_TIER and not progress.skin_key), "all_owned": len(owned) == len(keys),
         "options": [{"key": k, "slug": s, "name": skins.EXCLUSIVES[s], "species": skins.NAMES[s], "owned": k in owned}
                     for k, s in zip(keys, slugs)],

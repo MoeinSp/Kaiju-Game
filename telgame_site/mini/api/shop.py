@@ -641,9 +641,10 @@ def _pack_art(p: dict) -> str:
 
 
 def _vip_data(user) -> dict:
+    from game.battlepass import gold_skin_perk
     from game.subscription import SUBSCRIPTION_TIERS, effective_price, get_subscription_info
 
-    info = get_subscription_info(user)
+    info, skin = get_subscription_info(user), gold_skin_perk()
     return {
         "active": info["is_active"], "tier": info["tier"], "tier_name": info["tier_name"],
         "until": int(info["until"].timestamp()) if info["is_active"] and info["until"] else None,
@@ -652,7 +653,7 @@ def _vip_data(user) -> dict:
             "key": cfg["key"], "name": cfg["name"], "price_toman": effective_price(cfg["key"])[0],
             "list_price": cfg["price_toman"], "discount": (lambda d: d.percent if d else 0)(effective_price(cfg["key"])[2]),
             "days": cfg["duration_days"],
-            "perks": [clean(p) for p in cfg["perks"]],
+            "perks": [clean(p) for p in cfg["perks"][:2] + ([skin] if skin and cfg["key"] == "gold" else []) + cfg["perks"][2:]],
         } for cfg in SUBSCRIPTION_TIERS.values()],
         "img": feature_img("subscription"),
     }

@@ -39,9 +39,12 @@ def _prices_sync() -> dict:
 
 
 def _sub_panel_sync(tg_user):
+    from game.battlepass import gold_skin_perk
+
     user, _ = get_or_create_user(tg_user)
     info = get_subscription_info(user)
     info["prices"] = _prices_sync()
+    info["pass_skin"] = gold_skin_perk()
     return user, info
 
 
@@ -63,6 +66,8 @@ def _render_subscription_text(info: dict) -> str:
         if cfg:
             for p in cfg["perks"]:
                 lines.append(f"  • {p}")
+            if info["tier"] == "gold" and info.get("pass_skin"):
+                lines.append(f"  • {info['pass_skin']}")
         lines.append("")
         lines.append("<i>با خرید مجدد، ۳۰ روز به مدت اشتراک فعلی شما افزوده می‌شود.</i>")
     else:
@@ -88,6 +93,7 @@ def _render_subscription_text(info: dict) -> str:
         f"  • {get_emoji('sub_gold')} نشان اختصاصی پرمیوم طلایی در کنار نام شما",
         f"  • {get_emoji('ticket')} <b>باز شدن «مسیر سلطنتی» پاس فصلی:</b> طلا و دی‌ان‌ای فراوان، یک جعبه در هر سطح "
         f"و جعبه‌ی امگا هر 5 سطح (جایزه‌ی سطح‌هایی که قبلاً رسیدی هم باز می‌شه)",
+        *([f"  • {info['pass_skin']}"] if info.get("pass_skin") else []),
         f"  • {get_emoji('energy')} افزایش سقف انرژی به ۶۰ (به جای ۳۰)",
         f"  • {get_emoji('energy')} <b>۲۰٪ سرعت شارژ سریع‌تر انرژی</b>",
         f"  • 🕳 افزایش ظرفیت همزمانی غار هیولا به ۲ جفت همزمان",
