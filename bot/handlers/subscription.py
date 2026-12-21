@@ -49,59 +49,37 @@ def _sub_panel_sync(tg_user):
 
 
 def _render_subscription_text(info: dict) -> str:
-    lines = [
-        f"{get_emoji('sub_vip')} <b>اشتراک‌های ویژه کایجو</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-    ]
-
+    """Kept under a photo caption's 1,024 characters in every state: a longer text loses its end, the price."""
+    lines = [f"{get_emoji('sub_vip')} <b>اشتراک‌های ویژه کایجو</b>", "━━━━━━━━━━━━━━━━━━━━"]
     if info["is_active"]:
-        tier_emoji = get_emoji(f"sub_{info['tier']}", info['badge'])
+        tier_emoji = get_emoji(f"sub_{info['tier']}", info["badge"])
         lines += [
-            f"✨ اشتراک فعال شما: {tier_emoji} <b>{info['tier_name']}</b>",
-            f"⏳ زمان باقی‌مانده: <b>{info['days_left']} روز و {info['hours_left']} ساعت</b>",
-            "",
-            "<b>مزایای فعال شما:</b>",
+            f"✨ اشتراک فعال: {tier_emoji} <b>{info['tier_name']}</b>",
+            f"⏳ مونده: <b>{info['days_left']} روز و {info['hours_left']} ساعت</b>",
+            "<i>با خرید دوباره، 30 روز به همین اشتراک اضافه می‌شه.</i>",
         ]
-        cfg = SUBSCRIPTION_TIERS.get(info["tier"])
-        if cfg:
-            for p in cfg["perks"]:
-                lines.append(f"  • {p}")
-            if info["tier"] == "gold" and info.get("pass_skin"):
-                lines.append(f"  • {info['pass_skin']}")
-        lines.append("")
-        lines.append("<i>با خرید مجدد، ۳۰ روز به مدت اشتراک فعلی شما افزوده می‌شود.</i>")
     else:
-        lines += [
-            "وضعیت اشتراک: <b>عادی (بدون اشتراک فعال)</b>",
-            "",
-            "با تهیه اشتراک ویژه، قابلیت‌های استثنایی و سرعت رشد چند برابری به دست آورید!",
-        ]
+        lines.append("وضعیت: <b>بدون اشتراک فعال</b>")
 
     lines += [
         "",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"{get_emoji('sub_silver')} <b>اشتراک نقره‌ای (۳۰ روزه):</b>",
-        f"  • {get_emoji('sub_silver')} نشان اختصاصی پرمیوم نقره‌ای در کنار نام شما",
-        f"  • {get_emoji('energy')} افزایش سقف انرژی به ۶۰ (به جای ۳۰)",
-        f"  • {get_emoji('energy')} <b>۱۰٪ سرعت شارژ سریع‌تر انرژی</b>",
-        f"  • 📋 امکان در صف گذاشتن یک جعبه آرنا (بازگشایی خودکار)",
-        f"  • ⏱ نصف شدن زمان باز شدن جعبه‌های آرنا",
-        f"  • {get_emoji('hunt')} افزایش ۲۵ درصدی جوایز و درآمد شکار خودکار",
+        f"{get_emoji('sub_silver')} <b>اشتراک نقره‌ای (30 روزه)</b>",
+        "• نشان نقره‌ای کنار اسمت",
+        f"• {get_emoji('energy')} سقف انرژی 60 (به جای 30) و شارژ 10% سریع‌تر",
+        "• 📋 صف جعبه‌ی آرنا و نصف شدن زمان باز شدنش",
+        f"• {get_emoji('hunt')} درآمد شکار خودکار 25% بیشتر",
         _price_line(info, "silver"),
         "",
-        f"{get_emoji('sub_gold')} <b>اشتراک طلایی (۳۰ روزه):</b>",
-        f"  • {get_emoji('sub_gold')} نشان اختصاصی پرمیوم طلایی در کنار نام شما",
-        f"  • {get_emoji('ticket')} <b>باز شدن «مسیر سلطنتی» پاس فصلی:</b> طلا و دی‌ان‌ای فراوان، یک جعبه در هر سطح "
-        f"و جعبه‌ی امگا هر 5 سطح (جایزه‌ی سطح‌هایی که قبلاً رسیدی هم باز می‌شه)",
-        *([f"  • {info['pass_skin']}"] if info.get("pass_skin") else []),
-        f"  • {get_emoji('energy')} افزایش سقف انرژی به ۶۰ (به جای ۳۰)",
-        f"  • {get_emoji('energy')} <b>۲۰٪ سرعت شارژ سریع‌تر انرژی</b>",
-        f"  • 🕳 افزایش ظرفیت همزمانی غار هیولا به ۲ جفت همزمان",
-        f"  • 📋 امکان در صف گذاشتن یک جعبه آرنا (بازگشایی خودکار)",
-        f"  • ⏱ نصف شدن زمان باز شدن جعبه‌های آرنا",
-        f"  • {get_emoji('hunt')} افزایش ۵۰ درصدی جوایز و درآمد شکار خودکار",
+        f"{get_emoji('sub_gold')} <b>اشتراک طلایی (30 روزه)</b>",
+        "• نشان طلایی کنار اسمت",
+        f"• {get_emoji('ticket')} <b>مسیر سلطنتی پاس:</b> طلا و دی‌ان‌ای فراوان، یه جعبه توی هر سطح و جعبه‌ی امگا هر 5 سطح",
+        *([f"• {info['pass_skin']}"] if info.get("pass_skin") else []),
+        "• 🎡 <b>گردونه‌ی طلایی:</b> هر روز یه چرخش اضافه با جایزه‌های بزرگ‌تر",
+        f"• {get_emoji('energy')} سقف انرژی 60 و شارژ 20% سریع‌تر",
+        "• 🕳 2 جفت هم‌زمان توی غار و 1 کلید بیشتر سیاه‌چال در روز",
+        "• 📋 صف جعبه‌ی آرنا و نصف شدن زمان باز شدنش",
+        f"• {get_emoji('hunt')} درآمد شکار خودکار 50% بیشتر",
         _price_line(info, "gold"),
-        "━━━━━━━━━━━━━━━━━━━━",
     ]
     return "\n".join(lines)
 

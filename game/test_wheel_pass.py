@@ -1,4 +1,5 @@
 """The two wheels (game/wheel.py) and the timed season pass with its skin (game/battlepass.py)."""
+import re
 import datetime
 from unittest.mock import patch
 
@@ -148,6 +149,13 @@ class TimedPassTests(TestCase):
 
         bot, mini = texts()
         self.assertEqual((bot.count("اسکین انحصاری"), "اسکین انحصاری" in mini["gold"], "اسکین انحصاری" in mini["silver"]), (1, True, False))
+        # the longest state still fits a photo caption, so the price at the end is never cut
+        BotConfig.objects.update_or_create(id=1, defaults={"pass_timed_from": battlepass.next_season_key()})
+        info = {**page.get_subscription_info(self.u), "pass_skin": battlepass.gold_skin_perk(),
+                "prices": dict.fromkeys(("silver", "gold"), (250_000, 500_000, 50, 600_000))}
+        for active in (True, False):
+            plain = re.sub("<[^>]+>", "", page._render_subscription_text({**info, "is_active": active}))
+            self.assertLess(len(plain.encode("utf-16-le")) // 2, 1_000)
         battlepass.set_skin_for("all")
         bot, mini = texts()
         self.assertNotIn("اسکین انحصاری", bot + mini["gold"])
