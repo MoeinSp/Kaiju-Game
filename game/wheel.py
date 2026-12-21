@@ -1,9 +1,10 @@
-"""Daily luck wheel — power-scaled prizes with a long lucky tail.
+"""The luck wheels.
 
-One free spin per Tehran day (`consume_daily(..., "wheel_spin")`). Gold / DNA /
-jackpot scale with active-creature power (and lightly with cups). High-power
-players can hit up to ~1M gold or a mythic kaiju / mythic gear, but those are
-rare weighted slots — most spins stay modest.
+«گردونه‌ی روزانه»: one free spin per Tehran day for everybody. «گردونه‌ی طلایی»: a second one for gold
+subscribers, with richer slices. Gold and DNA scale with the active kaiju's power (and lightly with
+cups). Both have twelve slices whose amounts and odds the player sees before spinning.
+
+Every STREAK_DAYS-th day in a row the daily wheel is «چرخش بزرگ»: the small slices (big=False) are off.
 """
 
 from __future__ import annotations
@@ -11,24 +12,16 @@ from __future__ import annotations
 import random
 
 from django.db import transaction
+from django.db.models import F
 
 from bio_lab.models import User
 from bio_lab.repository import get_active_creature, lock_row
 from game import constants
 from game.buildings import grant_speedup_card
-from game.creature import add_capsules, creature_power
+from game.creature import GameError, creature_power
 from game.daily import check_missions, consume_daily
 from game.equipment import get_equipped_items, roll_equipment
 from game.lootbox import _roll_creature
-
-
-# Power bands used for the prize table / docs. Soft edges — scale is continuous.
-WHEEL_POWER_BANDS = (
-    ("starter", 0, 1_200),
-    ("mid", 1_200, 4_000),
-    ("high", 4_000, 10_000),
-    ("elite", 10_000, 999_999),
-)
 
 
 def _compute_user_scale(user: User) -> tuple[float, int, int]:
@@ -46,13 +39,6 @@ def _compute_user_scale(user: User) -> tuple[float, int, int]:
     cup_factor = 1.0 + min(1.5, cup / 2500.0)
     scale = power_factor * cup_factor
     return scale, power, cup
-
-
-def _power_band(power: int) -> str:
-    for key, lo, hi in WHEEL_POWER_BANDS:
-        if lo <= power < hi:
-            return key
-    return "elite"
 
 
 def _roll_creature_rarity(cup: int, power: int) -> str:
@@ -88,122 +74,155 @@ def _roll_equip_rarity(power: int) -> str:
     return random.choices(rarities, weights=weights, k=1)[0]
 
 
-def _build_prize_pool(scale: float, power: int, cup: int) -> list[dict]:
-    """Weighted pool. Approx % of a spin (weights sum ~100):
+STREAK_DAYS = 7
+WHEELS = {"daily": "wheel_spin", "gold": "wheel_gold"}   # wheel → its DailyActionLog action
+NAMES = {"daily": "گردونه‌ی روزانه", "gold": "گردونه‌ی طلایی"}
 
-    coins 32% · dna 18% · diamonds 12% · speedup 10% · capsule 7% ·
-    creature 8% · equipment 6% · mega gold 4% · jackpot 3%.
-    """
-    # Gold tiers — mega can reach ~1M at elite power (scale≈10 → 100k*10)
-    coins_small = max(2_000, round(2_500 * scale))
-    coins_med = max(6_000, round(8_000 * scale))
-    coins_large = max(15_000, round(22_000 * scale))
-    coins_mega = min(1_000_000, max(80_000, round(100_000 * scale)))
 
-    dna_small = max(20, round(25 * scale * 0.7))
-    dna_med = max(50, round(70 * scale * 0.7))
-    dna_large = max(120, round(160 * scale * 0.7))
+def _slices(which: str, scale: float) -> list[dict]:
+    """The twelve slices in the order they sit on the wheel. Weights sum to 100."""
+    dna = scale * 0.7
 
-    if power < 1_500:
-        capsule_tier, capsule_label = "small", "۳× غذای موش (XP)"
-    elif power < 4_000:
-        capsule_tier, capsule_label = "medium", "۳× غذای مرغ (XP)"
-    else:
-        capsule_tier, capsule_label = "large", "۳× غذای گربه (XP)"
+    def coins(per: int, low: int, cap: int) -> int:
+        return min(cap, max(low, round(per * scale)))
 
-    dia_small = random.choice([5, 8, 10])
-    dia_med = random.choice([15, 20, 25])
-    dia_large = random.choice([40, 50, 60])
-
-    jackpot_coins = min(1_000_000, round(120_000 * scale))
-    jackpot_dna = round(300 * scale * 0.7)
-    jackpot_dia = 80
-
-    creature_rarity = _roll_creature_rarity(cup, power)
-    equip_rarity = _roll_equip_rarity(power)
-    cr_fa = constants.RARITY_LABELS.get(creature_rarity, creature_rarity)
-    eq_fa = constants.RARITY_LABELS.get(equip_rarity, equip_rarity)
-
+    if which == "gold":
+        return [
+            {"kind": "coins", "amount": coins(44_000, 40_000, 1_500_000), "weight": 13},
+            {"kind": "creature", "tier": "gold", "weight": 8, "big": True},
+            {"kind": "dna", "amount": max(300, round(320 * dna)), "weight": 12},
+            {"kind": "diamonds", "amount": 60, "weight": 3, "big": True},
+            {"kind": "dust", "amount": 600, "weight": 10},
+            {"kind": "coins", "amount": coins(150_000, 150_000, 3_000_000), "weight": 12, "big": True},
+            {"kind": "speedup", "amount": 60, "count": 3, "weight": 7},
+            {"kind": "equipment", "tier": "gold", "weight": 6, "big": True},
+            {"kind": "diamonds", "amount": 20, "weight": 10},
+            {"kind": "skin_shards", "amount": 10, "weight": 7},
+            {"kind": "dna", "amount": max(800, round(800 * dna)), "weight": 6, "big": True},
+            {"kind": "jackpot", "coins": coins(200_000, 200_000, 4_000_000), "dna": max(1_000, round(1_000 * dna)),
+             "diamonds": 100, "speedup": 60, "weight": 6, "big": True},
+        ]
     return [
-        {"kind": "coins", "amount": coins_small, "weight": 18, "label": f"{coins_small:,} طلا"},
-        {"kind": "coins", "amount": coins_med, "weight": 10, "label": f"{coins_med:,} طلا"},
-        {"kind": "coins", "amount": coins_large, "weight": 4, "label": f"{coins_large:,} طلا (بسته بزرگ)"},
-        {
-            "kind": "coins", "amount": coins_mega, "weight": 4,
-            "label": f"💰 گنج بزرگ: {coins_mega:,} طلا",
-        },
-        {"kind": "dna", "amount": dna_small, "weight": 10, "label": f"{dna_small:,} دی‌ان‌ای"},
-        {"kind": "dna", "amount": dna_med, "weight": 5, "label": f"{dna_med:,} دی‌ان‌ای"},
-        {"kind": "dna", "amount": dna_large, "weight": 3, "label": f"{dna_large:,} دی‌ان‌ای (ویال)"},
-        {"kind": "diamonds", "amount": dia_small, "weight": 7, "label": f"{dia_small} الماس"},
-        {"kind": "diamonds", "amount": dia_med, "weight": 3, "label": f"{dia_med} الماس"},
-        {"kind": "diamonds", "amount": dia_large, "weight": 2, "label": f"{dia_large} الماس (صندوق جواهر)"},
-        {"kind": "xp_capsule", "tier": capsule_tier, "count": 3, "weight": 7, "label": capsule_label},
-        {"kind": "speedup", "amount": 15, "weight": 6, "label": "کارت سرعت ۱۵ دقیقه"},
-        {"kind": "speedup", "amount": 30, "weight": 3, "label": "کارت سرعت ۳۰ دقیقه"},
-        {"kind": "speedup", "amount": 60, "weight": 1, "label": "کارت سرعت ۱ ساعت"},
-        {
-            "kind": "creature", "rarity": creature_rarity, "weight": 8,
-            "label": f"🐾 هیولای تصادفی ({cr_fa})!",
-        },
-        {
-            "kind": "equipment", "rarity": equip_rarity, "weight": 6,
-            "label": f"⚔️ تجهیزات تصادفی ({eq_fa})!",
-        },
-        {
-            "kind": "jackpot",
-            "coins": jackpot_coins,
-            "dna": jackpot_dna,
-            "diamonds": jackpot_dia,
-            "speedup": 60,
-            "capsule_tier": capsule_tier,
-            "capsule_count": 5,
-            "weight": 3,
-            "label": (
-                f"🎉 جک‌پات: {jackpot_coins:,} طلا + {jackpot_dna:,} دی‌ان‌ای "
-                f"+ {jackpot_dia} الماس + کارت ۱ ساعته!"
-            ),
-        },
+        {"kind": "coins", "amount": coins(8_000, 6_000, 500_000), "weight": 22},
+        {"kind": "creature", "tier": "daily", "weight": 7, "big": True},
+        {"kind": "dna", "amount": max(40, round(50 * dna)), "weight": 15},
+        {"kind": "diamonds", "amount": 50, "weight": 3, "big": True},
+        {"kind": "dust", "amount": 250, "weight": 9},
+        {"kind": "coins", "amount": coins(100_000, 80_000, 1_500_000), "weight": 4, "big": True},
+        {"kind": "speedup", "amount": 60, "count": 1, "weight": 6},
+        {"kind": "equipment", "tier": "daily", "weight": 5, "big": True},
+        {"kind": "diamonds", "amount": 10, "weight": 10},
+        {"kind": "coins", "amount": coins(22_000, 15_000, 1_000_000), "weight": 10, "big": True},
+        {"kind": "dna", "amount": max(150, round(200 * dna)), "weight": 6, "big": True},
+        {"kind": "jackpot", "coins": coins(120_000, 100_000, 2_000_000), "dna": max(300, round(300 * dna)),
+         "diamonds": 80, "speedup": 60, "weight": 3, "big": True},
     ]
 
 
-def describe_pool_for_power(power: int, cup: int = 0) -> list[dict]:
-    """Static preview of amounts/weights for docs & admin."""
-    power = max(400, int(power))
-    cup = max(0, int(cup))
-    power_factor = max(1.0, (power / 500.0) ** 0.70)
-    cup_factor = 1.0 + min(1.5, cup / 2500.0)
-    scale = power_factor * cup_factor
-    pool = _build_prize_pool(scale, power, cup)
-    total_w = sum(p["weight"] for p in pool)
-    out = []
-    for p in pool:
-        out.append({
-            "kind": p["kind"],
-            "label": p["label"],
-            "weight": p["weight"],
-            "pct": round(100.0 * p["weight"] / total_w, 2),
-            "amount": p.get("amount"),
-            "rarity": p.get("rarity"),
-            "coins": p.get("coins"),
-            "dna": p.get("dna"),
-            "diamonds": p.get("diamonds"),
-        })
-    return out
+def _label(p: dict) -> str:
+    kind = p["kind"]
+    if kind == "coins":
+        return f"{p['amount']:,} طلا"
+    if kind == "dna":
+        return f"{p['amount']:,} دی‌ان‌ای"
+    if kind == "diamonds":
+        return f"{p['amount']} الماس"
+    if kind == "dust":
+        return f"{p['amount']:,} خاکه"
+    if kind == "skin_shards":
+        return f"{p['amount']} تکه‌ی اسکین"
+    if kind == "speedup":
+        return ("" if p["count"] == 1 else f"{p['count']}× ") + "کارت سرعت 1 ساعته"
+    if kind == "creature":
+        return "هیولای افسانه‌ای یا اساطیری" if p["tier"] == "gold" else "هیولای تصادفی"
+    if kind == "equipment":
+        return "تجهیز افسانه‌ای یا اساطیری" if p["tier"] == "gold" else "تجهیز تصادفی"
+    return f"جک‌پات: {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['diamonds']} الماس + کارت سرعت 1 ساعته"
+
+
+def slices_for(which: str, scale: float, big_only: bool = False) -> list[dict]:
+    """The slices with what the player may read: label and odds (0 for one that is off today)."""
+    rows = _slices(which, scale)
+    for p in rows:
+        p["big"] = p.get("big", False)
+        if big_only and not p["big"]:
+            p["weight"] = 0
+        p["label"] = _label(p)
+    total = sum(p["weight"] for p in rows)
+    for p in rows:
+        p["pct"] = round(100 * p["weight"] / total, 1)
+    return rows
+
+
+def streak(user: User) -> int:
+    """Days in a row the daily wheel was spun, today included once it was."""
+    import datetime
+
+    from bio_lab.models import DailyActionLog
+    from game.daily import today_str
+
+    today = datetime.date.fromisoformat(today_str())
+    days = set(DailyActionLog.objects.filter(
+        user=user, action="wheel_spin", count__gte=1, day__gte=(today - datetime.timedelta(days=400)).isoformat(),
+    ).values_list("day", flat=True))
+    n, day = 0, today if today.isoformat() in days else today - datetime.timedelta(days=1)
+    while day.isoformat() in days:
+        n, day = n + 1, day - datetime.timedelta(days=1)
+    return n
+
+
+def available(user: User, which: str = "daily") -> bool:
+    """A spin is waiting right now."""
+    from game.daily import get_daily_count
+    from game.subscription import get_subscription_tier
+
+    if which == "gold" and get_subscription_tier(user) != "gold":
+        return False
+    return get_daily_count(user, WHEELS[which]) < constants.ENERGY_CAPS[WHEELS[which]]
+
+
+def view(user: User) -> dict:
+    """Both wheels for a screen: {"daily": {...}, "gold": {...}}."""
+    from game.subscription import get_subscription_tier
+
+    scale, _power, _cup = _compute_user_scale(user)
+    row = streak(user)
+    can = available(user)
+    # the days filled on the way to the big spin; the seventh day itself still counts as seven after it
+    filled = row % STREAK_DAYS if can else (row % STREAK_DAYS or STREAK_DAYS if row else 0)
+    big = can and filled == STREAK_DAYS - 1
+    return {
+        "daily": {"available": can, "slices": slices_for("daily", scale, big), "streak": filled,
+                  "streak_need": STREAK_DAYS, "big": big},
+        "gold": {"available": available(user, "gold"), "slices": slices_for("gold", scale),
+                 "member": get_subscription_tier(user) == "gold"},
+    }
 
 
 @transaction.atomic
-def spin(user: User) -> dict:
-    consume_daily(user, "wheel_spin")
+def spin(user: User, which: str = "daily") -> dict:
+    if which not in WHEELS:
+        raise GameError("این گردونه پیدا نشد.")
+    if which == "gold":
+        from game.subscription import get_subscription_tier
+
+        if get_subscription_tier(user) != "gold":
+            raise GameError("گردونه‌ی طلایی فقط برای اشتراک طلاییه.")
+    if not available(user, which):
+        raise GameError(f"{NAMES[which]} رو امروز چرخوندی. فردا دوباره بیا.")
+    big = which == "daily" and streak(user) % STREAK_DAYS == STREAK_DAYS - 1
+    consume_daily(user, WHEELS[which])
     lock_row(user)
 
     scale, power, cup = _compute_user_scale(user)
-    prizes = _build_prize_pool(scale, power, cup)
-    weights = [p["weight"] for p in prizes]
-    prize = random.choices(prizes, weights=weights, k=1)[0]
-
+    rows = slices_for(which, scale, big)
+    index = random.choices(range(len(rows)), weights=[p["weight"] for p in rows], k=1)[0]
+    prize = dict(rows[index], index=index, wheel=which, big_spin=big)
+    if prize["kind"] in ("creature", "equipment"):
+        prize["rarity"] = (random.choices(["legendary", "mythic"], weights=[70, 30])[0] if which == "gold"
+                           else _roll_creature_rarity(cup, power) if prize["kind"] == "creature" else _roll_equip_rarity(power))
     _apply_prize(user, prize)
-    prize["missions"] = check_missions(user, "wheel_spin")
+    prize["missions"] = check_missions(user, "wheel_spin") if which == "daily" else []
     prize["power"] = power
     prize["scale"] = round(scale, 2)
     return prize
@@ -226,19 +245,23 @@ def _apply_prize(user: User, prize: dict) -> None:
         user.diamonds += amount
         user.save(update_fields=["diamonds"])
         _ledger(user, diamonds=amount)
-    elif kind == "xp_capsule":
-        tier = prize["tier"]
-        count = prize.get("count", 1)
-        add_capsules(user, tier, count)
-        user.save(update_fields=["xp_capsules"])
+    elif kind == "dust":
+        from game import forge_mats
+
+        forge_mats.add(user, metal_dust=prize["amount"], source="wheel")
+    elif kind == "skin_shards":
+        from bio_lab.models import SkinAlbum
+
+        SkinAlbum.objects.get_or_create(user=user)
+        SkinAlbum.objects.filter(user=user).update(shards=F("shards") + prize["amount"])
     elif kind == "speedup":
-        grant_speedup_card(user, prize["amount"], count=1)
+        grant_speedup_card(user, prize["amount"], count=prize["count"])
     elif kind == "creature":
         rarity = prize["rarity"]
         creature = _roll_creature(user, rarity)
         rarity_fa = constants.RARITY_LABELS.get(rarity, rarity)
         elem_fa = constants.ELEMENT_WORDS.get(creature.element, creature.element)
-        prize["label"] = f"🐾 هیولای جدید: [{rarity_fa}] {creature.name} ({elem_fa})"
+        prize["label"] = f"هیولای جدید: [{rarity_fa}] {creature.name} ({elem_fa})"
         prize["creature_id"] = creature.id
         prize["creature_name"] = creature.name
         prize["rarity"] = rarity
@@ -246,7 +269,7 @@ def _apply_prize(user: User, prize: dict) -> None:
         rarity = prize["rarity"]
         item = roll_equipment(user, rarity)
         rarity_fa = constants.RARITY_LABELS.get(rarity, rarity)
-        prize["label"] = f"⚔️ تجهیزات جدید: [{rarity_fa}] {item.name}"
+        prize["label"] = f"تجهیز جدید: [{rarity_fa}] {item.name}"
         prize["item_id"] = item.id
         prize["item_name"] = item.name
         prize["rarity"] = rarity
@@ -257,8 +280,6 @@ def _apply_prize(user: User, prize: dict) -> None:
         user.save(update_fields=["coins", "dna_fragments", "diamonds"])
         _ledger(user, coins=prize["coins"], dna=prize["dna"], diamonds=prize["diamonds"])
         grant_speedup_card(user, prize["speedup"], count=1)
-        add_capsules(user, prize["capsule_tier"], prize["capsule_count"])
-        user.save(update_fields=["xp_capsules"])
 
 
 def _ledger(user: User, **kw) -> None:

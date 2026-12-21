@@ -73,8 +73,13 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
         f"📊 <b>سطح فعلی:</b> {st['tier']}/{st['max_tier']}",
         f"📈 <b>پیشرفت مرحله:</b> [{bar}] {pct}% ({st['into']}/{st['span']} XP)",
         f"⏳ <b>زمان باقی‌مانده:</b> {left} (ریست در پایان ماه)",
-        "", div, "",
     ]
+    if st["timed"]:
+        lines.append(f"🔓 <b>باز شده تا امروز:</b> سطح {st['open_tier']}/{st['max_tier']}")
+        lines.append(f"<i>هر روز سطح‌های تازه باز می‌شن و روز {battlepass.OPEN_DAYS} ماه همه بازن.</i>")
+        if st["tier"] > st["open_tier"]:
+            lines.append(f"🎁 جایزه‌ی سطح {st['open_tier'] + 1} روز {battlepass.opens_on(st['open_tier'] + 1)} ماه باز می‌شه.")
+    lines += ["", div, ""]
     # preview the next few tiers
     upcoming = [t for t in range(st["tier"] + 1, min(st["max_tier"], st["tier"] + _PREVIEW_TIERS) + 1)]
     if upcoming:
@@ -91,6 +96,13 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     else:
         lines.append(f"{get_emoji('trophy')} <b>به آخرین مرحله‌ی پاس رسیدی!</b>")
         lines.append("")
+    skin = st["skin"]
+    if skin:
+        lines.append(f"🎭 <b>جایزه‌ی آخر پاس ({skin['who_label']}):</b> یکی از این 3 اسکین انحصاری به انتخاب خودت")
+        lines += [f"▫️ {o['name']} ({o['species']})" + (" ✅ داری" if o["owned"] else "") for o in skin["options"]]
+        if skin["picked"]:
+            lines.append("✅ جایزه‌ی این ماه رو گرفتی.")
+        lines.append("")
     lines.append(div)
     lines.append("")
     lines.append("💡 <b>کسب امتیاز از طریق:</b> شکار، پیروزی در آرنا، ارتقای ساختمان و ورود روزانه.")
@@ -105,6 +117,11 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     rows = []
     if st["has_claimable"]:
         rows.append([btn("دریافت جوایز", emoji_key="btn_confirm", style=CONFIRM, callback_data="pass_claim")])
+    if skin and skin["ready"]:
+        rows += ([[btn(f"گرفتن {battlepass.SKIN_SHARDS} تکه‌ی اسکین (هر سه رو داری)", emoji_key="btn_gift", style=CONFIRM, callback_data="pass_skin:shards")]]
+                 if skin["all_owned"] else
+                 [[btn(f"انتخاب اسکین {o['name']} ({o['species']})", emoji_key="btn_gift", style=CONFIRM, callback_data=f"pass_skin:{o['slug']}")]
+                  for o in skin["options"] if not o["owned"]])
     if st["royal_chests"]:
         rows.append([btn(f"باز کردن جعبه‌های پاس ({st['royal_chests']})", emoji_key="btn_chest_open", style=CONFIRM,
                          callback_data=f"rc:open:{battlepass.ROYAL_CHEST_SOURCE}")])
@@ -154,6 +171,45 @@ async def pass_claim_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         parse_mode="HTML",
         reply_markup=keyboard,
     )
+
+
+def _skin_sync(tg_user, slug: str):
+    from game.skin_sales import key_of
+
+    user, _ = get_or_create_user(tg_user)
+    got = battlepass.pick_skin(user, "" if slug == "shards" else key_of(slug))
+    return user, got, battlepass.status(user)
+
+
+async def pass_skin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The last tier's skin. The pick is final, so the button first asks (pass_skin:x → pass_skin_do:x)."""
+    query = update.callback_query
+    action, slug = query.data.split(":", 1)
+    if action == "pass_skin" and slug != "shards":
+        from game import skins
+
+        await query.answer()
+        await send_screen(
+            update,
+            f"🎭 <b>{skins.EXCLUSIVES.get(slug, '')}</b> ({skins.NAMES.get(slug, '')})\n\n"
+            "این اسکین رو برای همیشه می‌گیری و دیگه نمی‌تونی یکی دیگه از سه‌تای این ماه رو انتخاب کنی. مطمئنی؟",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("آره، همین", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"pass_skin_do:{slug}")],
+                [back_btn("menu:battlepass", "بازگشت")],
+            ]))
+        return
+    is_group = bool(update.effective_chat and update.effective_chat.type in ("group", "supergroup"))
+    try:
+        user, got, st = await run_db(_skin_sync, update.effective_user, slug)
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer("مبارکه!")
+    head = (f"🎭 <b>{got['shards']} تکه‌ی اسکین گرفتی.</b>" if got.get("shards") else
+            f"🎭 <b>اسکین «{got['name']}» ({got['species']}) مال تو شد!</b>\nشماره‌ی نسخه: <code>{got['serial']}</code>")
+    text, keyboard = _render(user, st, is_group=is_group)
+    await send_screen(update, head + "\n\n━━━━━━━━━━━━━━━━━━━━\n" + text, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _buy_sync(tg_user):
@@ -218,5 +274,6 @@ async def pass_buy_do_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 def register(application) -> None:
     application.add_handler(CommandHandler("pass", battlepass_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(pass_claim_callback, pattern=r"^pass_claim$"))
+    application.add_handler(CallbackQueryHandler(pass_skin_callback, pattern=r"^pass_skin(_do)?:[a-z_]+$"))
     application.add_handler(CallbackQueryHandler(pass_buy_callback, pattern=r"^pass_buy$"))
     application.add_handler(CallbackQueryHandler(pass_buy_do_callback, pattern=r"^pass_buy_do$"))

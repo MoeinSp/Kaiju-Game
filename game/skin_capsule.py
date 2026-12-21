@@ -50,10 +50,14 @@ def _active_days(user: User, album: SkinAlbum | None) -> list[str]:
     return days if spent else days[-NEED:]   # before the first capsule old play is worth one, not four
 
 
+def fights_today(user: User) -> int:
+    return DailyActionLog.objects.filter(user=user, action__in=ACTIONS, day=today_str()).aggregate(n=Sum("count"))["n"] or 0
+
+
 def progress(user: User) -> dict:
     album = SkinAlbum.objects.filter(user=user).first()
     days = _active_days(user, album)
-    fights = DailyActionLog.objects.filter(user=user, action__in=ACTIONS, day=today_str()).aggregate(n=Sum("count"))["n"] or 0
+    fights = fights_today(user)
     ready = len(days) // NEED
     return {"ready": ready, "days": NEED if ready else len(days), "need": NEED,
             "today": min(fights, DAY_FIGHTS), "today_need": DAY_FIGHTS}

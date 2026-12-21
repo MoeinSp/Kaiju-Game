@@ -134,6 +134,143 @@ def season_key(d: datetime.date | None = None) -> str:
     return f"sh_{jy}_{jm:02d}"
 
 
+# ── opening day by day, and the skin at the end (owner, 2026-12-21; from the first season that starts
+# after the release: BotConfig.pass_timed_from) ──────────────────────────────────────────────────────
+OPEN_DAYS = 20             # the last tier opens on this day of the month, however fast the points came
+SKIN_CHOICES = 3
+SKIN_FOR = {"all": "همه", "premium": "پاس ویژه", "gold": "اشتراک طلایی"}
+SKIN_SHARDS = 300          # for a player who already owns all three skins of the month
+
+
+def next_season_key(key: str | None = None) -> str:
+    if key is None:
+        return season_key(_period_end_date(timezone.localdate()))
+    year, month = int(key[3:7]), int(key[8:10])
+    return f"sh_{year + month // 12}_{month % 12 + 1:02d}"
+
+
+def _config() -> dict:
+    from bio_lab.models import BotConfig
+
+    return (BotConfig.objects.filter(id=1).values("pass_timed_from", "pass_skins", "pass_skin_for").first()
+            or {"pass_timed_from": "", "pass_skins": {}, "pass_skin_for": "premium"})
+
+
+def is_timed(key: str, cfg: dict | None = None) -> bool:
+    cfg = cfg or _config()
+    return key.startswith("sh_") and key >= cfg["pass_timed_from"]
+
+
+def open_tier(day: int | None = None) -> int:
+    """The highest tier that may be claimed on this day of the (timed) month: 1.5 tiers a day."""
+    if day is None:
+        today = timezone.localdate()
+        day = gregorian_to_jalali(today.year, today.month, today.day)[2]
+    return min(MAX_TIER, day * MAX_TIER // OPEN_DAYS)
+
+
+def opens_on(tier: int) -> int:
+    """The day of the month a tier opens on."""
+    return -(-tier * OPEN_DAYS // MAX_TIER)
+
+
+def season_skins(key: str, cfg: dict | None = None) -> list[str]:
+    """The three exclusive skins of a season: the owner's choice, else drawn. One shuffled deck deals all
+    30 species over ten months, so nothing comes back before that."""
+    import random
+
+    from game import skin_sales
+
+    chosen = ((cfg or _config())["pass_skins"] or {}).get(key)
+    if chosen:
+        return list(chosen)
+    month = int(key[3:7]) * 12 + int(key[8:10]) - 1
+    deck = sorted(skin_sales.ORDER)
+    random.Random("pass").shuffle(deck)
+    at = month % (len(deck) // SKIN_CHOICES) * SKIN_CHOICES
+    return [skin_sales.key_of(slug) for slug in deck[at:at + SKIN_CHOICES]]
+
+
+@transaction.atomic
+def set_season_skins(key: str, skin_keys: list[str]) -> None:
+    from bio_lab.models import BotConfig
+    from game import skin_sales
+    from game.creature import GameError
+
+    if len(set(skin_keys)) != SKIN_CHOICES or any(skin_sales.slug_of(k) not in skin_sales.ORDER for k in skin_keys):
+        raise GameError("سه اسکین انحصاریِ متفاوت لازمه.")
+    BotConfig.objects.get_or_create(id=1)
+    row = BotConfig.objects.select_for_update().get(id=1)
+    # only this season and later ones matter
+    row.pass_skins = {**{k: v for k, v in (row.pass_skins or {}).items() if k >= season_key()}, key: list(skin_keys)}
+    row.save(update_fields=["pass_skins"])
+
+
+def set_skin_for(who: str) -> None:
+    from bio_lab.models import BotConfig
+
+    if who in SKIN_FOR:
+        BotConfig.objects.get_or_create(id=1)
+        BotConfig.objects.filter(id=1).update(pass_skin_for=who)
+
+
+def _skin_state(user: User, progress: PassProgress, cfg: dict, tier: int, royal: bool) -> dict:
+    """The last tier's prize: pick one of the month's three exclusives. `tier` = the highest open one."""
+    from bio_lab.models import SkinUnlock
+    from game import skin_sales, skins
+
+    keys, who = season_skins(progress.season_key, cfg), cfg["pass_skin_for"]
+    owned = set(SkinUnlock.objects.filter(user=user, key__in=keys).values_list("key", flat=True))
+    allowed = {"all": True, "premium": progress.premium, "gold": royal}.get(who, progress.premium)
+    slugs = [skin_sales.slug_of(k) for k in keys]
+    return {
+        "who": who, "who_label": SKIN_FOR.get(who, SKIN_FOR["premium"]), "allowed": allowed, "picked": progress.skin_key,
+        "ready": bool(allowed and tier >= MAX_TIER and not progress.skin_key), "all_owned": len(owned) == len(keys),
+        "options": [{"key": k, "slug": s, "name": skins.EXCLUSIVES[s], "species": skins.NAMES[s], "owned": k in owned}
+                    for k, s in zip(keys, slugs)],
+    }
+
+
+@transaction.atomic
+def pick_skin(user: User, key: str) -> dict:
+    """Take the last tier's skin → {"key", "serial"}, or {"shards"} when all three are owned already."""
+    from bio_lab.models import SkinAlbum
+    from game import skin_sales
+    from game.creature import GameError
+
+    lock_row(user)
+    _get_progress(user)
+    progress = PassProgress.objects.select_for_update().get(user=user, season_key=season_key())
+    cfg = _config()
+    if not is_timed(progress.season_key, cfg):
+        raise GameError("پاس این ماه اسکین نداره.")
+    st = _skin_state(user, progress, cfg, min(tier_for_points(progress.points), open_tier()), has_royal(user))
+    if st["picked"]:
+        raise GameError("اسکین پاس این ماه رو گرفتی.")
+    if not st["allowed"]:
+        raise GameError(f"اسکین پایان پاس برای «{st['who_label']}» ـه.")
+    if not st["ready"]:
+        raise GameError(f"اسکین با سطح {MAX_TIER} پاس و از روز {OPEN_DAYS} ماه باز می‌شه.")
+    if st["all_owned"]:
+        SkinAlbum.objects.get_or_create(user=user)
+        album = SkinAlbum.objects.select_for_update().get(user=user)
+        album.shards += SKIN_SHARDS
+        album.save(update_fields=["shards"])
+        out = {"shards": SKIN_SHARDS}
+        progress.skin_key = "shards"
+    else:
+        option = next((o for o in st["options"] if o["key"] == key), None)
+        if option is None:
+            raise GameError("این اسکین جزو سه اسکین این ماه نیست.")
+        row = skin_sales.grant(user, key)
+        if row is None:
+            raise GameError("این اسکین رو داری؛ یکی دیگه رو انتخاب کن.")
+        out = {"key": key, "serial": row.serial, "name": option["name"], "species": option["species"]}
+        progress.skin_key = key
+    progress.save(update_fields=["skin_key", "updated_at"])
+    return out
+
+
 def tier_for_points(points: int) -> int:
     return min(MAX_TIER, max(0, points) // POINTS_PER_TIER)
 
@@ -257,10 +394,13 @@ def status(user: User) -> dict:
     progress = _get_progress(user)
     tier = tier_for_points(progress.points)
     into, span = points_into_tier(progress.points)
-    free_claimable = tier > progress.free_claimed
-    premium_claimable = progress.premium and tier > progress.premium_claimed
+    cfg = _config()
+    timed = is_timed(progress.season_key, cfg)
+    can_take = min(tier, open_tier()) if timed else tier   # reached AND already open
+    free_claimable = can_take > progress.free_claimed
+    premium_claimable = progress.premium and can_take > progress.premium_claimed
     royal = has_royal(user)
-    royal_claimable = royal and tier > progress.royal_claimed
+    royal_claimable = royal and can_take > progress.royal_claimed
     from game import reward_chests
 
     return {
@@ -271,6 +411,10 @@ def status(user: User) -> dict:
         "season": progress.season_key,
         "points": progress.points,
         "tier": tier,
+        "can_take": can_take,
+        "open_tier": open_tier() if timed else MAX_TIER,
+        "timed": timed,
+        "skin": _skin_state(user, progress, cfg, can_take, royal) if timed else None,
         "max_tier": MAX_TIER,
         "into": into,
         "span": span,
@@ -310,6 +454,8 @@ def claim(user: User) -> dict:
     progress = PassProgress.objects.select_for_update().get(user=user, season_key=season_key())
     lock_row(user)
     tier = tier_for_points(progress.points)
+    if is_timed(progress.season_key):
+        tier = min(tier, open_tier())
     totals: dict = {}
     chests: dict[str, int] = {}
     claimed_tiers = 0

@@ -1419,6 +1419,7 @@ class PassProgress(models.Model):
     free_claimed = models.IntegerField(default=0)
     premium_claimed = models.IntegerField(default=0)
     royal_claimed = models.IntegerField(default=0)  # «مسیر سلطنتی» (gold subscription track)
+    skin_key = models.CharField(max_length=48, default="", blank=True)  # the exclusive picked at the last tier ("shards" = owned all three)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -2018,6 +2019,11 @@ class BotConfig(models.Model):
     # exclusive skins for real money (game/skin_sales.py): open?, and the day the weekly release began
     skin_sale_on = models.BooleanField(default=False)
     skin_sale_start = models.DateField(null=True, blank=True)
+    # the season pass (game/battlepass.py): the first season with day-by-day tiers and a skin at the end
+    # ("" = every season), the owner's own choice of a season's three skins, and who gets one
+    pass_timed_from = models.CharField(max_length=10, default="", blank=True)
+    pass_skins = models.JSONField(default=dict, blank=True)   # {"sh_1405_11": ["simurgh_exclusive", ...]}
+    pass_skin_for = models.CharField(max_length=8, default="premium")   # all / premium / gold
     # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land
     # instead of the owner's DM. Receipt photos with approve buttons stay in PV.
     ops_chat_id = models.BigIntegerField(null=True, blank=True)

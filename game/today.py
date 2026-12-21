@@ -66,10 +66,8 @@ def state(user: User, full: bool = True) -> dict:
     progress, which is by far the most expensive part."""
     from django.utils import timezone
 
-    from bio_lab.models import DailyActionLog
-    from game import daily, events, festival, story, tournament, worldboss
+    from game import daily, events, festival, story, tournament, wheel, worldboss
     from game.buildings import main_hall_level
-    from game.daily import today_str
     from game.energy import get_max_energy, sync_energy
     from game.lootbox import can_claim_free_diamond_box
 
@@ -111,9 +109,7 @@ def state(user: User, full: bool = True) -> dict:
         "event_daily": hall >= EVENTS_HALL_REQ and events.status(user)["can_claim"],
         "story_ready": bool(quest and quest["is_done"]),
         "free_boxes": [t for t in ("bronze", "silver") if can_claim_free_diamond_box(user, t)],
-        "wheel": not DailyActionLog.objects.filter(
-            user=user, action="wheel_spin", day=today_str(), count__gte=constants.WHEEL_DAILY_LIMIT
-        ).exists(),
+        "wheel": wheel.available(user), "wheel_gold": wheel.available(user, "gold"),
         "chests_ready": ArenaChest.objects.filter(user=user, status="ready").count(),
         "boxes_ready": len(boxes),
         "missions_done": sum(1 for m in missions["daily"] if m["done"]) if missions else 0,
@@ -146,7 +142,7 @@ def _serum_lab_built(user: User) -> bool:
 def collectable_count(st: dict) -> int:
     """How many things «دریافت همه» would take right now."""
     return (len(st["pending"]) + st["dispatch_ready"] + int(st["event_daily"]) + int(st["story_ready"])
-            + len(st["free_boxes"]) + int(st["wheel"]) + st["chests_ready"] + st["boxes_ready"])
+            + len(st["free_boxes"]) + int(st["wheel"]) + int(st["wheel_gold"]) + st["chests_ready"] + st["boxes_ready"])
 
 
 def waiting_count(st: dict) -> int:
@@ -250,25 +246,27 @@ def collect_all(user: User) -> dict:
     if base:
         sections.append(("جایزه‌ها", base))
 
-    # ── wheel ──
-    try:
-        prize = wheel.spin(user)
-    except GameError:
-        prize = None
-    if prize is not None:
-        if prize.get("kind") in ("coins", "dna", "diamonds"):
-            key = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}[prize["kind"]]
-            totals[key] += int(prize.get("amount", 0))
-        elif prize.get("kind") == "jackpot":
+    # ── wheels ──
+    spun: list[str] = []
+    for which in wheel.WHEELS:
+        try:
+            prize = wheel.spin(user, which)
+        except GameError:
+            continue
+        if prize["kind"] in ("coins", "dna", "diamonds"):
+            add({prize["kind"]: prize["amount"]})
+        elif prize["kind"] == "jackpot":
             add(prize)
-        elif prize.get("kind") == "creature" and prize.get("creature_id"):
+        elif prize["kind"] == "creature" and prize.get("creature_id"):
             from bio_lab.models import Creature
 
             creature = Creature.objects.filter(id=prize["creature_id"]).first()
             if creature is not None:
                 rolls.append({"kind": "creature", "creature": creature, "rarity": prize.get("rarity", "")})
-        missions_done += prize.get("missions", [])
-        sections.append(("گردونه", [f"🎡 {prize['label']}"]))
+        missions_done += prize["missions"]
+        spun.append(f"🎡 {wheel.NAMES[which]}: {prize['label']}")
+    if spun:
+        sections.append(("گردونه", spun))
     # what each chest/box held besides its creature or item
     def _extras(contents: dict) -> str:
         parts = []

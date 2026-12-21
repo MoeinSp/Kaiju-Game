@@ -34,7 +34,7 @@ ACTION_LABELS = {
     "fusion": "ادغام", "word_reward": "جایزه‌ی کلمه", "group_jackpot": "جک‌پات گروه",
     "energy_capsule": "کپسول انرژی", "energy_spring": "چشمه‌ی انرژی", "energy_refill": "پر کردن انرژی",
     "diamond_vein": "رگه‌ی الماس", "guardian_challenge": "چالش محافظ", "guardian_stipend": "حقوق محافظ",
-    "heist": "شبیخون", "wheel_spin": "گردونه", "story_food": "غذای داستان", "bank_withdrawn": "برداشت بانک",
+    "heist": "شبیخون", "wheel_spin": "گردونه", "wheel_gold": "گردونه‌ی طلایی", "story_food": "غذای داستان", "bank_withdrawn": "برداشت بانک",
     "bank_received": "واریز بانک", "gold_transfer_received": "انتقال طلا", "live_battle_win": "برد نبرد زنده",
     "free_silver_box": "باکس رایگان حماسی", "free_bronze_box": "باکس رایگان نایاب",
 }

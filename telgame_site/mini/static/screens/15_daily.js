@@ -48,7 +48,7 @@
       var chips = [], box = null;
       if (K.fxHold) K.fxHold();   // 05_fx.js: the bar's numbers wait, then the loot flies into it on close
       [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"],
-       ["dust", "mdust", "t-coin"], ["xp", "xp", "t-xp"]].forEach(function (c) {
+       ["dust", "mdust", "t-coin"], ["skin_shards", "skin_shard", "t-dna"], ["xp", "xp", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span class="num" style="color:var(--text)">+' + num(o[c[0]]) + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       (o.extra || []).forEach(function (h) { chips.push('<span class="it">' + h + "</span>"); });
@@ -196,6 +196,7 @@
     if (r.kind === "dispatch") return row("compass", "var(--accent)", K.n(r.count) + " هیولا از مأموریت برگشته", "جایزه‌شون آماده‌ست", "", "dispatch");
     if (r.kind === "event") return row("calendar", "var(--accent-2)", "جایزه‌ی روزانه‌ی رویداد", rewardLine(r.reward));
     if (r.kind === "story") return row("flag", "var(--good)", "پاداش مأموریت داستانی", K.esc(r.label) + (rewardLine(r.reward) ? "<br>" + rewardLine(r.reward) : ""), "", "story");
+    if (r.kind === "wheel" && r.gold) return row("crown", "var(--gold)", "گردونه‌ی طلایی امروز", "می‌تونی خودت هم بچرخونیش", "", "wheel");
     if (r.kind === "wheel") return row("wheel", "var(--accent-2)", "گردونه‌ی رایگان امروز", "می‌تونی خودت هم بچرخونیش", "", "wheel");
     if (r.kind === "free_box") return row("box", "var(--rare)", K.n(r.count) + " باکس رایگان", K.esc((r.tiers || []).map(function (t) { return BOX_TIER[t] || t; }).join(" و ")));
     if (r.kind === "chest") return row("chest", "var(--gold)", K.n(r.count) + " جعبه‌ی آرنا", "آماده‌ی باز شدن");
@@ -378,33 +379,42 @@
   });
 
   // ───────────────────────── wheel ─────────────────────────
-  /* The slices show the KINDS of prize the wheel can give (game.wheel) — the amount is rolled
-     by the server for this player, and the wheel simply stops on the kind it returned. */
-  var SEGS = [["coins", "coin", "طلا", "#ffc857"], ["creature", "claw", "هیولا", "#ff6b3d"], ["dna", "dna", "دی‌ان‌ای", "#5ee6a8"], ["speedup", "dy_fast", "کارت سرعت", "#a98bff"],
-              ["diamonds", "gem", "الماس", "#6fd3ff"], ["xp_capsule", "food", "غذا", "#ff62d0"], ["coins", "coin", "طلا", "#ffc857"], ["jackpot", "crown", "جک‌پات", "#ff4d6d"]];
-  var STEP = 360 / SEGS.length;
+  /* Two wheels (game/wheel.py): the daily one and the golden one of the gold subscription. The slices, their
+     amounts for THIS player and their odds come from the server; the spin answers with the slice it hit. */
+  var KIND = { coins: ["coin", "#ffc857"], creature: ["claw", "#ff6b3d"], dna: ["dna", "#5ee6a8"], speedup: ["dy_fast", "#a98bff"], diamonds: ["gem", "#6fd3ff"],
+               dust: ["hammer", "#f0c798"], skin_shards: ["mask", "#ff8bd6"], equipment: ["swords", "#8fb4ff"], jackpot: ["crown", "#ff4d6d"] };
+  var STEP = 30, wheelTab = "daily";
 
-  function wheelSvg() {
-    var R = 90, s = '<svg viewBox="-100 -100 200 200" aria-hidden="true"><defs><radialGradient id="dy-wg" cx="50%" cy="50%" r="50%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".45"/></radialGradient></defs>';
+  function sliceText(s) {
+    var n = Number(s.amount || 0);
+    if (s.kind === "creature") return "هیولا";
+    if (s.kind === "equipment") return "تجهیز";
+    if (s.kind === "jackpot") return "جک‌پات";
+    if (s.kind === "speedup") return s.count + " ساعت";
+    return n >= 1e6 ? (Math.floor(n / 1e4) / 100).toFixed(n >= 1e7 ? 1 : 2) + "M" : n >= 1e4 ? Math.floor(n / 1e3) + "K" : n.toLocaleString("en-US");
+  }
+  function wheelSvg(slices, gold) {
+    var R = 90, rim = gold ? "#ffd66b" : "rgba(255,200,87,.8)", s = '<svg viewBox="-100 -100 200 200" aria-hidden="true"><defs><radialGradient id="dy-wg" cx="50%" cy="50%" r="50%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".45"/></radialGradient></defs>';
     function pt(deg, r) { var a = deg * Math.PI / 180; return (r * Math.sin(a)).toFixed(2) + " " + (-r * Math.cos(a)).toFixed(2); }
-    SEGS.forEach(function (g, i) {
-      var a0 = i * STEP - STEP / 2;
-      s += '<path class="dy-slice" data-i="' + i + '" d="M0 0L' + pt(a0, R) + "A" + R + " " + R + " 0 0 1 " + pt(a0 + STEP, R) + 'Z" fill="' + g[3] + '" fill-opacity="' + (i % 2 ? ".2" : ".36") + '" stroke="rgba(255,255,255,.16)" stroke-width=".8"/>';
+    slices.forEach(function (g, i) {
+      var a0 = i * STEP - STEP / 2, off = !g.pct;
+      s += '<path class="dy-slice" data-i="' + i + '" d="M0 0L' + pt(a0, R) + "A" + R + " " + R + " 0 0 1 " + pt(a0 + STEP, R) + 'Z" fill="' + (off ? "#0b0f19" : KIND[g.kind][1]) + '" fill-opacity="' + (off ? ".9" : g.big ? ".5" : i % 2 ? ".16" : ".26") + '" stroke="rgba(255,255,255,.16)" stroke-width=".8"/>';
     });
     s += '<circle r="' + R + '" fill="url(#dy-wg)"/>';
-    SEGS.forEach(function (g, i) {
-      s += '<g transform="rotate(' + (i * STEP) + ')"><g transform="translate(-11 -82) scale(.92)" fill="none" stroke="' + g[3] + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (K.icons[g[1]] || "") + "</g>" +
-        '<text class="dy-wlbl" data-i="' + i + '" x="0" y="-46" text-anchor="middle" dominant-baseline="central" font-size="8.6" font-weight="700" fill="#eaf0ff">' + g[2] + "</text></g>";
+    slices.forEach(function (g, i) {
+      var k = KIND[g.kind];
+      s += '<g transform="rotate(' + (i * STEP) + ')"' + (g.pct ? "" : ' opacity=".28"') + '><g transform="translate(-9 -85) scale(.75)" fill="none" stroke="' + k[1] + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (K.icons[k[0]] || "") + "</g>" +
+        '<text class="dy-wlbl" data-i="' + i + '" x="0" y="-58" text-anchor="middle" dominant-baseline="central" font-size="7.6" font-weight="800" fill="#f4f7ff">' + sliceText(g) + "</text></g>";
     });
-    return s + '<circle r="' + R + '" fill="none" stroke="rgba(255,200,87,.8)" stroke-width="3"/><circle r="19" fill="#131927" stroke="rgba(255,200,87,.8)" stroke-width="2.5"/>' +
-      '<g transform="translate(-10 -10) scale(.84)" fill="none" stroke="#ffc857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + K.icons.star + "</g></svg>";
+    return s + '<circle r="' + R + '" fill="none" stroke="' + rim + '" stroke-width="3"/><circle r="21" fill="' + (gold ? "#3a2606" : "#131927") + '" stroke="' + rim + '" stroke-width="2.5"/>' +
+      '<g transform="translate(-10 -10) scale(.84)" fill="none" stroke="#ffc857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + K.icons[gold ? "crown" : "star"] + "</g></svg>";
   }
   /* Persian read upside down is unreadable: every label that sits in the lower half of the wheel
      (at the disc's current turn `deg`) is flipped around its own centre so it reads upright. */
   function orientLabels(root, deg) {
     [].forEach.call(root.querySelectorAll(".dy-wlbl"), function (t) {
       var a = (((+t.getAttribute("data-i") * STEP + deg) % 360) + 360) % 360;
-      if (a > 90 && a < 270) t.setAttribute("transform", "rotate(180 0 -46)"); else t.removeAttribute("transform");
+      if (a > 90 && a < 270) t.setAttribute("transform", "rotate(180 0 -58)"); else t.removeAttribute("transform");
     });
   }
   /* the ring of bulbs around the wheel (it does not turn) */
@@ -415,44 +425,67 @@
   }
   function wheelReveal(r) {
     return reveal({
-      icon: r.kind === "creature" ? "claw" : r.kind === "jackpot" ? "crown" : "wheel",
-      title: r.kind === "jackpot" ? "جک‌پات!" : r.kind === "creature" ? "یه هیولای جدید!" : "جایزه‌ی گردونه",
-      text: r.label, coins: r.coins, dna: r.dna, diamonds: r.diamonds, extra: extras(r), creatures: r.creatures, fresh: true, missions: r.missions
+      icon: KIND[r.kind][0],
+      title: r.kind === "jackpot" ? "جک‌پات!" : r.kind === "creature" ? "یه هیولای جدید!" : r.kind === "equipment" ? "یه تجهیز جدید!" : r.big ? "جایزه‌ی چرخش بزرگ" : r.wheel === "gold" ? "جایزه‌ی گردونه‌ی طلایی" : "جایزه‌ی گردونه",
+      text: r.kind === "jackpot" ? "" : r.label, coins: r.coins, dna: r.dna, diamonds: r.diamonds, dust: r.dust, skin_shards: r.skin_shards, extra: extras(r), creatures: r.creatures, items: r.items, fresh: true, missions: r.missions
     });
+  }
+  function streakRow(w) {
+    var out = "";
+    for (var i = 1; i <= w.streak_need; i++) out += '<i class="' + (i <= w.streak ? "on" : "") + (i === w.streak_need ? " last" : "") + '">' + (i === w.streak_need ? K.ic("crown") : i <= w.streak ? K.ic("check") : i) + "</i>";
+    return '<div class="panel pad dy-streak' + (w.big ? " big" : "") + '"><div class="flex between"><b>' + (w.big ? "امروز چرخش بزرگه!" : "روزهای پشت‌سرهم") + '</b><span class="xs muted">' +
+      (w.big ? "جایزه‌های کوچیک حذف شدن" : "روز 7: فقط جایزه‌های درشت") + '</span></div><div class="dy-days">' + out + "</div></div>";
   }
 
   K.screen("dy_wheel", {
     title: "گردونه‌ی شانس", tab: "more",
     render: function (root, params, ctx) {
+      if (params && params.wheel) wheelTab = params.wheel;
       return K.api.get("daily/wheel/").then(function (d) {
-        var busy = false, resetAt = untilOf(d.reset_in);
-        touch("wheel", d.available);
-        root.innerHTML = '<div class="dy-wheel' + (d.available ? "" : " off") + '">' + bulbs() + '<span class="dy-wheel-pin"></span><button class="dy-wheel-disc" data-act="dy-spin" aria-label="بچرخون">' + wheelSvg() + "</button></div>" +
-          '<div id="dy-wfoot"></div>' +
-          '<div class="callout mt">' + K.ic("info") + "<span>گردونه می‌تونه طلا، دی‌ان‌ای، الماس، غذای هیولا، کارت سرعت، یه هیولای تصادفی یا جک‌پات بده. هر چی هیولای فعالت قوی‌تر و کاپت بیشتر باشه، جایزه‌ها بزرگ‌ترن.</span></div>";
-        var wrap = root.querySelector(".dy-wheel"), disc = root.querySelector(".dy-wheel-disc"), foot = root.querySelector("#dy-wfoot");
+        var busy = false, resetAt = untilOf(d.reset_in), wrap, disc, foot, fired = false;
+        function waiting() { return Number(d.daily.available) + Number(d.gold.available); }
         function drawFoot() {
-          wrap.classList.toggle("off", !d.available);
-          foot.innerHTML = d.available
-            ? '<button class="btn gold lg block" data-act="dy-spin">' + K.ic("wheel") + "بچرخون</button>" +
-              '<p class="note" style="margin-top:10px">هر روز ' + K.n(d.limit) + " چرخش رایگان داری.</p>"
-            : '<div class="panel pad center"><b class="dy-block">چرخش امروزت رو زدی</b><span class="sm muted">چرخش بعدی: </span><span class="timer" data-until="' + resetAt + '" data-done="آماده‌ست"></span></div>';
+          var w = d[wheelTab], locked = wheelTab === "gold" && !w.member;
+          wrap.classList.toggle("off", !w.available && !locked);
+          foot.innerHTML = (w.available
+            ? '<button class="btn gold lg block" data-act="dy-spin">' + K.ic(wheelTab === "gold" ? "crown" : "wheel") + (w.big ? "چرخش بزرگ" : "بچرخون") + "</button>"
+            : locked ? '<button class="btn gold lg block" data-act="dy-vip">' + K.ic("crown") + "باز کردن با اشتراک طلایی</button>"
+            : '<div class="panel pad center"><b class="dy-block">چرخش امروز این گردونه رو زدی</b><span class="sm muted">چرخش بعدی: </span><span class="timer" data-until="' + resetAt + '" data-done="آماده‌ست"></span></div>') +
+            (wheelTab === "daily" ? streakRow(w) : "");
         }
-        drawFoot();
-        orientLabels(root, 0);
-        var fired = false, tick = ticker(root, function () { if (fired) return; fired = true; K.after(1200, ctx.reload); });
+        function draw() {
+          var w = d[wheelTab], gold = wheelTab === "gold";
+          touch("wheel", waiting());
+          root.innerHTML = '<div class="seg"><button data-act="dy-tab" data-w="daily" class="' + (gold ? "" : "on") + '">' + K.ic("wheel") + "روزانه" + (d.daily.available ? '<span class="cnt">1</span>' : "") + "</button>" +
+              '<button data-act="dy-tab" data-w="gold" class="' + (gold ? "on" : "") + '">' + K.ic("crown") + "طلایی" + (d.gold.available ? '<span class="cnt">1</span>' : "") + "</button></div>" +
+            '<div class="dy-wheel' + (gold ? " gold" : w.big ? " mega" : "") + '">' + bulbs() + '<span class="dy-wheel-pin"></span><button class="dy-wheel-disc" data-act="' + (gold && !w.member ? "dy-vip" : "dy-spin") + '" aria-label="بچرخون">' + wheelSvg(w.slices, gold) + "</button></div>" +
+            '<div id="dy-wfoot"></div>' +
+            '<div class="h2">' + K.ic("gift") + (gold ? "جایزه‌های گردونه‌ی طلایی" : "جایزه‌های امروز") + '</div><div class="panel dy-odds">' +
+            w.slices.filter(function (s) { return s.pct; }).sort(function (a, b) { return b.pct - a.pct; }).map(function (s) {
+              var k = KIND[s.kind];
+              return '<div class="dy-odd"><span style="color:' + k[1] + '">' + K.ic(k[0]) + '</span><span class="t">' + K.esc(s.label) + '</span><b class="num">' + s.pct + "%</b></div>";
+            }).join("") + "</div>" +
+            '<p class="note">مقدار طلا و دی‌ان‌ای برای خودت حساب شده: هر چی هیولای فعالت قوی‌تر و کاپت بیشتر، جایزه بزرگ‌تر.</p>';
+          wrap = root.querySelector(".dy-wheel"); disc = root.querySelector(".dy-wheel-disc"); foot = root.querySelector("#dy-wfoot");
+          drawFoot(); orientLabels(root, 0);
+        }
+        draw();
+        var tick = ticker(root, function () { if (fired) return; fired = true; K.after(1200, ctx.reload); });
 
-        K.on(root, "dy-spin", function (el) {
-          if (busy || !d.available) return;
+        K.on(root, "dy-tab", function (el) {
+          if (busy) return;
+          K.haptic(); wheelTab = el.getAttribute("data-w"); draw(); tick();
+        });
+        K.on(root, "dy-vip", function () { if (K.hasScreen("sh_vip")) K.go("sh_vip"); });
+        K.on(root, "dy-spin", function () {
+          if (busy || !d[wheelTab].available) return;
           busy = true;
           var btn = foot.querySelector(".btn");
-          K.api.post("daily/wheel/spin/", {}, btn).then(function (r) {
-            touch("wheel", false);
-            if (r.creatures && r.creatures.length) K.invalidate("profile/creatures/");
-            var hits = [];
-            SEGS.forEach(function (g, i) { if (g[0] === r.kind) hits.push(i); });
-            var i = hits.length ? hits[Math.floor(Math.random() * hits.length)] : 0;
-            var deg = 360 * 6 - i * STEP + (Math.random() - 0.5) * STEP * 0.6, quick = reduced(), spinMs = quick ? 300 : 5000;
+          K.api.post("daily/wheel/spin/", { wheel: wheelTab }, btn).then(function (r) {
+            touch("wheel", waiting() - 1);
+            if (r.creatures.length) K.invalidate("profile/creatures/");
+            if (r.items.length) K.invalidate("profile/equipment/");
+            var i = r.index, deg = 360 * 6 - i * STEP + (Math.random() - 0.5) * STEP * 0.6, quick = reduced(), spinMs = quick ? 300 : 5000;
             if (btn) btn.disabled = true;
             wrap.classList.add("spin");
             disc.style.transform = "rotate(" + deg.toFixed(1) + "deg)";
@@ -466,9 +499,10 @@
               var slice = root.querySelector('.dy-slice[data-i="' + i + '"]');
               if (slice) slice.classList.add("hit");
               K.after(quick ? 0 : 550, function () {
-                // the spin's own answer says when the next one is — no second request
-                d.available = false; resetAt = untilOf(r.reset_in);
+                // the spin's own answer carries both wheels' new state — no second request
+                d = r.state; resetAt = untilOf(d.reset_in); busy = false;
                 wrap.classList.remove("won"); drawFoot(); tick();
+                var cnt = root.querySelector(".seg .on .cnt"); if (cnt) cnt.remove();
                 wheelReveal(r);
               });
             }, spinMs);
@@ -481,6 +515,6 @@
   // ───────────────────────── hub tiles ─────────────────────────
   K.hub("more", { id: "missions", title: "مأموریت‌ها", sub: "روزانه، هفتگی و باکس‌ها", icon: "target", color: "var(--accent)", go: "dy_missions", order: 20,
                   badge: function () { return last ? last.boxes_ready : 0; } });
-  K.hub("more", { id: "wheel", title: "گردونه", sub: "روزی یه چرخش رایگان", icon: "wheel", color: "var(--gold)", go: "dy_wheel", order: 22,
-                  badge: function () { return last && last.wheel ? 1 : 0; } });
+  K.hub("more", { id: "wheel", title: "گردونه", sub: "چرخش رایگان هر روز", icon: "wheel", color: "var(--gold)", go: "dy_wheel", order: 22,
+                  badge: function () { return last ? Number(last.wheel) : 0; } });
 })(window.K);

@@ -902,7 +902,8 @@
           '<div class="panel pad mt"><div class="flex between"><b>' + K.ic("skin_shard") + ' تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
           (item.craft && !item.owned ? K.bar(Math.min(1,d.shards/item.craft), "gold", "thick") +
           (d.shards < item.craft ? '<p class="xs muted">' + K.n(item.craft-d.shards) + ' تکه تا ساخت · ' + K.n(Math.ceil((item.craft-d.shards)/d.daily)) + ' صندوق روزانه</p>' : '') : '') +
-          (d.chest_open ? (d.available ? button("chest", K.ic("gift") + " صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '<p class="xs muted">صندوق روزانه از سطح ' + K.n(d.chest_level) + ' باز می‌شه.</p>') +
+          (d.chest_open ? (d.available ? (d.fights >= d.fights_need ? button("chest", K.ic("gift") + " صندوق روزانه · " + K.n(d.daily) + " تکه") :
+            '<p class="sm">' + K.ic("gift") + ' صندوق روزانه · ' + K.n(d.daily) + ' تکه</p>' + K.bar(d.fights / d.fights_need, "", "thick") + '<p class="xs muted">امروز ' + K.n(d.fights) + ' از ' + K.n(d.fights_need) + ' شکار یا نبرد آرنا</p>') : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '<p class="xs muted">صندوق روزانه از سطح ' + K.n(d.chest_level) + ' باز می‌شه.</p>') +
           (d.rewarded ? '<p>' + K.ic("trophy") + ' جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · " + K.ic("diamond") + " " + K.n(d.reward),"primary") :
           '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
       }

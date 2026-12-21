@@ -136,4 +136,12 @@ def refund_duplicates(req: PurchaseRequest, owner: User, contents: list[dict]) -
 
 
 def sold() -> dict[str, int]:
+    """Copies out there per skin, however they were got."""
     return dict(SkinUnlock.objects.filter(serial__isnull=False).values_list("key").annotate(n=Count("id")))
+
+
+def from_pass() -> dict[str, int]:
+    """Copies given as the season pass's last prize (part of sold())."""
+    from bio_lab.models import PassProgress
+
+    return dict(PassProgress.objects.filter(skin_key__endswith="_exclusive").values_list("skin_key").annotate(n=Count("id")))

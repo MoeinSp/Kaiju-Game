@@ -1,0 +1,165 @@
+"""The two wheels (game/wheel.py) and the timed season pass with its skin (game/battlepass.py)."""
+import datetime
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.utils import timezone
+
+from bio_lab.models import BotConfig, Creature, DailyActionLog, ForgeMaterials, PassProgress, SkinAlbum, SkinUnlock, User
+from game import battlepass, skin_sales, wheel
+from game.creature import GameError
+from game.daily import today_str
+
+
+def _gold(user):
+    user.subscription_tier = "gold"
+    user.subscription_until = timezone.now() + datetime.timedelta(days=9)
+    user.save()
+
+
+class WheelTests(TestCase):
+    def setUp(self):
+        self.u = User.objects.create(id=11, coins=0)
+        Creature.objects.create(owner=self.u, name="سیمرغ", level=50, rarity="mythic", is_active=True)
+
+    def spun(self, *days_ago):
+        today = datetime.date.fromisoformat(today_str())
+        for n in days_ago:
+            DailyActionLog.objects.create(user=self.u, action="wheel_spin", day=(today - datetime.timedelta(days=n)).isoformat(), count=1)
+
+    def test_every_slice_can_be_paid(self):
+        _gold(self.u)
+        for which in wheel.WHEELS:
+            self.assertEqual(sum(p["weight"] for p in wheel._slices(which, 5)), 100)
+            for i in range(12):
+                DailyActionLog.objects.all().delete()
+                shown = wheel.view(self.u)[which]["slices"][i]
+                with patch("game.wheel.random.choices", side_effect=lambda pop, weights=None, k=1, i=i: [pop[i] if len(pop) == 12 else pop[0]]):
+                    prize = wheel.spin(self.u, which)
+                self.assertEqual((prize["index"], prize["kind"]), (i, shown["kind"]))
+                if "amount" in shown:   # what was promised is what is paid
+                    self.assertEqual(prize["amount"], shown["amount"])
+        self.assertEqual(ForgeMaterials.objects.get(user=self.u).metal_dust, 850)
+        self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 10)
+        self.assertEqual(self.u.equipment.count(), 2)
+
+    def test_once_a_day_and_gold_only(self):
+        self.assertFalse(wheel.available(self.u, "gold"))
+        with self.assertRaises(GameError):
+            wheel.spin(self.u, "gold")
+        wheel.spin(self.u)
+        with self.assertRaises(GameError):
+            wheel.spin(self.u)
+        _gold(self.u)
+        wheel.spin(self.u, "gold")
+        with self.assertRaises(GameError):
+            wheel.spin(self.u, "gold")
+        with self.assertRaises(GameError):
+            wheel.spin(self.u, "nope")
+
+    def test_seventh_day_is_big(self):
+        self.spun(1, 2, 3, 4, 5)
+        self.assertEqual((wheel.view(self.u)["daily"]["streak"], wheel.view(self.u)["daily"]["big"]), (5, False))
+        self.spun(6)
+        v = wheel.view(self.u)["daily"]
+        self.assertEqual((v["streak"], v["big"]), (6, True))
+        self.assertTrue(all(bool(s["pct"]) == s["big"] for s in v["slices"]))
+        prize = wheel.spin(self.u)
+        self.assertTrue(prize["big_spin"] and prize["big"])
+        v = wheel.view(self.u)["daily"]
+        self.assertEqual((v["streak"], v["big"], v["available"]), (7, False, False))
+
+    def test_missed_day_restarts(self):
+        self.spun(2, 3, 4, 5, 6, 7)
+        self.assertEqual(wheel.view(self.u)["daily"]["streak"], 0)
+
+    def test_collect_all_spins_both(self):
+        from game import today
+        _gold(self.u)
+        self.assertEqual((today.state(self.u)["wheel"], today.state(self.u)["wheel_gold"]), (True, True))
+        today.collect_all(self.u)
+        self.assertFalse(wheel.available(self.u) or wheel.available(self.u, "gold"))
+
+
+class TimedPassTests(TestCase):
+    def setUp(self):
+        self.u = User.objects.create(id=12)
+        self.p = PassProgress.objects.create(user=self.u, season_key=battlepass.season_key(), points=30 * battlepass.POINTS_PER_TIER)
+
+    def day(self, day):
+        real = battlepass.gregorian_to_jalali
+        return patch("game.battlepass.gregorian_to_jalali", side_effect=lambda *a: (*real(*a)[:2], day))
+
+    def test_opens_day_by_day(self):
+        self.assertEqual([battlepass.open_tier(d) for d in (1, 2, 10, 19, 20, 31)], [1, 3, 15, 28, 30, 30])
+        for tier in range(1, 31):
+            d = battlepass.opens_on(tier)
+            self.assertTrue(battlepass.open_tier(d) >= tier > battlepass.open_tier(d - 1))
+        with self.day(1):
+            self.assertEqual(battlepass.status(self.u)["can_take"], 1)
+            self.assertEqual(battlepass.claim(self.u)["tiers"], 1)
+            self.assertFalse(battlepass.status(self.u)["has_claimable"])
+        with self.day(20):
+            self.assertEqual(battlepass.claim(self.u)["tiers"], 29)
+
+    def test_running_pass_keeps_its_rules(self):
+        BotConfig.objects.update_or_create(id=1, defaults={"pass_timed_from": battlepass.next_season_key()})
+        PassProgress.objects.update(premium=True)
+        with self.day(1):
+            st = battlepass.status(self.u)
+            self.assertEqual((st["can_take"], st["timed"], st["skin"]), (30, False, None))
+        with self.day(25), self.assertRaises(GameError):
+            battlepass.pick_skin(self.u, battlepass.season_skins(battlepass.season_key())[0])
+
+    def test_months_do_not_repeat(self):
+        key, seen = "sh_1405_10", []
+        for _ in range(10):
+            seen += battlepass.season_skins(key)
+            key = battlepass.next_season_key(key)
+        self.assertEqual((len(set(seen)), key), (30, "sh_1406_08"))
+
+    def test_pick(self):
+        a, b, c = battlepass.season_skins(battlepass.season_key())
+        with self.day(20), self.assertRaises(GameError):      # no premium pass
+            battlepass.pick_skin(self.u, a)
+        PassProgress.objects.update(premium=True)
+        with self.day(19), self.assertRaises(GameError):      # too early
+            battlepass.pick_skin(self.u, a)
+        other = next(k for k in map(skin_sales.key_of, skin_sales.ORDER) if k not in (a, b, c))
+        with self.day(20):
+            with self.assertRaises(GameError):
+                battlepass.pick_skin(self.u, other)
+            self.assertTrue(battlepass.status(self.u)["skin"]["ready"])
+            self.assertEqual(battlepass.pick_skin(self.u, b)["serial"], 1)
+            with self.assertRaises(GameError):
+                battlepass.pick_skin(self.u, c)
+        self.assertEqual(list(SkinUnlock.objects.filter(user=self.u).values_list("key", flat=True)), [b])
+        self.assertEqual(skin_sales.from_pass(), {b: 1})
+
+    def test_owner_of_all_three_gets_shards(self):
+        PassProgress.objects.update(premium=True)
+        for k in battlepass.season_skins(battlepass.season_key()):
+            skin_sales.grant(self.u, k)
+        with self.day(22):
+            self.assertEqual(battlepass.pick_skin(self.u, ""), {"shards": 300})
+        self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 300)
+
+    def test_owner_sets_the_three(self):
+        from bot.handlers.skins_admin import _SLUGS, _pass_sync
+        season = battlepass.next_season_key()
+        auto = battlepass.season_skins(season)
+        n = next(i for i, s in enumerate(_SLUGS) if skin_sales.key_of(s) not in auto)
+        _pass_sync(["set", season, "1", str(n)])
+        self.assertEqual(battlepass.season_skins(season), [auto[0], skin_sales.key_of(_SLUGS[n]), auto[2]])
+        with self.assertRaises(GameError):                    # the same skin twice
+            _pass_sync(["set", season, "0", str(n)])
+        with self.assertRaises(GameError):                    # a month nobody may set
+            _pass_sync(["draw", "sh_1400_01"])
+        _pass_sync(["draw", season])
+        self.assertEqual(len(set(battlepass.season_skins(season))), 3)
+        for expected in ("gold", "all", "premium"):
+            _pass_sync(["who"])
+            self.assertEqual(BotConfig.objects.get(id=1).pass_skin_for, expected)
+        for parts in (["pass"], ["slot", season, "2"]):
+            _text, kb = _pass_sync(parts)
+            self.assertTrue(all(len(b.callback_data.encode()) <= 64 for row in kb.inline_keyboard for b in row))

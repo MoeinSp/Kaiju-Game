@@ -28,8 +28,9 @@ def capsule_dict(tier: str, count) -> dict:
     return {"tier": tier, "count": int(count or 1), "label": constants.XP_CAPSULES[tier]["label"]}
 
 
-def speedup_dict(minutes) -> dict:
-    return {"minutes": int(minutes), "label": constants.speedup_plain_label(int(minutes))}
+def speedup_dict(minutes, count: int = 1) -> dict:
+    label = constants.speedup_plain_label(int(minutes))
+    return {"minutes": int(minutes), "label": label if count == 1 else f"{count}× {label}"}
 
 
 def mission_dict(m: dict) -> dict:
@@ -155,9 +156,10 @@ def _pass_line(user, hall: int) -> dict | None:
 
     st = battlepass.status(user)
     # the strip's badge is a NUMBER: how many tier rewards wait to be claimed on the tracks the player owns
-    t = st["tier"]
+    t = st["can_take"]
     claim = max(0, t - st["free_claimed"]) + (max(0, t - st["premium_claimed"]) if st["premium"] else 0) + (max(0, t - st["royal_claimed"]) if st["royal"] else 0)
-    return {"tier": t, "max": st["max_tier"], "into": st["into"], "span": st["span"], "claim": claim}
+    claim += int(bool(st["skin"] and st["skin"]["ready"]))
+    return {"tier": st["tier"], "max": st["max_tier"], "into": st["into"], "span": st["span"], "claim": claim}
 
 
 @endpoint()
@@ -168,7 +170,7 @@ def home(request, user):
     out = _live(st)
     out.update({
         "hall": st["hall"], "waiting": today.waiting_count(st), "collectable": today.collectable_count(st),
-        "wheel": bool(st["wheel"]), "dispatch_ready": st["dispatch_ready"], "boxes_ready": st["boxes_ready"],
+        "wheel": int(st["wheel"]) + int(st["wheel_gold"]), "dispatch_ready": st["dispatch_ready"], "boxes_ready": st["boxes_ready"],
         "free_boxes": len(st["free_boxes"]),   # the badge of the «باکس‌ها» tile (no request of its own)
         "quest": quest_dict(story.get_active_quest(user)),
         "pass": _pass_line(user, st["hall"]),
@@ -211,6 +213,8 @@ def _today_payload(user) -> dict:
                       "reward": _story_reward(quest["reward"]) if quest else {}})
     if st["wheel"]:
         ready.append({"kind": "wheel"})
+    if st["wheel_gold"]:
+        ready.append({"kind": "wheel", "gold": True})
     if st["free_boxes"]:
         ready.append({"kind": "free_box", "count": len(st["free_boxes"]), "tiers": st["free_boxes"]})
     if st["chests_ready"]:
@@ -355,45 +359,45 @@ def story_claim(request, user, data):
 
 
 # ── wheel ─────────────────────────────────────────────────────────────────────
-def _wheel_available(user) -> bool:
-    from bio_lab.models import DailyActionLog
-    from game.daily import today_str
+def _wheel_view(user) -> dict:
+    from game import wheel
 
-    return not DailyActionLog.objects.filter(
-        user=user, action="wheel_spin", day=today_str(), count__gte=constants.WHEEL_DAILY_LIMIT
-    ).exists()
+    keys = ("kind", "label", "pct", "big", "amount", "count")
+    out = wheel.view(user)
+    for w in out.values():
+        w["slices"] = [{k: s[k] for k in keys if k in s} for s in w["slices"]]
+    return {**out, "reset_in": _seconds_until_day_reset()}
 
 
 @endpoint()
 def wheel_state(request, user):
-    return {"available": _wheel_available(user), "reset_in": _seconds_until_day_reset(),
-            "limit": constants.WHEEL_DAILY_LIMIT}
+    return _wheel_view(user)
 
 
 @endpoint("POST")
 def wheel_spin(request, user, data):
+    from bio_lab.models import Equipment
     from game import wheel
 
-    prize = wheel.spin(user)
-    kind = prize.get("kind")
-    out = {"kind": kind, "label": clean(prize.get("label", "")), "coins": 0, "dna": 0, "diamonds": 0,
-           "creatures": [], "missions": missions_list(prize.get("missions"))}
-    if kind in ("coins", "dna", "diamonds"):
-        out[kind] = int(prize.get("amount", 0))
-    elif kind == "xp_capsule":
-        out["capsule"] = capsule_dict(prize["tier"], prize.get("count", 1))
+    prize = wheel.spin(user, "gold" if data.get("wheel") == "gold" else "daily")
+    kind = prize["kind"]
+    out = {"kind": kind, "index": prize["index"], "wheel": prize["wheel"], "big": prize["big_spin"], "label": clean(prize["label"]),
+           "coins": 0, "dna": 0, "diamonds": 0, "dust": 0, "skin_shards": 0,
+           "creatures": [], "items": [], "missions": missions_list(prize["missions"])}
+    if kind in ("coins", "dna", "diamonds", "dust", "skin_shards"):
+        out[kind] = int(prize["amount"])
     elif kind == "speedup":
-        out["speedup"] = speedup_dict(prize["amount"])
+        out["speedup"] = speedup_dict(prize["amount"], prize["count"])
     elif kind == "creature":
         creature = Creature.objects.filter(id=prize.get("creature_id"), owner=user).first()
-        out["rarity"] = prize.get("rarity")
-        if creature is not None:
-            out["creatures"] = creature_list(user, [creature])
+        out["creatures"] = creature_list(user, [creature]) if creature else []
+    elif kind == "equipment":
+        item = Equipment.objects.filter(id=prize.get("equipment_id"), owner=user).first()
+        out["items"] = [item_dict(item)] if item else []
     elif kind == "jackpot":
         out.update({"coins": int(prize["coins"]), "dna": int(prize["dna"]), "diamonds": int(prize["diamonds"]),
-                    "speedup": speedup_dict(prize["speedup"]),
-                    "capsule": capsule_dict(prize["capsule_tier"], prize["capsule_count"])})
-    out["reset_in"] = _seconds_until_day_reset()
+                    "speedup": speedup_dict(prize["speedup"])})
+    out["state"] = _wheel_view(user)
     return out
 
 

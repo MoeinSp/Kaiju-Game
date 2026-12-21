@@ -12,7 +12,21 @@ class SkinTests(TestCase):
         self.c = Creature.objects.create(owner=self.u, name="آذرگشسب", level=81, rarity="mythic", element="fire")
 
     def do(self, action="buy", **kw):
+        if action == "chest":
+            self.fight()
         return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 400}, **kw))
+
+    def fight(self, n=30):
+        from bio_lab.models import DailyActionLog
+        from game.daily import today_str
+        DailyActionLog.objects.update_or_create(user=self.u, action="hunt", day=today_str(), defaults={"count": n})
+
+    def test_chest_needs_an_active_day(self):
+        self.fight(29)
+        self.assertEqual((wardrobe(self.u, self.c)["fights"], wardrobe(self.u, self.c)["fights_need"]), (29, 30))
+        with self.assertRaises(GameError):
+            change(self.u, self.c.pk, {"action": "chest"})
+        self.assertEqual(self.do("chest")["shards"], 5)
 
     def test_tier_prices(self):
         album = SkinAlbum.objects.create(user=self.u, shards=820)

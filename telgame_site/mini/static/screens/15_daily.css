@@ -116,6 +116,16 @@
 .dy-wheel-pin { position: absolute; z-index: 2; top: -4px; left: 50%; width: 0; height: 0; margin-left: -12px; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 26px solid var(--gold); filter: drop-shadow(0 3px 5px rgba(0,0,0,.6)); transform-origin: 50% 0; }
 .dy-wheel.spin .dy-wheel-pin { animation: dy-pin .16s ease-in-out infinite; }
 @keyframes dy-pin { 50% { transform: rotate(-16deg); } }
+.dy-wheel.gold::before, .dy-wheel.mega::before { background: radial-gradient(circle, rgba(255,190,60,.46), transparent 70%); }
+.dy-wheel.gold .dy-wheel-disc, .dy-wheel.mega .dy-wheel-disc { box-shadow: 0 14px 40px rgba(0,0,0,.55), 0 0 0 7px #3a2606, 0 0 0 10px #ffd66b, 0 0 34px rgba(255,200,87,.45); }
+.dy-wheel.gold .dy-wheel-disc { background: radial-gradient(circle at 50% 50%, #4a3209, #171005 74%); }
+.dy-streak { margin-top: 12px; } .dy-streak.big { border-color: rgba(255,200,87,.6); background: linear-gradient(135deg, rgba(255,200,87,.18), rgba(255,77,109,.08)); } .dy-streak.big b { color: var(--gold); }
+.dy-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+.dy-days i { height: 34px; display: grid; place-items: center; border-radius: 10px; font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--muted); background: rgba(8,11,20,.6); border: 1px solid var(--line); }
+.dy-days i svg { width: 15px; height: 15px; } .dy-days i.last { color: var(--gold); border-color: rgba(255,200,87,.5); }
+.dy-days i.on { color: #1b1203; border-color: transparent; background: linear-gradient(135deg, #ffd66b, #ffab3d); }
+.dy-streak.big .dy-days i.last { animation: dy-pulse 1.6s ease-in-out infinite; }
+.dy-odd { display: flex; align-items: center; gap: 10px; padding: 9px 13px; } .dy-odd + .dy-odd { border-top: 1px solid var(--line); } .dy-odd svg { display: block; width: 18px; height: 18px; } .dy-odd .t { flex: 1; min-width: 0; font-size: 13px; }
 .dy-wheel.off .dy-wheel-disc { filter: grayscale(.75) brightness(.7); }
 .dy-wheel.off .dy-wheel-pin { border-top-color: var(--faint); }
 .dy-wheel.off .dy-wheel-bulbs i { animation: none; background: #4a4333; box-shadow: none; }

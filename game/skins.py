@@ -119,12 +119,13 @@ def wardrobe(user, c):
     if not slug:
         raise GameError("برای این هیولا اسکینی پیدا نشد.")
     catalog = CATALOGS[slug]
-    from game import skin_sales
+    from game import skin_capsule, skin_sales
+    fights = min(skin_capsule.DAY_FIGHTS, skin_capsule.fights_today(user))
     serials = dict(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", "serial"))
     owned = set(serials)
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
     return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
-                available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
+                available=album.chest_day != timezone.localdate(), fights=fights, fights_need=skin_capsule.DAY_FIGHTS, rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
                 items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
                             sale=skin_sales.offer(k) if is_exclusive(k) and k not in owned else None,
@@ -153,6 +154,9 @@ def change(user, cid, data):
             today = timezone.localdate()
             if album.chest_day == today:
                 raise GameError("صندوق امروز رو گرفتی.")
+            from game.skin_capsule import DAY_FIGHTS, fights_today
+            if (fights := fights_today(user)) < DAY_FIGHTS:   # owner, 2026-12-21: for playing, not for a tap
+                raise GameError(f"صندوق بعد از {DAY_FIGHTS} شکار یا نبرد آرنا توی همون روز باز می‌شه. امروز: {fights} از {DAY_FIGHTS}.")
             album.chest_day = today
             album.shards += DAILY
             album.save(update_fields=["chest_day", "shards"])

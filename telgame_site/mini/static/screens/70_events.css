@@ -121,6 +121,14 @@
 .ev-royalic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; color: #1b1203; background: linear-gradient(135deg, #ffe08a, #f5a623); }
 .ev-royalic svg { width: 20px; height: 20px; }
 
+/* the timed pass: tiers open day by day; the last prize is one of three exclusive skins */
+.ev-tnum.shut { height: auto; min-height: 40px; padding: 3px 0; border-radius: 12px; line-height: 1.25; } .ev-tnum small { display: block; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.ev-cell.wait { opacity: .85; border-style: dashed; border-color: rgba(255,200,87,.45); } .ev-cell.wait .ev-cellic { color: var(--gold); }
+.ev-open { display: flex; align-items: center; gap: 11px; } .ev-open > svg { width: 22px; height: 22px; flex: none; color: var(--gold); } .ev-open small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+.ev-skins.ready { border-color: rgba(255,200,87,.7); box-shadow: 0 0 22px rgba(255,200,87,.2); }
+.ev-skrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; } .ev-skrow .sk-card { border-radius: 14px; } .ev-skrow .sk-card .body { inset: auto 7px 7px 7px; } .ev-skrow .sk-card .body b { font-size: 12px; line-height: 1.5; } .ev-skrow .sk-card .body small, .ev-skrow .sk-card em { font-size: 10.5px; }
+.ev-need { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none; } .ev-need li { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 12px; color: var(--muted); background: rgba(8,11,20,.6); border: 1px solid var(--line); } .ev-need svg { width: 13px; height: 13px; } .ev-need li.ok { color: var(--good); }
+
 /* achievements */
 .ev-ach { display: flex; align-items: flex-start; gap: 12px; padding: 12px; margin-bottom: 9px; }
 .ev-ach .ico-box { color: var(--accent); }

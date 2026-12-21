@@ -65,6 +65,8 @@ def _render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         ready.append("🎯 پاداش مأموریت داستانی")
     if st["wheel"]:
         ready.append("🎡 گردونه‌ی رایگان")
+    if st["wheel_gold"]:
+        ready.append("👑 گردونه‌ی طلایی")
     if st["free_boxes"]:
         ready.append(f"📦 {len(st['free_boxes'])} باکس رایگان")
     if st["chests_ready"]:

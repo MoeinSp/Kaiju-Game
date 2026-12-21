@@ -272,6 +272,8 @@ def _pass_state(user) -> dict:
         "month": battlepass.SHAMSI_MONTH_NAMES[jm] if 1 <= jm <= 12 else "",
         "year": jy,
         "points": st["points"], "tier": st["tier"], "max_tier": st["max_tier"],
+        "can_take": st["can_take"], "open_tier": st["open_tier"], "timed": st["timed"], "open_days": battlepass.OPEN_DAYS,
+        "skin": _pass_skin(st["skin"]),
         "into": st["into"], "span": st["span"],
         "premium": st["premium"], "premium_cost": st["premium_cost"],
         "free_claimed": st["free_claimed"], "premium_claimed": st["premium_claimed"],
@@ -279,10 +281,20 @@ def _pass_state(user) -> dict:
         "royal": st["royal"], "royal_claimed": st["royal_claimed"], "royal_name": st["royal_name"],
         "royal_chests": st["royal_chests"], "royal_mega_every": battlepass.ROYAL_MEGA_EVERY,
         "seconds_left": battlepass.seconds_until_period_end(),
-        "tiers": [{"tier": t, "free": _reward(battlepass.free_reward(t)), "premium": _reward(battlepass.premium_reward(t)),
+        "tiers": [{"tier": t, "opens": battlepass.opens_on(t), "free": _reward(battlepass.free_reward(t)), "premium": _reward(battlepass.premium_reward(t)),
                    "royal": _royal(battlepass.royal_reward(t))}
                   for t in range(1, st["max_tier"] + 1)],
     }
+
+
+def _pass_skin(st: dict | None) -> dict | None:
+    """The three exclusives at the end of the pass, with their pictures (None in a pass without them)."""
+    from game import battlepass
+    from telgame_site.mini.api.skins import _art
+
+    if st is None:
+        return None
+    return {**st, "shards": battlepass.SKIN_SHARDS, "options": [{**o, "img": _art(o["key"])} for o in st["options"]]}
 
 
 def _royal(reward: dict) -> dict:
@@ -321,6 +333,14 @@ def pass_premium(request, user, data):
     _gate(user, "battlepass")
     battlepass.buy_premium(user)
     return {"premium": True, "cost": battlepass.PREMIUM_COST_DIAMONDS, "state": _pass_state(user)}
+
+
+@endpoint("POST")
+def pass_skin(request, user, data):
+    from game import battlepass
+
+    _gate(user, "battlepass")
+    return {**battlepass.pick_skin(user, str(data.get("key") or "")), "state": _pass_state(user)}
 
 
 # ── achievements ──────────────────────────────────────────────────────────────
@@ -371,6 +391,7 @@ routes = [
     ("pass/", pass_panel),
     ("pass/claim/", pass_claim),
     ("pass/premium/", pass_premium),
+    ("pass/skin/", pass_skin),
     ("achievements/", achievements_panel),
     ("achievements/claim/", achievements_claim),
 ]

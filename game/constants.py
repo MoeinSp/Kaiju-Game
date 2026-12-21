@@ -1637,6 +1637,7 @@ GUIDED_UNTIL_STEP = 16
 # weighted table of small prizes across every resource plus speed-up cards. ─────
 WHEEL_DAILY_LIMIT = 1
 ENERGY_CAPS["wheel_spin"] = WHEEL_DAILY_LIMIT
+ENERGY_CAPS["wheel_gold"] = 1   # «گردونه‌ی طلایی»: a second wheel for gold subscribers (game/wheel.py)
 ENERGY_CAPS["fortune"] = 1   # «فال هیولا» (game/fortune.py): one a day across every group
 ENERGY_CAPS["spit_newbie"] = 5  # «تف‌بازی»: newcomers one player can be paid for bringing in a day (50 الماس each)
 ENERGY_CAPS["spit_extra_diamond"] = 5   # «تف‌بازی»: the 1-diamond prize of a 4th+ win, at most this many a day
