@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime
 import re
 import time
+import unicodedata
 
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -91,7 +92,9 @@ def targets_text(targets: list, catalogue: list[dict] | None = None) -> str:
 # ── making and editing codes ──────────────────────────────────────────────────
 def normalize(raw) -> str:
     """«يلدا ۱۴۰۵» / «yalda-20» → one spelling, so a player's keyboard doesn't matter."""
-    return re.sub(r"[\s\u200c\u200f\u200e]+", "", str(raw or "").translate(_DIGITS)).upper()
+    # a code copied out of a Persian post brings invisible direction marks (category Cf) along
+    text = "".join(ch for ch in str(raw or "") if unicodedata.category(ch) != "Cf")
+    return re.sub(r"\s+", "", text.translate(_DIGITS)).strip("«»\"'`.:،").upper()
 
 
 def random_code() -> str:

@@ -38,6 +38,12 @@ class CodeTests(TestCase):
         PurchaseRequest.objects.filter(pk=req.pk).update(status="approved")
 
     # ── the price ──
+    def test_a_code_copied_from_a_persian_post_works(self):
+        dc.save({"code": "Yalda20", "value": 50})
+        for n, raw in enumerate(("\u2068Yalda20\u2069", "\u200fyalda20\u200e", " «Yalda20» ", "\ufeffYALDA۲۰", "\u202aYalda20\u202c")):
+            user = User.objects.create(id=800 + n, lab_name="x")
+            self.assertEqual(dc.apply(self.order(user).id, user.id, raw).discount_code, "YALDA20", ascii(raw))
+
     def test_percent_amount_cap_floor(self):
         self.code()
         req = dc.apply(self.order().id, 701, " yalda ")
