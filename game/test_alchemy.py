@@ -29,7 +29,7 @@ class AlchemyTests(TestCase):
         order = ("common", "rare", "epic", "legendary", "mythic")
         gear = [al.score_equipment(self.gear(r)[0]).raw_score for r in order]
         kaiju = [round(al.score_creature(self.kaiju(r)).raw_score, 2) for r in order]
-        self.assertEqual((gear, kaiju), ([1.3, 1.6, 2, 2.5, 5], [2.8, 3.5, 4.4, 5.5, 11]))
+        self.assertEqual((gear, kaiju), ([1.3, 1.6, 2, 2.5, 5], [2, 3, 4.4, 5.5, 11]))
         full = al.preview(self.u, 6, self.picks(*self.gear("mythic", 6)))
         self.assertEqual((full["score"], full["fill"], full["score_cap"]), (30, .3, 100))
         self.assertEqual((full["loot"]["unit_chance_pct"], full["loot"]["weak_chance_pct"]), (16, 31))   # the mythic row is only mythics

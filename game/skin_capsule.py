@@ -1,5 +1,5 @@
-"""«کپسول اسکین»: a regular skin for playing (owner, 2026-12-21: rare, an active player gets one every
-few days). A day with DAY_FIGHTS hunts / arena attacks is an active day; NEED of them fill a capsule
+"""«کپسول اسکین»: a regular skin for playing (owner, 2026-12-21: rare, a daily player gets about four
+a month). A day with DAY_FIGHTS hunts / arena attacks is an active day; NEED of them fill a capsule
 that opens to a skin the player does not have, of a species they own.
 
 Nothing is written while playing: active days are read from DailyActionLog, and opening a capsule only
@@ -20,10 +20,9 @@ from game.creature import GameError
 from game.daily import today_str
 
 ACTIONS = ("hunt", "arena_attack")
-DAY_FIGHTS = 15
-NEED = 4
-WINDOW = 14          # older active days are forgotten: up to three capsules can wait
-FIRST_WINDOW = 7     # a player who never opened one starts with the last week: one capsule at most
+DAY_FIGHTS = 30
+NEED = 7
+WINDOW = 28          # older active days are forgotten: two a week still fill one, up to four can wait
 ALL_OWNED_SHARDS = 60
 WEAR_NOW = 3         # weight of a skin one of the player's kaiju can put on today
 
@@ -45,9 +44,10 @@ def _shift(day: str, n: int) -> str:
 def _active_days(user: User, album: SkinAlbum | None) -> list[str]:
     today = today_str()
     spent = album.capsule_from if album else ""
-    after = max(spent, _shift(today, -WINDOW)) if spent else _shift(today, -FIRST_WINDOW)
-    return list(DailyActionLog.objects.filter(user=user, action__in=ACTIONS, day__gt=after, day__lte=today)
+    after = max(spent, _shift(today, -WINDOW))
+    days = list(DailyActionLog.objects.filter(user=user, action__in=ACTIONS, day__gt=after, day__lte=today)
                 .values("day").annotate(n=Sum("count")).filter(n__gte=DAY_FIGHTS).order_by("day").values_list("day", flat=True))
+    return days if spent else days[-NEED:]   # before the first capsule old play is worth one, not four
 
 
 def progress(user: User) -> dict:

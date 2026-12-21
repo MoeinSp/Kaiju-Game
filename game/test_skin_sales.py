@@ -127,18 +127,19 @@ class CapsuleTests(TestCase):
         self.u = User.objects.create(id=905)
         self.c = Creature.objects.create(owner=self.u, name="سیمرغ", element="fire", rarity="mythic", level=100)
 
-    def play(self, *ago, n=15, action="hunt"):
+    def play(self, *ago, n=cap.DAY_FIGHTS, action="hunt"):
         for d in ago:
             DailyActionLog.objects.create(user=self.u, action=action, count=n, day=cap._shift(today_str(), -d))
 
     def test_active_days_fill_it(self):
-        self.play(1, 2, 3)
-        self.play(4, n=14)                       # one fight short
-        self.assertEqual((cap.progress(self.u)["ready"], cap.progress(self.u)["days"]), (0, 3))
+        self.assertEqual((cap.DAY_FIGHTS, cap.NEED), (30, 7))
+        self.play(1, 2, 4, 9, 15, 20)            # skipped days are fine
+        self.play(5, n=29)                       # one fight short
+        self.assertEqual((cap.progress(self.u)["ready"], cap.progress(self.u)["days"]), (0, 6))
         with self.assertRaises(GameError):
             cap.open_capsule(self.u)
-        self.play(0, n=9)
-        self.play(0, n=6, action="arena_attack")   # hunts and arena count together
+        self.play(0, n=20)
+        self.play(0, n=10, action="arena_attack")   # hunts and arena count together
         self.assertEqual(cap.progress(self.u)["ready"], 1)
         got = cap.open_capsule(self.u)
         self.assertTrue(got["key"].startswith("simurgh_"))
@@ -149,11 +150,13 @@ class CapsuleTests(TestCase):
             cap.open_capsule(self.u)
 
     def test_a_first_timer_gets_one_and_waiting_capsules_are_bounded(self):
-        self.play(*range(0, 30))
+        self.play(*range(0, 60))
         self.assertEqual(cap.progress(self.u)["ready"], 1)
-        SkinAlbum.objects.create(user=self.u, capsule_from=cap._shift(today_str(), -25))
-        self.assertEqual(cap.progress(self.u)["ready"], 3)
-        for left in (2, 1, 0):
+        cap.open_capsule(self.u)
+        self.assertEqual(cap.progress(self.u)["ready"], 0)   # the first one uses up all the old play
+        SkinAlbum.objects.update(capsule_from=cap._shift(today_str(), -50))
+        self.assertEqual(cap.progress(self.u)["ready"], 4)
+        for left in (3, 2, 1, 0):
             cap.open_capsule(self.u)
             self.assertEqual(cap.progress(self.u)["ready"], left)
 
@@ -162,7 +165,7 @@ class CapsuleTests(TestCase):
         for i in range(5):
             DailyActionLog.objects.filter(user=self.u).delete()
             SkinAlbum.objects.update(capsule_from=cap._shift(today_str(), -10))
-            self.play(0, 1, 2, 3)
+            self.play(*range(cap.NEED))
             self.assertIn("key", cap.open_capsule(self.u))
         self.assertEqual(SkinUnlock.objects.filter(user=self.u).count(), 5)
         SkinAlbum.objects.update(capsule_from=cap._shift(today_str(), -10))
@@ -193,7 +196,7 @@ class CapsuleTests(TestCase):
 
     def test_api(self):
         from telgame_site.mini.api import skins as api
-        self.play(0, 1, 2, 3)
+        self.play(*range(cap.NEED))
         self.assertEqual(api.hub_badges(self.u), {"skins": 1})
         with patch("game.skin_capsule.random.choices", return_value=["simurgh_shadow"]):
             out = raw(api.capsule)(None, self.u, {})

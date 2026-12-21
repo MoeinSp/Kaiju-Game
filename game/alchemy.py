@@ -50,9 +50,10 @@ TICKET_BLURB = {
 }
 
 # Points of a 1★ level-1 victim (owner, 2026-12-21): six mythic pieces make 30, a mythic kaiju 11,
-# legendary is half of mythic, and each rarity below is 20% less than the one above it.
+# legendary is half of mythic, and each rarity below is 20% less than the one above it — except the
+# junk kaiju, which drop: a common one is worth an epic piece, not more than a legendary one.
 # Level and stars multiply it the same way for every rarity, so the ratios always hold.
-CREATURE_POINTS = {"common": 2.8, "rare": 3.5, "epic": 4.4, "legendary": 5.5, "mythic": 11.0}
+CREATURE_POINTS = {"common": 2.0, "rare": 3.0, "epic": 4.4, "legendary": 5.5, "mythic": 11.0}
 CREATURE_STAR_GROWTH = 0.18      # each star above the first
 CREATURE_LEVEL_GROWTH = 0.0084   # each level above the first
 PREMIUM_ELEMENT_MULT = 1.5       # crystal and plasma
