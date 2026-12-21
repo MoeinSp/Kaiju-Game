@@ -360,6 +360,68 @@
   /* shared with the Mini App's «اولین تخم» (10_home.js): o = {cls: rarity class, color: css colour
      (overrides the class), word: the light's colour in words, wordCls: its text class, intro: first line} */
   // The opening egg has its own effects. Breeding and reward eggs keep the short sequence.
+  // Reuse each jagged cell boundary for both the glowing seam and the broken shell.
+  function prepareShell(egg) {
+    var shell=egg.querySelector(".birth-shell"), pic=shell.querySelector("img");
+    var seeds=[[46,53],[60,45],[38,41],[57,61],[28,59],[70,55],[46,72],[21,40],[58,30],[31,24],[41,12],[60,9],[76,21],[85,40],[91,61],[75,72],[60,82],[39,89],[19,79],[7,65],[6,24],[85,90],[52,99],[16,97],[46,29],[30,71],[70,39]];
+    var lines=["","",""], pieces=[];
+    seeds.forEach(function(a,i){
+      var poly=[[0,0],[100,0],[100,100],[0,100]];
+      seeds.forEach(function(b,j){
+        if(i===j)return;
+        function side(p){return (p[0]-(a[0]+b[0])/2)*(b[0]-a[0])+(p[1]-(a[1]+b[1])/2)*(b[1]-a[1])*1.78;}
+        var next=[];
+        poly.forEach(function(p,k){
+          var q=poly[(k+1)%poly.length],u=side(p),v=side(q);
+          if(u<=0)next.push(p);
+          if((u<=0)!==(v<=0))next.push([p[0]+(q[0]-p[0])*u/(u-v),p[1]+(q[1]-p[1])*u/(u-v)]);
+        });
+        poly=next;
+      });
+      var outline=[];
+      poly.forEach(function(p,k){
+        var q=poly[(k+1)%poly.length],dx=q[0]-p[0],dy=q[1]-p[1],x=(p[0]+q[0])/2,y=(p[1]+q[1])/2;
+        var edge=x<.01||x>99.99||y<.01||y>99.99;
+        var sign=Math.abs(dx)>.001?Math.sign(dx):Math.sign(dy);
+        var points=[p];
+        if(!edge)for(var m=1;m<8;m++){
+          var t=m/8,index=sign>0?m:8-m;
+          var offset=sign*(.066*Math.sin(x*3+y*5+index*index*2.7)+.035*Math.cos(index+y));
+          points.push([p[0]+dx*t-dy*offset,p[1]+dy*t+dx*offset]);
+        }
+        outline=outline.concat(points);
+        if(!edge && sign>0){
+          var r=Math.hypot(x-50,y-49);
+          lines[r<17?0:r<33?1:2]+="M"+points.concat([q]).map(function(z){return z[0].toFixed(2)+" "+z[1].toFixed(2);}).join("L");
+        }
+      });
+      pieces.push({x:a[0],y:a[1],clip:"polygon("+outline.map(function(p){return p[0].toFixed(2)+"% "+p[1].toFixed(2)+"%";}).join(",")+")"});
+    });
+    shell.style.setProperty("--skin","url("+JSON.stringify(pic.src)+")");
+    shell.insertAdjacentHTML("beforeend",'<div class="shell-light"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+lines.map(function(d,i){
+      return '<path class="seam seam'+(i+1)+'" d="'+d+'"/>';
+    }).join("")+'</svg></div>');
+    [[46,48,-32],[58,49,61],[36,57,-113],[65,34,32],[44,71,166]].forEach(function(ray,i){
+      var beam=document.createElement("i");
+      beam.className="shell-beam ray"+(i<2?1:i<4?2:3);
+      beam.style.cssText="left:"+ray[0]+"%;top:"+ray[1]+"%;transform:translate(-50%,-100%) rotate("+ray[2]+"deg)";
+      shell.appendChild(beam);
+    });
+    return function(ov){
+      var box=shell.getBoundingClientRect();
+      pieces.forEach(function(piece){
+        var bit=pic.cloneNode(false),dx=piece.x-50,dy=piece.y-50;
+        bit.className="shell-piece";
+        bit.style.cssText="left:"+box.left+"px;top:"+box.top+"px;width:"+box.width+"px;height:"+box.height+"px;clip-path:"+piece.clip+";transform-origin:"+piece.x+"% "+piece.y+"%";
+        ov.appendChild(bit);
+        var angle=Math.atan2(dy,dx),speed=box.width*(.85+Math.random()*.85),spin=(Math.random()-.5)*460;
+        bit.animate([0,.15,.35,.6,.8,1].map(function(t){
+          var travel=speed*t*(1.55-.55*t);
+          return {offset:t,opacity:Math.min(1,(1-t)*3),transform:"translate("+Math.cos(angle)*travel+"px,"+(Math.sin(angle)*travel+box.height*(.85*t*t-.45*t))+"px) rotate("+spin*t+"deg) rotateY("+spin*t*1.5+"deg)"};
+        }),{duration:540+Math.random()*110,fill:"forwards"});
+      });
+    };
+  }
   function birthImpact(ov, egg, step) {
     if (document.hidden) return;
     try {
@@ -378,8 +440,8 @@
     var count=step===4?36:step*6;
     for (var i=0; i<count; i++) {
       var angle=(i+Math.random())*Math.PI*2/count, d=(.5+Math.random()*.54)*(90+step*66);
-      var shard=document.createElement("i"), large=step===4 && i%3===0;
-      shard.className=large?"birth-bit shell":"birth-bit";
+      var shard=document.createElement("i");
+      shard.className="birth-bit";
       shard.style.left=x+"px";shard.style.top=y+"px";
       ov.appendChild(shard);
       var vx=Math.cos(angle)*d,vy=Math.sin(angle)*d;
@@ -403,11 +465,12 @@
       }
       if (o.color) ov.style.setProperty("--rc", o.color);
       ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
-        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + (o.first ? '<img class="birth-shell" draggable="false" alt="" src="'+K.esc(K.asset("img/birth_egg.webp"))+'">' : eggSvg("big", false)) + '<span class="cv-leak"></span></button>' +
+        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + (o.first ? '<span class="birth-shell"><img draggable="false" alt="" src="'+K.esc(K.asset("img/birth_egg.webp"))+'"></span>' : eggSvg("big", false)) + '<span class="cv-leak"></span></button>' +
         '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
       if (o.first) {
         ov.insertAdjacentHTML("afterbegin", '<div class="birth-rock"></div><div class="birth-sky"></div>');
 
+        var scatter=prepareShell(ov.querySelector(".cv-bigegg"));
         if (K.preloadSounds) ov.addEventListener("pointerdown",function () {
           K.preloadSounds(["birth_pulse","birth_rise","birth_anthem"]);
         },{once:true});
@@ -441,6 +504,7 @@
             K.sfx("birth_anthem",0,1,o.cue);
             setTimeout(function () {
               if (done) return;
+              if(!quiet && ov.animate)scatter(ov);
               birthImpact(ov,egg,4);
               ov.classList.add("burst");
               K.sfx("hatch");
@@ -456,6 +520,7 @@
         else if (taps === 2) txt.innerHTML = 'یه نور <b class="' + (o.wordCls || "c-" + rc) + '"' + (o.color ? ' style="color:' + o.color + '"' : "") + ">" + K.esc(o.word || "") + "</b> از ترک‌ها بیرون می‌زنه…";
         else setTimeout(finish, 120);
       };
+      if (o.batch) ov.querySelector(".cv-skip").textContent = "رد کردن همه";
       ov.querySelector(".cv-skip").onclick = finish;
     });
   }

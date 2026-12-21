@@ -197,7 +197,7 @@
      kaiju waits as a dark shape in a glass capsule; one tap and light bursts in its element colour,
      the colours flood in, the name appears and three lines say why the app is the better way to play.
      «بزن بریم» hands over to the lobby tour. Shown while the tour is unseen (it saves the seen key). */
-  function welcome(a, awake, offerHunt, cue, reveal) {
+  function welcome(a, awake, offerHunt, cue, reveal, drop) {
     return new Promise(function (resolve) {
       var ov = document.createElement("div"), woke = false;
       ov.className = "hello " + (a.rarity || "") + "";
@@ -208,7 +208,7 @@
         '<button class="hl-cap" aria-label="بیدارش کن"><span class="hl-glass"></span><img src="' + K.esc(K.sized(a.img, "m")) + '" alt=""><span class="hl-flash"></span></button>' +
         '<div class="hl-tap">' + K.ic("spark") + "بزن تا بیدارش کنی</div>" +
         '<div class="hl-after"><div class="hl-name">' + K.esc(a.name) + "</div>" +
-        '<div class="hl-tags">' + (K.rarTag ? K.rarTag(a.rarity) : "") + (K.elTag ? K.elTag(a.element) : "") + "</div>" +
+        '<div class="hl-tags">' + (K.rarTag && a.rarity ? K.rarTag(a.rarity) : "") + (K.elTag && a.element ? K.elTag(a.element) : "") + "</div>" +
         '<div class="hl-lines"><p>' + K.ic("swords") + "<span><b>نبردها رو زنده ببین</b>ضربه‌ها، قدرت‌ها و جایزه‌ها جلوی چشمت</span></p>" +
         "<p>" + K.ic("gift") + "<span><b>همه‌ی جایزه‌ها با یه لمس</b>معدن‌ها، گردونه و جعبه‌ها همه یه‌جا</span></p>" +
         "<p>" + K.ic("target") + "<span><b>همیشه بدونی چیکار کنی</b>هدف بعدی و مسیر یادگیری همیشه جلوته</span></p></div>" +
@@ -223,19 +223,37 @@
           ov.querySelector(".hl-bg").style.backgroundImage = "url(" + JSON.stringify(K.sized(a.img, "m")) + ")";
           setTimeout(function () { if (ov.isConnected && !document.hidden && !ov.classList.contains("out")) K.haptic("ok"); },520);
         }
-        ov.querySelector(".hl-top small").textContent = "اولین کایجوت به دنیا اومد!";
-        ov.querySelector(".hl-q").textContent = "از پشت درخت‌ها صدای غرش میاد…";
-        ov.querySelector(".hl-cap").disabled = true;
-        ov.querySelector(".hl-lines").innerHTML = "<p>" + K.ic("swords") +
-          "<span><b>اولین شکار</b>قدرت حریف رو ببین، بعد تصمیم بگیر حمله کنی یا نه.</span></p>";
-        ov.querySelector(".hl-go").innerHTML = K.ic(offerHunt ? "swords" : "play") +
-          (offerHunt ? "بریم شکار" : "ادامه");
-        ov.querySelector(".hl-same").textContent = "با تالار مِهر سطح 2 می‌تونی غار هیولا رو بسازی.";
-        if (offerHunt) {
-          var home = document.createElement("button");
-          home.className = "hl-explore"; home.textContent = "اول پایگاهم رو ببینم";
-          ov.querySelector(".hl-after").appendChild(home);
-          home.onclick = function () { close(false); };
+        if (drop) {
+          var more = drop.index < drop.total;
+          ov.style.setProperty("--elc",drop.color);
+          ov.querySelector(".hl-top small").textContent = "جایزه " + drop.index + " از " + drop.total;
+          ov.querySelector(".hl-q").textContent = drop.skin ? "اسکین جدید باز شد!" : "کایجو به کلکسیونت اضافه شد!";
+          ov.querySelector(".hl-cap").disabled = true;
+          ov.querySelector(".hl-cap").setAttribute("aria-label", a.name);
+          ov.querySelector(".hl-lines").remove();
+          ov.querySelector(".hl-same").textContent = drop.skin ? (a.species || "") + (a.serial ? " · شماره " + a.serial : "") : "";
+          ov.querySelector(".hl-go").textContent = more ? "جایزه بعدی" : "ادامه";
+          if (more) {
+            var skip = document.createElement("button");
+            skip.className = "hl-explore"; skip.textContent = "رد کردن بقیه";
+            skip.onclick = function () { close(true); };
+            ov.querySelector(".hl-after").appendChild(skip);
+          }
+        } else {
+          ov.querySelector(".hl-top small").textContent = "اولین کایجوت به دنیا اومد!";
+          ov.querySelector(".hl-q").textContent = "از پشت درخت‌ها صدای غرش میاد…";
+          ov.querySelector(".hl-cap").disabled = true;
+          ov.querySelector(".hl-lines").innerHTML = "<p>" + K.ic("swords") +
+            "<span><b>اولین شکار</b>قدرت حریف رو ببین، بعد تصمیم بگیر حمله کنی یا نه.</span></p>";
+          ov.querySelector(".hl-go").innerHTML = K.ic(offerHunt ? "swords" : "play") +
+            (offerHunt ? "بریم شکار" : "ادامه");
+          ov.querySelector(".hl-same").textContent = "با تالار مِهر سطح 2 می‌تونی غار هیولا رو بسازی.";
+          if (offerHunt) {
+            var home = document.createElement("button");
+            home.className = "hl-explore"; home.textContent = "اول پایگاهم رو ببینم";
+            ov.querySelector(".hl-after").appendChild(home);
+            home.onclick = function () { close(false); };
+          }
         }
       }
       function wake() {
@@ -261,6 +279,33 @@
   /* «اولین تخم» (owner 2026-12-11): core.js calls this when the player has no kaiju yet (they chose
      the Mini App right after /start). The kaiju is hatched on the server first, then the egg is
      cracked in three taps in its element's light, then the «اولین ورود» card shows it awake. */
+  // Only present rewards already granted by the server. Skipping never requests another roll.
+  var dropQueue = Promise.resolve();
+  K.revealDrops = function (items) {
+    var list = items.filter(function (a) { return a && a.img; });
+    function play(i) {
+      if (i >= list.length || !K.crackEgg) return;
+      var a = list[i], cue = {}, skin = !!a.key;
+      var info = { skin:skin, index:i+1, total:list.length, color:skin && K.skinGlow ? K.skinGlow(a.key) : "var(--" + (a.element || "accent") + ")" };
+      var art = new Image();
+      art.src = K.sized(a.img,"m");
+      return K.crackEgg({first:true, cue:cue, color:info.color, word:skin?"درخشان":EL_WORD[a.element] || "طلایی", wordCls:"b",
+        intro:(skin?"اسکین":"کایجو")+" "+info.index+" از "+info.total+" · 3 ضربه بزن", batch:list.length>1
+      }).then(function (reveal) {
+        if (!reveal) {
+          cue.closed=true;
+          if(cue.fade) cue.fade();
+          if (list.length === 1) return welcome(a,true,false,null,false,info);
+          return;
+        }
+        return welcome(a,true,false,cue,true,info).then(function (skip) {
+          if (!skip) return play(i+1);
+        });
+      });
+    }
+    dropQueue = dropQueue.then(function () { return play(0); }).catch(function (err) { console.error(err); });
+    return dropQueue;
+  };
   K.firstEgg = function (offerHunt) {
     return K.api.post("profile/first_egg/", {}).then(function (r) {
       var c = r.creature, cue = {};
