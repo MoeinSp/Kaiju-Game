@@ -219,32 +219,20 @@
         });
       }
       var start,burst=false,count=0;
-      var goal=[2,3,5,8][n-2],gate=[1200,2400,3800,5600][n-2];
-      var hits=0,streak=0,previous=-Infinity,release=null,intro={},pulses=[];
-      var prompt=document.createElement("div");
-      prompt.className="fu-taps";
-      prompt.innerHTML='<strong></strong><div></div>';
-      var label=prompt.firstChild,tracks=prompt.lastChild;
-      for(var i=0;i<goal;i++)tracks.appendChild(document.createElement("i"));
-      canvas.tabIndex=0;canvas.setAttribute("role","button");
-      function hint(){
-        label.textContent=hits===goal ? "انرژی کامل شد!" : (n>=4?"سریع بزن":"روی کایجو بزن")+" · "+(goal-hits)+" ضربه";
-        canvas.setAttribute("aria-label",label.textContent);
-      }
-      hint();
-      function strike(){
-        var now=performance.now();
-        if(!started||closed||hits>=goal||now-previous<55)return;
-        streak=now-previous<340?streak+1:1;
+      var gate=[1200,2400,3800,5600][n-2],intro={},release=null;
+      // Automatic hits relative to the first frame of the new kaiju.
+      var strikes=[[250,720],[230,650,1350],[200,460,710,980,1450],
+        [160,340,520,700,880,1060,1240,1600]][n-2];
+      var hits=0,previous=-Infinity,pulses=[];
+      function strike(dt,now){
+        var index=hits;
+        while(hits<strikes.length && dt>=strikes[hits])hits++;
+        if(index===hits||dt-strikes[hits-1]>160)return;
         previous=now;
-        tracks.children[hits++].className="lit";
-        hint();
-        pulses.push({time:now,force:.48+.32*hits/goal+.04*streak,side:hits%2?1:-1});
-        K.sfx("strike_"+(hits%3),0,.87+hits/goal*.38);
-        K.haptic(hits===goal?"ok":"hit");
+        pulses.push({time:now,force:.48+.32*hits/strikes.length+.04*hits,side:hits%2?1:-1});
+        K.sfx("strike_"+(hits%3),0,.87+hits/strikes.length*.38);
+        K.haptic(hits===strikes.length?"ok":"hit");
       }
-      canvas.onclick=strike;
-      canvas.onkeydown=function(ev){if(ev.key===" "||ev.key==="Enter"){ev.preventDefault();if(!ev.repeat)strike();}};
       function flare(age,force,side){
         if(age<0||age>410)return;
         var u=age/410,r=size*(.06+.55*(1-Math.pow(1-u,3)));
@@ -265,8 +253,8 @@
       function draw(now){
         if(closed)return;
         if(start==null)start=now;
-        if(!quiet&&release===null&&hits===goal&&now-start>=gate){
-          release=now;prompt.remove();
+        if(!quiet&&release===null&&now-start>=gate){
+          release=now;
           intro.closed=true;if(intro.fade)intro.fade();
           K.sfx(sound,0,1,cue);
           end=setTimeout(close,duration-gate);
@@ -274,8 +262,9 @@
         var t=quiet?duration:release===null?Math.min(gate,now-start):gate+now-release;
         var dt=t-impact,p=clamp((t-600)/(impact-600)),q=p*p;
         g.clearRect(0,0,w,h);g.save();g.translate(w/2,h*.45);
+        if(!quiet&&dt>=0)strike(dt,now);
         if(!quiet&&now-previous<180){
-          var kick=(1-(now-previous)/180)*(n+streak);
+          var kick=(1-(now-previous)/180)*(n+hits);
           g.translate(Math.sin(now*.16)*kick,Math.cos(now*.12)*kick*.6);
         }
         if(dt>=0&&!burst){
@@ -409,7 +398,6 @@
         started=true;
         try { art.forEach(prepare); } catch (e) { close(); return; }
         if(!quiet){
-          ov.appendChild(prompt);
           K.sfx("charge_"+n,0,1,intro);
         }
         frame=requestAnimationFrame(draw);

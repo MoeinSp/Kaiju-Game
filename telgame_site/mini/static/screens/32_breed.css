@@ -265,9 +265,4 @@ button.br-slot.empty { color: var(--accent); border-color: rgba(74,163,255,.45);
  @keyframes fuLight {0%{transform:scale(.3)}45%{transform:scale(1.65)}100%{transform:none}}
 }
 
-.fu-film canvas {touch-action:manipulation;cursor:pointer}
-.fu-title,.fu-body,.fu-taps {pointer-events:none}
-.fu-taps {position:absolute;top:76%;left:50%;transform:translateX(-50%);width:min(72vw,330px);text-shadow:0 2px 6px #000;font-size:18px}
-.fu-taps div {display:flex;direction:ltr;gap:6px;margin-top:12px}
-.fu-taps i {flex:1;background:#ffffff42;height:7px;transform:skewX(-20deg)}
-.fu-taps i.lit {background:var(--flame);box-shadow:0 0 12px var(--flame)}
+.fu-title,.fu-body {pointer-events:none}
