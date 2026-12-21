@@ -898,7 +898,6 @@
             !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
-          (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +
           (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
           '<div class="panel pad mt"><div class="flex between"><b>' + K.ic("skin_shard") + ' تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
           (item.craft && !item.owned ? K.bar(Math.min(1,d.shards/item.craft), "gold", "thick") +
@@ -907,9 +906,9 @@
           (d.rewarded ? '<p>' + K.ic("trophy") + ' جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · " + K.ic("diamond") + " " + K.n(d.reward),"primary") :
           '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
       }
-      function send(action, target, el) {
+      function send(action, el) {
         var item = d.items[index];
-        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:item.craft, action:action, target:target}, el).then(function (state) {
+        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:item.craft, action:action}, el).then(function (state) {
           if (action === "chest" || action === "reward") {
             d = state;
             draw();
@@ -920,7 +919,7 @@
           delete panels[c.id];
           if (K.me && K.me.active && K.me.active.id === c.id) K.refreshMe(true).catch(noop);
           K.invalidate("profile/creatures/", "profile/equipment/", "creature/skins/", "creature/panel/");
-          K.toast(action === "gift" ? "هدیه ثبت شد" : "ظاهر ذخیره شد", "ok");
+          K.toast("ظاهر ذخیره شد", "ok");
           ctx.reload();
         }).catch(noop);
       }
@@ -931,20 +930,13 @@
         if (a === "pick") { index = Number(el.dataset.index); draw(); return; }
         if (a === "hall") { K.closeSheet(); K.go("sk_hall", { key: item.key }); return; }
         if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(item.craft) + " تکه", "primary");
-        else if (["chest","reward","craft"].includes(a)) send(a,null,el);
+        else if (["chest","reward","craft"].includes(a)) send(a, el);
         else if (a === "prev" || a === "next") {
           index = (index + (a === "prev" ? -1 : 1) + d.items.length) % d.items.length;
           draw();
-        } else if (a === "reset" || a === "buy") send(a, null, el);
-        else if (a === "apply" && (item.owned || !item.price)) send(item.owned ? "equip" : "buy", null, el);
+        } else if (a === "reset" || a === "buy") send(a, el);
+        else if (a === "apply" && (item.owned || !item.price)) send(item.owned ? "equip" : "buy", el);
         else if (a === "apply") area.innerHTML = button("buy", "تأیید خرید " + item.name + " · " + K.ic("diamond") + " " + K.n(item.price), "primary");
-        else if (a === "gift") area.innerHTML = '<input class="input mt" inputmode="numeric" placeholder="شناسه عددی تلگرام گیرنده">' + button("review", "بررسی هدیه");
-        else if (a === "review") {
-          var id = Number(area.querySelector("input").value);
-          if (!Number.isSafeInteger(id) || id < 1) return K.toast("شناسه نامعتبره", "err");
-          area.dataset.target = id;
-          area.innerHTML = button("give", "تأیید هدیه به " + id + " · " + K.ic("diamond") + " " + K.n(item.price), "primary");
-        } else if (a === "give") send("gift", Number(area.dataset.target), el);
         if (area.childNodes.length) area.scrollIntoView({block:"nearest"});
       };
       draw();

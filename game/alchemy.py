@@ -5,10 +5,11 @@ game/blackmarket.py for admin/settle only.
 
 Rewards: creature / equipment / mats / 1-day buff / diamonds — tables per ticket.
 
-Reopened 2026-12-21 with the owner's balance: a mythic kaiju is 1–3★ (it was always 5★ on a
-full 6-seal, more than fusion had made in the whole game), six slots need about five mythic
-pieces, no cosmic gear. «صبر طلایی» pays a mythic of the player's choice after a run of rites
-without one, and victims that share an element pass it on to the kaiju that comes out.
+Reopened 2026-12-21 with the owner's balance. What comes out is always 1★ / level 1 and never above
+mythic (a full 6-seal used to give a 5★ kaiju): stars and levels stay the business of fusion and the
+forge. Titan and cosmic gear neither comes out nor goes in. Six slots need about five mythic pieces.
+Diamonds fall once a day; after that their share goes to the other prizes. «صبر طلایی» counts the
+6-seal only. Victims that share an element pass it on to the kaiju that comes out.
 """
 
 from __future__ import annotations
@@ -86,12 +87,12 @@ BAND_ORDER = [b[0] for b in BANDS]
 # soft = size × this → a 6-ticket is full at raw 48, about five level-1 mythic pieces
 _SCORE_SOFT_PER_SLOT = 8.0
 
-# «صبر طلایی»: a rite that brings nothing mythic adds these points; at PITY_GOAL the player gets a
-# 1★ mythic kaiju of their choice (a CreaturePickTicket) and the count starts over. Any mythic resets it.
-PITY_POINTS = {2: 1, 4: 2, 6: 4}
-PITY_GOAL = 20
-# stars of a mythic kaiju on a full bar: 70% 1★, 25% 2★, 5% 3★ from the 6-seal; smaller seals less
-MYTHIC_STAR_CHANCE = {6: (0.25, 0.05), 4: (0.15, 0.02), 2: (0.08, 0.0)}
+# «صبر طلایی», the 6-seal only (owner, 2026-12-21): PITY_GOAL of its rites in a row without a mythic
+# pay a mythic kaiju of the player's choice (a CreaturePickTicket). Smaller seals neither fill nor reset it.
+PITY_SIZE = 6
+PITY_GOAL = 5
+DIAMOND_ACTION = "alchemy_diamond"   # DailyActionLog: diamonds were won today
+BANNED_INPUTS = ("titan", "cosmic")
 
 
 @dataclass
@@ -327,6 +328,8 @@ def _assert_creature_ok(user: User, creature: Creature) -> None:
 def _assert_equip_ok(user: User, item: Equipment) -> None:
     if item.owner_id != user.id:
         raise GameError("این تجهیز مال تو نیست.")
+    if item.rarity in BANNED_INPUTS:
+        raise GameError("تجهیز تایتان و کیهانی توی کوره نمی‌ره.")
     if item.equipped_on_id is not None:
         raise GameError("تجهیز پوشیده‌شده رو نمی‌شه قربانی کرد — اول دربیار.")
 
@@ -376,7 +379,7 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
     fill = score_fill(score, size)
     if inputs:
         fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
-    loot = loot_preview(size, score, fill)
+    loot = loot_preview(size, score, fill, diamonds=diamonds_left(user))
     band = band_for_score(score)
     cost = dna_cost_for(size)
     return {
@@ -400,7 +403,7 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
 # ── Reward tables ─────────────────────────────────────────────────────────────
 
 CREATURE_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic"]
-EQUIP_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic", "titan", "cosmic"]
+EQUIP_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic"]
 
 # Full-bar tables (fill ≈ 1). Weights sum to 100.
 # unit = creature or equipment (split inside).
@@ -421,8 +424,16 @@ _LOW_TABLES: dict[int, list[tuple[str, float]]] = {
 }
 
 
-def _blend_tables(size: int, fill: float) -> list[tuple[str, float]]:
-    """Lerp low→full table by fill^1.2 so mid scores still lean safe."""
+def diamonds_left(user: User) -> bool:
+    """Diamonds fall from the furnace once a day."""
+    from game.daily import get_daily_count
+
+    return get_daily_count(user, DIAMOND_ACTION) == 0
+
+
+def _blend_tables(size: int, fill: float, diamonds: bool = True) -> list[tuple[str, float]]:
+    """Lerp low→full table by fill^1.2 so mid scores still lean safe. `diamonds=False` drops that
+    row: weights are relative, so its share spreads over the others."""
     low = dict(_LOW_TABLES[size])
     full = dict(_FULL_TABLES[size])
     keys = list(dict.fromkeys([*low, *full]))
@@ -430,7 +441,7 @@ def _blend_tables(size: int, fill: float) -> list[tuple[str, float]]:
     out = []
     for k in keys:
         w = (1.0 - t) * low.get(k, 0.0) + t * full.get(k, 0.0)
-        if w > 0.01:
+        if w > 0.01 and (diamonds or k != "diamonds"):
             out.append((k, w))
     return out
 
@@ -446,11 +457,7 @@ def _unit_rarity(kind: str, size: int, fill: float) -> tuple[str, str]:
     is_cre = random.random() < 0.5
     fill = max(0.0, min(1.0, fill))
     if kind == "unit_mythic":
-        # 70% pool at full: almost always mythic; a small titan chance on gear (never cosmic)
-        if not is_cre and fill >= 0.95 and random.random() < 0.056:
-            rarity = "titan"
-        else:
-            rarity = "mythic"
+        rarity = "mythic"
     elif kind == "unit_legend":
         # legendary base, mythic climb with fill
         if random.random() < 0.25 + 0.35 * fill:
@@ -485,35 +492,20 @@ def _mats_amount(size: int, fill: float) -> tuple[int, int]:
     return dust, shards
 
 
-def _diamonds_amount(size: int, fill: float) -> int:
+def _diamonds_range(size: int, fill: float) -> tuple[int, int]:
     base = {2: (2, 6), 4: (5, 14), 6: (12, 28)}[size]
     lo = max(1, int(base[0] * (0.5 + 0.5 * fill)))
-    hi = max(lo, int(base[1] * (0.5 + 0.5 * fill)))
-    return random.randint(lo, hi)
+    return lo, max(lo, int(base[1] * (0.5 + 0.5 * fill)))
 
 
-def _star_for(rarity: str, fill: float, size: int = 6) -> int:
-    """Higher stars stay the business of fusion."""
-    if rarity == "mythic":
-        two, three = MYTHIC_STAR_CHANCE[size]
-    elif rarity == "legendary":
-        two, three = 0.35, 0.10
-    else:
-        return 1 + int(fill > 0.7)
-    roll = random.random()
-    return 3 if roll < three * fill else 2 if roll < (three + two) * fill else 1
+def _diamonds_amount(size: int, fill: float) -> int:
+    return random.randint(*_diamonds_range(size, fill))
 
 
-def _equip_level_for(rarity: str, fill: float) -> int:
-    if rarity in ("titan", "cosmic"):
-        return max(1, min(10, 3 + int(5 * fill + random.randint(0, 2))))
-    return max(1, min(30, 2 + int(10 * fill + random.randint(0, 4))))
-
-
-def loot_preview(size: int, score: float, fill: float | None = None) -> dict:
+def loot_preview(size: int, score: float, fill: float | None = None, diamonds: bool = True) -> dict:
     """Human-readable odds snapshot for confirm UI."""
     fill = score_fill(score, size) if fill is None else float(fill)
-    rows = _blend_tables(size, fill)
+    rows = _blend_tables(size, fill, diamonds)
     total = sum(w for _, w in rows) or 1.0
     pct = {k: round(100.0 * w / total, 1) for k, w in rows}
     tip = {
@@ -529,6 +521,7 @@ def loot_preview(size: int, score: float, fill: float | None = None) -> dict:
         "buff_chance_pct": int(round(pct.get("buff", 0))),
         "mats_chance_pct": int(round(pct.get("mats", 0))),
         "diamonds_chance_pct": int(round(pct.get("diamonds", 0))),
+        "diamonds_range": _diamonds_range(size, fill), "diamonds_today": not diamonds,
         "unit_chance_pct": int(round(
             pct.get("unit_mythic", 0) + pct.get("unit_legend", 0)
             + pct.get("unit_epic", 0) + pct.get("unit_weak", 0)
@@ -537,38 +530,22 @@ def loot_preview(size: int, score: float, fill: float | None = None) -> dict:
     }
 
 
-def _make_creature(user: User, rarity: str, star: int, element: str | None = None) -> Creature:
+def _make_creature(user: User, rarity: str, element: str | None = None) -> Creature:
+    """A 1★ level-1 kaiju, whatever burned for it."""
     mult = constants.RARITY_STAT_MULTIPLIER.get(rarity, 1.0)
     element = element or constants.random_element()
-    star_mult = 1.0 + 0.04 * max(0, star - 1)
     return Creature.objects.create(
         owner=user,
         name=constants.random_species_name(element),
         element=element,
         rarity=rarity,
-        star_level=max(1, min(constants.STAR_MAX, star)),
-        base_hp=round(constants.STARTER_BASE_HP * mult * star_mult),
-        base_atk=round(constants.STARTER_BASE_ATK * mult * star_mult),
-        base_def=round(constants.STARTER_BASE_DEF * mult * star_mult),
-        base_spd=round(constants.STARTER_BASE_SPD * mult * star_mult),
+        star_level=1,
+        base_hp=round(constants.STARTER_BASE_HP * mult),
+        base_atk=round(constants.STARTER_BASE_ATK * mult),
+        base_def=round(constants.STARTER_BASE_DEF * mult),
+        base_spd=round(constants.STARTER_BASE_SPD * mult),
         is_active=False,
     )
-
-
-def _make_equip(user: User, rarity: str, level: int) -> Equipment:
-    level = max(1, int(level))
-    if rarity in constants.EQUIP_ASCENDED_RARITIES:
-        slot = random.choice(constants.EQUIPMENT_SLOTS)
-        template = random.choice(constants.EQUIPMENT_TEMPLATES[slot])
-        return Equipment.objects.create(
-            owner=user, slot=slot, template_key=template, name=template,
-            rarity=rarity, level=level,
-        )
-    item = roll_equipment(user, rarity)
-    if level > 1:
-        item.level = level
-        item.save(update_fields=["level"])
-    return item
 
 
 def _grant_buff_day(user: User) -> str:
@@ -591,7 +568,7 @@ def grant_alchemy_rewards(
     fill = score_fill(score, size)
     if inputs:
         fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
-    kind = _pick_weighted(_blend_tables(size, fill))
+    kind = _pick_weighted(_blend_tables(size, fill, diamonds_left(user)))
     lines: list[str] = []
     out: dict = {
         "kind": "alchemy",
@@ -605,17 +582,15 @@ def grant_alchemy_rewards(
     if kind.startswith("unit_"):
         slot, rarity = _unit_rarity(kind, size, fill)
         if slot == "creature":
-            star = _star_for(rarity, fill, size)
-            c = _make_creature(user, rarity, star, shared_element(inputs))
+            c = _make_creature(user, rarity, shared_element(inputs))
             out["creature"] = c
             out["primary"] = {"kind": "creature", "rarity": rarity}
-            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} {star}★")
+            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)}")
         else:
-            level = _equip_level_for(rarity, fill)
-            item = _make_equip(user, rarity, level)
+            item = roll_equipment(user, rarity)
             out["equipment"] = item
             out["primary"] = {"kind": "equip", "rarity": rarity}
-            lines.append(f"تجهیز {constants.equip_rarity_label(rarity)} +{item.level}")
+            lines.append(f"تجهیز {constants.equip_rarity_label(rarity)}")
     elif kind == "mats":
         from game import forge_mats
 
@@ -631,6 +606,9 @@ def grant_alchemy_rewards(
         out["buff"] = {"label": label}
         lines.append(f"بوست ۱روزه: {label}")
     elif kind == "diamonds":
+        from game.daily import record_action
+
+        record_action(user, DIAMOND_ACTION)
         n = _diamonds_amount(size, fill)
         User.objects.filter(pk=user.pk).update(diamonds=F("diamonds") + n)
         user.diamonds = int(user.diamonds or 0) + n
@@ -646,15 +624,17 @@ def grant_alchemy_rewards(
 
 
 def _advance_pity(user: User, size: int, reward: dict) -> None:
-    """«صبر طلایی»: count this rite (the caller holds the player's row) and pay when it fills."""
-    if (reward.get("primary") or {}).get("rarity") in ("mythic", "titan", "cosmic"):
+    """«صبر طلایی»: count a 6-seal rite (the caller holds the player's row) and pay when it fills."""
+    if size != PITY_SIZE:
+        return
+    if (reward.get("primary") or {}).get("rarity") == "mythic":
         points = 0
     else:
-        points = int(user.alchemy_pity or 0) + PITY_POINTS[size]
+        points = int(user.alchemy_pity or 0) + 1
     if points >= PITY_GOAL:
         from game import creature_pick
 
-        points -= PITY_GOAL
+        points = 0
         creature_pick.grant_tickets(user, "mythic", 1, star_level=1)
         reward["pity"] = True
         reward["lines"].append("صبر طلایی: یه هیولای اساطیری به انتخاب خودت")
@@ -729,9 +709,6 @@ def _by_rarity():
                 default=Value(0), output_field=IntegerField()).desc()
 
 
-_TOP_RARITIES = ("mythic", "titan", "cosmic")
-
-
 def candidates_creatures(user: User, *, below_mythic: bool = False) -> list[AlchemyInput]:
     """Free kaiju, the spare ones first (highest score first), the ones worth keeping last."""
     from game.creature import creature_power
@@ -740,7 +717,7 @@ def candidates_creatures(user: User, *, below_mythic: bool = False) -> list[Alch
 
     qs = Creature.objects.filter(owner=user, is_active=False).exclude(id__in=busy_creature_ids(user))
     if below_mythic:
-        qs = qs.exclude(rarity__in=_TOP_RARITIES)
+        qs = qs.exclude(rarity="mythic")
     pool = list(qs.order_by(_by_rarity(), "-star_level", "-level", "id")[:200])
     gear, team = equipped_items_map(pool), _team_ids(user)   # one query each, not one per kaiju
     rows = [score_creature(c, creature_power(c, gear[c.pk]), team) for c in pool]
@@ -760,9 +737,9 @@ def suggest(user: User, size: int) -> list[AlchemyInput]:
 
 
 def candidates_equipment(user: User, *, below_mythic: bool = False) -> list[AlchemyInput]:
-    qs = Equipment.objects.filter(owner=user, equipped_on__isnull=True)
+    qs = Equipment.objects.filter(owner=user, equipped_on__isnull=True).exclude(rarity__in=BANNED_INPUTS)
     if below_mythic:
-        qs = qs.exclude(rarity__in=_TOP_RARITIES)
+        qs = qs.exclude(rarity="mythic")
     rows = [score_equipment(it) for it in qs.order_by(_by_rarity(), "-level", "id")[:200]]
     rows.sort(key=lambda x: -x.raw_score)
     return rows

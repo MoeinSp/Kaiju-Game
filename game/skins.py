@@ -135,15 +135,9 @@ def wardrobe(user, c):
 @transaction.atomic
 def change(user, cid, data):
     action, key = data.get("action"), data.get("key")
-    if action not in ("buy", "equip", "gift", "reset", "craft", "chest", "reward"):
+    if action not in ("buy", "equip", "reset", "craft", "chest", "reward"):
         raise GameError("انتخاب نامعتبره.")
-    target = data.get("target") if action == "gift" else user.pk
-    if type(target) is not int or not 0 < target < 2**63 or (action == "gift" and target == user.pk):
-        raise GameError("شناسهٔ گیرنده معتبر نیست.")
-    accounts = {u.pk: u for u in User.objects.select_for_update().filter(
-        pk__in=[user.pk, target]).order_by("pk")}
-    if target not in accounts:
-        raise GameError("بازیکن پیدا نشد.")
+    list(User.objects.select_for_update().filter(pk=user.pk))   # one change at a time per player
     c = Creature.objects.select_for_update().filter(pk=cid, owner=user).first()
     if not c or not species(c):
         raise GameError("هیولای مناسب پیدا نشد.")
@@ -177,11 +171,9 @@ def change(user, cid, data):
             raise GameError("این اسکین برای این گونه نیست.")
         if paid_only and action != "equip":
             raise GameError("اسکین انحصاری فقط از گالری اسکین‌ها خریده می‌شه.")
-        owned = SkinUnlock.objects.filter(user_id=target, key=key).exists()
+        owned = SkinUnlock.objects.filter(user=user, key=key).exists()
         if action == "equip" and not owned:
             raise GameError("اول اسکین رو بگیر.")
-        if action == "gift" and owned:
-            raise GameError("گیرنده این اسکین رو داره.")
         if action == "craft":
             cost = craft_cost(key)
             if owned or not cost or album.shards < cost or data.get("cost") != cost:
@@ -191,12 +183,12 @@ def change(user, cid, data):
             SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=0, spent_shards=cost)
         elif not owned:
             price = catalog[key][1]
-            if data.get("price") != price or (action == "gift" and not price):
+            if data.get("price") != price:
                 raise GameError("قیمت رو دوباره بررسی کن.")
             if not User.objects.filter(pk=user.pk, diamonds__gte=price).update(diamonds=F("diamonds")-price):
                 raise GameError("الماس کافی نداری.")
-            SkinUnlock.objects.create(user_id=target, buyer_id=user.pk, key=key, paid=price)
-    if action not in ("gift", "reward", "chest"):
+            SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=price)
+    if action not in ("reward", "chest"):
         c.skin_key = key
         c.skin_owner_id = user.pk if key else None
         c.skin_serial = (SkinUnlock.objects.filter(user=user, key=key).values_list("serial", flat=True).first() or 0) if key else 0

@@ -68,10 +68,10 @@ def panel(request, user):
         "buffs": alchemy_buffs.snapshot(user),
         "img": feature_img("blackmarket"),
         "unopened": _unopened(user),
-        "pity": int(user.alchemy_pity or 0), "pity_goal": alch.PITY_GOAL, "pity_points": alch.PITY_POINTS,
+        "pity": int(user.alchemy_pity or 0), "pity_goal": alch.PITY_GOAL,
         "soft": {k: k * alch._SCORE_SOFT_PER_SLOT for k in alch.TICKET_SIZES},
         # what a full bar can bring, for the seal cards
-        "odds": {k: alch.loot_preview(k, alch.TICKET_SCORE_CAP[k], 1.0) for k in alch.TICKET_SIZES},
+        "odds": {k: alch.loot_preview(k, alch.TICKET_SCORE_CAP[k], 1.0, diamonds=alch.diamonds_left(user)) for k in alch.TICKET_SIZES},
         "picks_waiting": _picks_waiting(user), "overflow": alch.OVERFLOW_GOLD,
     }
 
@@ -165,7 +165,7 @@ def perform(request, user, data):
         "item": item_dict(reward["equipment"]) if reward.get("equipment") else None,
         "mats": reward.get("mats"), "buff": (reward.get("buff") or {}).get("label"),
         "diamonds": reward.get("diamonds", 0),
-        "pity": result["pity"], "pity_goal": alch.PITY_GOAL, "pity_paid": bool(reward.get("pity")),
+        "pity": result["pity"], "pity_goal": alch.PITY_GOAL, "pity_paid": bool(reward.get("pity")), "pity_on": size == alch.PITY_SIZE,
         "tickets": result["tickets"], "dna": int(user.dna_fragments or 0),
     }
 

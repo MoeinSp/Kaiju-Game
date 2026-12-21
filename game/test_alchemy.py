@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from bio_lab.models import Creature, CreaturePickTicket, Equipment, Team, User
+from bio_lab.models import Creature, CreaturePickTicket, DailyActionLog, Equipment, Team, User
 from game import alchemy as al
 from game.creature import GameError
 
@@ -31,42 +31,82 @@ class AlchemyTests(TestCase):
         five = al.preview(self.u, 6, self.picks(*self.gear("mythic", 5), *self.gear("common", 1)))
         self.assertGreaterEqual(five["score"], 99)
 
-    def test_star_odds(self):
+    def test_always_one_star_level_one_and_never_above_mythic(self):
         random.seed(5)
-        n = 40_000
-        got = Counter(al._star_for("mythic", 1.0, 6) for _ in range(n))
-        self.assertEqual(set(got), {1, 2, 3})
-        for star, share in ((1, .70), (2, .25), (3, .05)):
-            self.assertAlmostEqual(got[star] / n, share, delta=.01)
-        self.assertLessEqual(max(al._star_for("mythic", 1.0, 2) for _ in range(5000)), 2)
-        self.assertLessEqual(max(al._star_for("legendary", 1.0) for _ in range(5000)), 3)
+        seen = Counter()
+        for size in al.TICKET_SIZES:
+            for kind in ("unit_mythic", "unit_legend", "unit_epic", "unit_weak"):
+                for fill in (0.0, .5, 1.0):
+                    seen.update(al._unit_rarity(kind, size, fill)[1] for _ in range(2000))
+        self.assertEqual(set(seen), {"common", "rare", "epic", "legendary", "mythic"})
+        for slot in ("creature", "equip"):
+            for rarity in ("rare", "legendary", "mythic"):
+                with patch.object(al, "_blend_tables", return_value=[("unit_mythic", 100.0)]), \
+                        patch.object(al, "_unit_rarity", return_value=(slot, rarity)):
+                    out = al.perform(self.u, 6, self.picks(*self.gear("mythic", 6)))["reward"]
+                if slot == "creature":
+                    self.assertEqual((out["creature"].star_level, out["creature"].level, out["creature"].rarity), (1, 1, rarity))
+                else:
+                    self.assertEqual((out["equipment"].level, out["equipment"].rarity), (1, rarity))
 
-    def test_never_cosmic(self):
-        random.seed(6)
-        got = {al._unit_rarity("unit_mythic", 6, 1.0)[1] for _ in range(20_000)}
-        self.assertEqual(got, {"mythic", "titan"})
+    def test_ascended_gear_never_burns(self):
+        for rarity in ("titan", "cosmic"):
+            piece = self.gear(rarity)[0]
+            with self.assertRaises(GameError):
+                al.preview(self.u, 2, self.picks(piece, *self.gear("rare")))
+            self.assertNotIn(piece.id, {i.obj_id for i in al.candidates_equipment(self.u)})
 
-    def test_golden_patience(self):
-        common = {"unit_weak": 100.0}
-        with patch.object(al, "_blend_tables", return_value=list(common.items())), \
+    def test_diamonds_once_a_day_then_their_share_spreads(self):
+        real, had = al._pick_weighted, self.u.diamonds
+        with patch.object(al, "_pick_weighted", side_effect=lambda rows: "diamonds" if "diamonds" in dict(rows) else real(rows)):
+            first = al.perform(self.u, 6, self.picks(*self.gear("mythic", 6)))["reward"]
+            self.assertTrue(12 <= first["diamonds"] <= 28)
+            self.u.refresh_from_db()
+            self.assertEqual(self.u.diamonds - had, first["diamonds"])
+            for size in al.TICKET_SIZES:
+                self.assertNotIn("diamonds", al.perform(self.u, size, self.picks(*self.gear("mythic", size)))["reward"])
+        loot = al.preview(self.u, 6, self.picks(*self.gear("mythic", 6)))["loot"]
+        self.assertEqual((loot["diamonds_today"], loot["diamonds_chance_pct"], loot["unit_chance_pct"]), (True, 0, 74))
+        self.assertAlmostEqual(sum(loot["table_pct"].values()), 100, delta=.2)
+        DailyActionLog.objects.filter(user=self.u, action=al.DIAMOND_ACTION).update(day="2020-01-01")   # a new day
+        self.assertTrue(al.diamonds_left(self.u))
+
+    def test_golden_patience_counts_the_top_seal_only(self):
+        with patch.object(al, "_blend_tables", return_value=[("unit_weak", 100.0)]), \
                 patch.object(al, "_unit_rarity", return_value=("equip", "rare")):
-            for turn in range(1, 11):
-                out = al.perform(self.u, 4, self.picks(*self.gear("common", 4)))
+            for size in (2, 4):
+                al.perform(self.u, size, self.picks(*self.gear("common", size)))
                 self.u.refresh_from_db()
-                self.assertEqual(self.u.alchemy_pity, turn * 2 % 20)
-                self.assertEqual(bool(out["reward"].get("pity")), turn == 10)
+                self.assertEqual(self.u.alchemy_pity, 0)
+            for turn in range(1, 6):
+                out = al.perform(self.u, 6, self.picks(*self.gear("common", 6)))
+                self.u.refresh_from_db()
+                self.assertEqual(self.u.alchemy_pity, turn % 5)
+                self.assertEqual(bool(out["reward"].get("pity")), turn == 5)
         ticket = CreaturePickTicket.objects.get(user=self.u)
         self.assertEqual((ticket.rarity, ticket.star_level), ("mythic", 1))
 
     def test_a_mythic_resets_patience(self):
-        User.objects.filter(pk=self.u.pk).update(alchemy_pity=18)
+        User.objects.filter(pk=self.u.pk).update(alchemy_pity=4)
         self.u.refresh_from_db()
         with patch.object(al, "_blend_tables", return_value=[("unit_mythic", 100.0)]), \
                 patch.object(al, "_unit_rarity", return_value=("creature", "mythic")):
+            al.perform(self.u, 2, self.picks(*self.gear("common", 2)))
+            self.u.refresh_from_db()
+            self.assertEqual(self.u.alchemy_pity, 4)     # a small seal does not reset it either
             al.perform(self.u, 6, self.picks(*self.gear("common", 6)))
         self.u.refresh_from_db()
         self.assertEqual(self.u.alchemy_pity, 0)
         self.assertFalse(CreaturePickTicket.objects.exists())
+
+    def test_which_boxes_hold_seals(self):
+        from game.constants import BIOCRATE_TIERS
+        def share(tier):
+            row = BIOCRATE_TIERS[tier]["side_prizes"]
+            return [round(100 * row.get(f"alchemy_t{n}", 0) / sum(row.values()), 2) for n in (2, 4, 6)]
+        self.assertEqual((share("basic"), share("rare")), ([0, 0, 0], [0, 0, 0]))
+        self.assertEqual(share("epic"), [1.4, 1.86, .93])            # 13.95 / 18.6 / 9.3 before
+        self.assertEqual(share("legendary"), [3.75, 8.75, 10.0])     # 7.5 / 17.5 / 20 before
 
     def test_shared_element_passes_on_but_premium_does_not(self):
         with patch.object(al, "_blend_tables", return_value=[("unit_mythic", 100.0)]), \
@@ -154,7 +194,7 @@ class AlchemyTests(TestCase):
         a, b = self.kaiju(element="earth"), self.kaiju(element="earth")
         with patch.object(market, "hall_gate"):
             panel = raw(market.panel)(None, self.u)
-            self.assertEqual((panel["pity"], panel["pity_goal"], panel["soft"][6]), (0, 20, 48.0))
+            self.assertEqual((panel["pity"], panel["pity_goal"], panel["soft"][6]), (0, 5, 48.0))
             tiles = raw(market.candidates)(NS(GET={"tab": "creature"}), self.u)["items"]
             self.assertEqual({t["card"]["id"] for t in tiles}, {a.id, b.id})
             self.assertEqual(len(raw(market.suggest)(NS(GET={"size": "2"}), self.u)["items"]), 2)

@@ -242,7 +242,7 @@
             ? '<button class="panel pad bp-serums" data-act="alchemy">' + d.alchemy.map(function (a) {
                 return '<span class="bp-s"><b class="num">×' + K.n(a.count) + "</b><small>" + K.esc(a.label) + "</small></span>";
               }).join("") + "</button>"
-            : '<p class="note">مُهری نداری. از باکس ژنتیکی یا امگا/جادویی می‌آد.</p>');
+            : '<p class="note">مُهری نداری. از باکس حماسی و افسانه‌ای یا جعبه‌ی جادویی و امگا می‌آد.</p>');
           root.innerHTML = html;
         }
         draw();

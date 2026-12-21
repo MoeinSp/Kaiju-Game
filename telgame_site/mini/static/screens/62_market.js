@@ -28,11 +28,11 @@
   }
   function patience(d) {
     return '<div class="panel pad mk-pity"><div class="flex between"><b>' + K.ic("star", "f") + ' صبر طلایی</b><span class="num">' + d.pity + " / " + d.pity_goal + "</span></div>" +
-      K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">هر آیینی که اساطیری نده این رو پر می‌کنه. پر که شد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
+      K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">فقط مُهر سیمرغ: اگه ' + K.n(d.pity_goal) + ' بار پشت‌سرهم اساطیری نیاد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
   }
   function oddsRows(L) {
     return [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
-            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], ["الماس", L.diamonds_chance_pct, "var(--diamond)"]].map(function (r) {
+            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]].map(function (r) {
       return '<div class="mk-odd" style="--c:' + r[2] + '"><span>' + K.esc(r[0]) + '</span><i><i style="width:' + Math.max(2, r[1]) + '%"></i></i><b class="num">' + r[1] + "%</b></div>";
     }).join("");
   }
@@ -50,13 +50,13 @@
             var have = d.tickets[n] || 0, poor = d.dna < d.dna_costs[n];
             return '<div class="panel mk-card' + (have ? "" : " none") + '" style="--c:' + TONE[n] + '"><div class="mk-row">' + seal(n) +
               '<div class="grow"><b>' + word(d, n) + '</b><small>' + K.n(n) + " قربانی · " + K.ic("dna") + K.n(d.dna_costs[n]) + '</small></div><span class="mk-have"><b class="num">' + have + '</b><small>از ' + K.n(d.caps[n]) + "</small></span></div>" +
-              '<details><summary>شانس جایزه با کوره‌ی پر</summary>' + oddsRows(d.odds[n]) + (n === 6 ? '<p class="xs muted">هیولای اساطیری: 70% یک ستاره، 25% دو ستاره، 5% سه ستاره.</p>' : "") + "</details>" +
+              '<details><summary>شانس جایزه با کوره‌ی پر</summary>' + oddsRows(d.odds[n]) + '<p class="xs muted">هیولا یک ستاره و سطح 1، تجهیز هم سطح 1. الماس فقط روزی یه بار.</p>' + "</details>" +
               '<button class="btn block ' + (have && !poor ? "primary" : "") + '" data-act="rite" data-size="' + n + '"' + (have ? "" : " disabled") + ">" +
               K.ic("flame") + (have ? (poor ? "DNA کم داری" : "شروع آیین") : "مُهر نداری") + "</button></div>";
           }).join("") + patience(d);
           if (d.buffs.length) h += '<div class="h2">' + K.ic("spark") + 'بوست‌های فعال</div><div class="panel list">' + d.buffs.map(function (b) {
             return '<div><span class="t">' + K.esc(b.label) + "</span>" + (b.charges ? '<span class="v">' + K.n(b.charges) + " بار</span>" : "") + "</div>"; }).join("") + "</div>";
-          h += '<p class="note">مُهرها از باکس‌های ژنتیکی و جعبه‌های جادویی و امگا میان. جات پر باشه، مُهر اضافه طلا می‌شه: ' + SIZES.map(function (n) { return word(d, n) + " " + K.n(d.overflow[n]); }).join(" · ") + ".</p>";
+          h += '<p class="note">مُهرها از باکس حماسی و افسانه‌ای و جعبه‌های جادویی و امگا میان. جات پر باشه، مُهر اضافه طلا می‌شه: ' + SIZES.map(function (n) { return word(d, n) + " " + K.n(d.overflow[n]); }).join(" · ") + ".</p>";
         }
         if (d.unopened) h += '<button class="btn ghost block mt" data-act="open">جعبه‌های مزایده‌ی قبلی (' + K.n(d.unopened) + ")</button>";
         root.innerHTML = h;
@@ -145,13 +145,13 @@
         var extra = [];
         if (r.mats) { if (r.mats.dust) extra.push(K.ic("mdust") + "+" + K.n(r.mats.dust) + " خاکه"); if (r.mats.shards) extra.push(K.ic("mshard") + "+" + K.n(r.mats.shards) + " خرده"); }
         if (r.buff) extra.push(K.ic("spark") + K.esc(r.buff));
-        extra.push(K.ic("star", "f") + "صبر طلایی " + K.n(r.pity) + " / " + K.n(r.pity_goal));
+        if (r.pity_on) extra.push(K.ic("star", "f") + "صبر طلایی " + K.n(r.pity) + " / " + K.n(r.pity_goal));
         var top = (r.creature || r.item || {}).rarity;
-        return K.reward({ icon: "flask", title: top === "mythic" || top === "titan" ? "اساطیری!" : "کوره جواب داد", text: r.pity_paid ? "صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : "",
+        return K.reward({ icon: "flask", title: top === "mythic" ? "اساطیری!" : "کوره جواب داد", text: r.pity_paid ? "صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : "",
           creatures: r.creature ? [r.creature] : [], items: r.item ? [r.item] : [], diamonds: r.diamonds, extra: extra, button: r.pity_paid ? "انتخاب اساطیری" : "عالیه" });
       }
       function fire(el) {
-        var keep = picks.filter(function (p) { return p.guarded || p.rarity === "mythic" || p.rarity === "titan" || p.rarity === "cosmic"; });
+        var keep = picks.filter(function (p) { return p.guarded || p.rarity === "mythic"; });
         K.confirm({ title: "کوره روشن بشه؟", icon: "flame", danger: keep.length > 0, ok: "آتش بزن",
           text: keep.length ? "این‌ها برای همیشه می‌سوزن: " + keep.map(function (p) { return p.label + (p.guarded ? " (" + p.guarded + ")" : ""); }).join("، ")
             : K.esc(String(size)) + " قربانی برای همیشه می‌سوزن." }).then(function (yes) {

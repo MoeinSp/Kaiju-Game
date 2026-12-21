@@ -47,7 +47,7 @@ def _home_sync(tg_user):
         "tickets": alch.ticket_balance(user),
         "dna": int(user.dna_fragments or 0),
         "buffs": alchemy_buffs.snapshot(user),
-        "pity": int(user.alchemy_pity or 0),
+        "pity": int(user.alchemy_pity or 0), "diamonds_left": alch.diamonds_left(user),
     }
 
 
@@ -70,10 +70,11 @@ def _home_text(data: dict) -> str:
     lines.extend([
         "",
         f"🌟 <b>صبر طلایی:</b> <code>{data['pity']}/{alch.PITY_GOAL}</code>",
-        "<i>هر آیینِ بدون اساطیری پرش می‌کنه؛ پر که شد یه اساطیری به انتخاب خودت می‌گیری.</i>",
+        f"<i>فقط مُهر سیمرغ: {alch.PITY_GOAL} بار پشت‌سرهم اساطیری نیاد، یکی به انتخاب خودت می‌گیری.</i>",
+        "💎 الماس امروز: " + ("هنوز نگرفتی" if data["diamonds_left"] else "گرفتی؛ تا فردا سهمش رفته روی بقیه‌ی جایزه‌ها"),
         "<i>اگه همه‌ی قربانی‌ها هیولای هم‌عنصر باشن، هیولای جایزه هم از همون عنصره.</i>",
         "",
-        "<i>مُهرها از باکس ژنتیکی و باکس امگا/جادویی می‌آن. اگه جات پر باشه، مُهر اضافه طلا می‌شه: "
+        "<i>مُهرها از باکس حماسی و افسانه‌ای و جعبه‌ی جادویی و امگا می‌آن. اگه جات پر باشه، مُهر اضافه طلا می‌شه: "
         + " · ".join(f"{alch.TICKET_LABEL[n]} {alch.OVERFLOW_GOLD[n]:,}" for n in alch.TICKET_SIZES) + ".</i>",
     ])
     if data["buffs"]:
@@ -307,7 +308,8 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
         f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
         f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
-        f"💎 الماس: <code>{loot.get('diamonds_chance_pct', 0)}%</code>",
+        ("💎 الماس: امروز گرفتی، از فردا دوباره" if loot.get("diamonds_today") else
+         f"💎 الماس ({loot['diamonds_range'][0]} تا {loot['diamonds_range'][1]}): <code>{loot.get('diamonds_chance_pct', 0)}%</code>"),
         "━━━━━━━━━━━━━━━━━━━━",
         "<b>ورودی‌ها (می‌سوزند):</b>",
     ]
@@ -354,8 +356,7 @@ async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         "━━━━━━━━━━━━━━━━━━━━",
         f"🎁 جایزه:",
         f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",
-        "",
-        f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>",
+        *(["", f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>"] if size == alch.PITY_SIZE else []),
     ]
     kb = InlineKeyboardMarkup([
         *([[btn("انتخاب اساطیری دلخواه", emoji_key="btn_confirm", style=CONFIRM, callback_data="cpick:open")]]

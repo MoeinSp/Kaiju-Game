@@ -801,10 +801,10 @@ BIOCRATE_TIERS = {
         "creature_chance": BIOCRATE_CREATURE_CHANCE, "weights": BIOCRATE_CREATURE_RARITY_WEIGHTS,
         "equip_weights": LOOTBOX_RARITY_WEIGHTS,  # standard: mostly common gear
         "equip_chance": 0.50,  # mythic gear overall = old (0.50 × 0.5%)
-        # alchemy_t*: «کیمیاگری» tickets (2/4/6); speedup = 5/15/30-min cards
+        # alchemy_t*: «کیمیاگری» seals (2/4/6), only in the epic and legendary boxes (owner
+        # 2026-12-21; their old share went to speedup); speedup = 5/15/30-min cards
         "side_prizes": {
-            "coins": 12, "dna": 6, "dust": 5, "ticket": 3,
-            "alchemy_t2": 22, "speedup": 30,
+            "coins": 12, "dna": 6, "dust": 5, "ticket": 3, "speedup": 52,
         },
         "dust": (1, 3),
         "speedup_choices": ((5, 55), (15, 35), (30, 10)),
@@ -817,8 +817,7 @@ BIOCRATE_TIERS = {
         "equip_weights": {"common": 10, "rare": 55, "epic": 25, "legendary": 8, "mythic": 2},
         "equip_chance": 0.45,
         "side_prizes": {
-            "coins": 12, "dna": 6, "dust": 5, "ticket": 3, "shards": 0.5,
-            "alchemy_t2": 18, "alchemy_t4": 12, "speedup": 28,
+            "coins": 12, "dna": 6, "dust": 5, "ticket": 3, "shards": 0.5, "speedup": 58,
         },
         "dust": (5, 15),
         "speedup_choices": ((5, 45), (15, 40), (30, 15)),
@@ -832,7 +831,7 @@ BIOCRATE_TIERS = {
         "equip_chance": 0.40,
         "side_prizes": {
             "coins": 10, "dna": 5, "dust": 5, "ticket": 3, "shards": 1,
-            "alchemy_t2": 12, "alchemy_t4": 16, "alchemy_t6": 8, "speedup": 26,
+            "alchemy_t2": 1.2, "alchemy_t4": 1.6, "alchemy_t6": 0.8, "speedup": 58.4,   # seals: a tenth of before
         },
         "dust": (10, 25),
         "speedup_choices": ((5, 35), (15, 40), (30, 25)),
@@ -851,7 +850,7 @@ BIOCRATE_TIERS = {
         "equip_chance": 0.70,
         "side_prizes": {
             "coins": 6, "dna": 3, "dust": 4, "ticket": 2, "shards": 1,
-            "alchemy_t2": 6, "alchemy_t4": 14, "alchemy_t6": 16, "speedup": 28,
+            "alchemy_t2": 3, "alchemy_t4": 7, "alchemy_t6": 8, "speedup": 46,   # seals: half of before
         },
         "gold_range": (0.5, 1.4),
         "dna_range": (0.15, 0.4),

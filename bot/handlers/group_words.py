@@ -1308,7 +1308,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
             f"<code>{alch.TICKET_CAP[size]}</code>\n"
             f"   <i>{alch.TICKET_BLURB[size]}</i>"
         )
-    lines.append(f"🌟 صبر طلایی: <code>{int(user.alchemy_pity or 0)}/{alch.PITY_GOAL}</code>")
+    lines.append(f"🌟 صبر طلایی (مُهر سیمرغ): <code>{int(user.alchemy_pity or 0)}/{alch.PITY_GOAL}</code>")
     if buffs:
         lines.append("")
         lines.append("<b>بوست‌های فعال:</b>")

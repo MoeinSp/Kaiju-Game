@@ -43,12 +43,11 @@ class SkinTests(TestCase):
         self.assertEqual(self.do("reset")["current"], "")
         self.assertEqual(self.do("equip")["current"], "az_shadow")
 
-    def test_gift(self):
-        self.do("gift", target=222)
-        self.assertEqual(SkinUnlock.objects.get().user_id, 222)
+    def test_no_gifts(self):
         with self.assertRaises(GameError):
             self.do("gift", target=222)
-        self.assertEqual(self.u.diamonds, 100)
+        self.do(target=222)     # a stray target changes nothing: the buyer owns it
+        self.assertEqual(SkinUnlock.objects.get().user_id, self.u.pk)
 
     def test_rules(self):
         for args in [dict(price=0), dict(action="equip"), dict(key="bad"),
@@ -221,7 +220,7 @@ class SkinTests(TestCase):
             for action in ("gift", "craft"):
                 with self.assertRaises(GameError):
                     self.do(action, key=special, price=0, target=self.v.pk, cost=50)
-            with self.assertRaises(GameError):   # not a free gift any more: 40% off the paid one
+            with self.assertRaises(GameError):   # sold for money only, whatever the album
                 self.do(key=special, price=0)
             if slug != "zebarjad":
                 self.do("reward")
