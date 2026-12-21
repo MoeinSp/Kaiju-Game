@@ -24,7 +24,7 @@
   }
   const debit=v=>v>0?"−"+n(v):"0";
   function crest(c,lost,color){
-    c.save();c.translate(480,59);c.scale(.7,.7);
+    c.save();c.translate(480,292);c.scale(.60,.66);
     c.lineJoin="round";c.lineWidth=4;c.shadowColor=color;c.shadowBlur=15;
     function polygon(points,fill,stroke){
       c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.closePath();
@@ -78,9 +78,15 @@
       c.save();c.beginPath();c.rect(left,0,480,610);c.clip();
       if(img){
         // Fit the whole creature between the HUD and labels. Extend only the background.
-        const scale=Math.min(480/img.width,360/img.height);
-        const w=img.width*scale,hgt=img.height*scale,x=left+(480-w)/2,y=326-hgt/2;
+        const scale=Math.min(406/img.width,360/img.height);
+        const w=img.width*scale,hgt=img.height*scale,x=i?0:960-w,y=310-hgt/2;
+        // Keep the full illustration outside the 148px central badge lane.
         c.drawImage(img,left,0,480,610);
+        c.save();
+        c.filter="blur(6px)";
+        const edge=Math.max(1,Math.round(img.width*.065));
+        c.drawImage(img,i?img.width-edge:0,0,edge,img.height,i?w-24:452,y,126,hgt);
+        c.restore();
         c.save();
         c.translate(0,2*y);c.scale(1,-1);
         c.drawImage(img,x,y,w,hgt);
@@ -94,6 +100,9 @@
     let grad=c.createLinearGradient(0,0,0,610);
     [[0,"#020611fa"],[.24,"#040815bb"],[.34,"#04081500"],[.71,"#04081500"],[.83,"#030813cf"],[1,"#020514fa"]].forEach(([v,col])=>grad.addColorStop(v,col));
     c.fillStyle=grad;c.fillRect(0,0,960,610);
+    const shade=c.createLinearGradient(348,0,612,0);
+    shade.addColorStop(0,"#060a1400");shade.addColorStop(.5,"#060a14e0");shade.addColorStop(1,"#060a1400");
+    c.fillStyle=shade;c.fillRect(348,0,264,610);
     const seam=c.createLinearGradient(0,0,0,490);
     seam.addColorStop(0,color);seam.addColorStop(.79,color);seam.addColorStop(1,color+"00");
     c.strokeStyle=seam;c.lineWidth=3;c.shadowBlur=15;c.shadowColor=color;
@@ -110,9 +119,9 @@
       text(debit(v),96,y+14,43,v>0?"#ff6975":"#ffffff",292,"left");
     }
     if(!h.group&&h.cups){
-      c.fillStyle="#050b1ad9";c.beginPath();if(c.roundRect)c.roundRect(404,100,152,45,22);else c.rect(404,100,152,45);c.fill();
-      icon("trophy",518,122,43);
-      text((h.cups>0?"+":"−")+n(Math.abs(h.cups)),456,135,33,h.cups>0?"#77ffcf":"#ff6975",92);
+      c.fillStyle="#050b1ad9";c.beginPath();if(c.roundRect)c.roundRect(408,345,144,45,22);else c.rect(408,345,144,45);c.fill();
+      icon("trophy",516,367,43);
+      text((h.cups>0?"+":"−")+n(Math.abs(h.cups)),456,380,33,h.cups>0?"#77ffcf":"#ff6975",92);
     }
     c.direction="rtl";
     text(h.defender?.name||"مدافع",28,534,35,"#fff",280,"left");
