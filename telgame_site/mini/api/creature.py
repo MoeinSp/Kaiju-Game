@@ -793,6 +793,18 @@ def _fresh_item_view(user: User, item_id: int) -> dict:
     return _item_view(User.objects.get(id=user.id), it)
 
 
+def forge_art(item, rarity):
+    """The bare art stays stable even when the equipment row changes in place."""
+    from game.media import EQUIPMENT_NAME_TO_SLUG, EQUIPMENT_INFO
+    from telgame_site.mini.core import asset_img
+
+    slug = EQUIPMENT_NAME_TO_SLUG.get(item.name, item.name)
+    if slug not in EQUIPMENT_INFO:
+        return None
+    suffix = "_" + rarity if rarity in ("titan", "cosmic") else ""
+    return asset_img(f"equipment/equip_{slug}{suffix}.jpg")
+
+
 @endpoint("POST")
 def forge_do(request, user, data):
     """bot: `_forge_do_sync` — gold for one level; past the safe level it can fail."""
@@ -805,6 +817,7 @@ def forge_do(request, user, data):
     result = forge(user, it.id)
     out = _fresh_item_view(user, it.id)
     out["done"] = {
+        "art": forge_art(it, it.rarity),
         "kind": "forge", "success": result["success"], "cost": result["cost"], "fail_chance": result["fail_chance"],
         "level_before": level_before, "level_after": result["item"].level,
         "power_before": power_before, "power_after": equipment_power(result["item"]),

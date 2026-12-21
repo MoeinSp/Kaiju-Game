@@ -657,6 +657,12 @@ def get_alliance_building_image_path(perk_key: str, level: int = 1) -> str | Non
     return None
 
 
+ASCENDED_ART = {
+    "titan": {"label": "TITAN", "border": (255, 174, 66)},
+    "cosmic": {"label": "COSMIC", "border": (152, 224, 255)},
+}
+
+
 def composite_equipment_card(
     base_img: Image.Image,
     slug: str,
@@ -665,7 +671,8 @@ def composite_equipment_card(
     bonus_str: str = "",
     power: int = 0,
 ) -> Image.Image:
-    cfg = RARITY_STYLES.get(str(rarity).lower(), RARITY_STYLES["common"])
+    tier = str(rarity).lower()
+    cfg = ASCENDED_ART.get(tier) or RARITY_STYLES.get(tier, RARITY_STYLES["common"])
     info = EQUIPMENT_INFO.get(slug, {
         "en": slug.replace("_", " ").upper(),
         "fa": slug,
@@ -752,19 +759,23 @@ def get_equipment_image_path(item_or_slot, rarity: str = "common") -> str | None
 
     slug = EQUIPMENT_NAME_TO_SLUG.get(name) or name or slot
 
-    # Check cache first
-    cache_file = CACHE_DIR / f"equip_card_{slug}_{rarity}_lvl{level}_{item_id}.jpg"
+    base_file = EQUIPMENT_DIR / f"equip_{slug}.jpg"
+    if rarity in ASCENDED_ART and slug in EQUIPMENT_INFO:
+        variant = EQUIPMENT_DIR / f"equip_{slug}_{rarity}.jpg"
+        if variant.is_file():
+            base_file = variant
+    if not base_file.is_file():
+        base_file = EQUIPMENT_DIR / f"equip_{slot}.jpg"
+    if not base_file.is_file():
+        base_file = EQUIPMENT_DIR / f"equip_{slot}_{rarity}.jpg"
+    if not base_file.is_file():
+        base_file = EQUIPMENT_DIR / "equip_steel_claws.jpg"
+
+    # Separate old cards and any fallback rendered before a tier's artwork was installed.
+    version = ("_art2" if base_file.stem.endswith("_" + rarity) else "_fallback2") if rarity in ASCENDED_ART else "_cinematic1"
+    cache_file = CACHE_DIR / f"equip_card_{slug}_{rarity}{version}_lvl{level}_{item_id}.jpg"
     if cache_file.exists() and cache_file.stat().st_size > 5000:
         return str(cache_file)
-
-    # Base artwork file
-    base_file = EQUIPMENT_DIR / f"equip_{slug}.jpg"
-    if not base_file.exists():
-        base_file = EQUIPMENT_DIR / f"equip_{slot}.jpg"
-    if not base_file.exists():
-        base_file = EQUIPMENT_DIR / f"equip_{slot}_{rarity}.jpg"
-    if not base_file.exists():
-        base_file = EQUIPMENT_DIR / "equip_steel_claws.jpg"
 
     if base_file.exists():
         try:

@@ -187,6 +187,7 @@ def ascend_pick(request, user):
 def ascend_do(request, user, data):
     """bot: `_asc_do_sync`."""
     from game.blacksmith import ascend_to_cosmic, ascend_to_titan
+    from telgame_site.mini.api.creature import forge_art
 
     _need_section(user)
     kind = need_str(data, "kind", max_len=10)
@@ -201,7 +202,9 @@ def ascend_do(request, user, data):
         raise GameError("درخواست ناقصه.")
     fn = ascend_to_titan if kind == "titan" else ascend_to_cosmic
     res = fn(user, need_int(data, "base", 1), sac_ids)
-    return {"done": {"kind": kind, "item": _item_dict(res["item"]), "power_before": res["power_before"],
+    return {"done": {"kind": kind, "item": _item_dict(res["item"]),
+                     "old_art": forge_art(res["item"], "titan" if kind == "cosmic" else "mythic"),
+                     "art": forge_art(res["item"], kind), "power_before": res["power_before"],
                      "power_after": res["power_after"], "still_equipped": res["still_equipped"]}}
 
 

@@ -89,11 +89,11 @@
   /* a "something good happened" sheet: {icon, title, text, big, chips:[html], rows:[[label, before, after]], button} */
   function celebrate(o) {
     K.sheet('<div class="grab"></div><div class="loot cr-cele' + (o.bad ? " bad" : "") + '">' +
-      (o.big != null ? '<div class="cr-big"><small>' + K.esc(o.bigLabel || "سطح") + "</small><b class=\"num\">" + o.big + "</b></div>" : '<div class="burst">' + K.ic(o.icon || "up") + "</div>") +
+      (o.gear ? '<img class="cr-ascended ' + o.gear.rarity + '" src="' + K.esc(K.sized(o.gear.img,"l")) + '" alt="' + K.esc(o.gear.name) + '">' : o.big != null ? '<div class="cr-big"><small>' + K.esc(o.bigLabel || "سطح") + "</small><b class=\"num\">" + o.big + "</b></div>" : '<div class="burst">' + K.ic(o.icon || "up") + "</div>") +
       "<h3>" + K.esc(o.title) + "</h3>" + (o.text ? "<p>" + K.esc(o.text) + "</p>" : "") +
       ((o.chips || []).length ? '<div class="items">' + o.chips.map(function (h) { return '<span class="it">' + h + "</span>"; }).join("") + "</div>" : "") + "</div>" +
       ((o.rows || []).length ? '<div class="pad" style="margin-top:12px"><div class="panel kv">' + o.rows.map(function (r) { return "<div><span>" + r[0] + "</span><span>" + ba(r[1], r[2]) + "</span></div>"; }).join("") + "</div></div>" : "") +
-      '<div class="pad" style="margin-top:16px"><button class="btn primary block" data-close>' + K.esc(o.button || "عالیه") + "</button></div>");
+      '<div class="pad" style="margin-top:16px"><button class="btn primary block" data-close>' + K.esc(o.button || "عالیه") + "</button></div>", {onClose:o.onClose});
     K.haptic(o.bad ? "err" : "ok");
   }
   function levelUp(done, extraChips) {
@@ -573,8 +573,12 @@
         K.on(root, "frar", function (el) { K.haptic(); fuseR = el.dataset.r; fuseShown = LIST_PAGE; draw(); });
         K.on(root, "more", function () { fuseShown += LIST_PAGE; draw(); });
         K.on(root, "forge", function (el) {
-          K.api.post("creature/forge/do/", { item: d.item.id }, el).then(function (r) {
+          K.api.post("creature/forge/do/", { item: d.item.id }, el).then(async function (r) {
+            var before = d.item;
             refresh(r); last = r.done;
+            if (ctx.alive() && ["titan","cosmic"].includes(before.rarity)) {
+              await K.forgeShow(before, r.item, last);
+            }
             if (!ctx.alive()) return;
             draw(); window.scrollTo(0, 0);
             if (last.success) { K.haptic("ok"); K.toast("ارتقای موفق! سطح +" + last.level_after, "ok"); }
@@ -789,12 +793,16 @@
           K.confirm({ title: "تکامل به " + kn + "؟", danger: true, ok: "تکامل", icon: "trident",
             text: "«" + d.base.name + "» " + kn + " +1 می‌شه و " + c.sacrifices + " قربانی برای همیشه مصرف می‌شن. " + fmt(c.gold) + " طلا، " + fmt(c.dust) + " خاکه و " + fmt(c.cores) + " هسته" + (c.fragments ? " و " + c.fragments + " تکه‌ی کیهان" : "") + " خرج می‌شه." }).then(function (yes) {
             if (!yes) return;
-            K.api.post("workshop/ascend/do/", { kind: c.kind, base: d.base.id, sacrifices: picked() }, el).then(function (r) {
+            K.api.post("workshop/ascend/do/", { kind: c.kind, base: d.base.id, sacrifices: picked() }, el).then(async function (r) {
               wsDone(); K.invalidate("workshop/ascend/");
               var x = r.done;
-              celebrate({ icon: "trident", title: "تکامل به " + kn + "!", text: "«" + x.item.name + "» حالا " + kn + " +1 ـه" + (x.still_equipped ? " و هنوز روی هیولاته." : ".") + " از «قدرت‌ها» براش قدرت حکاکی کن.",
+              if (!ctx.alive()) return;
+              await K.forgeShow(d.base, x.item, x);
+              if (!ctx.alive()) return;
+              celebrate({ gear:x.item, onClose:function () {
+                if (ctx.alive()) K.go("ws_perk", { id: x.item.id });
+              }, icon: "trident", title: "تکامل به " + kn + "!", text: "«" + x.item.name + "» حالا " + kn + " +1 ـه" + (x.still_equipped ? " و هنوز روی هیولاته." : ".") + " از «قدرت‌ها» براش قدرت حکاکی کن.",
                 rows: [["قدرت تجهیزات", K.n(x.power_before), K.n(x.power_after)]], button: "عالیه" });
-              if (ctx.alive()) K.go("ws_perk", { id: x.item.id });
             }).catch(noop);
           });
         });

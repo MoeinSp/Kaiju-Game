@@ -11,7 +11,7 @@ import hashlib
 import json
 import math
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from game.media import ASSETS_DIR, CACHE_DIR, _load_ui_font, shape_persian_text
 
@@ -54,7 +54,7 @@ PATTERNS = {
     "scales": "فلس",
 }
 
-_RENDER = "7"
+_RENDER = "8"
 _NAME_MAX = 32
 
 
@@ -186,32 +186,53 @@ def _fit(image: Image.Image, size) -> Image.Image:
 
 
 def _draw(spec: dict) -> Image.Image:
-    cloth_hi = CLOTHS[spec["cloth"]][1]
-    metal_hi, metal_lo = METALS[spec["metal"]][1], METALS[spec["metal"]][2]
-    style = "sea" if spec["style"] == "sea" else "hall"
-    canvas = Image.new("RGBA", (900, 1500), (0, 0, 0, 255))
-    cloth = _tint(_fit(_part(f"flag_cloth_{style}.jpg"), canvas.size), cloth_hi, gamma=0.7, sheen=0.18)
-    canvas.alpha_composite(cloth)
+    style = spec["style"]
+    sea = style == "sea"
+    hi, lo = METALS[spec["metal"]][1:]
+    dye = CLOTHS[spec["cloth"]][1]
+    canvas = _fit(_part(f"v8_{style}_bg.jpg"), (900, 1500))
+    silk = _fit(_part(f"v8_{style}_silk.jpg"), (876, 1370))
+    # Keep the fittings metallic while tinting the hanging fabric.
+    area = Image.new("L", silk.size)
+    pen = ImageDraw.Draw(area)
+    if sea:
+        pen.polygon([(120, 183), (756, 183), (756, 1030), (742, 1260), (615, 1170),
+                     (516, 1050), (438, 919), (360, 1050), (261, 1170), (134, 1260), (120, 1030)], fill=255)
+    else:
+        pen.polygon([(133, 120), (743, 120), (743, 1000), (438, 1298), (133, 1000)], fill=255)
+    area = area.filter(ImageFilter.GaussianBlur(12))
+    painted = _tint(silk, tuple(min(255, int(v*1.35)) for v in dye), gamma=.93, sheen=.32)
+    banner = Image.composite(painted, _tint(silk, hi, gamma=.86, sheen=.36), area)
+    banner.putalpha(_knock(silk, 6).getchannel("A"))
     if spec["pattern"] != "plain":
-        _pattern(canvas, spec["pattern"], cloth_hi, cloth)
-    emblem = _knock(_part(f"flag_emblem_{spec['emblem']}.jpg"))
-    emblem = _fit(emblem, (620, 620))
-    if spec["metal"] != "silver":
-        emblem = _tint(emblem, metal_hi, gamma=0.9, sheen=0.12)
-    canvas.alpha_composite(emblem, (140, 250 if style == "hall" else 280))
-    frame = _tint(_knock(_fit(_part(f"flag_frame_{style}.jpg"), canvas.size)), metal_hi, gamma=0.85, sheen=0.28)
-    # keep the darkest metal from vanishing into the cloth
-    shadow = _tint(_knock(_fit(_part(f"flag_frame_{style}.jpg"), canvas.size), cutoff=4), metal_lo, gamma=1.05, sheen=0)
-    canvas.alpha_composite(shadow)
-    canvas.alpha_composite(frame)
-    plate_w, plate_h = 780, 280
-    plate = _tint(_knock(_fit(_part("flag_nameplate.jpg"), (plate_w, plate_h))), metal_hi, gamma=0.9, sheen=0.2)
-    plate_x, plate_y = 60, (980 if style == "hall" else 1020)
-    canvas.alpha_composite(plate, (plate_x, plate_y))
-    # The open writing band is the dark gap of the plaque, not the middle of
-    # the whole file (the lower half is only the reflection).
-    cx, cy, slot_w, slot_h = _name_slot(canvas, (plate_x, plate_y, plate_x + plate_w, plate_y + plate_h))
-    _motto(canvas, spec["motto"], (cx, cy), (236, 226, 206), 44, slot_w, slot_h)
+        decor = Image.new("RGBA", banner.size)
+        _pattern(decor, spec["pattern"], dye, painted)
+        decor.putalpha(ImageChops.multiply(decor.getchannel("A"), area))
+        banner.alpha_composite(decor)
+    canvas.alpha_composite(banner, (12, 49))
+
+    def relief(layer, pos):
+        shadow = Image.new("RGBA", layer.size, (3, 4, 12, 0))
+        shadow.putalpha(layer.getchannel("A").filter(ImageFilter.GaussianBlur(9)))
+        canvas.alpha_composite(shadow, (pos[0], pos[1]+13))
+        canvas.alpha_composite(layer, pos)
+
+    size = 530 if sea else 552
+    emblem = _fit(_part(f"v8_flag_emblem_{spec['emblem']}.jpg"), (size, size))
+    crest = _tint(_knock(emblem, 8), hi, gamma=.77, sheen=.55)
+    relief(crest, (450-size//2, 302 if sea else 248))
+    y = 906 if sea else 942
+    plate = Image.new("RGBA", (704, 160))
+    p = ImageDraw.Draw(plate)
+    for inset, color in [(0,lo),(3,hi),(7,lo),(12,(10,12,22)),(18,hi),(20,(12,15,26))]:
+        a = 34+inset
+        p.polygon([(inset,80),(a,18+inset),(704-a,18+inset),(704-inset,80),
+                   (704-a,142-inset),(a,142-inset)], fill=color)
+    for x, cy in [(352,18),(352,142),(35,80),(669,80)]:
+        for r, ink in [(15,lo),(12,hi),(8,dye),(4,(255,239,195))]:
+            p.polygon([(x-r,cy),(x,cy-r),(x+r,cy),(x,cy+r)], fill=ink)
+    relief(plate,(98,y-80))
+    _motto(canvas,spec["motto"],(450,y),(255,246,213),62,560,73)
     return canvas.convert("RGB")
 
 
@@ -324,14 +345,14 @@ def _motto(canvas, text, center, fill, font_size, max_w, max_h):
     ink = None
     while size >= 14:
         font = _load_ui_font(size, bold=True, persian=True)
-        scratch = Image.new("RGBA", (max(max_w + 80, 200), max(max_h + 80, 80)), (0, 0, 0, 0))
-        ImageDraw.Draw(scratch).text((8, 8), shaped, font=font, fill=fill + (255,))
-        bbox = scratch.getbbox()
-        if bbox is None:
+        left, top, right, bottom = font.getbbox(shaped)
+        width, height = right-left, bottom-top
+        if width <= 0 or height <= 0:
             return
-        width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        ink = scratch.crop(bbox)
-        if width <= max_w and height <= max_h:
+        if (width <= max_w and height <= max_h) or size == 14:
+            ink = Image.new("RGBA", (width, height))
+            ImageDraw.Draw(ink).text((-left, -top), shaped, font=font, fill=fill + (255,))
+            ink.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
             break
         size -= 2
     if ink is None:
