@@ -469,7 +469,7 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
         if t == "skin":
             from game import skin_sales
 
-            got = skin_sales.grant(user, c["key"], c.get("buyer"))
+            got = skin_sales.grant(user, c["key"])
             notes.append(f"{extra_label(c)} · شماره {got.serial}" if got else f"{extra_label(c)} (از قبل داشت)")
         elif t == "coins":
             user.coins += c["amount"]; money_fields.add("coins"); notes.append(f"{c['amount']:,} طلا")

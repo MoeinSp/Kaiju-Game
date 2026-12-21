@@ -1,9 +1,9 @@
 """The 30 exclusive skins, sold for real money (owner, 2026-12-21).
 
-500,000 Toman each — 40% off for a player who has collected the six regular skins of that species
-(it used to be a free gift for them). Three join the gallery every week from the day the owner opens
-the sale, and stay. No power, no level needed. Every copy has its number («شماره 7»). An order is a
-normal PurchaseRequest (gateway / receipt / store credit / gift) whose contents are one «skin».
+500,000 Toman each, one price for everybody. Three join the gallery every week from the day the owner
+opens the sale, and stay. No power, no level needed. Every copy has its number («شماره 7») and belongs
+to its buyer for good: no gifts and no transfer (a kaiju that changes hands leaves its skin behind). An
+order is a normal PurchaseRequest (gateway / receipt / store credit) whose contents are one «skin».
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from game import skins
 from game.creature import GameError
 
 PRICE = 500_000
-ALBUM_DISCOUNT = 40
 PER_WEEK = 3
 # one crowd favourite in every week (what players of level 81+ own most), then the rest
 ORDER = (
@@ -66,18 +65,9 @@ def set_open(on: bool) -> dict:
     return state()
 
 
-def price_for(user: User, key: str) -> tuple[int, int]:
-    """(price in Toman, discount %) for the buyer."""
-    need = skins.base_keys(skins.CATALOGS[slug_of(key)])
-    full = SkinUnlock.objects.filter(user=user, key__in=need).count() == len(need)
-    off = ALBUM_DISCOUNT if full else 0
-    return PRICE * (100 - off) // 100, off
-
-
-def offer(user: User, key: str, st: dict | None = None) -> dict:
+def offer(key: str, st: dict | None = None) -> dict:
     st = st or state()
-    price, off = price_for(user, key)
-    return {"open": key in st["released"], "fresh": key in st["fresh"], "price": price, "list_price": PRICE, "discount": off}
+    return {"open": key in st["released"], "fresh": key in st["fresh"], "price": PRICE}
 
 
 def title(key: str) -> str:
@@ -86,8 +76,8 @@ def title(key: str) -> str:
 
 
 @transaction.atomic
-def order(user: User, key: str, gift_to: User | None = None) -> PurchaseRequest:
-    """An awaiting-receipt request for one exclusive skin."""
+def order(user: User, key: str) -> PurchaseRequest:
+    """An awaiting-receipt request for one exclusive skin, always for the buyer."""
     from game import purchase
 
     user = User.objects.select_for_update().get(pk=user.pk)
@@ -95,24 +85,21 @@ def order(user: User, key: str, gift_to: User | None = None) -> PurchaseRequest:
         raise GameError("دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
     if key not in state()["released"]:
         raise GameError("این اسکین هنوز عرضه نشده یا فروش بسته‌ست.")
-    gift_to = purchase._validate_gift_to(user, gift_to)
-    owner = gift_to or user
-    if SkinUnlock.objects.filter(user=owner, key=key).exists():
-        raise GameError("گیرنده این اسکین رو داره." if gift_to else "این اسکین رو داری.")
-    price, _off = price_for(user, key)
+    if SkinUnlock.objects.filter(user=user, key=key).exists():
+        raise GameError("این اسکین رو داری.")
     snap = {"id": None, "title": title(key), "contents": [{"type": "skin", "key": key}]}
-    same = PurchaseRequest.objects.filter(user=user, gift_to=gift_to, item_json__contains=f'"{key}"')
+    same = PurchaseRequest.objects.filter(user=user, item_json__contains=f'"{key}"')
     if same.filter(status="pending").exists():
         raise GameError("رسید همین اسکین رو فرستادی و در انتظار تأییده.")
-    draft = same.filter(status__in=purchase._OPEN_DRAFT, price_toman=price).order_by("-id").first()
+    draft = same.filter(status__in=purchase._OPEN_DRAFT, price_toman=PRICE).order_by("-id").first()
     if draft is not None:   # a payment may already be on its way for this very order
         return draft
     PurchaseRequest.objects.filter(user=user, status__in=purchase._OPEN_DRAFT).delete()
-    return PurchaseRequest.objects.create(user=user, price_toman=price, status="awaiting_receipt", gift_to=gift_to,
+    return PurchaseRequest.objects.create(user=user, price_toman=PRICE, status="awaiting_receipt",
                                           item_json=json.dumps(snap, ensure_ascii=False))
 
 
-def grant(owner: User, key: str, buyer_id: int | None = None) -> SkinUnlock | None:
+def grant(owner: User, key: str) -> SkinUnlock | None:
     """Give one numbered copy and put it on the owner's best kaiju of that species.
     None when they already have it (the buyer's money is returned by refund_duplicates)."""
     if SkinUnlock.objects.filter(user=owner, key=key).exists():
@@ -122,7 +109,7 @@ def grant(owner: User, key: str, buyer_id: int | None = None) -> SkinUnlock | No
         serial = (SkinUnlock.objects.filter(key=key).aggregate(m=Max("serial"))["m"] or 0) + 1
         try:
             with transaction.atomic():
-                row = SkinUnlock.objects.create(user=owner, key=key, buyer_id=buyer_id or owner.pk, paid=0, serial=serial)
+                row = SkinUnlock.objects.create(user=owner, key=key, buyer_id=owner.pk, paid=0, serial=serial)
             break
         except IntegrityError:
             if SkinUnlock.objects.filter(user=owner, key=key).exists():
@@ -138,8 +125,8 @@ def grant(owner: User, key: str, buyer_id: int | None = None) -> SkinUnlock | No
 
 
 def refund_duplicates(req: PurchaseRequest, owner: User, contents: list[dict]) -> list[dict]:
-    """A skin the owner got meanwhile (two friends gifting at once): its price goes back to the
-    buyer as store credit. Returns the contents still to be granted."""
+    """The same skin paid twice (two payments on their way at once): the second price goes back to
+    the buyer as store credit. Returns the contents still to be granted."""
     dup = [c for c in contents if c.get("type") == "skin" and SkinUnlock.objects.filter(user=owner, key=c["key"]).exists()]
     if dup and req.price_toman:
         StoreCreditLedger.objects.create(user_id=req.user_id, amount_toman=req.price_toman, reason="skin_duplicate",

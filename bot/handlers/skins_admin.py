@@ -16,7 +16,6 @@ def _panel_sync(action: str | None = None) -> tuple[str, bool]:
     lines = ["🎭 <b>اسکین‌های انحصاری</b>", _DIV,
              "وضعیت فروش: " + ("✅ <b>باز</b>" if st["on"] else "⛔️ <b>بسته</b>"),
              f"💳 قیمت: <b>{skin_sales.PRICE:,}</b> تومان",
-             f"🏷 {skin_sales.ALBUM_DISCOUNT}% تخفیف برای کسی که هر 6 اسکین همون هیولا رو داره",
              f"🛒 فروش کل: <b>{sum(sold.values()):,}</b>"]
     if st["on"]:
         lines += [_DIV, "🆕 <b>این هفته:</b>"]

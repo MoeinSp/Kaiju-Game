@@ -127,7 +127,7 @@ def wardrobe(user, c):
                 available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
                 items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
-                            sale=skin_sales.offer(user, k) if is_exclusive(k) and k not in owned else None,
+                            sale=skin_sales.offer(k) if is_exclusive(k) and k not in owned else None,
                             img=asset_img(f"kaijus/{k}.jpg"))
                        for k, (name, price) in catalog.items()])
 

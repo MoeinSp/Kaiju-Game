@@ -2,7 +2,7 @@
 and the player's collection."""
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
 from game import skin_capsule, skin_sales, skins
-from telgame_site.mini.core import GameError, asset_img, clean, creature_img, endpoint, need_int, need_str
+from telgame_site.mini.core import GameError, asset_img, creature_img, endpoint, need_int, need_str
 
 
 def _art(key):
@@ -21,12 +21,12 @@ def _best(user) -> dict[str, Creature]:
     return out
 
 
-def _exclusive(user, key, st, mine, best, sold) -> dict:
+def _exclusive(key, st, mine, best, sold) -> dict:
     slug = skin_sales.slug_of(key)
     c = best.get(slug)
     return {"key": key, "slug": slug, "name": skins.EXCLUSIVES[slug], "species": skins.NAMES[slug], "img": _art(key),
             "owned": key in mine, "serial": mine.get(key) or 0, "sold": sold.get(key, 0), "kaiju": c.id if c else 0,
-            "worn": bool(c and skins.active(c) == key), **skin_sales.offer(user, key, st)}
+            "worn": bool(c and skins.active(c) == key), **skin_sales.offer(key, st)}
 
 
 def _state(user) -> dict:
@@ -47,7 +47,7 @@ def _state(user) -> dict:
     return {"capsule": skin_capsule.progress(user), "odds": skin_capsule.odds(user), "shards": album.shards if album else 0,
             "sale": {"on": st["on"], "next_in": st["next_in"], "count": len(st["released"]), "total": len(skin_sales.ORDER),
                      "ready": bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()},
-            "exclusives": [_exclusive(user, k, st, mine, best, sold) for k in keys], "collection": collection}
+            "exclusives": [_exclusive(k, st, mine, best, sold) for k in keys], "collection": collection}
 
 
 @endpoint()
@@ -76,19 +76,9 @@ def wear(request, user, data):
     return _state(User.objects.get(pk=user.pk))
 
 
-@endpoint()
-def giftee(request, user):
-    """Who the numeric id is, before paying for a gift."""
-    other = User.objects.filter(pk=need_int(request.GET, "id", 1)).first()
-    if other is None or other.pk == user.pk:
-        raise GameError("بازیکنی با این شناسه پیدا نشد.")
-    return {"id": other.pk, "name": clean(other.lab_name or other.first_name or str(other.pk)),
-            "has": SkinUnlock.objects.filter(user=other, key=need_str(request.GET, "key")).exists()}
-
-
 @endpoint("POST")
 def buy(request, user, data):
-    """Order an exclusive (optionally for a friend) → the store's pay sheet."""
+    """Order an exclusive → the store's pay sheet."""
     from game import botconfig, purchase
     from telgame_site.mini.api.shop import _pay_info
 
@@ -96,12 +86,7 @@ def buy(request, user, data):
     card, _holder = botconfig.get_buy_card()
     if not card and not botconfig.zibal_ready():
         raise GameError("پرداخت فعلاً فعال نیست — کارت یا درگاه بانکی ثبت نشده.")
-    gift_to = None
-    if data.get("target"):
-        gift_to = User.objects.filter(pk=need_int(data, "target", 1)).first()
-        if gift_to is None:
-            raise GameError("بازیکنی با این شناسه پیدا نشد.")
-    req = skin_sales.order(user, need_str(data, "key"), gift_to)
+    req = skin_sales.order(user, need_str(data, "key"))
     if card:
         purchase.deliver_receipt_card(user.id, req)
     return _pay_info(req, user)
@@ -111,4 +96,4 @@ def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("capsule/", capsule), ("wear/", wear), ("giftee/", giftee), ("buy/", buy)]
+routes = [("", gallery), ("capsule/", capsule), ("wear/", wear), ("buy/", buy)]

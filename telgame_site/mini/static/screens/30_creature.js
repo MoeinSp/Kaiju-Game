@@ -894,8 +894,7 @@
           '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
           (item.exclusive ? '<div style="text-align:center;color:#e8aeff;margin-top:8px">✦ انحصاری ' + K.esc(d.species) + ' ✦</div>' : '') +
           '<p class="muted xs">فقط ظاهر عوض می‌شه. ' + (item.exclusive ? "انحصاری‌ها از هر سطحی پوشیده می‌شن." : "پوشیدن از سطح " + K.n(d.minimum) + ".") + '</p>' +
-          (item.exclusive && !item.owned ? (item.sale && item.sale.open ? button("hall", "دیدن توی گالری · " + K.n(item.sale.price) + " تومان", "primary") : '<p class="muted">این اسکین انحصاری هنوز عرضه نشده.</p>') +
-              (item.sale && !item.sale.discount ? '<p class="xs muted">با کامل کردن 6 اسکین همین هیولا، 40% تخفیف می‌گیری.</p>' : "") :
+          (item.exclusive && !item.owned ? (item.sale && item.sale.open ? button("hall", "دیدن توی گالری · " + K.n(item.sale.price) + " تومان", "primary") : '<p class="muted">این اسکین انحصاری هنوز عرضه نشده.</p>') :
             !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +

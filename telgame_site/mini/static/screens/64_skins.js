@@ -26,7 +26,7 @@
         return '<div class="sk-odd ' + TONE[o.theme] + (o.done ? " done" : "") + '" style="--g:' + K.skinGlow("x_" + o.theme) + '"><span class="dot"></span><div class="grow"><b>' + K.esc(o.name) + "</b><small>" + (o.done ? K.ic("check") + " " : "") + K.esc(o.way) + '</small></div><b class="num">' + o.pct + "%</b></div>";
       }).join("") + "</details>";
   }
-  function price(x) { return (x.discount ? '<s class="num">' + Number(x.list_price).toLocaleString("en-US") + "</s> " : "") + toman(x.price); }
+  function price(x) { return toman(x.price); }
   function card(x, i) {
     return '<button class="sk-card' + (x.owned ? " owned" : "") + '" data-act="show" data-i="' + i + '" style="--g:' + K.skinGlow(x.key) + '"><img loading="lazy" src="' + x.img + '&s=m" alt=""><span class="shade"></span>' +
       (x.owned ? K.serialTag(x.serial) : x.fresh ? '<span class="sk-new">تازه</span>' : "") + '<span class="body"><b>' + K.esc(x.name) + "</b><small>" + K.esc(x.species) + "</small><em>" + (x.owned ? "مال توئه" : price(x)) + "</em></span></button>";
@@ -70,28 +70,17 @@
         var box = K.sheet('<div class="grab"></div><div class="sk-show" style="--g:' + K.skinGlow(x.key) + '">' + stage(x.key, x.img, " big") + '<div class="pad"><div class="flex between"><div><h3>' + K.esc(x.name) + '</h3><small class="muted">انحصاری ' + K.esc(x.species) + "</small></div>" +
           (x.owned && x.serial ? '<span class="sk-no big">شماره <b class="num">' + x.serial + "</b></span>" : "") + "</div>" +
           '<ul class="sk-perks"><li>' + K.ic("spark") + "جلوه‌ی مخصوص خودش توی خونه و دوئل</li><li>" + K.ic("swords") + "ورود ویژه به میدون نبرد</li><li>" + K.ic("users") + "توی پیام‌های گروه هم دیده می‌شه</li><li>" + K.ic("star") + "قاب انحصاری با شماره‌ی خودت</li></ul>" +
-          '<p class="xs muted">فقط ظاهره و قدرت نمی‌ده. از هر سطحی می‌شه پوشیدش.' + (x.sold ? " تا حالا " + K.n(x.sold) + " نفر دارنش." : "") + "</p>" +
+          '<p class="xs muted">فقط ظاهره و قدرت نمی‌ده. از هر سطحی می‌شه پوشیدش و برای همیشه مال خودته؛ قابل انتقال نیست.' + (x.sold ? " تا حالا " + K.n(x.sold) + " نفر دارنش." : "") + "</p>" +
           (x.owned ? (x.kaiju ? '<button class="btn ' + (x.worn ? "" : "primary") + ' block lg" data-do="wear">' + (x.worn ? "درآوردن" : "پوشیدن") + "</button>" : '<p class="callout">' + K.ic("info") + "<span>هنوز " + K.esc(x.species) + " نداری؛ هر وقت گرفتیش این اسکین منتظرته.</span></p>")
             : (x.kaiju ? "" : '<p class="callout warn">' + K.ic("warn") + "<span>الان " + K.esc(x.species) + " نداری. می‌تونی بخری و وقتی گرفتیش بپوشونیش.</span></p>") +
-              (x.discount ? '<p class="callout good">' + K.ic("check") + "<span>6 اسکین این هیولا رو کامل کردی: " + K.n(x.discount) + "% تخفیف گرفتی.</span></p>" : "") +
-              (d.sale.ready && x.open ? '<button class="btn primary block lg" data-do="buy">خرید · ' + price(x) + "</button>" : '<button class="btn block lg" disabled>فروش الان بسته‌ست</button>')) +
-          (d.sale.ready && x.open ? '<button class="btn ghost block mt" data-do="gift">' + K.ic("gift") + "هدیه به دوست</button>" : "") + '<div data-gift></div></div></div>');
+              (d.sale.ready && x.open ? '<button class="btn primary block lg" data-do="buy">خرید · ' + price(x) + "</button>" : '<button class="btn block lg" disabled>فروش الان بسته‌ست</button>')) + "</div></div>");
         K.sfx("mirror");
         function pay(body, el) { K.api.post("skins/buy/", body, el).then(function (p) { if (K.paySheet) K.paySheet(p); }).catch(noop); }
         box.addEventListener("click", function (ev) {
           var el = ev.target.closest("[data-do]"); if (!el) return;
-          var act = el.dataset.do, area = box.querySelector("[data-gift]");
+          var act = el.dataset.do;
           if (act === "buy") pay({ key: x.key }, el);
           else if (act === "wear") K.api.post("skins/wear/", { id: x.kaiju, key: x.worn ? "" : x.key }, el).then(function (n) { K.closeSheet(); changed(); set(n); K.toast(x.worn ? "درآوردی" : "تنش کردی", "ok"); }).catch(noop);
-          else if (act === "gift") { area.innerHTML = '<input class="input mt" inputmode="numeric" placeholder="شناسه‌ی عددی تلگرام دوستت"><button class="btn block mt" data-do="who">بررسی</button>'; area.querySelector("input").focus(); }
-          else if (act === "who") {
-            var id = Number(area.querySelector("input").value);
-            if (!Number.isSafeInteger(id) || id < 1) return K.toast("شناسه درست نیست.", "err");
-            K.api.get("skins/giftee/?id=" + id + "&key=" + encodeURIComponent(x.key)).then(function (g) {
-              if (g.has) return K.toast(g.name + " این اسکین رو داره.", "err");
-              area.innerHTML = '<button class="btn primary block mt" data-do="give" data-id="' + g.id + '">خرید برای ' + K.esc(g.name) + " · " + price(x) + "</button>";
-            }).catch(function (e) { K.toast(e.message, "err"); });
-          } else if (act === "give") pay({ key: x.key, target: Number(el.dataset.id) }, el);
         });
       }
       return K.api.get("skins/").then(function (n) {

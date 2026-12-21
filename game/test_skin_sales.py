@@ -1,7 +1,6 @@
 import datetime
 import random
 from collections import Counter
-from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -68,20 +67,24 @@ class SaleTests(TestCase):
         self.c.level, self.c.skin_key = 140, "homa_shadow"
         self.assertNotIn("homa_shadow", get_creature_image_path(self.c))
 
-    def test_album_discount(self):
+    def test_one_price_even_with_the_whole_album(self):
         for key in skins.base_keys(skins.CATALOGS["homa"]):
-            self.assertEqual(sales.price_for(self.u, "homa_exclusive"), (500_000, 0))
             SkinUnlock.objects.create(user=self.u, key=key, buyer_id=1, paid=0)
-        self.assertEqual(sales.price_for(self.u, "homa_exclusive"), (300_000, 40))
-        self.assertEqual(sales.price_for(self.u, "bahram_exclusive"), (500_000, 0))
-        self.assertEqual(sales.order(self.u, "homa_exclusive").price_toman, 300_000)
+        self.assertEqual(sales.order(self.u, "homa_exclusive").price_toman, 500_000)
+
+    def test_the_skin_never_changes_hands(self):
+        self.pay(sales.order(self.u, "homa_exclusive"))
+        Creature.objects.filter(pk=self.c.pk).update(owner=self.v)     # the kaiju is given away
+        self.c.refresh_from_db()
+        self.assertEqual(skins.active(self.c), "")
+        with self.assertRaises(GameError):
+            skins.change(self.v, self.c.pk, {"action": "equip", "key": "homa_exclusive"})
+        self.assertEqual(SkinUnlock.objects.get().user_id, self.u.pk)
 
     def test_refusals(self):
         for key in ("rakhsh_exclusive", "homa_shadow", "nope", ""):   # not out yet / not an exclusive / unknown
             with self.assertRaises(GameError):
                 sales.order(self.u, key)
-        with self.assertRaises(GameError):
-            sales.order(self.u, "homa_exclusive", self.u)
         PurchaseRequest.objects.filter(pk=sales.order(self.u, "homa_exclusive").pk).update(status="pending")
         with self.assertRaises(GameError):
             sales.order(self.u, "homa_exclusive")
@@ -93,16 +96,13 @@ class SaleTests(TestCase):
                 skins.change(self.u, self.c.pk, {"action": action, "key": "homa_exclusive", "price": 0, "cost": 0, "target": 902})
         self.assertFalse(SkinUnlock.objects.exists())
 
-    def test_gift_and_double_gift_refund(self):
-        w = User.objects.create(id=903)
-        first, second = sales.order(self.u, "homa_exclusive", self.v), sales.order(w, "homa_exclusive", self.v)
+    def test_paying_twice_comes_back_as_store_credit(self):
+        first = sales.order(self.u, "homa_exclusive")
+        second = PurchaseRequest.objects.create(user=self.u, price_toman=500_000, item_json=first.item_json)
         self.pay(first)
-        row = SkinUnlock.objects.get(user=self.v)
-        self.assertEqual((row.buyer_id, row.serial), (self.u.pk, 1))
-        out = self.pay(second)
-        self.assertIn("برگشت", out["notes"][-1])
-        w.refresh_from_db()
-        self.assertEqual(w.store_credit_toman, 500_000)
+        self.assertIn("برگشت", self.pay(second)["notes"][-1])
+        self.u.refresh_from_db()
+        self.assertEqual(self.u.store_credit_toman, 500_000)
         self.assertEqual(StoreCreditLedger.objects.get().reason, "skin_duplicate")
         self.assertEqual(SkinUnlock.objects.count(), 1)
 
@@ -111,7 +111,6 @@ class SaleTests(TestCase):
         state = raw(api.gallery)(None, self.u)
         self.assertEqual([x["key"] for x in state["exclusives"]], sales.state()["released"])
         self.assertEqual((state["exclusives"][0]["kaiju"], state["exclusives"][1]["kaiju"]), (self.c.pk, 0))
-        self.assertEqual(raw(api.giftee)(NS(GET={"id": "902", "key": "homa_exclusive"}), self.u)["name"], "دوست")
         with self.assertRaises(GameError):   # no card, no gateway
             raw(api.buy)(None, self.u, {"key": "homa_exclusive"})
         self.pay(sales.order(self.u, "homa_exclusive"))
