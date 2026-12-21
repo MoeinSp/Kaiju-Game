@@ -321,6 +321,7 @@
   });
   // The cast is registered by the match screen before playback.
   K.registerSpitVoices = function (names) { names.forEach(function (name) { SFX[name] = "ui"; }); };
+  SFX.birth_pulse = SFX.birth_rise = SFX.birth_anthem = "reward";
   var TARGET = { ui: .035, reward: .07, big: .09 }, MAXLEN = { tap: .25, tab: .4, open: .6, card: .5, error: .5, coin: .8 };
   var actx = null, bufs = {}, lastAt = {};
   function prep(buf, name) {
@@ -442,13 +443,13 @@ function playCue(key){
  if(big){layer(84,56,.85,.23,.17);layer(f*2,f*2,.88,.08,.28)}
 }
   K.preloadSounds = function(names) { if(actx && K.soundOn()) names.filter(n=>SFX[n]).forEach(loadSound); };
-  K.sfx = function(name, delay, rate) {
+  K.sfx = function(name, delay, rate, cue) {
     if (!K.soundOn() || !actx || !SFX[name] || document.hidden) return;
     var now=performance.now(), generation=epoch, start=actx.currentTime+(delay||0);
     if (!delay && lastAt[name] !== undefined && now-lastAt[name]<90) return;
     lastAt[name]=now;
     loadSound(name).then(function(buf){
-      if (!buf || generation!==epoch || !K.soundOn() || document.hidden ||
+      if (!buf || (cue && cue.closed) || generation!==epoch || !K.soundOn() || document.hidden ||
           performance.now()-now > (delay||0)*1000+650) return;
       if (playing.size>=8) {
         const first=playing.values().next().value;
@@ -457,8 +458,17 @@ function playCue(key){
       var src=actx.createBufferSource();
       src.buffer=buf;
       src.playbackRate.value=rate || (["hit","tap","card","egg"].includes(name) ? .96+Math.random()*.08 : 1);
-      src.connect(bus);playing.add(src);
-      src.onended=function(){playing.delete(src);src.disconnect();};
+      if (cue) {
+        var volume=actx.createGain();
+        src.connect(volume);volume.connect(bus);
+        cue.fade=function () {
+          var t=actx.currentTime;
+          volume.gain.setTargetAtTime(0,t,.08);
+          src.stop(t+.32);
+        };
+      } else src.connect(bus);
+      playing.add(src);
+      src.onended=function(){playing.delete(src);src.disconnect();if(volume){volume.disconnect();cue.fade=null;}};
       src.start(Math.max(start,actx.currentTime));
     }).catch(function(){});
   };

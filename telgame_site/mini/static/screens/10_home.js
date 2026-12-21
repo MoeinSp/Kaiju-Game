@@ -197,7 +197,7 @@
      kaiju waits as a dark shape in a glass capsule; one tap and light bursts in its element colour,
      the colours flood in, the name appears and three lines say why the app is the better way to play.
      «بزن بریم» hands over to the lobby tour. Shown while the tour is unseen (it saves the seen key). */
-  function welcome(a, awake, offerHunt) {
+  function welcome(a, awake, offerHunt, cue, reveal) {
     return new Promise(function (resolve) {
       var ov = document.createElement("div"), woke = false;
       ov.className = "hello " + (a.rarity || "") + "";
@@ -218,6 +218,11 @@
       if (awake) {
         woke = true;
         ov.classList.add("woke", "hl-born");
+        if (reveal) {
+          ov.classList.add("hl-awaken");
+          ov.querySelector(".hl-bg").style.backgroundImage = "url(" + JSON.stringify(K.sized(a.img, "m")) + ")";
+          setTimeout(function () { if (ov.isConnected && !document.hidden && !ov.classList.contains("out")) K.haptic("ok"); },520);
+        }
         ov.querySelector(".hl-top small").textContent = "اولین کایجوت به دنیا اومد!";
         ov.querySelector(".hl-q").textContent = "از پشت درخت‌ها صدای غرش میاد…";
         ov.querySelector(".hl-cap").disabled = true;
@@ -243,6 +248,7 @@
       ov.querySelector(".hl-tap").onclick = wake;
       function close(hunt) {
         if (ov.classList.contains("out")) return;
+        if (cue) { cue.closed=true; if(cue.fade) cue.fade(); }
         K.haptic(); ov.classList.add("out");
         setTimeout(function () { ov.remove(); resolve(hunt); }, 320);
       }
@@ -257,11 +263,12 @@
      cracked in three taps in its element's light, then the «اولین ورود» card shows it awake. */
   K.firstEgg = function (offerHunt) {
     return K.api.post("profile/first_egg/", {}).then(function (r) {
-      var c = r.creature;
-      return (K.crackEgg ? K.crackEgg({ first: true, color: "var(--" + c.element + ")", word: EL_WORD[c.element] || "", wordCls: "b",
-        intro: "صدا از توی تخمه… 3 بار بزن تا بشکنه" }) : Promise.resolve()).then(function () {
+      var c = r.creature, cue = {};
+      if (c.img) { var art = new Image(); art.src=K.sized(c.img,"m"); }
+      return (K.crackEgg ? K.crackEgg({ first: true, cue:cue, color: "var(--" + c.element + ")", word: EL_WORD[c.element] || "", wordCls: "b",
+        intro: "صدا از توی تخمه… 3 بار بزن تا بشکنه" }) : Promise.resolve()).then(function (reveal) {
         K.justHatched = true;
-        return welcome(c, true, offerHunt);
+        return welcome(c, true, offerHunt, cue, reveal);
       });
     });
   };

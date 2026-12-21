@@ -359,6 +359,36 @@
   function crack(r) { return K.crackEgg({ cls: r.child.rarity, word: GLOW_WORD[r.child.rarity] || "" }); }
   /* shared with the Mini App's «اولین تخم» (10_home.js): o = {cls: rarity class, color: css colour
      (overrides the class), word: the light's colour in words, wordCls: its text class, intro: first line} */
+  // The opening egg has its own effects. Breeding and reward eggs keep the short sequence.
+  function birthImpact(ov, egg, step) {
+    if (document.hidden) return;
+    try {
+      if (K.tg && K.tg.HapticFeedback) K.tg.HapticFeedback.impactOccurred(["light","medium","heavy","rigid"][step-1]);
+      else if (navigator.vibrate) navigator.vibrate([22,38,64,45][step-1]);
+    } catch (e) { K.haptic("hit"); }
+    if (!ov.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var force = [2,5,8,11][step-1], stage = ov.querySelector(".birth-rock");
+    stage.animate([0,-1,.87,-.71,.6,-.41,.2,0].map(function (v,i) {
+      return {transform:"translate("+v*force+"px,"+Math.sin(i*2.7)*force*.65+"px) scale(1.09)"};
+    }),{duration:220+step*62});
+    var center=egg.getBoundingClientRect(), x=center.left+center.width/2, y=center.top+center.height/2;
+    var count=step===4?36:step*6;
+    for (var i=0; i<count; i++) {
+      var angle=(i+Math.random())*Math.PI*2/count, d=(.5+Math.random()*.54)*(90+step*66);
+      var shard=document.createElement("i"), large=step===4 && i%3===0;
+      shard.className=large?"birth-bit shell":"birth-bit";
+      shard.style.left=x+"px";shard.style.top=y+"px";
+      ov.appendChild(shard);
+      var vx=Math.cos(angle)*d,vy=Math.sin(angle)*d;
+      var motion=shard.animate([0,.25,.5,.75,1].map(function (t) {
+        return {opacity:1-t*t,transform:"translate("+vx*t+"px,"+(vy*t+120*t*t)+"px) rotate("+(angle+t*6)+"rad) scale("+(1.35-t*.66)+")"};
+      }),{duration:390+Math.random()*490,easing:"ease-out"});
+      motion.onfinish=function () {this.effect.target.remove();};
+    }
+    var wave=document.createElement("i");
+    wave.className="birth-wave";wave.style.left=x+"px";wave.style.top=y+"px";ov.appendChild(wave);
+    wave.animate([{transform:"scale(.25)",opacity:.94},{transform:"scale("+(1+step*.67)+")",opacity:0}],{duration:550,easing:"ease-out"}).onfinish=function(){wave.remove();};
+  }
   K.crackEgg = function (o) {
     return new Promise(function (resolve) {
       var rc = o.cls || "", taps = 0, done = false;
@@ -372,11 +402,21 @@
       ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
         '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big", o.first) + '<span class="cv-leak"></span></button>' +
         '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
+      if (o.first) {
+        ov.insertAdjacentHTML("afterbegin", '<div class="birth-rock"></div><div class="birth-sky"></div>');
+        ov.querySelector(".cv-bigegg").insertAdjacentHTML("beforeend", '<span class="birth-orbit"></span><span class="birth-blaze"></span>');
+        if (K.preloadSounds) ov.addEventListener("pointerdown",function () {
+          K.preloadSounds(["birth_pulse","birth_rise","birth_anthem"]);
+        },{once:true});
+      }
       document.body.appendChild(ov);
       requestAnimationFrame(function () { ov.classList.add("on"); });
       var egg = ov.querySelector(".cv-bigegg"), txt = ov.querySelector(".cv-htxt"), dots = ov.querySelectorAll(".cv-hdots i");
       function finish() {
         if (done) return;
+        if (o.first) {
+          done=true;ov.remove();resolve(false);return;
+        }
         done = true; ov.classList.add("c1", "c2", "c3", "burst");
         K.sfx("hatch"); K.haptic("ok");
         setTimeout(function () { ov.remove(); resolve(); }, 620);
@@ -387,7 +427,28 @@
         ov.classList.add("c" + taps);
         egg.classList.remove("hit"); void egg.offsetWidth; egg.classList.add("hit");
         if (dots[taps - 1]) dots[taps - 1].classList.add("on");
-        K.haptic("hit"); K.sfx("egg");
+        if (o.first) {
+          birthImpact(ov,egg,taps);
+          K.sfx("egg",0,1.08-taps*.12);
+          if(taps<3) K.sfx(taps===1?"birth_pulse":"birth_rise");
+          else {
+            var quiet=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            txt.textContent="پوسته داره می‌شکنه!";
+            ov.classList.add("breach");
+            K.sfx("birth_anthem",0,1,o.cue);
+            setTimeout(function () {
+              if (done) return;
+              birthImpact(ov,egg,4);
+              ov.classList.add("burst");
+              K.sfx("hatch");
+            },quiet?120:630);
+            setTimeout(function () {
+              if(done)return;
+              done=true;ov.remove();resolve(true);
+            },quiet?320:1210);
+            return;
+          }
+        } else { K.haptic("hit"); K.sfx("egg"); }
         if (taps === 1) txt.textContent = "ترک برداشت! یه چیزی داره تکون می‌خوره…";
         else if (taps === 2) txt.innerHTML = 'یه نور <b class="' + (o.wordCls || "c-" + rc) + '"' + (o.color ? ' style="color:' + o.color + '"' : "") + ">" + K.esc(o.word || "") + "</b> از ترک‌ها بیرون می‌زنه…";
         else setTimeout(finish, 120);
