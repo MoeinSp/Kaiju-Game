@@ -56,7 +56,7 @@
           }).join("") + patience(d);
           if (d.buffs.length) h += '<div class="h2">' + K.ic("spark") + 'بوست‌های فعال</div><div class="panel list">' + d.buffs.map(function (b) {
             return '<div><span class="t">' + K.esc(b.label) + "</span>" + (b.charges ? '<span class="v">' + K.n(b.charges) + " بار</span>" : "") + "</div>"; }).join("") + "</div>";
-          h += '<p class="note">مُهرها از باکس‌های ژنتیکی و جعبه‌های جادویی و امگا میان.</p>';
+          h += '<p class="note">مُهرها از باکس‌های ژنتیکی و جعبه‌های جادویی و امگا میان. جات پر باشه، مُهر اضافه طلا می‌شه: ' + SIZES.map(function (n) { return word(d, n) + " " + K.n(d.overflow[n]); }).join(" · ") + ".</p>";
         }
         if (d.unopened) h += '<button class="btn ghost block mt" data-act="open">جعبه‌های مزایده‌ی قبلی (' + K.n(d.unopened) + ")</button>";
         root.innerHTML = h;

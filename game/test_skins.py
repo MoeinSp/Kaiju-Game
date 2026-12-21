@@ -7,12 +7,12 @@ from telgame_site.mini.core import creature_img
 
 class SkinTests(TestCase):
     def setUp(self):
-        self.u = User.objects.create(id=111, diamonds=100)
+        self.u = User.objects.create(id=111, diamonds=500)
         self.v = User.objects.create(id=222)
         self.c = Creature.objects.create(owner=self.u, name="آذرگشسب", level=81, rarity="mythic", element="fire")
 
     def do(self, action="buy", **kw):
-        return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 80}, **kw))
+        return change(self.u, self.c.pk, dict({"action": action, "key": "az_shadow", "price": 400}, **kw))
 
     def test_tier_prices(self):
         album = SkinAlbum.objects.create(user=self.u, shards=820)
@@ -26,7 +26,7 @@ class SkinTests(TestCase):
             self.assertEqual(row.spent_shards, item["craft"])
         album.refresh_from_db()
         self.assertEqual(album.shards, 0)
-        self.assertEqual(self.u.diamonds, 100)
+        self.assertEqual(self.u.diamonds, 500)
 
     def test_purchase(self):
         url = creature_img(self.c)
@@ -37,7 +37,7 @@ class SkinTests(TestCase):
         self.assertNotEqual(url, creature_img(self.c))
         self.assertNotIn("az_shadow", get_creature_image_path(self.c))
         self.assertIn("az_shadow", get_creature_image_path(self.c, mini_skin=True))
-        self.assertEqual(self.u.diamonds, 20)
+        self.assertEqual(self.u.diamonds, 100)
         self.c.owner = self.v
         self.assertEqual(active(self.c), "")
         self.assertEqual(self.do("reset")["current"], "")
@@ -48,7 +48,7 @@ class SkinTests(TestCase):
         self.assertEqual(SkinUnlock.objects.get().user_id, 222)
         with self.assertRaises(GameError):
             self.do("gift", target=222)
-        self.assertEqual(self.u.diamonds, 20)
+        self.assertEqual(self.u.diamonds, 100)
 
     def test_rules(self):
         for args in [dict(price=0), dict(action="equip"), dict(key="bad"),
@@ -62,7 +62,7 @@ class SkinTests(TestCase):
         with self.assertRaises(GameError):
             self.do()
         self.u.refresh_from_db()
-        self.assertEqual(self.u.diamonds, 100)
+        self.assertEqual(self.u.diamonds, 500)
         self.assertFalse(SkinUnlock.objects.exists())
 
     def test_daily_and_craft(self):
@@ -81,7 +81,7 @@ class SkinTests(TestCase):
         with self.assertRaises(GameError):
             self.do("craft", cost=0)
         state = self.do("craft", cost=cost)
-        self.assertEqual((state["balance"], state["shards"], state["current"]), (100, 0, "az_shadow"))
+        self.assertEqual((state["balance"], state["shards"], state["current"]), (500, 0, "az_shadow"))
         with self.assertRaises(GameError):
             self.do("craft", cost=cost)
 
@@ -89,9 +89,11 @@ class SkinTests(TestCase):
         from game.skins import CATALOGS, REWARD
         with self.assertRaises(GameError):
             self.do("reward")
-        self.u.diamonds = 1000
+        self.u.diamonds = 5000
         self.u.save()
         for key, (_, price) in CATALOGS["azargashasp"].items():
+            if key.endswith("_exclusive"):   # paid with money only (game/test_skin_sales.py)
+                continue
             state = self.do(key=key, price=price)
             self.c.refresh_from_db()
             self.assertIn(key, get_creature_image_path(self.c, mini_skin=True))
@@ -118,11 +120,11 @@ class SkinTests(TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(len(json.loads(resp.content)["items"]), 7)
             req = factory.post("/app/api/creature/skin/", {
-                "action":"buy", "id":self.c.pk, "key":"az_shadow", "price":80
+                "action":"buy", "id":self.c.pk, "key":"az_shadow", "price":400
             }, content_type="application/json")
             resp = skin(req)
             self.assertEqual(resp.status_code, 200)
-            self.assertEqual(json.loads(resp.content)["balance"], 20)
+            self.assertEqual(json.loads(resp.content)["balance"], 100)
 
     def test_all_species(self):
         from game.constants import SPECIES
@@ -201,7 +203,7 @@ class SkinTests(TestCase):
     def test_exclusives(self):
         from game.skins import CATALOGS, EXCLUSIVES, REWARD
         self.assertEqual(len(set(EXCLUSIVES.values())), 30)
-        self.u.diamonds = 20000
+        self.u.diamonds = 200_000
         self.u.save()
         for slug in EXCLUSIVES:
             self.c.name = slug
@@ -219,7 +221,8 @@ class SkinTests(TestCase):
             for action in ("gift", "craft"):
                 with self.assertRaises(GameError):
                     self.do(action, key=special, price=0, target=self.v.pk, cost=50)
-            self.assertEqual(self.do(key=special, price=0)["current"], special)
+            with self.assertRaises(GameError):   # not a free gift any more: 40% off the paid one
+                self.do(key=special, price=0)
             if slug != "zebarjad":
                 self.do("reward")
             self.assertEqual(self.u.diamonds, before + REWARD)

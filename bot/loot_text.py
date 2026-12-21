@@ -47,6 +47,13 @@ def loot_lines(
     return out
 
 
+def seal_lines(seals: list[dict]) -> list[str]:
+    """The alchemy seals of opened chests: what came in, and what became gold because it was full."""
+    from game.alchemy import seal_notes
+
+    return [("♻️ " if "پر بود" in t else "🧪 ") + t for t in seal_notes(seals)]
+
+
 def grouped(pairs: list[tuple[str, str]], icon: str, title: str) -> list[str]:
     """[(rarity, name)…] → «🦖 هیولاها (12)» and one line per rarity: «🟣 حماسی ×4: a، b، …»."""
     if not pairs:
@@ -87,6 +94,7 @@ def chest_card(r: dict, sub: str = "", footer: str = "") -> str:
         r.get("coins", 0), r.get("dna", 0), r.get("diamonds", 0),
         mat_dust=r.get("mat_dust", 0), mat_shards=r.get("mat_shards", 0),
     )
+    lines += seal_lines(r.get("seals") or [])
     drop = drop_line(r.get("rarity"), r.get("creature"), r.get("item"))
     if drop:
         lines += ["", drop]
@@ -113,6 +121,7 @@ def chests_text(results: list[dict], what: str = "جعبه") -> str:
         mat_dust=sum(r.get("mat_dust", 0) for r in results),
         mat_shards=sum(r.get("mat_shards", 0) for r in results),
     )
+    lines += seal_lines([s for r in results for s in (r.get("seals") or [])])
     cr = grouped([(r["rarity"], r["creature"].name) for r in results if r.get("creature") is not None],
                  get_emoji("creature"), "هیولاها")
     it = grouped([(r["rarity"], _item_name(r["item"])) for r in results if r.get("item") is not None
@@ -178,7 +187,10 @@ def prize_block(prizes: dict) -> list[str]:
         "coins", "dna", "dust", "shards", "ticket", "speedup",
         "alchemy_t2", "alchemy_t4", "alchemy_t6",
     )
+    from game.lootbox import seal_overflow_notes
+
     lines = [prize_line(k, prizes.get(k, 0)) for k in keys if prizes.get(k)]
+    lines += ["♻️ " + t for t in seal_overflow_notes(prizes)]
     return ([f"{get_emoji('gift')} <b>جایزه‌ها</b>"] + lines) if lines else []
 
 def pay_lines(summary: dict) -> list[str]:
@@ -199,6 +211,10 @@ def box_reveal(label: str, r: dict, free: bool = False, pay: dict | None = None)
     creature = r.get("creature")
     if r.get("kind") == "prize":
         lines.append(f"<tg-spoiler>{get_emoji('gift')} <b>جایزه</b>\n{prize_line(r['prize'], r['amount'])}</tg-spoiler>")
+        if r.get("over"):
+            from game.alchemy import over_text
+
+            lines.append("♻️ " + over_text(_ALCHEMY_PRIZE[r["prize"]], r["over"], r["over_gold"]))
         lines.append("<i>به حسابت اضافه شد.</i>")
     elif creature is not None:
         lines.append(f"<tg-spoiler>{get_emoji('egg')} <b>{_e(creature.name)}</b>\n"

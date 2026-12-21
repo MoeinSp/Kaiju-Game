@@ -356,13 +356,17 @@ def content_summary(contents: list[dict]) -> str:
 # Contents only a real-money pack used to lack: prize boxes (opened by the player), VIP days,
 # dungeon keys, shadow cores, and pick-your-species tickets. Granted by grant_contents.
 EXTRA_TYPES = (
-    "chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick",
+    "chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick", "skin",
     "cosmic_fragments", "metal_dust", "star_shards",
 )
 
 
 def extra_label(c: dict) -> str:
     t = c["type"]
+    if t == "skin":
+        from game import skin_sales
+
+        return skin_sales.title(c["key"])
     if t == "chest":
         from game.arena_chests import ARENA_CHEST_TIERS
 
@@ -462,7 +466,12 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
     money_fields = set()
     for c in contents:
         t = c["type"]
-        if t == "coins":
+        if t == "skin":
+            from game import skin_sales
+
+            got = skin_sales.grant(user, c["key"], c.get("buyer"))
+            notes.append(f"{extra_label(c)} · شماره {got.serial}" if got else f"{extra_label(c)} (از قبل داشت)")
+        elif t == "coins":
             user.coins += c["amount"]; money_fields.add("coins"); notes.append(f"{c['amount']:,} طلا")
         elif t == "diamonds":
             user.diamonds += c["amount"]; money_fields.add("diamonds"); notes.append(f"{c['amount']} 💎")

@@ -908,6 +908,9 @@ def chest_open(request, user, data):
     user.refresh_from_db()
     out = _chests_payload(user)
     out["reward"] = reward
+    from game.alchemy import seal_notes
+
+    out["seal_notes"] = seal_notes(res.get("seals") or [])
     return out
 
 

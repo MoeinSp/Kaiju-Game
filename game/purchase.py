@@ -1068,13 +1068,20 @@ def approve(req_id: int) -> dict:
         from game.subscription import activate_subscription
 
         activate_subscription(beneficiary, req.subscription_tier, days=30)
-    notes, chests, picks = [], False, 0
+    notes, chests, picks, refund_note = [], False, 0, ""
     snap = item_snapshot(req)
     if snap:
         from bio_lab.models import ShopItemPurchase
         from game import itemshop
 
         contents = snap["contents"] or []
+        if any(c.get("type") == "skin" for c in contents):
+            from game import skin_sales
+
+            kept = skin_sales.refund_duplicates(req, beneficiary, contents)
+            if len(kept) != len(contents):
+                refund_note = "این اسکین رو از قبل داشت؛ مبلغ به اعتبار فروشگاه خریدار برگشت"
+            contents = [dict(c, buyer=req.user_id) if c.get("type") == "skin" else c for c in kept]
         notes = itemshop.grant_contents(beneficiary, contents, ref=snap.get("id"))
         # only THIS pack — never bleed prior warehouse tickets into the confirm buttons
         chests = any(c.get("type") == "chest" for c in contents)
@@ -1083,6 +1090,8 @@ def approve(req_id: int) -> dict:
             for c in contents
             if c.get("type") == "creature_pick"
         )
+        if refund_note:
+            notes.append(refund_note)
         if req.shop_item_id:
             # Purchase limit / deal cadence stays on the buyer (who paid).
             row, _ = ShopItemPurchase.objects.select_for_update().get_or_create(user=user, item_id=req.shop_item_id)
@@ -1276,8 +1285,11 @@ def request_summary(req: PurchaseRequest) -> str:
     """A one-line-per-resource summary of what a request buys (only non-zero items)."""
     snap = item_snapshot(req)
     if snap:
+        from bio_lab.repository import lab_plain
         from game import itemshop
 
+        if any(c.get("type") == "skin" for c in snap["contents"]):   # the title already says it all
+            return f"🎭 {snap['title']}" + (f" · هدیه برای {lab_plain(req.gift_to)}" if getattr(req, "gift_to_id", None) else "")
         return f"🎁 {snap['title']}: {itemshop.content_summary(snap['contents'])}"
     if getattr(req, "subscription_tier", None):
         from game.subscription import SUBSCRIPTION_TIERS

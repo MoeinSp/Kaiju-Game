@@ -432,9 +432,10 @@ def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
     if slug:
         aura = f"_shadow{shadow}" if shadow else ""
         skin = ""
-        if mini_skin:
-            from game.skins import active
-            skin = active(creature)
+        from game.skins import active, is_exclusive
+        skin = active(creature)
+        if skin and not mini_skin and not is_exclusive(skin):
+            skin = ""   # regular skins show in the Mini App only; a paid exclusive shows in the chats too
         if skin:
             aura += f"_{skin}_lv{level}" + ("_v2" if skin.endswith("_exclusive") else "")
         cache_file = CACHE_DIR / f"creature_{slug}_s{stage}_{rarity}_star{star_level}{aura}.jpg"

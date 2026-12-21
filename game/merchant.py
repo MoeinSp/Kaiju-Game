@@ -468,6 +468,10 @@ def _grant_extra(user: User, row: MerchantBoard, extra: dict) -> str:
             bits.append(f"{res['item'].name} ({rarity_word(res['item'].rarity)})")
         if res.get("diamonds"):
             bits.append(f"{res['diamonds']} الماس")
+        if res.get("seals"):
+            from game.alchemy import seal_notes
+
+            bits += seal_notes(res["seals"])
         return f"{CHEST_FA.get(tier, 'جعبه')}: " + "، ".join(bits)
     from game.equipment import roll_equipment
 

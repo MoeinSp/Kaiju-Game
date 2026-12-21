@@ -135,8 +135,13 @@ def snapshot(user,c,s):
     if not items:
         return
     deck=selected(items,b.deck,s["level"])
+    key=active(c)
     s.update(moves=choices(0)+[m for m in items if m["id"] in deck], studies=a.studies,
-             skin=active(c), cap=4 if "focus" in a.studies else 3, used=False)
+             skin=key, cap=4 if "focus" in a.studies else 3, used=False)
+    if key:   # what the entrance of a dressed kaiju shows
+        from game.skins import CATALOGS
+        from .core import asset_img
+        s.update(skin_name=CATALOGS[species(c)][key][0], serial=c.skin_serial or 0, skin_art=asset_img(f"kaijus/{key}.jpg"))
     if "analysis" in a.studies:
         reveal(s,0,3)
 

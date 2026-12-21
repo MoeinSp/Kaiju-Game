@@ -207,8 +207,11 @@ def box_open(request, user, data):
     summary = open_biocrate_batch(user, tier, count)
     # «ذوب تجهیزات» tick list — only from lab level 10 (owner 2026-12-04)
     melt = [dict(d, name=clean(d["name"])) for d in melt_choices(summary["rolls"])] if melt_unlocked(user) else []
+    from game.lootbox import seal_overflow_notes
+
     return {
         "prizes": summary.get("prizes") or {},
+        "seal_notes": seal_overflow_notes(summary.get("prizes") or {}),
         "melt": melt,
         "mythic_daily": constants.EQUIP_MELT_MYTHIC_DAILY,
         "box": "gold", "tier": tier, "label": clean(constants.BIOCRATE_TIERS[tier]["label"]),

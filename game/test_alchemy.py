@@ -98,6 +98,51 @@ class AlchemyTests(TestCase):
         with self.assertRaises(GameError):
             al.perform(self.u, 2, self.picks(*gone))
 
+    def test_a_seal_that_does_not_fit_becomes_gold(self):
+        User.objects.filter(pk=self.u.pk).update(alchemy_ticket_6=11, alchemy_ticket_4=20, coins=100)
+        self.u.refresh_from_db()
+        top, mid = al.give(self.u, 6, 3), al.give(self.u, 4, 2)
+        self.u.refresh_from_db()
+        self.assertEqual((self.u.alchemy_ticket_6, self.u.alchemy_ticket_4), (12, 20))
+        self.assertEqual((top["added"], top["over"], top["gold"]), (1, 2, 50_000))
+        self.assertEqual(self.u.coins, 100 + 50_000 + 10_000)
+        self.assertEqual(al.seal_notes([top, mid]), ["1× مُهر سیمرغ", "مُهر سیمرغ پر بود؛ 2 تا شد 50,000 طلا",
+                                                     "مُهر آذر پر بود؛ 2 تا شد 10,000 طلا"])
+        self.assertLess(al.OVERFLOW_GOLD[2], al.OVERFLOW_GOLD[4])
+        self.assertLess(al.OVERFLOW_GOLD[4], al.OVERFLOW_GOLD[6])
+
+    def test_full_seals_from_boxes_and_chests_are_paid_and_said(self):
+        from bot.loot_text import box_reveal, boxes_text, chest_card, chests_text
+        from game import lootbox
+        from game.arena_chests import grant_chest_contents
+        rolls = [{"kind": "prize", "prize": "alchemy_t2", "amount": 3, "rarity": "common", "tier": "common"} for _ in range(2)]
+        before = self.u.coins
+        lootbox._grant_side_prizes(self.u, rolls)      # 40/40 already
+        self.u.refresh_from_db()
+        self.assertEqual((self.u.alchemy_ticket_2, self.u.coins - before), (40, 3_000))
+        tot = lootbox.prize_totals(rolls)
+        self.assertEqual((tot["alchemy_t2"], tot["over_alchemy_t2"], tot["gold_alchemy_t2"]), (6, 6, 3_000))
+        for text in (box_reveal("باکس", rolls[0]), boxes_text("باکس", {"opened": 2, "prizes": tot})):
+            self.assertIn("6 تا شد 3,000 طلا", text)
+        res = grant_chest_contents(self.u, "mega", 0)
+        self.assertGreater(res["seals"][0]["gold"], 0)
+        for text in (chest_card(res), chests_text([res, res])):
+            self.assertIn("مُهر سیمرغ پر بود", text)
+
+    def test_boxes_do_not_mint_gold_through_full_seals(self):
+        """Even with every seal full, a box pays back far less gold than it costs."""
+        from game.constants import BIOCRATE_TIERS
+        random.seed(8)
+        from game import lootbox
+        for tier, cfg in BIOCRATE_TIERS.items():
+            side = max(0.0, 1 - cfg["creature_chance"]) * (1 - cfg["equip_chance"])
+            total = sum(cfg["side_prizes"].values())
+            rolls = [lootbox._side_prize(cfg, tier) for _ in range(4000)]
+            back = sum(r["amount"] if r["prize"] == "coins" else r["amount"] * al.OVERFLOW_GOLD.get(
+                lootbox._ALCHEMY_PRIZE_KEYS.get(r["prize"]), 0) for r in rolls) / len(rolls)
+            self.assertGreater(total, 0)
+            self.assertLess(back * side, .6 * cfg["gold"], tier)
+
     def test_mini_app(self):
         from telgame_site.mini.api import market
 

@@ -206,7 +206,12 @@
       const style=(state.skin||"").split("_").pop();
       const aura=palette[style] || (style==="exclusive"?K.skinGlow(state.skin):"#80f6ec");
       scene.style.setProperty("--aura",aura);
-      if(style)scene.querySelector(".ab-me").style.setProperty("--sig",aura);
+      if(style){
+        const me=scene.querySelector(".ab-me");
+        me.style.setProperty("--sig",aura);
+        me.insertAdjacentHTML("afterbegin",K.skinFx(state.skin,8));
+        if(state.skin_art)K.skinEntrance(scene,{key:state.skin,name:state.skin_name,serial:state.serial,img:state.skin_art});
+      }
       let busy=false, combo=0, armed=false;
       function draw() {
         const s=state;

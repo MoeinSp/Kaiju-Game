@@ -1,0 +1,38 @@
+/* 64_skins — «گالری اسکین‌ها» (sk-). Effects themselves live in 06_skinfx.css. */
+.sk-cap { display: flex; align-items: center; gap: 14px; border-color: rgba(255,77,109,.35); background: linear-gradient(140deg, rgba(143,107,255,.2), var(--surface) 65%); }
+.sk-cap b { font-size: 16px; }
+.sk-pod { position: relative; width: 66px; height: 92px; flex: none; border-radius: 34px; display: grid; place-items: center; color: #cbb8ff; border: 2px solid #8f6bff; background: linear-gradient(180deg, rgba(143,107,255,.35), rgba(8,11,18,.9)); box-shadow: 0 0 20px rgba(143,107,255,.4), inset 0 8px 16px rgba(255,255,255,.16); }
+.sk-pod svg { width: 32px; height: 32px; z-index: 1; } .sk-pod span { position: absolute; inset: 12px; border-radius: 30px; background: radial-gradient(circle, rgba(255,120,190,.6), transparent 70%); animation: sk-pulse 2s ease-in-out infinite alternate; }
+.sk-cap.full .sk-pod { color: #ffe9a6; border-color: var(--gold); box-shadow: 0 0 30px rgba(255,200,87,.6); animation: sk-wob 1.300s ease-in-out infinite; }
+@keyframes sk-wob { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-6deg); } 82% { transform: rotate(6deg); } 92% { transform: rotate(-3deg); } }
+.sk-days { display: flex; gap: 7px; margin: 9px 0 10px; } .sk-days i { flex: 1; height: 22px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.07); border: 1px solid var(--line-2); }
+.sk-days i.on { color: #0a1a12; background: linear-gradient(180deg, #7df0b4, #35d48a); border-color: transparent; } .sk-days svg { width: 13px; height: 13px; }
+.sk-odds { margin-top: 8px; } .sk-odds summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.sk-odd { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-top: 1px solid var(--line); } .sk-odd small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; } .sk-odd svg { width: 13px; height: 13px; color: var(--good); vertical-align: -2px; }
+.sk-odd .dot { width: 13px; height: 13px; flex: none; border-radius: 50%; background: var(--g); box-shadow: 0 0 12px var(--g); } .sk-odd.done b { color: var(--good); }
+
+.sk-shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sk-card { position: relative; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; text-align: right; isolation: isolate; background: #05070c; box-shadow: 0 0 0 2px color-mix(in srgb, var(--g) 70%, transparent), 0 8px 24px color-mix(in srgb, var(--g) 22%, transparent); transition: transform .12s; }
+.sk-card:active { transform: scale(.97); } .sk-card img { width: 100%; height: 100%; object-fit: cover; }
+.sk-card .shade { position: absolute; inset: 0; background: linear-gradient(transparent 42%, rgba(5,7,12,.95)); }
+.sk-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.4) 50%, transparent 60%); transform: translateX(-120%); animation: sk-shine 5s ease-in-out infinite; }
+@keyframes sk-shine { 0%, 62% { transform: translateX(-120%); } 90%, 100% { transform: translateX(120%); } }
+.sk-card .body { position: absolute; inset: auto 11px 10px 11px; display: flex; flex-direction: column; } .sk-card .body b { font-size: 15px; text-shadow: 0 1px 6px #000; } .sk-card .body small { font-size: 12px; color: #cdd6ea; }
+.sk-card em { margin-top: 5px; font-style: normal; font-size: 13px; font-weight: 700; color: #ffe39a; } .sk-card em s, .sk-show s { font-size: .8em; opacity: .6; } .sk-card.owned em { color: var(--good); }
+.sk-new { position: absolute; top: 9px; inset-inline-start: 9px; padding: 1px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: #e0294f; }
+.sk-col img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; } .sk-col button { width: 100%; text-align: right; }
+
+.sk-stage { position: relative; isolation: isolate; aspect-ratio: 4 / 3; margin: 0 auto; }
+.sk-stage img { width: 100%; height: 100%; object-fit: cover; border-radius: 20px; box-shadow: 0 0 0 2px var(--g), 0 0 34px color-mix(in srgb, var(--g) 45%, transparent); }
+.sk-stage .skfx { overflow: hidden; border-radius: 20px; }
+/* the picture fills this frame: the scene (beams, moon, black hole) is added over it as light, not hidden behind */
+.sk-stage .skfx.back { z-index: 2; mix-blend-mode: screen; opacity: .7; } .sk-stage .skfx.cosmic.back { opacity: .45; } .sk-stage .skfx.back .halo { display: none; }
+.sk-show .sk-stage { margin: 0 12px; } .sk-show h3, .sk-reveal h3 { margin: 12px 0 0; font-size: 22px; font-family: "KDisplay"; }
+.sk-no.big { position: static; font-size: 14px; padding: 3px 14px; }
+.sk-perks { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 7px; font-size: 13.5px; } .sk-perks li { display: flex; align-items: center; gap: 9px; } .sk-perks svg { width: 18px; height: 18px; color: var(--g); flex: none; }
+.sk-reveal { position: relative; text-align: center; padding: 6px 14px 0; overflow: hidden; } .sk-reveal .sk-stage { max-width: 330px; animation: sk-born .8s cubic-bezier(.2,1.300,.3,1) both; }
+@keyframes sk-born { from { transform: scale(.3) rotate(-8deg); opacity: 0; } }
+.sk-burst { position: absolute; inset: 0; display: grid; place-items: center; } .sk-burst span { width: 420px; height: 420px; border-radius: 50%; background: repeating-conic-gradient(color-mix(in srgb, var(--g) 34%, transparent) 0 9deg, transparent 9deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000, transparent); mask-image: radial-gradient(closest-side, #000, transparent); animation: sk-spin 16s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sk-card::after, .sk-cap.full .sk-pod, .sk-burst span, .sk-reveal .sk-stage, .sk-pod span { animation: none; } }
+/* an odd number of cards (three new ones a week): the first is a wide poster, so no hole is left */
+.sk-shelf .sk-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; aspect-ratio: 3 / 2; } .sk-shelf .sk-card:first-child:nth-last-child(odd) .body b { font-size: 20px; }

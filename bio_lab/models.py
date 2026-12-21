@@ -507,6 +507,7 @@ class SkinAlbum(models.Model):
     shards = models.PositiveIntegerField(default=0)
     chest_day = models.DateField(null=True)
     rewarded = models.BooleanField(default=False)  # legacy Azargashasp reward
+    capsule_from = models.CharField(max_length=10, blank=True, default="")  # active days up to here are spent (game/skin_capsule.py)
     claimed_species = models.JSONField(default=list, blank=True)
 
 
@@ -515,16 +516,19 @@ class SkinUnlock(models.Model):
     key = models.CharField(max_length=32)
     paid = models.PositiveIntegerField()
     spent_shards = models.PositiveIntegerField(default=0)
+    serial = models.PositiveIntegerField(null=True, blank=True)   # «شماره 7» of a paid exclusive, per key
     buyer_id = models.BigIntegerField()
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ("user", "key")
+        constraints = [models.UniqueConstraint(fields=["key", "serial"], name="uq_skin_serial")]
 
 
 class Creature(models.Model):
     skin_key = models.CharField(max_length=32, blank=True, default="")
     skin_owner_id = models.BigIntegerField(null=True, blank=True)
+    skin_serial = models.PositiveIntegerField(default=0)   # copy of SkinUnlock.serial while an exclusive is worn
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="creatures")
     name = models.CharField(max_length=64)  # the species/breed (نژاد) — never player-set
     # optional player-chosen display nickname (نام). Blank = show the breed. Validated in
@@ -2011,6 +2015,9 @@ class BotConfig(models.Model):
     # Must match the website domain registered on the Zibal merchant (e.g. https://starsino.ir).
     # Empty → PUBLIC_BASE_URL / WEBHOOK_URL.
     zibal_callback_base = models.CharField(max_length=256, default="", blank=True)
+    # exclusive skins for real money (game/skin_sales.py): open?, and the day the weekly release began
+    skin_sale_on = models.BooleanField(default=False)
+    skin_sale_start = models.DateField(null=True, blank=True)
     # Owner ops hub: a Topics-enabled group where backups / purchase logs / etc. land
     # instead of the owner's DM. Receipt photos with approve buttons stay in PV.
     ops_chat_id = models.BigIntegerField(null=True, blank=True)
@@ -2153,6 +2160,7 @@ class StoreCreditLedger(models.Model):
         ("zibal_orphan", "zibal_orphan"),
         ("purchase_spend", "purchase_spend"),
         ("admin_adjust", "admin_adjust"),
+        ("skin_duplicate", "skin_duplicate"),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="store_credit_ledger")

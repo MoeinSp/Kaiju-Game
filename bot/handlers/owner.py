@@ -438,7 +438,10 @@ _ADMIN_HUBS = {
                 ("تخفیف همگانی", "btn_gift", "admin_menu:global_sale"),
                 ("تخفیف اشتراک", "btn_vip", "admin_menu:sub_discount"),
             ],
-            [("خرید درون‌بازی / زیبال", "btn_shop", "admin_menu:buy_link")],
+            [
+                ("خرید درون‌بازی / زیبال", "btn_shop", "admin_menu:buy_link"),
+                ("اسکین انحصاری", "btn_gift", "admin_menu:skin_sale"),
+            ],
         ],
     },
     "hub_comms": {
@@ -4375,6 +4378,12 @@ async def _sub_discount_panel(update: Update, context: ContextTypes.DEFAULT_TYPE
     await discount_panel(update, context)
 
 
+async def _skin_sale_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from bot.handlers.skins_admin import panel
+
+    await panel(update, context)
+
+
 async def _global_sale_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from bot.handlers.globalsale_admin import sale_panel
 
@@ -7523,6 +7532,7 @@ _ADMIN_MENU_ACTIONS.update(
         "wboss_times_set": wboss_times_set_start,
         "sub_discount": _sub_discount_panel,
         "global_sale": _global_sale_panel,
+        "skin_sale": _skin_sale_panel,
         "autogift_toggle": autogift_toggle,
         "autogift_set": autogift_set_start,
         "gate_reset": gate_reset_panel,

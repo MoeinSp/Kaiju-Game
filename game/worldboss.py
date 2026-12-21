@@ -368,6 +368,10 @@ def _chest_line(c: dict) -> str:
         parts.append(f"هیولای {rarity} «{c['creature'].name}»")
     elif c["item"] is not None:
         parts.append(f"تجهیزات {rarity} «{c['item'].name}»")
+    if c.get("seals"):
+        from game.alchemy import seal_notes
+
+        parts += seal_notes(c["seals"])
     return f"{c['emoji']} {c['name']}: " + " + ".join(parts)
 
 

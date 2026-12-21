@@ -14,3 +14,16 @@ Review economy and test on a Telegram staging account before rollout.
 All 30 species have a seventh, unique illustration. After collecting all
 six regular skins for that species, use the free claim button to equip it. It cannot be
 gifted or crafted. The separate 30-diamond reward can be taken in either order.
+
+## Since 2026-12-21 (owner)
+
+This section wins over anything above that disagrees.
+
+- Regular skins are rare. An active day is 15 hunts / arena attacks; four of them fill a capsule that opens to a skin
+  the player lacks, of a species they own (game/skin_capsule.py). Each theme has its own way that makes it likelier.
+  Bought outright they cost 400 / 600 / 600 / 900 / 1500 diamonds. Shard costs are unchanged.
+- The 30 exclusives are sold for 500,000 Toman (game/skin_sales.py): 40% off after collecting the six regular skins of
+  that species (they are no longer a free gift), three new ones a week from the day the owner opens the sale in the bot
+  («مدیریت» → «اسکین انحصاری»). Closed until then. No level needed, a serial number per copy, giftable, no power.
+- An exclusive also shows in the bot's chat pictures; regular skins stay in the Mini App.
+- Effects of every skin: telgame_site/mini/static/screens/06_skinfx.js. Gallery: 64_skins.js, api/skins.py.

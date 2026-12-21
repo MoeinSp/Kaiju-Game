@@ -94,6 +94,7 @@ def public(row):
     start = min(t, len(s["plan"])-1)//3*3
     hints = s.get("hints", [])
     result.update(cap=s.get("cap",3), used=s.get("used",False), skin=s.get("skin",""), note=s.get("note",""),
+                  skin_name=s.get("skin_name",""), serial=s.get("serial",0), skin_art=s.get("skin_art",""),
                   token=str(row.token), moves=s.get("moves") or choices(s["level"]), goal=s.get("goal", 5),
                   rounds=len(s["plan"]), incoming=s["plan"][t:t+2] if not hints else [],
                   clues=[[s["plan"][i]] if i<t else hints[i] for i in range(start,start+3)] if hints else [],

@@ -1,0 +1,77 @@
+/* 06_skinfx — scenes and particles of the skins. --g is the skin's own light. Only transform and
+   opacity move, so a phone draws it on the compositor. */
+.skfx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.skfx.back { z-index: -1; } .skfx.front { z-index: 3; }
+.skfx b { position: absolute; display: block; }
+.skfx .halo { inset: -8%; background: radial-gradient(ellipse closest-side, transparent 38%, color-mix(in srgb, var(--g) 75%, transparent) 64%, transparent 99%); opacity: .6; animation: sk-pulse 4s ease-in-out infinite alternate; }
+@keyframes sk-pulse { from { opacity: .4; transform: scale(.96); } to { opacity: .75; transform: scale(1.04); } }
+
+/* شکارچی ماه: a full moon behind the head, mist crawling at the feet */
+.skfx .moon { width: 46%; aspect-ratio: 1; top: -7%; right: 4%; border-radius: 50%; background: radial-gradient(circle at 40% 38%, #fff 0, #e6dcff 34%, var(--g) 70%); box-shadow: 0 0 34px 8px color-mix(in srgb, var(--g) 70%, transparent); animation: sk-pulse 5s ease-in-out infinite alternate; }
+.skfx .mist { left: -14%; right: -14%; bottom: -4%; height: 42%; background: radial-gradient(ellipse 42% 50% at 30% 70%, color-mix(in srgb, var(--g) 55%, transparent), transparent), radial-gradient(ellipse 45% 46% at 75% 72%, rgba(160,130,255,.4), transparent); animation: sk-mist 9s ease-in-out infinite alternate; }
+.skfx .mist.m2 { height: 26%; opacity: .7; animation-duration: 6s; animation-direction: alternate-reverse; }
+@keyframes sk-mist { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
+/* نبض نئون: a neon floor, a scan line, a glitch every few seconds */
+.skfx .grid { left: -20%; right: -20%; bottom: -6%; height: 46%; transform: perspective(160px) rotateX(58deg); background: repeating-linear-gradient(90deg, var(--g) 0 1.5px, transparent 1.5px 26px), repeating-linear-gradient(0deg, #ff4fd8 0 1.5px, transparent 1.5px 20px); opacity: .55; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+.skfx .scan { left: 4%; right: 4%; top: 0; height: 3px; border-radius: 9px; background: linear-gradient(90deg, transparent, var(--g), #fff, var(--g), transparent); box-shadow: 0 0 14px 2px var(--g); animation: sk-scan 3.4s linear infinite; }
+@keyframes sk-scan { 0% { transform: translateY(0); opacity: 0; } 8%, 85% { opacity: .9; } 100% { transform: translateY(190px); opacity: 0; } }
+.skfx .glitch { inset: 0; background: linear-gradient(transparent 28%, rgba(255,79,216,.35) 28% 31%, transparent 31% 55%, color-mix(in srgb, var(--g) 45%, transparent) 55% 57%, transparent 57% 74%, rgba(255,255,255,.3) 74% 75%, transparent 75%); mix-blend-mode: screen; opacity: 0; animation: sk-glitch 4.6s steps(1) infinite; }
+@keyframes sk-glitch { 0%, 90% { opacity: 0; } 91% { opacity: 1; transform: translateX(-9px); } 93% { opacity: .7; transform: translateX(8px) scaleY(1.05); } 95% { opacity: 1; transform: translateX(-3px); } 97%, 100% { opacity: 0; } }
+/* نگهبان دخمه: green light out of the pit, souls climbing from it */
+.skfx .pit { left: 0; right: 0; bottom: -8%; height: 58%; background: radial-gradient(ellipse 55% 80% at 50% 100%, color-mix(in srgb, var(--g) 80%, transparent), transparent 72%); animation: sk-pulse 2.8s ease-in-out infinite alternate; }
+/* فرمانروای سپیده: three beams from above */
+.skfx .beam { top: -16%; left: 38%; width: 24%; height: 125%; transform-origin: 50% 0; background: linear-gradient(color-mix(in srgb, var(--g) 80%, #fff), transparent 88%); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); opacity: .55; animation: sk-beam 6s ease-in-out infinite alternate; }
+.skfx .beam.b2 { --r: 24deg; animation-duration: 7.500s; } .skfx .beam.b3 { --r: -24deg; animation-duration: 8.500s; }
+@keyframes sk-beam { from { transform: rotate(calc(var(--r, 0deg) - 5deg)); opacity: .32; } to { transform: rotate(calc(var(--r, 0deg) + 5deg)); opacity: .72; } }
+/* بلعنده‌ی ستارگان: an accretion disc turning behind the kaiju */
+.skfx .hole { inset: -9% 2%; border-radius: 50%; background: conic-gradient(from 0deg, #ff8a3d, var(--g) 22%, transparent 40%, #7b5cff 58%, #fff 66%, var(--g) 78%, #ff8a3d); -webkit-mask-image: radial-gradient(closest-side, transparent 58%, #000 66%, #000 78%, transparent 99%); mask-image: radial-gradient(closest-side, transparent 58%, #000 66%, #000 78%, transparent 99%); animation: sk-spin 9s linear infinite; }
+@keyframes sk-spin { to { transform: rotate(360deg); } }
+
+/* ── particles ── */
+.skfx i { position: absolute; left: var(--x); top: var(--y); width: 9px; height: 9px; margin: 0; opacity: 0; color: var(--g); background: var(--g); }
+.skfx .star { width: 9px; height: 9px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.skfx .dust { width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 7px 2px var(--g); }
+.skfx .ember { width: 5px; height: 5px; border-radius: 50%; background: #ffe9b8; box-shadow: 0 0 9px 3px var(--g); }
+.skfx .petal { width: 12px; height: 10px; border-radius: 90% 10% 80% 20%; background: linear-gradient(120deg, #fff, var(--g)); }
+.skfx .leaf { width: 14px; height: 11px; border-radius: 0 100% 0 100%; background: linear-gradient(120deg, #ffd27a, var(--g)); }
+.skfx .seed { width: 7px; height: 10px; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: radial-gradient(circle at 35% 30%, #fff, var(--g) 45%, #7d0f2b); }
+.skfx .feather { width: 8px; height: 22px; border-radius: 100% 0 100% 0; background: linear-gradient(90deg, #fff 45%, var(--g) 46% 54%, #fff 55%); }
+.skfx .tile { width: 9px; height: 9px; background: linear-gradient(135deg, #fff 0 18%, var(--g) 18% 62%, #ffd27a 62%); box-shadow: none; border-radius: 2px; }
+.skfx .shard { width: 9px; height: 17px; background: linear-gradient(130deg, #fff, var(--g) 60%); clip-path: polygon(50% 0, 100% 34%, 62% 100%, 0 52%); }
+.skfx .bubble { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff 0 12%, transparent 26%); border: 1.500px solid var(--g); }
+.skfx .soul { width: 15px; height: 23px; border-radius: 50% 50% 46% 54% / 34% 36% 64% 66%; background: radial-gradient(circle at 50% 28%, #fff, var(--g) 38%, transparent 74%); }
+.skfx .lantern { width: 11px; height: 14px; border-radius: 4px 4px 6px 6px; background: linear-gradient(#ffe9a8, var(--g)); box-shadow: 0 0 12px 3px color-mix(in srgb, var(--g) 70%, transparent); }
+.skfx .snow { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 7px 1px var(--g); }
+.skfx .ink { width: 17px; height: 17px; border-radius: 58% 42% 61% 39%; background: radial-gradient(circle, #0a1226 35%, var(--g) 130%); }
+.skfx .paper { width: 18px; height: 13px; background: linear-gradient(115deg, #fff 50%, #b9cfff 50%); clip-path: polygon(0 42%, 100% 0, 58% 100%, 44% 62%); }
+.skfx .thread, .skfx .blade, .skfx .ribbon, .skfx .bit { height: 2px; border-radius: 9px; background: linear-gradient(90deg, transparent, var(--g), #fff); }
+.skfx .thread { width: 54px; } .skfx .blade { width: 40px; height: 3px; } .skfx .bit { width: 18px; height: 3px; }
+.skfx .ribbon { width: 5px; height: 50px; background: linear-gradient(transparent, var(--g), transparent); filter: blur(1.500px); }
+.skfx .bolt { width: 17px; height: 44px; background: linear-gradient(#fff, var(--g)); clip-path: polygon(58% 0, 12% 54%, 46% 54%, 28% 100%, 92% 38%, 56% 38%, 82% 0); }
+
+.mv-fall i { animation: sk-fall var(--t) linear var(--w) infinite; } .mv-rise i { animation: sk-rise var(--t) ease-out var(--w) infinite; }
+.mv-streak i { animation: sk-streak calc(var(--t) * .6) ease-in var(--w) infinite; } .mv-flash i { animation: sk-bolt calc(var(--t) * .9) steps(1) var(--w) infinite; }
+.mv-swirl i { left: 50%; top: 50%; animation: sk-swirl calc(var(--t) * 1.700) linear var(--w) infinite; }
+@keyframes sk-fall { 0% { opacity: 0; transform: translate(0,-60px) rotate(0) scale(var(--z)); } 15% { opacity: 1; } 80% { opacity: .9; } 100% { opacity: 0; transform: translate(var(--k),95px) rotate(320deg) scale(var(--z)); } }
+@keyframes sk-rise { 0% { opacity: 0; transform: translate(0,45px) scale(calc(var(--z) * .5)); } 25% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--k),-85px) scale(var(--z)); } }
+@keyframes sk-streak { 0% { opacity: 0; transform: translateX(-110px) scale(var(--z)); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(120px) scale(var(--z)); } }
+@keyframes sk-swirl { 0% { opacity: 0; transform: rotate(0) translateX(calc(74px * var(--z) + 24px)) rotate(0); } 12%, 85% { opacity: 1; } 100% { opacity: 0; transform: rotate(360deg) translateX(calc(74px * var(--z) + 24px)) rotate(-540deg); } }
+@keyframes sk-bolt { 0%, 78% { opacity: 0; } 80% { opacity: 1; } 84% { opacity: .2; } 86% { opacity: 1; } 90%, 100% { opacity: 0; } }
+
+/* ── the exclusive frame ── */
+.sk-no { position: absolute; z-index: 4; top: 7px; inset-inline-start: 7px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.8; color: #3a2503; background: linear-gradient(180deg, #ffe9a6, #e9ad3c); box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.tile.excl { box-shadow: 0 0 0 2.500px var(--g), 0 0 22px color-mix(in srgb, var(--g) 60%, transparent); animation: sk-frame 2.8s ease-in-out infinite alternate; }
+@keyframes sk-frame { to { box-shadow: 0 0 0 2.500px #ffe9a6, 0 0 30px color-mix(in srgb, var(--g) 85%, transparent); } }
+.tile.excl .sk-no { top: auto; bottom: 58px; }
+
+/* ── entrance ── */
+.sk-enter { position: absolute; inset: 0; z-index: 6; overflow: hidden; border-radius: inherit; display: grid; place-items: end center; background: #05070c; animation: sk-in 1.100s ease-in-out both; }
+.sk-enter.own { animation-duration: 1.900s; }
+.sk-enter img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: sk-zoom 2s ease-out both; }
+.sk-enter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(5,7,12,.9)); box-shadow: inset 0 0 0 3px var(--g), inset 0 0 50px var(--g); border-radius: inherit; }
+.sk-enter div { position: relative; z-index: 2; padding: 0 12px 14px; display: flex; align-items: center; gap: 10px; }
+.sk-enter b { font-size: 21px; color: #fff; text-shadow: 0 0 14px var(--g), 0 2px 6px #000; } .sk-enter .sk-no { position: static; } .sk-enter .sk-no b { font-size: inherit; color: inherit; text-shadow: none; }
+@keyframes sk-in { 0% { clip-path: inset(0 100% 0 0); } 22%, 78% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
+@keyframes sk-zoom { from { transform: scale(1.35); } to { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) { .skfx i { opacity: .7; } .skfx i, .skfx b, .tile.excl, .sk-enter, .sk-enter img { animation: none !important; } .skfx .glitch, .skfx .scan { display: none; } }

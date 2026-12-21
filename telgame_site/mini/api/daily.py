@@ -59,6 +59,12 @@ def item_dict(item) -> dict:
             "power": equipment_power(item), "img": equipment_img(item)}
 
 
+def seal_notes(seals: list[dict]) -> list[str]:
+    from game import alchemy
+
+    return alchemy.seal_notes(seals)
+
+
 def loot_dict(user, contents: dict) -> dict:
     """A chest / box result (game.arena_chests.grant_chest_contents and friends)."""
     creature, item = contents.get("creature"), contents.get("item")
@@ -68,6 +74,7 @@ def loot_dict(user, contents: dict) -> dict:
         "diamonds": int(contents.get("diamonds", 0) or 0), "rarity": contents.get("rarity"),
         "creatures": creature_list(user, [creature]) if creature is not None else [],
         "items": [item_dict(item)] if item is not None else [],
+        "seal_notes": seal_notes(contents.get("seals") or []),
     }
 
 

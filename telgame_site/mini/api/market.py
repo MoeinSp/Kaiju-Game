@@ -72,7 +72,7 @@ def panel(request, user):
         "soft": {k: k * alch._SCORE_SOFT_PER_SLOT for k in alch.TICKET_SIZES},
         # what a full bar can bring, for the seal cards
         "odds": {k: alch.loot_preview(k, alch.TICKET_SCORE_CAP[k], 1.0) for k in alch.TICKET_SIZES},
-        "picks_waiting": _picks_waiting(user),
+        "picks_waiting": _picks_waiting(user), "overflow": alch.OVERFLOW_GOLD,
     }
 
 

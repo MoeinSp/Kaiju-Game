@@ -125,6 +125,45 @@ def grant_tickets(user: User, size: int, amount: int = 1) -> int:
     return add
 
 
+# A seal that does not fit under TICKET_CAP is paid out in gold, dearer seals for more (owner,
+# 2026-12-21: it used to vanish without a word). The basic box costs 500 gold and drops a small seal every fourth
+# time: anything near its price would let a player with full seals print gold from boxes.
+OVERFLOW_GOLD = {2: 500, 4: 5_000, 6: 25_000}
+
+
+def give(user: User, size: int, amount: int = 1) -> dict:
+    """grant_tickets + gold for the ones that did not fit → {"size", "added", "over", "gold"}.
+    The caller holds the player's row."""
+    amount = max(0, int(amount))
+    added = grant_tickets(user, size, amount)
+    over = amount - added
+    gold = over * OVERFLOW_GOLD.get(size, 0)
+    if gold:
+        from game import ledger
+
+        User.objects.filter(pk=user.pk).update(coins=F("coins") + gold)
+        user.coins = int(user.coins or 0) + gold
+        ledger.record_gain(user, "alchemy", coins=gold)
+    return {"size": size, "added": added, "over": over, "gold": gold}
+
+
+def over_text(size: int, over: int, gold: int) -> str:
+    return f"{TICKET_LABEL[size]} پر بود؛ {over} تا شد {gold:,} طلا"
+
+
+def seal_notes(seals: list[dict], *, gained: bool = True) -> list[str]:
+    """Plain lines for the results of give(), summed per seal: what came in, what became gold."""
+    out = []
+    for size in reversed(TICKET_SIZES):
+        rows = [s for s in seals if s["size"] == size]
+        added, over, gold = (sum(s[k] for s in rows) for k in ("added", "over", "gold"))
+        if added and gained:
+            out.append(f"{added}× {TICKET_LABEL[size]}")
+        if over:
+            out.append(over_text(size, over, gold))
+    return out
+
+
 def dna_cost_for(size: int) -> int:
     return int(TICKET_DNA_COST.get(size, 0))
 

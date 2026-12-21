@@ -889,13 +889,14 @@
               (i === index ? '#f5cb70' : x.exclusive ? '#d778ff' : '#354461') + '"><img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
               K.esc(x.img) + '">' + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : '') + '</button>';
           }).join('') + '</div>' +
-          '<img alt="' + item.name + '" style="width:100%;height:32vh;object-fit:contain;margin:8px auto" src="' + K.esc(item.img) + '">' +
+          '<div class="sk-stage" style="--g:' + K.skinGlow(item.key) + '"><img alt="' + K.esc(item.name) + '" src="' + K.esc(item.img) + '">' + K.skinFx(item.key) + (item.owned ? K.serialTag(item.serial) : "") + '</div>' +
           '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
           '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
           (item.exclusive ? '<div style="text-align:center;color:#e8aeff;margin-top:8px">✦ انحصاری ' + K.esc(d.species) + ' ✦</div>' : '') +
-          '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای همین گونه از سطح " + K.n(d.minimum) : "فعال‌سازی از سطح " + K.n(d.minimum)) + '</p>' +
-          (item.exclusive && !d.complete ? '<p class="muted">برای دریافت رایگان، شش اسکین اصلی همین گونه رو جمع کن.</p>' :
-            !d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
+          '<p class="muted xs">فقط ظاهر عوض می‌شه. ' + (item.exclusive ? "انحصاری‌ها از هر سطحی پوشیده می‌شن." : "پوشیدن از سطح " + K.n(d.minimum) + ".") + '</p>' +
+          (item.exclusive && !item.owned ? (item.sale && item.sale.open ? button("hall", "دیدن توی گالری · " + K.n(item.sale.price) + " تومان", "primary") : '<p class="muted">این اسکین انحصاری هنوز عرضه نشده.</p>') +
+              (item.sale && !item.sale.discount ? '<p class="xs muted">با کامل کردن 6 اسکین همین هیولا، 40% تخفیف می‌گیری.</p>' : "") :
+            !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
           (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +
@@ -929,6 +930,7 @@
         if (!el) return;
         var a = el.dataset.skin, item = d.items[index], area = root.querySelector("[data-confirm]");
         if (a === "pick") { index = Number(el.dataset.index); draw(); return; }
+        if (a === "hall") { K.closeSheet(); K.go("sk_hall", { key: item.key }); return; }
         if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(item.craft) + " تکه", "primary");
         else if (["chest","reward","craft"].includes(a)) send(a,null,el);
         else if (a === "prev" || a === "next") {
@@ -992,6 +994,7 @@
       K.on(root, "cr-devour", function () { K.go("cr_devour", { id: c.id }); });
       K.on(root,"combat-book",()=>K.openAcademy(c.id));
       K.on(root, "cr-skins", function () { openSkins(c, ctx); });
+      if (K.closetFor === c.id) { K.closetFor = 0; openSkins(c, ctx); }   // opened from «گالری اسکین‌ها»
       K.on(root, "cr-rename", function () { renameSheet(c, ctx); });
       if (!panelOf(c.id)) loadPanel(c.id).then(function (d) {
         var host = root.querySelector('[data-cr-hub="' + c.id + '"]');

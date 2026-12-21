@@ -18,13 +18,15 @@ def craft_cost(key):
     return CRAFT_COSTS.get(key.rsplit("_", 1)[-1], 0)
 
 
+# Owner, 2026-12-21: these are rare too. The usual way is the capsule an active player earns every few
+# days (game/skin_capsule.py); buying one outright costs real diamonds (they were 80–200).
 THEMES = {
     "royal": ("تاج پارس", 0),
-    "shadow": ("شکارچی ماه", 80),
-    "cyber": ("نبض نئون", 100),
-    "undead": ("نگهبان دخمه", 100),
-    "divine": ("فرمانروای سپیده", 150),
-    "cosmic": ("بلعندهٔ ستارگان", 200),
+    "shadow": ("شکارچی ماه", 400),
+    "cyber": ("نبض نئون", 600),
+    "undead": ("نگهبان دخمه", 600),
+    "divine": ("فرمانروای سپیده", 900),
+    "cosmic": ("بلعندهٔ ستارگان", 1500),
 }
 
 
@@ -91,13 +93,22 @@ def chest_level(c):
     return min(CHEST_LEVEL, unlock_level(c))
 
 
+def is_exclusive(key):
+    return key.endswith("_exclusive")
+
+
+def wear_level(c, key):
+    """An exclusive is paid for: any level may wear it."""
+    return 1 if is_exclusive(key) else unlock_level(c)
+
+
 def claimed(album, slug):
     return slug in album.claimed_species or (slug == "azargashasp" and album.rewarded)
 
 
 def active(c):
     key = getattr(c, "skin_key", "")
-    if key in CATALOGS.get(species(c), {}) and c.level >= unlock_level(c) and c.skin_owner_id == c.owner_id:
+    if key and key in CATALOGS.get(species(c), {}) and c.level >= wear_level(c, key) and c.skin_owner_id == c.owner_id:
         return key
     return ""
 
@@ -108,12 +119,15 @@ def wardrobe(user, c):
     if not slug:
         raise GameError("برای این هیولا اسکینی پیدا نشد.")
     catalog = CATALOGS[slug]
-    owned = set(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", flat=True))
+    from game import skin_sales
+    serials = dict(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", "serial"))
+    owned = set(serials)
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
     return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
-                items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=k.endswith('_exclusive'),
+                items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
+                            sale=skin_sales.offer(user, k) if is_exclusive(k) and k not in owned else None,
                             img=asset_img(f"kaijus/{k}.jpg"))
                        for k, (name, price) in catalog.items()])
 
@@ -135,7 +149,8 @@ def change(user, cid, data):
         raise GameError("هیولای مناسب پیدا نشد.")
     slug = species(c)
     catalog = CATALOGS[slug]
-    need = chest_level(c) if action == "chest" else unlock_level(c)
+    paid_only = isinstance(key, str) and is_exclusive(key)
+    need = chest_level(c) if action == "chest" else 1 if paid_only and action == "equip" else unlock_level(c)
     if action != "reset" and c.level < need:
         raise GameError(f"از سطح {need} باز می‌شه.")
     if action in ("chest", "reward", "craft"):
@@ -160,12 +175,8 @@ def change(user, cid, data):
     elif action not in ("chest", "reward"):
         if not isinstance(key, str) or key not in catalog:
             raise GameError("این اسکین برای این گونه نیست.")
-        if key.endswith("_exclusive"):
-            required = base_keys(catalog)
-            if action not in ("equip", "buy") or SkinUnlock.objects.filter(
-                user=user, key__in=required
-            ).count() != len(required):
-                raise GameError("اول شش اسکین اصلی همین گونه رو جمع کن.")
+        if paid_only and action != "equip":
+            raise GameError("اسکین انحصاری فقط از گالری اسکین‌ها خریده می‌شه.")
         owned = SkinUnlock.objects.filter(user_id=target, key=key).exists()
         if action == "equip" and not owned:
             raise GameError("اول اسکین رو بگیر.")
@@ -188,6 +199,7 @@ def change(user, cid, data):
     if action not in ("gift", "reward", "chest"):
         c.skin_key = key
         c.skin_owner_id = user.pk if key else None
-        c.save(update_fields=["skin_key", "skin_owner_id"])
+        c.skin_serial = (SkinUnlock.objects.filter(user=user, key=key).values_list("serial", flat=True).first() or 0) if key else 0
+        c.save(update_fields=["skin_key", "skin_owner_id", "skin_serial"])
     user.refresh_from_db(fields=["diamonds"])
     return wardrobe(user, c)

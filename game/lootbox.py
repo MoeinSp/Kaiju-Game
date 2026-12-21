@@ -102,7 +102,18 @@ def prize_totals(rolls: list[dict]) -> dict:
             out["speedup"] += 1
         else:
             out[key] = out.get(key, 0) + int(r["amount"])
+        if r.get("over"):   # seals that did not fit and were paid in gold (_grant_side_prizes)
+            out["over_" + key] = out.get("over_" + key, 0) + r["over"]
+            out["gold_" + key] = out.get("gold_" + key, 0) + r["over_gold"]
     return out
+
+
+def seal_overflow_notes(prizes: dict) -> list[str]:
+    """«مُهر سیمرغ پر بود؛ 2 تا شد 50,000 طلا» for a batch's totals."""
+    from game.alchemy import over_text
+
+    return [over_text(size, prizes["over_" + key], prizes["gold_" + key])
+            for key, size in _ALCHEMY_PRIZE_KEYS.items() if prizes.get("over_" + key)]
 
 
 def _grant_side_prizes(user: User, rolls: list[dict]) -> dict:
@@ -128,7 +139,10 @@ def _grant_side_prizes(user: User, rolls: list[dict]) -> dict:
     for prize_key, size in _ALCHEMY_PRIZE_KEYS.items():
         n = int(tot.get(prize_key, 0) or 0)
         if n:
-            alchemy_mod.grant_tickets(user, size, n)
+            got = alchemy_mod.give(user, size, n)
+            if got["over"]:   # noted on one roll: every screen reads its prizes from the rolls
+                first = next(r for r in rolls if r.get("prize") == prize_key)
+                first["over"], first["over_gold"] = got["over"], got["gold"]
     # Each speedup roll stores minutes in `amount`; grant one card per roll.
     from game.buildings import grant_speedup_card
 

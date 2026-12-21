@@ -458,7 +458,16 @@ def creature_dict(c: Creature, gear: list | None = None, busy: set[int] | None =
         "shadow": c.shadow_level,   # «فرم سیاه» level (0 = none) — drives the animated aura
         "gear": [gear_dict(g) for g in gear],
         "img": creature_img(c),
+        **skin_fields(c),
     }
+
+
+def skin_fields(c) -> dict:
+    """{"skin": key, "serial": n} of the worn skin — the exclusive frame and «شماره» of the tiles."""
+    from game.skins import active
+
+    key = active(c)
+    return {"skin": key, "serial": c.skin_serial or 0} if key else {}
 
 
 def creature_list(user: User, creatures=None) -> list[dict]:

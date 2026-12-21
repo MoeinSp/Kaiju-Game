@@ -543,29 +543,23 @@ def grant_chest_contents(user: User, chest_type: str, cup: int, source: str = "a
         )
 
     # Alchemy tickets: mega (امگا) always top seal; magical often mid seal.
-    alchemy_tickets: dict[int, int] = {}
+    seals: list[dict] = []   # game.alchemy.give: what fitted, and what became gold
     if cfg["key"] == "mega":
         from game import alchemy as alchemy_mod
 
-        n = random.randint(1, 2)
-        added = alchemy_mod.grant_tickets(user, 6, n)
-        if added:
-            alchemy_tickets[6] = added
+        seals.append(alchemy_mod.give(user, 6, random.randint(1, 2)))
     elif cfg["key"] == "magical":
         from game import alchemy as alchemy_mod
 
         if random.random() < 0.70:
-            n = random.randint(1, 3)
-            added = alchemy_mod.grant_tickets(user, 4, n)
-            if added:
-                alchemy_tickets[4] = added
+            seals.append(alchemy_mod.give(user, 4, random.randint(1, 3)))
 
     return {
         "cfg": cfg, "tier": cfg["key"], "name": cfg["name"], "emoji": cfg["emoji"],
         "coins": coins, "dna": dna, "diamonds": diamonds,
         "creature": creature, "item": item, "rarity": rarity,
         "mat_dust": mat_dust, "mat_shards": mat_shards,
-        "alchemy_tickets": alchemy_tickets,
+        "seals": seals,
     }
 
 

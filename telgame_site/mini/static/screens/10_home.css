@@ -289,19 +289,4 @@
 .lb-pic.lb-skin img { inset:0; transform:none; width:100%; height:100%; object-fit:contain;
   --fade:radial-gradient(ellipse 52% 47% at 50% 50%, #000 61%, #000c 77%, transparent 100%);
   -webkit-mask-image:var(--fade); mask-image:var(--fade); }
-.lb-aura,.lb-aura::before { position:absolute; inset:0; pointer-events:none; }
-.lb-aura::before { content:""; z-index:-1; inset:-9%; opacity:.65;
-  background:radial-gradient(ellipse closest-side,transparent 37%,var(--glow) 63%,transparent 99%); }
-.lb-aura i { position:absolute; width:var(--spark); height:var(--spark); border-radius:50%;
-  color:var(--glow); background:#fff; box-shadow:0 0 3px 1px currentColor,0 0 8px 2px currentColor; opacity:.5; }
-@media(prefers-reduced-motion:no-preference) {
-  .lb-aura i { animation:lb-ember var(--speed) ease-in-out infinite; }
-  .lb-aura::before { animation:lb-pulse 4s ease-in-out infinite alternate; }
-}
-@keyframes lb-ember {
-  0%,100% { opacity:0; transform:translate(0,8px) scale(.3); }
-  36% { opacity:.9; }
-  82% { opacity:.32; }
-  100% { transform:translate(var(--drift),-46px) scale(.75); }
-}
-@keyframes lb-pulse { from {opacity:.44;transform:scale(.97)} to {opacity:.75;transform:scale(1.04)} }
+.lb-pic.lb-skin .sk-no { top: auto; bottom: 2px; inset-inline-start: 50%; transform: translateX(50%); }
