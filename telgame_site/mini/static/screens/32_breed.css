@@ -249,3 +249,18 @@ button.br-slot.empty { color: var(--accent); border-color: rgba(74,163,255,.45);
  @keyframes caveNova {to{transform:rotate(360deg)}}
  @keyframes caveHeat {from{opacity:.42}to{opacity:.91}}
 }
+
+.fu-film {position:fixed;inset:0;z-index:9000;overflow:hidden;background:#05091a center/cover;text-align:center;color:white}
+.fu-film canvas {position:absolute;inset:0;width:100%;height:100%}
+.fu-title,.fu-body,.fu-film button {position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+.fu-title {top:13%;font-weight:900;font-size:clamp(20px,5vw,29px);text-shadow:0 0 20px var(--flame)}
+.fu-body {top:calc(45% + min(37vw,24vh,210px));opacity:0;transition:opacity .4s}
+.fu-body.on {opacity:1}
+.fu-body b {font-size:clamp(22px,4vh,36px);text-shadow:0 2px 6px black}
+.fu-body span {display:inline-block;font-size:min(10vw,6vh);color:#ffffff35;transition:color .25s}
+.fu-body span.lit {color:#ffe27d;text-shadow:0 0 12px #fb9706}
+.fu-film button {bottom:max(3%,env(safe-area-inset-bottom));background:#080b2288;color:white;border:1px solid #ffffff3b;border-radius:28px;padding:10px 24px}
+@media(prefers-reduced-motion:no-preference){
+ .fu-body .lit {animation:fuLight .47s ease-out}
+ @keyframes fuLight {0%{transform:scale(.3)}45%{transform:scale(1.65)}100%{transform:none}}
+}

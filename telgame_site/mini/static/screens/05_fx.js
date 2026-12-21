@@ -321,6 +321,7 @@
   });
   // The cast is registered by the match screen before playback.
   K.registerSpitVoices = function (names) { names.forEach(function (name) { SFX[name] = "ui"; }); };
+  SFX.fusion_2 = SFX.fusion_3 = SFX.fusion_4 = SFX.fusion_5 = "reward";
   SFX.cave_common = SFX.cave_rare = SFX.cave_epic = SFX.cave_legendary = SFX.cave_mythic = "reward";
   SFX.birth_pulse = SFX.birth_rise = SFX.birth_anthem = "reward";
   var TARGET = { ui: .035, reward: .07, big: .09 }, MAXLEN = { tap: .25, tab: .4, open: .6, card: .5, error: .5, coin: .8 };

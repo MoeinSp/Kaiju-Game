@@ -51,6 +51,126 @@
   }
   /* The newborn / the fused creature: its art in a rarity-coloured frame, then what came with it.
      o: {title, text, creature, chips:[html], items:[item], button} → Promise (resolves when closed) */
+  // Run only after fusion succeeds. The existing reward sheet owns all follow-up actions.
+  K.fusionShow = function (a,b,child) {
+    var n=Math.max(2,Math.min(5,Number(child.star)||2)), sound="fusion_"+n;
+    var impact=1650+240*(n-2), hue=["#60e9ff","#c08bff","#ffc953","#ff8154"][n-2];
+    var quiet=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return new Promise(function(resolve){
+      var ov=document.createElement("section"), cue={}, frame, end, started=false, closed=false;
+      ov.className="fu-film";
+      ov.style.setProperty("--flame",hue);
+      ov.style.backgroundImage="radial-gradient(ellipse,#060a1a66,#030512f5 78%),url("+JSON.stringify(K.asset("img/hub_fusion.jpg"))+")";
+      ov.innerHTML='<canvas></canvas><div class="fu-title">تالار ادغام</div><div class="fu-body"><b></b><div dir="ltr"></div></div><button>رد کن</button>';
+      var title=ov.querySelector(".fu-title"),body=ov.querySelector(".fu-body"),stars=body.querySelector("div");
+      body.querySelector("b").textContent=child.name;
+      for(var i=0;i<n;i++) stars.appendChild(document.createElement("span")).textContent="★";
+      var canvas=ov.querySelector("canvas"),g=canvas.getContext("2d");
+      if(!g)return resolve();
+      var art=[a,b,child].map(function(c){
+        var img=new Image();img.src=K.sized(c.img,"m");return img;
+      });
+      var w,h,size;
+      function resize(){
+        w=ov.clientWidth;h=ov.clientHeight;size=Math.min(w,h*.64,560);
+        var ratio=Math.min(2,window.devicePixelRatio||1);
+        canvas.width=w*ratio;canvas.height=h*ratio;g.setTransform(ratio,0,0,ratio,0,0);
+      }
+      function close(){
+        if(closed)return;
+        closed=cue.closed=true;
+        if(cue.fade)cue.fade();
+        clearTimeout(end);cancelAnimationFrame(frame);
+        window.removeEventListener("resize",resize);
+        ov.remove();resolve();
+      }
+      ov.querySelector("button").onclick=close;
+      document.body.appendChild(ov);resize();window.addEventListener("resize",resize);
+      var colors=["#47eaff","#ff649b"], tau=Math.PI*2;
+      function clamp(x){return Math.max(0,Math.min(1,x));}
+      function glow(x,y,r,color,alpha){
+        if(r<=0)return;
+        var grad=g.createRadialGradient(x,y,0,x,y,r);
+        grad.addColorStop(0,color);grad.addColorStop(1,color+"00");
+        g.globalAlpha=clamp(alpha);g.fillStyle=grad;g.fillRect(x-r,y-r,r*2,r*2);
+      }
+      function portrait(index,x,y,r,color,alpha){
+        var img=art[index];
+        if(!img.naturalWidth||r<1)return;
+        glow(x,y,r*1.35,color,alpha*.85);
+        g.save();g.globalAlpha=alpha;g.beginPath();g.arc(x,y,r,0,tau);g.clip();
+        var side=Math.min(img.naturalWidth,img.naturalHeight);
+        g.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,x-r,y-r,2*r,2*r);
+        g.restore();g.globalAlpha=alpha;g.lineWidth=2;g.strokeStyle=color;g.stroke();
+      }
+      var start,burst=false,count=0;
+      function draw(now){
+        if(closed)return;
+        if(start==null)start=now;
+        var t=quiet?impact+1800:now-start,dt=t-impact,p=clamp((t-600)/(impact-600)),q=p*p;
+        g.clearRect(0,0,w,h);g.save();g.translate(w/2,h*.45);
+        if(dt>=0&&!burst){
+          burst=true;title.textContent="ادغام موفق";K.haptic("ok");
+          body.classList.add("on");
+        }
+        if(dt>=0&&dt<350)g.translate(Math.sin(dt*.11)*n*2*(1-dt/350),Math.cos(dt*.15)*n);
+        g.globalCompositeOperation="lighter";
+        glow(0,0,size*.68,hue,.16+q*.5);
+        for(var j=0;j<14*n;j++){
+          var angle=j*2.4+t*.00024,rad=size*(.28+(j%17)/30);
+          g.fillStyle=j%3?hue:"#ffffff";g.globalAlpha=.48+.37*Math.sin(t*.004+j);
+          g.fillRect(Math.cos(angle)*rad,Math.sin(angle)*rad*1.45,1+j%3,1+j%3);
+        }
+        if(dt<0){
+          for(var k=0;k<2;k++){
+            var entry=clamp((t-k*240)/360),theta=k*Math.PI+q*Math.PI*(n-1);
+            var radius=size*(.263*(1-q)+.65*Math.pow(1-entry,3));
+            var x=radius*Math.cos(theta),y=radius*Math.sin(theta)*.82;
+            g.strokeStyle=colors[k];
+            for(var j=0;j<18*n;j++){
+              var u=j/(18*n),ang=theta-u*(2.5+p*3),dist=radius+size*(u*.2+.032*Math.sin(j*39+t*.008));
+              g.globalAlpha=entry*(1-u)*.85;g.lineWidth=1+j%3;
+              g.beginPath();g.arc(0,0,Math.abs(dist),ang,ang+.058);g.stroke();
+            }
+            g.globalCompositeOperation="source-over";
+            portrait(k,x,y,size*.218*(1-q*.87),colors[k],entry);
+            g.globalCompositeOperation="lighter";
+          }
+          glow(0,0,size*.34,"#ffffff",q*q);
+        }else{
+          var spread=clamp(dt/1150),ease=1-Math.pow(1-spread,3);
+          for(var j=0;j<n*23;j++){
+            var ang=j*2.39996,rad=size*(.12+ease*(.28+(j%13)*.049));
+            g.globalAlpha=1-spread;g.strokeStyle=j%2?hue:"#fff2bd";g.lineWidth=1+j%4;
+            g.beginPath();g.moveTo(rad*Math.cos(ang),rad*Math.sin(ang));g.lineTo(rad*1.15*Math.cos(ang),rad*1.15*Math.sin(ang));g.stroke();
+          }
+          for(var j=0;j<n-1;j++){
+            var v=clamp((dt-j*95)/720);
+            g.globalAlpha=1-v;g.strokeStyle=hue;g.lineWidth=4*(1-v);
+            g.beginPath();g.arc(0,0,size*.8*v,0,tau);g.stroke();
+          }
+          g.globalCompositeOperation="source-over";
+          portrait(2,0,0,size*.335*(1-Math.exp(-dt/145)+.12*Math.sin(dt/110)*Math.exp(-dt/420)),hue,1);
+          glow(0,0,size*.88,"#fff9e6",1-dt/520);
+          while(count<n&&dt>=460+count*190)stars.children[count++].className="lit";
+        }
+        g.restore();
+        if(!quiet)frame=requestAnimationFrame(draw);
+      }
+      function begin(){
+        if(started||closed)return;
+        started=true;
+        if(!quiet)K.sfx(sound,0,1,cue);
+        frame=requestAnimationFrame(draw);
+        end=setTimeout(close,quiet?1400:impact+1900+n*190);
+      }
+      if(K.preloadSounds)K.preloadSounds([sound]);
+      end=setTimeout(begin,850);
+      Promise.all(art.map(function(img){return img.decode?img.decode().catch(function(){}):null;})).then(function(){
+        if(!started){clearTimeout(end);begin();}
+      });
+    });
+  };
   function reveal(o) {
     return new Promise(function (resolve) {
       var c = o.creature;
@@ -197,7 +317,8 @@
             html: "<p>«" + K.esc(c.name) + "» و «" + K.esc(chosen.name) + "» <b>برای همیشه حذف می‌شن</b> و یه «" + K.esc(d.species) + "» " + K.n(d.next_star) + " ستاره ساخته می‌شه.</p>" +
               '<div class="items"><span class="it t-coin">' + K.ic("coin") + '<span style="color:var(--text)">' + K.n(d.cost) + " طلا</span></span></div>" }).then(function (yes) {
             if (!yes) return;
-            K.api.post("breed/fusion/do/", { a: c.id, b: chosen.id }, el).then(function (r) {
+            var partner = chosen;
+            K.api.post("breed/fusion/do/", { a: c.id, b: partner.id }, el).then(function (r) {
               K.invalidate("profile/creatures/", "profile/equipment/");
               var extra = [];
               r.missions.forEach(function (m) {
@@ -212,8 +333,10 @@
               var gearTxt = "";
               if (kept.length) gearTxt += " · تجهیزات روی بچه موند";
               if (returned.length) gearTxt += " · " + returned.length + " تجهیز ضعیف‌تر برگشت به انبار";
-              reveal({ title: "ادغام موفق بود!", creature: r.child, chips: chips, items: kept,
-                text: "والدین سوزانده شدن و یه هیولای " + r.child.star + " ستاره متولد شد" + gearTxt + "." }).then(function () {
+              return K.fusionShow(c, partner, r.child).then(function () {
+                return reveal({ title: "ادغام موفق بود!", creature: r.child, chips: chips, items: kept,
+                  text: "والدین سوزانده شدن و یه هیولای " + r.child.star + " ستاره متولد شد" + gearTxt + "." });
+              }).then(function () {
                 if (!ctx.alive()) return;
                 K.back();
                 if (params.from === "creature") K.replace("creature", { id: r.child.id });
