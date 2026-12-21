@@ -28,11 +28,11 @@
   }
   function patience(d) {
     return '<div class="panel pad mk-pity"><div class="flex between"><b>' + K.ic("star", "f") + ' صبر طلایی</b><span class="num">' + d.pity + " / " + d.pity_goal + "</span></div>" +
-      K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">فقط مُهر سیمرغ: اگه ' + K.n(d.pity_goal) + ' بار پشت‌سرهم اساطیری نیاد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
+      K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">فقط مُهر سیمرغ با کوره‌ی حداقل ' + K.n(d.pity_min) + '% پر: اگه ' + K.n(d.pity_goal) + ' بار پشت‌سرهم اساطیری نیاد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
   }
   function oddsRows(L) {
-    return [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
-            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]].map(function (r) {
+    return [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["هیولا یا تجهیز ضعیف‌تر", L.weak_chance_pct, "var(--muted)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
+            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]].filter(function (r) { return r[1] || r[0] !== "هیولا یا تجهیز ضعیف‌تر"; }).map(function (r) {
       return '<div class="mk-odd" style="--c:' + r[2] + '"><span>' + K.esc(r[0]) + '</span><i><i style="width:' + Math.max(2, r[1]) + '%"></i></i><b class="num">' + r[1] + "%</b></div>";
     }).join("");
   }
@@ -88,9 +88,9 @@
       function key(p) { return p.kind + ":" + p.id; }
       function find(k) { return picks.findIndex(function (p) { return key(p) === k; }); }
       function body() { return { size: size, picks: picks.map(function (p) { return { kind: p.kind, id: p.id }; }) }; }
-      function fill() {   // same curve as game/alchemy.normalize_score, for the live bar only
+      function fill() {   // as game/alchemy.normalize_score, for the live bar only
         var raw = picks.reduce(function (a, p) { return a + p.score; }, 0);
-        return 1 - Math.pow(1 - Math.min(1, raw / d.soft[size]), 1.25);
+        return Math.min(1, raw / d.score_caps[size]);
       }
       function ring() {
         var h = "";
@@ -108,7 +108,8 @@
         top.querySelector(".mk-pct").textContent = Math.round(f * 100) + "%";
         top.style.setProperty("--f", f.toFixed(3));
         top.classList.toggle("hot", f > .6); top.classList.toggle("ready", full);
-        root.querySelector(".mk-info").innerHTML = prev ? oddsRows(prev.loot) + (prev.element ? '<p class="mk-el">' + K.ic("spark") + "همه هم‌عنصرن: هیولای جایزه از عنصر " + K.esc(prev.element) + " میاد.</p>" : "")
+        root.querySelector(".mk-info").innerHTML = prev ? oddsRows(prev.loot) + (prev.element ? '<p class="mk-el">' + K.ic("spark") + "همه هم‌عنصرن: هیولای جایزه از عنصر " + K.esc(prev.element) + " میاد.</p>" : "") +
+            (prev.pity_on ? '<p class="xs muted center">' + (prev.pity_counts ? "این آیین برای صبر طلایی حساب می‌شه." : "برای صبر طلایی حساب نمی‌شه؛ کوره باید حداقل " + K.n(prev.pity_min) + "% پر باشه.") + "</p>" : "")
           : '<p class="sm muted center">' + (full ? "در حال محاسبه…" : K.n(size - picks.length) + " قربانی دیگه بذار تا شانس‌ها رو ببینی.") + "</p>";
         var go = root.querySelector('[data-act="fire"]'), poor = d.dna < d.dna_costs[size];
         go.disabled = !prev || poor || busy;

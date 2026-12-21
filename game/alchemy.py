@@ -24,7 +24,7 @@ from bio_lab.models import Creature, Equipment, User
 from bio_lab.repository import creature_name, lock_row
 from game import constants
 from game.creature import GameError
-from game.equipment import get_equipped_items, roll_equipment
+from game.equipment import roll_equipment
 
 ALCHEMY_ENABLED = True
 
@@ -38,36 +38,27 @@ def assert_alchemy_open() -> None:
 TICKET_SIZES = (2, 4, 6)
 TICKET_FIELD = {2: "alchemy_ticket_2", 4: "alchemy_ticket_4", 6: "alchemy_ticket_6"}
 TICKET_CAP = {2: 40, 4: 20, 6: 12}
-TICKET_SCORE_CAP = {2: 60.0, 4: 80.0, 6: 100.0}
+# points a full furnace needs: the same per victim for every seal
+TICKET_SCORE_CAP = {2: 33.0, 4: 67.0, 6: 100.0}
 # DNA to cast (sink). Soft enough for midgame; top rite is a real spend.
 TICKET_DNA_COST = {2: 1_500, 4: 6_000, 6: 18_000}
 TICKET_LABEL = {2: "مُهر خرد", 4: "مُهر آذر", 6: "مُهر سیمرغ"}
 TICKET_BLURB = {
-    2: "۲ قربانی · سقف امتیاز ۶۰",
-    4: "۴ قربانی · سقف امتیاز ۸۰",
-    6: "۶ قربانی · سقف امتیاز ۱۰۰",
+    2: "۲ قربانی · کوره با ۳۳ امتیاز پر می‌شه",
+    4: "۴ قربانی · کوره با ۶۷ امتیاز پر می‌شه",
+    6: "۶ قربانی · کوره با ۱۰۰ امتیاز پر می‌شه",
 }
 
-# Easier raw: a solid mythic / good gear can carry a rite alone.
-CREATURE_RARITY_BASE = {
-    "common": 0.8, "rare": 1.6, "epic": 3.5, "legendary": 8.0, "mythic": 14.0,
-}
-CREATURE_PROGRESS_MULT = {
-    "common": 0.15, "rare": 0.25, "epic": 0.40, "legendary": 0.55, "mythic": 1.0,
-}
-CREATURE_STAR_W = 2.5
-CREATURE_LEVEL_W = 0.06
-CREATURE_POWER_TERM = 8.0
-NORMAL_ELEMENT_MULT = 20.0 / 30.0
+# Points of a 1★ level-1 victim (owner, 2026-12-21): six mythic pieces make 30, a mythic kaiju 11,
+# legendary is half of mythic, and each rarity below is 20% less than the one above it.
+# Level and stars multiply it the same way for every rarity, so the ratios always hold.
+CREATURE_POINTS = {"common": 2.8, "rare": 3.5, "epic": 4.4, "legendary": 5.5, "mythic": 11.0}
+CREATURE_STAR_GROWTH = 0.18      # each star above the first
+CREATURE_LEVEL_GROWTH = 0.0084   # each level above the first
+PREMIUM_ELEMENT_MULT = 1.5       # crystal and plasma
 
-EQUIP_RARITY_W = {
-    "common": 0.5, "rare": 1.0, "epic": 2.2, "legendary": 5.0, "mythic": 10.0,
-    "titan": 22.0, "cosmic": 40.0,
-}
-EQUIP_LEVEL_W = {
-    "common": 0.06, "rare": 0.10, "epic": 0.15, "legendary": 0.22, "mythic": 0.30,
-    "titan": 0.55, "cosmic": 1.0,
-}
+EQUIP_POINTS = {"common": 1.3, "rare": 1.6, "epic": 2.0, "legendary": 2.5, "mythic": 5.0}
+EQUIP_LEVEL_GROWTH = 0.029       # each + above the first: +30 is worth 1.84×
 
 RARITY_RANK = {
     "common": 0, "rare": 1, "epic": 2, "legendary": 3, "mythic": 4,
@@ -84,13 +75,12 @@ BANDS = (
 )
 BAND_ORDER = [b[0] for b in BANDS]
 
-# soft = size × this → a 6-ticket is full at raw 48, about five level-1 mythic pieces
-_SCORE_SOFT_PER_SLOT = 8.0
-
 # «صبر طلایی», the 6-seal only (owner, 2026-12-21): PITY_GOAL of its rites in a row without a mythic
-# pay a mythic kaiju of the player's choice (a CreaturePickTicket). Smaller seals neither fill nor reset it.
+# pay a mythic kaiju of the player's choice (a CreaturePickTicket). Smaller seals, and a furnace below
+# PITY_MIN_FILL, neither fill nor reset it — otherwise five cheap rites would buy a chosen mythic.
 PITY_SIZE = 6
 PITY_GOAL = 5
+PITY_MIN_FILL = 0.70
 DIAMOND_ACTION = "alchemy_diamond"   # DailyActionLog: diamonds were won today
 BANNED_INPUTS = ("titan", "cosmic")
 
@@ -169,37 +159,18 @@ def dna_cost_for(size: int) -> int:
     return int(TICKET_DNA_COST.get(size, 0))
 
 
-def _creature_raw(creature: Creature, power: float | None = None) -> float:
-    from game.creature import creature_power
-
-    if power is None:
-        power = creature_power(creature, get_equipped_items(creature))
-    rarity = creature.rarity or "common"
-    base = CREATURE_RARITY_BASE.get(rarity, 0.8)
-    prog = CREATURE_PROGRESS_MULT.get(rarity, 0.15)
+def _creature_raw(creature: Creature) -> float:
     star = max(1, int(creature.star_level or 1))
     level = max(1, int(creature.level or 1))
-    element = getattr(creature, "element", None) or "fire"
-    power_cap = float(constants.base_power_cap(element))
-    power_term = (
-        min(1.0, float(power) / max(1.0, power_cap)) * CREATURE_POWER_TERM
+    points = CREATURE_POINTS.get(creature.rarity, CREATURE_POINTS["common"]) * (
+        1 + CREATURE_STAR_GROWTH * (star - 1) + CREATURE_LEVEL_GROWTH * (level - 1)
     )
-    progress = (
-        CREATURE_STAR_W * (star - 1) + CREATURE_LEVEL_W * level + power_term
-    ) * prog
-    raw = base + progress
-    if not constants.is_premium_element(element):
-        raw *= NORMAL_ELEMENT_MULT
-    return raw
+    return points * PREMIUM_ELEMENT_MULT if constants.is_premium_element(creature.element or "") else points
 
 
 def _equip_raw(item: Equipment) -> float:
-    rarity = item.rarity or "common"
-    rarity_w = EQUIP_RARITY_W.get(rarity, 0.5)
-    level_w = EQUIP_LEVEL_W.get(rarity, 0.06)
-    max_lv = 10 if rarity in ("titan", "cosmic") else 30
-    level = min(max_lv, max(1, int(item.level or 1)))
-    return rarity_w + level * level_w
+    level = min(30, max(1, int(item.level or 1)))
+    return EQUIP_POINTS.get(item.rarity, EQUIP_POINTS["common"]) * (1 + EQUIP_LEVEL_GROWTH * (level - 1))
 
 
 def _guard_reason(creature: Creature, team_ids=()) -> str:
@@ -237,8 +208,8 @@ def shared_element(inputs: list[AlchemyInput]) -> str | None:
     return el if el and not constants.is_premium_element(el) else None
 
 
-def score_creature(creature: Creature, power: float | None = None, team_ids=()) -> AlchemyInput:
-    raw = _creature_raw(creature, power)
+def score_creature(creature: Creature, team_ids=()) -> AlchemyInput:
+    raw = _creature_raw(creature)
     return AlchemyInput(
         kind="creature",
         obj_id=creature.id,
@@ -266,14 +237,8 @@ def score_equipment(item: Equipment) -> AlchemyInput:
 
 
 def normalize_score(raw_total: float, size: int) -> float:
-    """Map raw sum into 0..ticket_cap (see _SCORE_SOFT_PER_SLOT)."""
-    cap = TICKET_SCORE_CAP[size]
-    soft = size * _SCORE_SOFT_PER_SLOT
-    if soft <= 0:
-        return 0.0
-    ratio = max(0.0, float(raw_total)) / soft
-    scored = cap * (1.0 - (1.0 - min(1.0, ratio)) ** 1.25)
-    return round(min(cap, scored), 2)
+    """The victims' points, up to what fills this seal's furnace."""
+    return round(max(0.0, min(TICKET_SCORE_CAP[size], float(raw_total))), 2)
 
 
 def score_fill(score: float, size: int) -> float:
@@ -282,35 +247,9 @@ def score_fill(score: float, size: int) -> float:
     return max(0.0, min(1.0, float(score) / float(cap)))
 
 
-def quality_power_bonus(inputs: list[AlchemyInput]) -> float:
-    if not inputs:
-        return 0.0
-    mythicish = sum(1 for i in inputs if RARITY_RANK.get(i.rarity, 0) >= 4)
-    ascended = sum(1 for i in inputs if i.rarity in ("titan", "cosmic"))
-    avg = sum(RARITY_RANK.get(i.rarity, 0) for i in inputs) / len(inputs)
-    bonus = 0.0
-    if avg >= 2.5:
-        bonus += 0.04
-    if avg >= 3.2 or mythicish >= 2:
-        bonus += 0.04
-    if mythicish >= 4 or ascended >= 2:
-        bonus += 0.04
-    return min(0.12, bonus)
-
-
-def band_for_score(score: float) -> str:
-    for key, lo, hi in BANDS:
-        if lo <= score <= hi:
-            return key
-    return "SS" if score >= 95 else "D"
-
-
-def guarantee_floor(inputs: list[AlchemyInput]) -> str | None:
-    return None
-
-
-def effective_band(score: float, inputs: list[AlchemyInput]) -> str:
-    return band_for_score(score)
+def band_for_score(percent: float) -> str:
+    """The rite's label, by how full the furnace is (0..100)."""
+    return next((key for key, lo, _hi in reversed(BANDS) if percent >= lo), "D")
 
 
 def _assert_creature_ok(user: User, creature: Creature) -> None:
@@ -377,10 +316,8 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
     raw_total = round(sum(i.raw_score for i in inputs), 2)
     score = normalize_score(raw_total, size)
     fill = score_fill(score, size)
-    if inputs:
-        fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
     loot = loot_preview(size, score, fill, diamonds=diamonds_left(user))
-    band = band_for_score(score)
+    band = band_for_score(100 * fill)
     cost = dna_cost_for(size)
     return {
         "size": size,
@@ -394,7 +331,7 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
         "loot": loot,
         "dna_cost": cost,
         "dna_have": int(user.dna_fragments or 0),
-        "quality_bonus": quality_power_bonus(inputs),
+        "pity_counts": pity_counts(size, fill),
         "element": shared_element(inputs),
         "tickets": ticket_balance(user),
     }
@@ -408,11 +345,11 @@ EQUIP_RARITY_LADDER = ["common", "rare", "epic", "legendary", "mythic"]
 # Full-bar tables (fill ≈ 1). Weights sum to 100.
 # unit = creature or equipment (split inside).
 _FULL_TABLES: dict[int, list[tuple[str, float]]] = {
-    # سیمرغ @100: 70% mythic unit, 15% mats, 10% buff, 5% diamonds
+    # سیمرغ, full: 70% mythic unit, 15% mats, 10% buff, 5% diamonds
     6: [("unit_mythic", 70.0), ("mats", 15.0), ("buff", 10.0), ("diamonds", 5.0)],
-    # آذر @80: legendary floor + some mythic; smaller mats/diamonds
+    # آذر, full: legendary floor + some mythic; smaller mats/diamonds
     4: [("unit_legend", 55.0), ("mats", 20.0), ("buff", 15.0), ("diamonds", 10.0)],
-    # خرد @60: epic floor + legendary sprinkle
+    # خرد, full: epic floor + legendary sprinkle
     2: [("unit_epic", 45.0), ("mats", 30.0), ("buff", 15.0), ("diamonds", 10.0)],
 }
 
@@ -522,10 +459,9 @@ def loot_preview(size: int, score: float, fill: float | None = None, diamonds: b
         "mats_chance_pct": int(round(pct.get("mats", 0))),
         "diamonds_chance_pct": int(round(pct.get("diamonds", 0))),
         "diamonds_range": _diamonds_range(size, fill), "diamonds_today": not diamonds,
-        "unit_chance_pct": int(round(
-            pct.get("unit_mythic", 0) + pct.get("unit_legend", 0)
-            + pct.get("unit_epic", 0) + pct.get("unit_weak", 0)
-        )),
+        # two numbers: a half-empty furnace mostly pays the weaker unit, not what `unit_tip` names
+        "unit_chance_pct": int(round(sum(pct.get(k, 0) for k in ("unit_mythic", "unit_legend", "unit_epic")))),
+        "weak_chance_pct": int(round(pct.get("unit_weak", 0))),
         "dna_cost": dna_cost_for(size),
     }
 
@@ -566,8 +502,6 @@ def grant_alchemy_rewards(
     user: User, size: int, score: float, inputs: list[AlchemyInput], band: str,
 ) -> dict:
     fill = score_fill(score, size)
-    if inputs:
-        fill = min(1.0, fill + quality_power_bonus(inputs) * 0.5)
     kind = _pick_weighted(_blend_tables(size, fill, diamonds_left(user)))
     lines: list[str] = []
     out: dict = {
@@ -623,9 +557,13 @@ def grant_alchemy_rewards(
     return out
 
 
-def _advance_pity(user: User, size: int, reward: dict) -> None:
+def pity_counts(size: int, fill: float) -> bool:
+    return size == PITY_SIZE and fill >= PITY_MIN_FILL
+
+
+def _advance_pity(user: User, size: int, fill: float, reward: dict) -> None:
     """«صبر طلایی»: count a 6-seal rite (the caller holds the player's row) and pay when it fills."""
-    if size != PITY_SIZE:
+    if not pity_counts(size, fill):
         return
     if (reward.get("primary") or {}).get("rarity") == "mythic":
         points = 0
@@ -685,7 +623,7 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
 
     band = prev["band"]
     reward = grant_alchemy_rewards(user, size, prev["score"], prev["inputs"], band)
-    _advance_pity(user, size, reward)
+    _advance_pity(user, size, prev["fill"], reward)
     return {
         "score": prev["score"],
         "raw_total": prev["raw_total"],
@@ -697,6 +635,7 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
         "size": size,
         "reward": reward,
         "pity": int(user.alchemy_pity or 0),
+        "pity_counts": prev["pity_counts"],
         "tickets": ticket_balance(user),
     }
 
@@ -711,16 +650,14 @@ def _by_rarity():
 
 def candidates_creatures(user: User, *, below_mythic: bool = False) -> list[AlchemyInput]:
     """Free kaiju, the spare ones first (highest score first), the ones worth keeping last."""
-    from game.creature import creature_power
-    from game.equipment import equipped_items_map
     from game.workers import busy_creature_ids
 
     qs = Creature.objects.filter(owner=user, is_active=False).exclude(id__in=busy_creature_ids(user))
     if below_mythic:
         qs = qs.exclude(rarity="mythic")
     pool = list(qs.order_by(_by_rarity(), "-star_level", "-level", "id")[:200])
-    gear, team = equipped_items_map(pool), _team_ids(user)   # one query each, not one per kaiju
-    rows = [score_creature(c, creature_power(c, gear[c.pk]), team) for c in pool]
+    team = _team_ids(user)
+    rows = [score_creature(c, team) for c in pool]
     rows.sort(key=lambda x: (bool(x.guarded), -x.raw_score))
     return rows
 

@@ -25,11 +25,18 @@ class AlchemyTests(TestCase):
     def picks(self, *objs):
         return [{"kind": "creature" if isinstance(o, Creature) else "equipment", "id": o.id} for o in objs]
 
-    def test_three_junk_mythics_do_not_fill_the_top_seal(self):
-        three = al.preview(self.u, 6, self.picks(*self.gear("mythic", 3), *self.gear("common", 3)))
-        self.assertLess(three["fill"], 0.85)
-        five = al.preview(self.u, 6, self.picks(*self.gear("mythic", 5), *self.gear("common", 1)))
-        self.assertGreaterEqual(five["score"], 99)
+    def test_points_as_the_owner_set_them(self):
+        order = ("common", "rare", "epic", "legendary", "mythic")
+        gear = [al.score_equipment(self.gear(r)[0]).raw_score for r in order]
+        kaiju = [round(al.score_creature(self.kaiju(r)).raw_score, 2) for r in order]
+        self.assertEqual((gear, kaiju), ([1.3, 1.6, 2, 2.5, 5], [2.8, 3.5, 4.4, 5.5, 11]))
+        full = al.preview(self.u, 6, self.picks(*self.gear("mythic", 6)))
+        self.assertEqual((full["score"], full["fill"], full["score_cap"]), (30, .3, 100))
+        self.assertEqual((full["loot"]["unit_chance_pct"], full["loot"]["weak_chance_pct"]), (16, 31))   # the mythic row is only mythics
+        # the ratio holds at every level, and strong victims fill the furnace but never overflow it
+        self.assertAlmostEqual(al._equip_raw(self.gear("mythic", level=30)[0]), 2 * al._equip_raw(self.gear("legendary", level=30)[0]))
+        strong = [self.kaiju("mythic", star_level=5, level=140) for _ in range(6)]
+        self.assertEqual(al.preview(self.u, 6, self.picks(*strong))["fill"], 1)
 
     def test_always_one_star_level_one_and_never_above_mythic(self):
         random.seed(5)
@@ -65,11 +72,24 @@ class AlchemyTests(TestCase):
             self.assertEqual(self.u.diamonds - had, first["diamonds"])
             for size in al.TICKET_SIZES:
                 self.assertNotIn("diamonds", al.perform(self.u, size, self.picks(*self.gear("mythic", size)))["reward"])
-        loot = al.preview(self.u, 6, self.picks(*self.gear("mythic", 6)))["loot"]
+        loot = al.loot_preview(6, 100, diamonds=al.diamonds_left(self.u))
         self.assertEqual((loot["diamonds_today"], loot["diamonds_chance_pct"], loot["unit_chance_pct"]), (True, 0, 74))
         self.assertAlmostEqual(sum(loot["table_pct"].values()), 100, delta=.2)
         DailyActionLog.objects.filter(user=self.u, action=al.DIAMOND_ACTION).update(day="2020-01-01")   # a new day
         self.assertTrue(al.diamonds_left(self.u))
+
+    def test_a_cheap_furnace_does_not_touch_patience(self):
+        User.objects.filter(pk=self.u.pk).update(alchemy_pity=4)
+        for rarity in ("rare", "mythic"):
+            with patch.object(al, "_unit_rarity", return_value=("equip", rarity)), \
+                    patch.object(al, "_blend_tables", return_value=[("unit_weak", 100.0)]):
+                out = al.perform(self.u, 6, self.picks(*self.gear("mythic", 6)))
+            self.u.refresh_from_db()
+            self.assertEqual((out["pity_counts"], self.u.alchemy_pity), (False, 4))
+        self.assertEqual([al.pity_counts(6, .69), al.pity_counts(6, .7), al.pity_counts(4, 1)], [False, True, False])
+
+    def strong(self, n):
+        return [self.kaiju("mythic", star_level=3) for _ in range(n)]
 
     def test_golden_patience_counts_the_top_seal_only(self):
         with patch.object(al, "_blend_tables", return_value=[("unit_weak", 100.0)]), \
@@ -79,7 +99,7 @@ class AlchemyTests(TestCase):
                 self.u.refresh_from_db()
                 self.assertEqual(self.u.alchemy_pity, 0)
             for turn in range(1, 6):
-                out = al.perform(self.u, 6, self.picks(*self.gear("common", 6)))
+                out = al.perform(self.u, 6, self.picks(*self.strong(6)))
                 self.u.refresh_from_db()
                 self.assertEqual(self.u.alchemy_pity, turn % 5)
                 self.assertEqual(bool(out["reward"].get("pity")), turn == 5)
@@ -94,7 +114,7 @@ class AlchemyTests(TestCase):
             al.perform(self.u, 2, self.picks(*self.gear("common", 2)))
             self.u.refresh_from_db()
             self.assertEqual(self.u.alchemy_pity, 4)     # a small seal does not reset it either
-            al.perform(self.u, 6, self.picks(*self.gear("common", 6)))
+            al.perform(self.u, 6, self.picks(*self.strong(6)))
         self.u.refresh_from_db()
         self.assertEqual(self.u.alchemy_pity, 0)
         self.assertFalse(CreaturePickTicket.objects.exists())
@@ -194,7 +214,7 @@ class AlchemyTests(TestCase):
         a, b = self.kaiju(element="earth"), self.kaiju(element="earth")
         with patch.object(market, "hall_gate"):
             panel = raw(market.panel)(None, self.u)
-            self.assertEqual((panel["pity"], panel["pity_goal"], panel["soft"][6]), (0, 5, 48.0))
+            self.assertEqual((panel["pity"], panel["pity_goal"], panel["score_caps"][6]), (0, 5, 100.0))
             tiles = raw(market.candidates)(NS(GET={"tab": "creature"}), self.u)["items"]
             self.assertEqual({t["card"]["id"] for t in tiles}, {a.id, b.id})
             self.assertEqual(len(raw(market.suggest)(NS(GET={"size": "2"}), self.u)["items"]), 2)

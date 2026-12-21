@@ -56,8 +56,8 @@ def main():
     try:
         u = _user()
         assert alch.TICKET_SIZES == (2, 4, 6)
-        assert alch.TICKET_SCORE_CAP[2] == 60
-        assert alch.TICKET_SCORE_CAP[4] == 80
+        assert alch.TICKET_SCORE_CAP[2] == 33
+        assert alch.TICKET_SCORE_CAP[4] == 67
         assert alch.TICKET_SCORE_CAP[6] == 100
         assert alch.dna_cost_for(2) == 1_500
         assert alch.dna_cost_for(4) == 6_000
@@ -70,21 +70,19 @@ def main():
         assert alch.grant_tickets(u, 2, 5) == 0
 
         # one strong piece no longer fills the top ticket alone
-        from game import constants as _c
-
         god = type("C", (), {
             "rarity": "mythic", "star_level": 5, "level": 140, "element": "crystal",
         })()
-        god_raw = alch._creature_raw(god, power=float(_c.PREMIUM_MAX_POWER))
-        assert god_raw >= 25
+        god_raw = alch._creature_raw(god)
+        assert god_raw >= 40
         solo = alch.normalize_score(god_raw, 6)
-        assert 60 <= solo < 95, solo   # one god crystal kaiju is a big step, not the whole bar
+        assert 40 <= solo < 60, solo   # one god crystal kaiju is a big step, not the whole bar
 
         fire_god = type("C", (), {
             "rarity": "mythic", "star_level": 5, "level": 140, "element": "fire",
         })()
-        fire_raw = alch._creature_raw(fire_god, power=float(_c.MAX_KAIJU_POWER))
-        assert 40 <= alch.normalize_score(fire_raw, 6) < solo
+        fire_raw = alch._creature_raw(fire_god)
+        assert 25 <= alch.normalize_score(fire_raw, 6) < solo
 
         # full-table odds at fill=1 for size 6
         loot = alch.loot_preview(6, 100.0, fill=1.0)
@@ -94,8 +92,8 @@ def main():
         assert abs(loot["diamonds_chance_pct"] - 5) <= 1
 
         # size 4 / 2 have unit tips
-        assert "افسانه" in alch.loot_preview(4, 80.0, 1.0)["unit_tip"]
-        assert "حماسی" in alch.loot_preview(2, 60.0, 1.0)["unit_tip"]
+        assert "افسانه" in alch.loot_preview(4, 67.0, 1.0)["unit_tip"]
+        assert "حماسی" in alch.loot_preview(2, 33.0, 1.0)["unit_tip"]
 
         # perform: DNA + ticket, always one reward line
         commons = [_kaiju(u, rarity="common", star=1, level=1) for _ in range(2)]

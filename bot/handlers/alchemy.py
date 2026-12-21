@@ -70,7 +70,7 @@ def _home_text(data: dict) -> str:
     lines.extend([
         "",
         f"🌟 <b>صبر طلایی:</b> <code>{data['pity']}/{alch.PITY_GOAL}</code>",
-        f"<i>فقط مُهر سیمرغ: {alch.PITY_GOAL} بار پشت‌سرهم اساطیری نیاد، یکی به انتخاب خودت می‌گیری.</i>",
+        f"<i>فقط مُهر سیمرغ با کوره‌ی حداقل {alch.PITY_MIN_FILL:.0%} پر: {alch.PITY_GOAL} بار پشت‌سرهم اساطیری نیاد، یکی به انتخاب خودت می‌گیری.</i>",
         "💎 الماس امروز: " + ("هنوز نگرفتی" if data["diamonds_left"] else "گرفتی؛ تا فردا سهمش رفته روی بقیه‌ی جایزه‌ها"),
         "<i>اگه همه‌ی قربانی‌ها هیولای هم‌عنصر باشن، هیولای جایزه هم از همون عنصره.</i>",
         "",
@@ -138,7 +138,7 @@ def _picker_text(size: int, tab: str, items, picks: list[dict], page: int, dna: 
     lines = [
         f"⚗ <b>کیمیاگری — {alch.TICKET_LABEL[size]}</b>",
         f"انتخاب: <code>{have}</code> / <code>{need}</code>",
-        f"امتیاز تقریبی این تب: <code>{score_est:.2f}</code> / <code>{alch.TICKET_SCORE_CAP[size]:.0f}</code>",
+        f"امتیاز تقریبی این تب: <code>{score_est:.1f}</code> / <code>{alch.TICKET_SCORE_CAP[size]:.0f}</code>",
         f"🧬 هزینه: <code>{cost:,}</code> (موجودی <code>{dna:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
         "<i>روی هر آیتم بزن تا انتخاب بشه. امتیاز کنار اسمش نوشته شده.</i>",
@@ -292,20 +292,19 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await update.callback_query.answer(str(exc)[:180], show_alert=True)
         return
     loot = prev.get("loot") or {}
-    q_bonus = float(prev.get("quality_bonus") or 0)
     fill_pct = int(round(float(prev.get("fill") or 0) * 100))
     lines = [
         f"⚗ <b>تأیید کیمیاگری</b>",
         f"مُهر: {alch.TICKET_LABEL[size]} ({alch.TICKET_BLURB[size]})",
-        f"امتیاز: <code>{prev['score']:.2f}</code> / <code>{prev['score_cap']:.0f}</code> "
+        f"امتیاز: <code>{prev['score']:.1f}</code> / <code>{prev['score_cap']:.0f}</code> "
         f"(پرشدگی <code>{fill_pct}%</code>)",
-        f"برچسب: <b>{BAND_LABEL.get(prev['band'], prev['band'])}</b>"
-        + (f" · بونوس کیفیت <code>+{q_bonus:.0%}</code>" if q_bonus > 0 else ""),
+        f"برچسب: <b>{BAND_LABEL.get(prev['band'], prev['band'])}</b>",
         f"🧬 هزینه: <code>{prev['dna_cost']:,}</code> دی‌ان‌ای "
         f"(موجودی <code>{prev['dna_have']:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
         "<b>شانس تقریبی جایزه (همین پرشدگی):</b>",
         f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
+        *([f"🥚 هیولا یا تجهیز ضعیف‌تر: <code>{loot['weak_chance_pct']}%</code>"] if loot.get("weak_chance_pct") else []),
         f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
         f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
         ("💎 الماس: امروز گرفتی، از فردا دوباره" if loot.get("diamonds_today") else
@@ -314,7 +313,10 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         "<b>ورودی‌ها (می‌سوزند):</b>",
     ]
     for inp in prev["inputs"]:
-        lines.append(f"• +{inp.raw_score:.2f} {inp.label} <i>({inp.detail})</i>")
+        lines.append(f"• +{inp.raw_score:.1f} {inp.label} <i>({inp.detail})</i>")
+    if size == alch.PITY_SIZE:
+        lines.append("\n🌟 " + ("این آیین برای صبر طلایی حساب می‌شه." if prev["pity_counts"] else
+                                f"برای صبر طلایی حساب نمی‌شه؛ کوره باید حداقل <code>{alch.PITY_MIN_FILL:.0%}</code> پر باشه."))
     if prev.get("element"):
         from game import constants
 
@@ -351,12 +353,12 @@ async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     reward = result["reward"]
     lines = [
         f"⚗ <b>کیمیاگری انجام شد!</b>",
-        f"امتیاز: <code>{result['score']:.2f}</code> · رتبه <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
+        f"امتیاز: <code>{result['score']:.1f}</code> · رتبه <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
         f"🧬 مصرف‌شده: <code>{result.get('dna_cost', 0):,}</code> دی‌ان‌ای",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🎁 جایزه:",
         f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",
-        *(["", f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>"] if size == alch.PITY_SIZE else []),
+        *(["", f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>"] if result["pity_counts"] else []),
     ]
     kb = InlineKeyboardMarkup([
         *([[btn("انتخاب اساطیری دلخواه", emoji_key="btn_confirm", style=CONFIRM, callback_data="cpick:open")]]
