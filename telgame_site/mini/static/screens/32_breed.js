@@ -54,7 +54,10 @@
   // Run only after fusion succeeds. The existing reward sheet owns all follow-up actions.
   K.fusionShow = function (a,b,child) {
     var n=Math.max(2,Math.min(5,Number(child.star)||2)), sound="fusion_"+n;
-    var impact=1650+240*(n-2), hue=["#60e9ff","#c08bff","#ffc953","#ff8154"][n-2];
+    // Times in ms, matched to the downbeat and individual notes in fusion_N.mp3.
+    var duration=[4000,6000,8500,12000][n-2],impact=[1650,2950,4500,6400][n-2];
+    var notes=[[460,720],[500,900,1350],[550,1000,1450,2150],[600,1100,1600,2100,3400]][n-2];
+    var finale=notes[n-1],hue=["#60e9ff","#c08bff","#ffc953","#ff8154"][n-2];
     var quiet=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     return new Promise(function(resolve){
       var ov=document.createElement("section"), cue={}, frame, end, started=false, closed=false;
@@ -166,7 +169,7 @@
       function draw(now){
         if(closed)return;
         if(start==null)start=now;
-        var t=quiet?impact+1800:now-start,dt=t-impact,p=clamp((t-600)/(impact-600)),q=p*p;
+        var t=quiet?duration:now-start,dt=t-impact,p=clamp((t-600)/(impact-600)),q=p*p;
         g.clearRect(0,0,w,h);g.save();g.translate(w/2,h*.45);
         if(dt>=0&&!burst){
           burst=true;title.textContent="ادغام موفق";K.haptic("ok");
@@ -181,11 +184,30 @@
           g.fillRect(Math.cos(angle)*rad,Math.sin(angle)*rad*1.45,1+j%3,1+j%3);
         }
         if(dt<0){
-          var u=clamp((t-710)/(impact-710)),pull=u*u*u;
+          var u=clamp((t-710)/(impact-710-(n===5?530:0))),pull=u*u*u;
+          var tension=clamp((t-640)/800)*(1-pull);
+          if(n>=3){
+            for(var i=0;i<30*n;i++){
+              var phase=(t*.00048+i*.618+q*.85)%1;
+              var r=size*(1-phase)*.82,theta=i*2.4+phase*3.2;
+              g.globalAlpha=tension*phase;g.strokeStyle=colors[i%2];g.lineWidth=.6+i%3;
+              g.beginPath();g.moveTo(r*Math.cos(theta),r*Math.sin(theta));
+              g.lineTo(r*1.12*Math.cos(theta-.08),r*1.12*Math.sin(theta-.08));g.stroke();
+            }
+          }
+          if(n>=4 && t>650 && t<impact-650){
+            var beat=1-((t-650)%400)/400;
+            var gap=size*(.24-.2*pull);
+            g.strokeStyle="#fff6ca";g.globalAlpha=beat*beat*.85;g.lineWidth=1.6;
+            g.beginPath();g.moveTo(-gap,0);
+            for(var i=1;i<20;i++)g.lineTo(gap*(i*.1-1),size*.075*Math.sin(i*i+Math.floor(t/58)));
+            g.lineTo(gap,0);g.stroke();
+            glow(0,0,size*.35,hue,beat*.55);
+          }
           for(var k=0;k<2;k++){
             var sign=k?1:-1,enter=clamp((t-k*175)/440);
             var x=sign*size*(.246*(1-pull)+.7*Math.pow(1-enter,3));
-            var y=sign*size*(.034+.09*Math.sin(u*tau))*(1-pull);
+            var y=sign*size*(.034+.09*Math.sin(u*tau)+.04*tension*Math.sin(t*.005))*(1-pull);
             glow(x,y,size*.56,colors[k],.38*enter);
             g.globalCompositeOperation="source-over";
             if(layers[k])layers[k](x,y,size*(.82+.08*u),-sign*(.14+u*.36),u*.98-.13,enter);
@@ -193,7 +215,16 @@
           }
           streams(t,u);
           glow(0,0,size*(.05+.49*pull),"#ffffff",u*u);
+          if(n===5 && dt>-670){
+            var collapse=clamp((dt+670)/360);
+            g.globalCompositeOperation="source-over";g.globalAlpha=collapse*.96;
+            g.fillStyle="#040310";g.fillRect(-w/2,-h/2,w,h);
+            glow(0,0,size*(.23-.2*collapse),"#ffeabc",1);
+            glow(0,0,size*.065,"#ffffff",clamp((dt+220)/220));
+          }
         }else{
+          var after=dt-finale,shock=n>=4?Math.pow(1-clamp(after/1050),2)*(after>=0?1:0):0;
+          if(shock)g.translate(Math.sin(after*.09)*shock*n,Math.cos(after*.12)*shock*n);
           var bloom=clamp(dt/760);
           // Both streams fan out from the impact, settling into the newborn silhouette.
           dust.forEach(function(d){
@@ -205,7 +236,7 @@
             g.lineTo(targetX*v*1.1,targetY*v*1.1);g.stroke();
           });
           g.globalCompositeOperation="source-over";
-          if(layers[2])layers[2](0,0,size*(1.25+.32*Math.exp(-dt/400)),0,.08+bloom,bloom*.45+.55);
+          if(layers[2])layers[2](0,0,size*(1.25+.32*Math.exp(-dt/400)+shock*.21),0,.08+bloom,bloom*.45+.55);
           g.globalCompositeOperation="lighter";
           var spread=clamp(dt/1150),ease=1-Math.pow(1-spread,3);
           for(var j=0;j<n*23;j++){
@@ -215,7 +246,35 @@
           }
           g.globalCompositeOperation="source-over";
           glow(0,0,size*.88,"#fff9e6",1-dt/520);
-          while(count<n&&dt>=460+count*190)stars.children[count++].className="lit";
+          while(count<n&&dt>=notes[count]){
+            stars.children[count++].className="lit";
+            if(count===n && n>=4 && !quiet)K.haptic("ok");
+          }
+          if(!quiet){
+            g.globalCompositeOperation="lighter";
+            for(var i=0;i<count;i++){
+              var fade=clamp((dt-notes[i])/470);
+              if(fade<1)glow((i-(n-1)/2)*size*.092,size*.515,size*.22,hue,.8*(1-fade));
+            }
+            if(n>=4 && after<0 && after>-700){
+              var charge=1+after/700;
+              glow(0,0,size*.37,hue,charge*.65);
+              g.globalAlpha=charge;g.fillStyle="#fff4cc";
+              for(var i=0;i<85;i++){
+                var a=i*2.4+charge,dist=size*(1-charge)*(.3+(i%10)*.055);
+                g.fillRect(Math.cos(a)*dist,Math.sin(a)*dist,2,3);
+              }
+            }
+            if(shock){
+              glow(0,0,size*.79,"#fff5cd",shock*.78);
+              for(var i=0;i<n*32;i++){
+                var a=i*2.4,r=size*(1-shock)*(.33+(i%19)*.035);
+                g.lineWidth=1+i%3;g.globalAlpha=shock;g.strokeStyle=i%3?hue:"#fff5bd";
+                g.beginPath();g.moveTo(Math.cos(a)*r,Math.sin(a)*r);
+                g.lineTo(Math.cos(a)*r*1.24,Math.sin(a)*r*1.24);g.stroke();
+              }
+            }
+          }
         }
         g.restore();
         if(!quiet)frame=requestAnimationFrame(draw);
@@ -226,7 +285,7 @@
         try { art.forEach(prepare); } catch (e) { close(); return; }
         if(!quiet)K.sfx(sound,0,1,cue);
         frame=requestAnimationFrame(draw);
-        end=setTimeout(close,quiet?1400:impact+1900+n*190);
+        end=setTimeout(close,quiet?1400:duration);
       }
       if(K.preloadSounds)K.preloadSounds([sound]);
       end=setTimeout(begin,1800);
