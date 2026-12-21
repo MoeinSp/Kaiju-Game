@@ -34,3 +34,12 @@ class GroupCardTests(SimpleTestCase):
         parts = pages("<b>" + "🐉"*1300 + "</b>")
         self.assertEqual("".join(parts), "🐉"*1300)
         self.assertTrue(all(len(p.encode("utf-16-le")) <= 2048 for p in parts))
+
+
+class RichNoteTests(SimpleTestCase):
+    def test_a_note_can_be_put_before_a_rich_card(self):
+        from bot.utils import RichHtml
+
+        card = "🧩 <b>بال‌ها</b>\n\n" + RichHtml("<p>کارت</p>")
+        self.assertIsInstance(card, RichHtml)
+        self.assertEqual(card.html, "<p>🧩 <b>بال‌ها</b></p>\n<p>کارت</p>")

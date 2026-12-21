@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import html
 from dataclasses import dataclass
 
@@ -19,6 +21,10 @@ class RichHtml:
 
     def __str__(self) -> str:
         return self.html
+
+    def __radd__(self, note: str) -> RichHtml:
+        """``note + card`` works for a rich card too: many handlers write it that way."""
+        return prepend_to_body(note, self)
 
 
 def prepend_to_body(prefix: str, body: str | RichHtml) -> str | RichHtml:
