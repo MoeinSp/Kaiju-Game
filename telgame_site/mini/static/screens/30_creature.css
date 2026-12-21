@@ -223,3 +223,9 @@
 
 .cr-cele .cr-ascended {display:block;width:min(100%,48vh,420px);height:auto;aspect-ratio:4/3;margin:10px auto 20px;border-radius:16px;box-shadow:0 0 25px #ff832955}
 .cr-cele .cr-ascended.cosmic {box-shadow:0 0 26px #8e6dff88,0 0 8px #52e8ff77}
+
+/* the free skin: what a kaiju still needs */
+.cr-tlock { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: #0b0d1c99; } .cr-tlock svg { width: 16px; height: 16px; }
+.panel.cr-free { padding-top: 12px; } .cr-free > b { display: flex; align-items: center; gap: 7px; color: var(--gold); } .cr-free > b svg { width: 18px; height: 18px; flex: none; } .cr-free p { margin: 6px 0 8px; line-height: 1.8; }
+.cr-free-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13px; border-top: 1px solid #ffffff14; } .cr-free-row span { display: flex; align-items: center; gap: 6px; } .cr-free-row svg { width: 14px; height: 14px; flex: none; opacity: .7; }
+.cr-free-row.ok { color: var(--good, #73ffcc); }

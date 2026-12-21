@@ -20,7 +20,8 @@ This section wins over anything above that disagrees.
 
 - Regular skins are rare. An active day is 15 hunts / arena attacks; four of them fill a capsule that opens to a skin
   the player lacks, of a species they own (game/skin_capsule.py). Each theme has its own way that makes it likelier.
-  Bought outright they cost 400 / 600 / 600 / 900 / 1500 diamonds. Shard costs are unchanged.
+  Bought outright they cost 1000 / 1400 / 1400 / 1900 / 2500 diamonds. Shard costs are unchanged. The free one («تاج پارس») opens only on
+  a finished kaiju: 5 stars, the last level of its rarity, every part at its cap (`skins.free_state`).
 - The 30 exclusives are sold for 500,000 Toman (game/skin_sales.py), never free, no discount, no gifts, no transfer:
   three new ones a week from the day the owner opens the sale in the bot («مدیریت» → «اسکین انحصاری»). Closed until
   then. No level needed, a serial number per copy, no power.

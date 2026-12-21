@@ -945,6 +945,15 @@
       function button(act, label, style) {
         return '<button class="btn block mt ' + (style || "ghost") + '" data-skin="' + act + '">' + label + '</button>';
       }
+      function freeLocked(x) { return !x.exclusive && !x.price && !x.owned && !d.free.ready; }
+      function freeNeeds() {
+        return '<div class="panel pad mt cr-free"><b>' + K.ic("lock") + ' قفله: اسکین رایگان مال هیولای کامله</b>' +
+          '<p class="xs muted">وقتی این هیولا 5 ستاره و سطح آخرش بشه و نیش، بال‌ها، زره و غدد سمیش هم به سقف برسن، این اسکین رو رایگان می‌گیری و برای همیشه مال خودت می‌مونه.</p>' +
+          d.free.rows.map(function (r) {
+            var ok = r.have >= r.need;
+            return '<div class="cr-free-row' + (ok ? " ok" : "") + '"><span>' + K.ic(ok ? "check" : "lock") + K.esc(r.name) + '</span><bdi class="num" dir="ltr">' + K.frac(r.have, r.need) + "</bdi></div>";
+          }).join("") + "</div>";
+      }
       function draw() {
         var item = d.items[index];
         root.innerHTML = '<div class="flex between" style="padding-inline-start:46px"><b>کمد ' + K.esc(d.species) + ' · ' +
@@ -954,7 +963,7 @@
             return '<button aria-label="' + K.esc(x.name) + '" data-skin="pick" data-index="' + i +
               '" style="position:relative;padding:0;border-radius:10px;overflow:hidden;border:2px solid ' +
               (i === index ? '#f5cb70' : x.exclusive ? '#d778ff' : '#354461') + '">' + (x.hidden ? '<span class="cr-soon">' + K.ic("lock") + "</span>" : '<img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
-              K.esc(x.img) + '">') + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : '') + '</button>';
+              K.esc(x.img) + '">') + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : freeLocked(x) ? '<span class="cr-tlock">' + K.ic("lock") + "</span>" : '') + '</button>';
           }).join('') + '</div>' +
           '<div class="sk-stage" style="--g:' + K.skinGlow(item.key) + '">' + (item.hidden ? '<span class="cr-soon big">' + K.ic("lock") + "<b>به‌زودی</b><small>هر هفته 3 اسکین انحصاری تازه عرضه می‌شه</small></span>" : '<img alt="' + K.esc(item.name) + '" src="' + K.esc(item.img) + '">' + K.skinFx(item.key)) + (item.owned ? K.serialTag(item.serial) : "") + '</div>' +
           '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
@@ -962,7 +971,7 @@
           (item.exclusive ? '<div style="text-align:center;color:#e8aeff;margin-top:8px">✦ انحصاری ' + K.esc(d.species) + ' ✦</div>' : '') +
           '<p class="muted xs">فقط ظاهر عوض می‌شه. ' + (item.exclusive ? "انحصاری‌ها از هر سطحی پوشیده می‌شن." : "پوشیدن از سطح " + K.n(d.minimum) + ".") + '</p>' +
           (item.exclusive && !item.owned ? (item.sale && item.sale.open ? button("hall", "دیدن توی گالری · " + K.n(item.sale.price) + " تومان", "primary") : '<p class="muted">' + (item.hidden ? "این اسکین انحصاری هنوز عرضه نشده؛ وقتی نوبتش شد همین‌جا رو می‌شه." : "این اسکین فعلاً برای فروش نیست.") + "</p>") :
-            !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
+            freeLocked(item) ? freeNeeds() : !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
             button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
           (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +

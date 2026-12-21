@@ -5,7 +5,7 @@ from django.db.models import F
 
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
 from game.creature import GameError
-from game.constants import SPECIES, STAR_MAX, creature_max_level
+from game.constants import SPECIES, STAR_MAX, creature_max_level, part_upgrade_cap
 from game.media import SPECIES_TO_SLUG
 
 DAILY = 5
@@ -19,14 +19,15 @@ def craft_cost(key):
 
 
 # Owner, 2026-12-21: these are rare too. The usual way is the capsule an active player earns every few
-# days (game/skin_capsule.py); buying one outright costs real diamonds (they were 80–200).
+# days (game/skin_capsule.py); buying one outright costs real diamonds, 1,000 to 2,500. The free one is
+# for a finished kaiju only: last level and every part at its cap (`free_state`).
 THEMES = {
     "royal": ("تاج پارس", 0),
-    "shadow": ("شکارچی ماه", 400),
-    "cyber": ("نبض نئون", 600),
-    "undead": ("نگهبان دخمه", 600),
-    "divine": ("فرمانروای سپیده", 900),
-    "cosmic": ("بلعندهٔ ستارگان", 1500),
+    "shadow": ("شکارچی ماه", 1000),
+    "cyber": ("نبض نئون", 1400),
+    "undead": ("نگهبان دخمه", 1400),
+    "divine": ("فرمانروای سپیده", 1900),
+    "cosmic": ("بلعندهٔ ستارگان", 2500),
 }
 
 
@@ -102,6 +103,18 @@ def wear_level(c, key):
     return 1 if is_exclusive(key) else unlock_level(c)
 
 
+PART_NAMES = {"fangs": "نیش", "wings": "بال‌ها", "armor": "زره", "poison": "غدد سمی"}
+
+
+def free_state(c) -> dict:
+    """How far this kaiju is from the free skin: 5★, the last level of its rarity, every part at its cap."""
+    cap = part_upgrade_cap(c.rarity, STAR_MAX, c.element)
+    rows = [("ستاره", c.star_level, STAR_MAX), ("سطح هیولا", c.level, creature_max_level(c.rarity, STAR_MAX)),
+            *((name, getattr(c, f"{part}_lvl"), cap) for part, name in PART_NAMES.items())]
+    return {"ready": all(have >= need for _n, have, need in rows),
+            "rows": [{"name": n, "have": min(have, need), "need": need} for n, have, need in rows]}
+
+
 def claimed(album, slug):
     return slug in album.claimed_species or (slug == "azargashasp" and album.rewarded)
 
@@ -143,7 +156,7 @@ def wardrobe(user, c):
 
     return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), fights=fights, fights_need=skin_capsule.DAY_FIGHTS, rewarded=claimed(album, slug),
-                complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
+                complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds, free=free_state(c),
                 items=[item(k, name, price) for k, (name, price) in catalog.items()])
 
 
@@ -201,6 +214,9 @@ def change(user, cid, data):
             SkinUnlock.objects.create(user=user, buyer_id=user.pk, key=key, paid=0, spent_shards=cost)
         elif not owned:
             price = catalog[key][1]
+            if not price and not (free := free_state(c))["ready"]:
+                short = "، ".join(f"{r['name']} {r['have']} از {r['need']}" for r in free["rows"] if r["have"] < r["need"])
+                raise GameError(f"اسکین رایگان فقط برای هیولای کامله (سطح آخر و همه‌ی عضوها مکس). هنوز مونده: {short}.")
             if data.get("price") != price:
                 raise GameError("قیمت رو دوباره بررسی کن.")
             if not User.objects.filter(pk=user.pk, diamonds__gte=price).update(diamonds=F("diamonds")-price):
