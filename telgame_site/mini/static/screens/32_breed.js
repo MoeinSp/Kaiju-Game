@@ -356,7 +356,11 @@
   }
 
   /* three taps on a big egg → resolves when it bursts (the reveal sheet follows) */
-  function crack(r) { return K.crackEgg({ cls: r.child.rarity, word: GLOW_WORD[r.child.rarity] || "" }); }
+  K.caveBirth = function (child) {
+    var tiers = ["common","rare","epic","legendary","mythic"];
+    var rank = Math.max(0,tiers.indexOf(child.rarity)), rarity = tiers[rank];
+    return K.revealDrops([child], {rank:rank, rarity:rarity, word:GLOW_WORD[rarity], music:"cave_"+rarity});
+  };
   /* shared with the Mini App's «اولین تخم» (10_home.js): o = {cls: rarity class, color: css colour
      (overrides the class), word: the light's colour in words, wordCls: its text class, intro: first line} */
   // The opening egg has its own effects. Breeding and reward eggs keep the short sequence.
@@ -422,14 +426,15 @@
       });
     };
   }
-  function birthImpact(ov, egg, step) {
+  function birthImpact(ov, egg, step, birth) {
+    var rank = birth ? birth.rank : 3;
     if (document.hidden) return;
     try {
-      if (K.tg && K.tg.HapticFeedback) K.tg.HapticFeedback.impactOccurred(["medium","heavy","rigid","heavy"][step-1]);
-      else if (navigator.vibrate) navigator.vibrate([45,75,[90,40,85],130][step-1]);
+      if (K.tg && K.tg.HapticFeedback) K.tg.HapticFeedback.impactOccurred(rank < 2 ? ["light","medium","medium","heavy"][step-1] : ["medium","heavy","rigid","heavy"][step-1]);
+      else if (navigator.vibrate) navigator.vibrate(rank < 2 ? [24,42,60,78][step-1] : [45,75,[90,40,85],130][step-1]);
     } catch (e) { K.haptic("hit"); }
     if (!ov.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var force = [7,12,17,21][step-1], stage = ov.querySelector(".birth-rock");
+    var force = [7,12,17,21][step-1] * (.46 + rank*.18), stage = ov.querySelector(".birth-rock");
     stage.animate([0,-1,.92,-.83,.77,-.69,.55,-.49,.4,-.31,.24,-.15,.08,0].map(function (v,i) {
       return {transform:"translate("+v*force+"px,"+Math.sin(i*2.7)*Math.abs(v)*force*.86+"px) rotate("+v*force*.09+"deg) scale(1.1)"};
     }),{duration:305+step*78});
@@ -437,7 +442,19 @@
       return {transform:"translateX("+v*force*.8+"px) rotate("+v*force*.55+"deg)"};
     }),{duration:320+step*75});
     var center=egg.getBoundingClientRect(), x=center.left+center.width/2, y=center.top+center.height/2;
-    var count=step===4?36:step*6;
+    var count=step===4?12+rank*8:step*(3+rank);
+    if (birth && step >= 2 && rank >= 2) {
+      for (var j=0;j<rank-1;j++) {
+        var arc=document.createElement("i");
+        arc.className="cave-arc";
+        arc.style.left=x+"px"; arc.style.top=y+"px";
+        ov.appendChild(arc);
+        var tilt=(j*60+step*17)+"deg";
+        arc.animate([.15,1,1.65].map(function(scale,k){
+          return {opacity:[0,.95,0][k],transform:"translate(-50%,-50%) rotate("+tilt+") scale("+scale+")"};
+        }),{delay:j*47,duration:465}).onfinish=function(){this.effect.target.remove();};
+      }
+    }
     for (var i=0; i<count; i++) {
       var angle=(i+Math.random())*Math.PI*2/count, d=(.5+Math.random()*.54)*(90+step*66);
       var shard=document.createElement("i");
@@ -470,9 +487,13 @@
       if (o.first) {
         ov.insertAdjacentHTML("afterbegin", '<div class="birth-rock"></div><div class="birth-sky"></div>');
 
+        if (o.birth) {
+          ov.classList.add("cave-egg","cave-"+o.birth.rarity);
+          ov.style.setProperty("--aura",(.16+o.birth.rank*.17).toFixed(2));
+        }
         var scatter=prepareShell(ov.querySelector(".cv-bigegg"));
         if (K.preloadSounds) ov.addEventListener("pointerdown",function () {
-          K.preloadSounds(["birth_pulse","birth_rise","birth_anthem"]);
+          K.preloadSounds(["birth_pulse","birth_rise",o.birth ? o.birth.music : "birth_anthem"]);
         },{once:true});
       }
       document.body.appendChild(ov);
@@ -494,18 +515,18 @@
         egg.classList.remove("hit"); void egg.offsetWidth; egg.classList.add("hit");
         if (dots[taps - 1]) dots[taps - 1].classList.add("on");
         if (o.first) {
-          birthImpact(ov,egg,taps);
+          birthImpact(ov,egg,taps,o.birth);
           K.sfx("egg",0,1.08-taps*.12);
-          if(taps<3) K.sfx(taps===1?"birth_pulse":"birth_rise");
+          if(taps<3) K.sfx(taps===1?"birth_pulse":"birth_rise",0,o.birth ? 1.18-o.birth.rank*.095 : 1);
           else {
             var quiet=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             txt.textContent="پوسته داره می‌شکنه!";
             ov.classList.add("breach");
-            K.sfx("birth_anthem",0,1,o.cue);
+            K.sfx(o.birth ? o.birth.music : "birth_anthem",0,1,o.cue);
             setTimeout(function () {
               if (done) return;
               if(!quiet && ov.animate)scatter(ov);
-              birthImpact(ov,egg,4);
+              birthImpact(ov,egg,4,o.birth);
               ov.classList.add("burst");
               K.sfx("hatch");
             },quiet?120:630);
@@ -591,7 +612,7 @@
           K.api.post("breed/cave/hatch/", { egg: +el.dataset.id }, el).then(function (r) {
             K.invalidate("profile/creatures/");
             if (ctx.alive() && r.cave) apply(r.cave);
-            return crack(r).then(function () {
+            return K.caveBirth(r.child).then(function () {
               var lines = [];
               if (r.pity_used) lines.push("شمارنده‌ی شانس پر بود و این تخم حتماً " + K.rarLabel(r.top) + " درومد!");
               else lines.push(r.top_reached ? "به بالاترین رده‌ی ممکنِ این جفت رسید!" : "این‌بار نایابیِ پایین‌تری دراومد.");

@@ -230,3 +230,22 @@ button.br-slot.empty { color: var(--accent); border-color: rgba(74,163,255,.45);
   .cv-embers, .cv-hlight { display: none; }
   .cv-glow, .cv-par, .cv-ring .in > svg, .cv-eggsvg, .cv-bigegg, .cv-warm > svg, .cv-spk, .cv-pity.sure { animation: none !important; }
 }
+
+/* The cave reveals the child's tier gradually, after the first strike. */
+.cave-egg .shell-light svg {filter:drop-shadow(0 0 2px white) drop-shadow(0 0 5px var(--rc)) drop-shadow(0 0 11px var(--rc))}
+.cave-egg .shell-beam {background:linear-gradient(transparent,var(--rc) 80%,white)}
+.cave-egg .birth-sky::after {content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,var(--rc),transparent 58%);opacity:0;transition:opacity .32s}
+.cave-egg.c1 .birth-sky::after {opacity:calc(var(--aura)*.5)}
+.cave-egg.c2 .birth-sky::after {opacity:var(--aura)}
+.cave-egg .birth-bit {box-shadow:0 0 6px var(--rc),0 0 14px var(--rc)}
+.cave-arc {position:absolute;pointer-events:none;width:min(78vw,400px);height:14vh;opacity:0;border:2px solid white;box-shadow:0 0 12px var(--rc),inset 0 0 16px var(--rc);border-radius:50%;z-index:3}
+.cave-born.cave-common .hl-rays {opacity:.25}
+.cave-born.cave-rare .hl-rays {opacity:.45}
+.cave-born.cave-legendary .hl-rays,.cave-born.cave-mythic .hl-rays {opacity:.95}
+.cave-born.cave-legendary .hl-cap,.cave-born.cave-mythic .hl-cap {filter:drop-shadow(0 0 22px var(--elc))}
+@media(prefers-reduced-motion:no-preference) {
+ .cave-born.cave-mythic .hl-rays {animation:caveNova 9s linear infinite}
+ .cave-egg.cave-mythic.c2 .birth-sky::after {animation:caveHeat .52s ease-in-out infinite alternate}
+ @keyframes caveNova {to{transform:rotate(360deg)}}
+ @keyframes caveHeat {from{opacity:.42}to{opacity:.91}}
+}

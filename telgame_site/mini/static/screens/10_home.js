@@ -233,6 +233,12 @@
           ov.querySelector(".hl-lines").remove();
           ov.querySelector(".hl-same").textContent = drop.skin ? (a.species || "") + (a.serial ? " · شماره " + a.serial : "") : "";
           ov.querySelector(".hl-go").textContent = more ? "جایزه بعدی" : "ادامه";
+          if (drop.birth) {
+            ov.classList.add("cave-born","cave-"+drop.birth.rarity);
+            ov.querySelector(".hl-top small").textContent = "غار هیولا";
+            ov.querySelector(".hl-q").textContent = "بچه‌کایجوی " + K.rarLabel(drop.birth.rarity) + " به دنیا اومد!";
+            ov.querySelector(".hl-go").textContent = "مشخصات و جایزه‌ها";
+          }
           if (more) {
             var skip = document.createElement("button");
             skip.className = "hl-explore"; skip.textContent = "رد کردن بقیه";
@@ -281,20 +287,25 @@
      cracked in three taps in its element's light, then the «اولین ورود» card shows it awake. */
   // Only present rewards already granted by the server. Skipping never requests another roll.
   var dropQueue = Promise.resolve();
-  K.revealDrops = function (items) {
+  K.revealDrops = function (items, birth) {
     var list = items.filter(function (a) { return a && a.img; });
     function play(i) {
       if (i >= list.length || !K.crackEgg) return;
       var a = list[i], cue = {}, skin = !!a.key;
       var info = { skin:skin, index:i+1, total:list.length, color:skin && K.skinGlow ? K.skinGlow(a.key) : "var(--" + (a.element || "accent") + ")" };
+      if (birth) {
+        info.birth = birth;
+        info.color = "var(--" + birth.rarity + ")";
+      }
       var art = new Image();
       art.src = K.sized(a.img,"m");
-      return K.crackEgg({first:true, cue:cue, color:info.color, word:skin?"درخشان":EL_WORD[a.element] || "طلایی", wordCls:"b",
-        intro:(skin?"اسکین":"کایجو")+" "+info.index+" از "+info.total+" · 3 ضربه بزن", batch:list.length>1
+      return K.crackEgg({first:true, birth:birth, cue:cue, color:info.color, word:birth ? birth.word : skin?"درخشان":EL_WORD[a.element] || "طلایی", wordCls:"b",
+        intro:birth ? "از توی لونه صدا میاد… 3 ضربه بزن" : (skin?"اسکین":"کایجو")+" "+info.index+" از "+info.total+" · 3 ضربه بزن", batch:list.length>1
       }).then(function (reveal) {
         if (!reveal) {
           cue.closed=true;
           if(cue.fade) cue.fade();
+          if (birth) return;
           if (list.length === 1) return welcome(a,true,false,null,false,info);
           return;
         }
