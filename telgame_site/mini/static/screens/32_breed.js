@@ -363,14 +363,17 @@
   function birthImpact(ov, egg, step) {
     if (document.hidden) return;
     try {
-      if (K.tg && K.tg.HapticFeedback) K.tg.HapticFeedback.impactOccurred(["light","medium","heavy","rigid"][step-1]);
-      else if (navigator.vibrate) navigator.vibrate([22,38,64,45][step-1]);
+      if (K.tg && K.tg.HapticFeedback) K.tg.HapticFeedback.impactOccurred(["medium","heavy","rigid","heavy"][step-1]);
+      else if (navigator.vibrate) navigator.vibrate([45,75,[90,40,85],130][step-1]);
     } catch (e) { K.haptic("hit"); }
     if (!ov.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var force = [2,5,8,11][step-1], stage = ov.querySelector(".birth-rock");
-    stage.animate([0,-1,.87,-.71,.6,-.41,.2,0].map(function (v,i) {
-      return {transform:"translate("+v*force+"px,"+Math.sin(i*2.7)*force*.65+"px) scale(1.09)"};
-    }),{duration:220+step*62});
+    var force = [7,12,17,21][step-1], stage = ov.querySelector(".birth-rock");
+    stage.animate([0,-1,.92,-.83,.77,-.69,.55,-.49,.4,-.31,.24,-.15,.08,0].map(function (v,i) {
+      return {transform:"translate("+v*force+"px,"+Math.sin(i*2.7)*Math.abs(v)*force*.86+"px) rotate("+v*force*.09+"deg) scale(1.1)"};
+    }),{duration:305+step*78});
+    if (step < 4) egg.querySelector(".birth-shell").animate([0,1,-.9,.75,-.6,.45,-.3,.15,0].map(function(v){
+      return {transform:"translateX("+v*force*.8+"px) rotate("+v*force*.55+"deg)"};
+    }),{duration:320+step*75});
     var center=egg.getBoundingClientRect(), x=center.left+center.width/2, y=center.top+center.height/2;
     var count=step===4?36:step*6;
     for (var i=0; i<count; i++) {
@@ -396,15 +399,15 @@
       ov.className = "cv-hatch " + rc;
       if (o.first) {
         ov.classList.add("cv-origin");
-        ov.style.setProperty("--origin-cave", "url(" + JSON.stringify(K.asset("img/hub_cave.jpg")) + ")");
+        ov.style.setProperty("--origin-cave", "url(" + JSON.stringify(K.asset("img/birth_cave.webp")) + ")");
       }
       if (o.color) ov.style.setProperty("--rc", o.color);
       ov.innerHTML = '<div class="cv-hbg"></div><div class="cv-hlight"></div>' + embers(18) +
-        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + eggSvg("big", o.first) + '<span class="cv-leak"></span></button>' +
+        '<div class="cv-htxt">' + K.esc(o.intro || "سه بار بزن تا بشکنه!") + '</div><button class="cv-bigegg" aria-label="بزن">' + (o.first ? '<img class="birth-shell" draggable="false" alt="" src="'+K.esc(K.asset("img/birth_egg.webp"))+'">' : eggSvg("big", false)) + '<span class="cv-leak"></span></button>' +
         '<div class="cv-hdots"><i></i><i></i><i></i></div><button class="cv-skip">رد کن</button>';
       if (o.first) {
         ov.insertAdjacentHTML("afterbegin", '<div class="birth-rock"></div><div class="birth-sky"></div>');
-        ov.querySelector(".cv-bigegg").insertAdjacentHTML("beforeend", '<span class="birth-orbit"></span><span class="birth-blaze"></span>');
+
         if (K.preloadSounds) ov.addEventListener("pointerdown",function () {
           K.preloadSounds(["birth_pulse","birth_rise","birth_anthem"]);
         },{once:true});
