@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from bio_lab.models import PassProgress, User
 from bio_lab.repository import lock_row
+from game.rewards import Calc
 
 # ── Shamsi / Jalali Calendar Conversion Helpers ───────────────────────────────
 
@@ -288,24 +289,40 @@ def points_into_tier(points: int) -> tuple[int, int]:
 RESOURCE_MULT = 50
 
 
-def free_reward(tier: int) -> dict:
-    """Free-track reward for a tier (1..MAX_TIER)."""
+def _pays_free_coins(tier: int) -> bool:
+    return bool(tier % 5 and tier % 3)
+
+
+# How the engine's whole-track prizes (game/rewards.py: pass_free, pass_premium, pass_royal) are cut into
+# tiers: each tier weighs a little more than the one before it.
+_FREE_WEIGHTS = {t: 120 + t * 25 for t in range(1, MAX_TIER + 1) if _pays_free_coins(t)}
+_FREE_DNA_TIERS = [t for t in range(1, MAX_TIER + 1) if t % 3 == 0 and t % 5]
+_PREMIUM_WEIGHTS = {t: 250 + t * 35 for t in range(1, MAX_TIER + 1) if t % 5}
+_ROYAL_WEIGHTS = {t: 10 + t for t in range(1, MAX_TIER + 1)}
+
+
+def _share(weights: dict[int, int], tier: int) -> float:
+    return weights[tier] / sum(weights.values())
+
+
+def free_reward(tier: int, calc) -> dict:
+    """Free-track reward for a tier (1..MAX_TIER) for the player `calc` (rewards.Calc) was made for."""
     if tier % 10 == 0:
         return {"diamonds": 15}
     if tier % 5 == 0:
         return {"speedup": 30}
     if tier % 3 == 0:
-        return {"dna": 12 * RESOURCE_MULT}
-    return {"coins": (120 + tier * 25) * RESOURCE_MULT}
+        return {"dna": calc.dna("pass_free", 1 / len(_FREE_DNA_TIERS))}
+    return {"coins": calc.gold("pass_free", _share(_FREE_WEIGHTS, tier))}
 
 
-def premium_reward(tier: int) -> dict:
+def premium_reward(tier: int, calc) -> dict:
     """Premium-track reward — diamonds every tier, so it's clearly the better track."""
     if tier % 10 == 0:
         return {"diamonds": 60}
     if tier % 5 == 0:
         return {"diamonds": 25, "speedup": 60}
-    return {"diamonds": 6, "coins": (250 + tier * 35) * RESOURCE_MULT}
+    return {"diamonds": 6, "coins": calc.gold("pass_premium", _share(_PREMIUM_WEIGHTS, tier))}
 
 
 # ── «مسیر سلطنتی»: the third track, only for players with a GOLD subscription ──────
@@ -327,8 +344,9 @@ def royal_chest(tier: int) -> str:
     return "silver"
 
 
-def royal_reward(tier: int) -> dict:
-    return {"coins": 30_000 + tier * 3_000, "dna": 1_500 + tier * 150, "chest": royal_chest(tier)}
+def royal_reward(tier: int, calc) -> dict:
+    share = _share(_ROYAL_WEIGHTS, tier)
+    return {"coins": calc.gold("pass_royal", share), "dna": calc.dna("pass_royal", share), "chest": royal_chest(tier)}
 
 
 def has_royal(user: User) -> bool:
@@ -389,8 +407,9 @@ def award(user: User, points: int) -> None:
     progress.save(update_fields=["points", "updated_at"])
 
 
-def status(user: User) -> dict:
-    """Everything the panel needs."""
+def status(user: User, prizes: bool = True) -> dict:
+    """Everything the panel needs.
+    `prizes=False` leaves out "calc" (what the tiers are worth to this player): the lobby doesn't need it."""
     progress = _get_progress(user)
     tier = tier_for_points(progress.points)
     into, span = points_into_tier(progress.points)
@@ -416,6 +435,7 @@ def status(user: User) -> dict:
         "timed": timed,
         "skin": _skin_state(user, progress, cfg, can_take, royal) if timed else None,
         "max_tier": MAX_TIER,
+        "calc": Calc.for_user(user) if prizes else None,
         "into": into,
         "span": span,
         "premium": progress.premium,
@@ -429,9 +449,9 @@ def status(user: User) -> dict:
 def reward_text(reward: dict) -> str:
     parts = []
     if reward.get("coins"):
-        parts.append(f"{reward['coins']} طلا")
+        parts.append(f"{reward['coins']:,} طلا")
     if reward.get("dna"):
-        parts.append(f"{reward['dna']} دی‌ان‌ای")
+        parts.append(f"{reward['dna']:,} دی‌ان‌ای")
     if reward.get("diamonds"):
         parts.append(f"{reward['diamonds']} 💎")
     if reward.get("speedup"):
@@ -456,6 +476,7 @@ def claim(user: User) -> dict:
     tier = tier_for_points(progress.points)
     if is_timed(progress.season_key):
         tier = min(tier, open_tier())
+    calc = Calc.for_user(user)
     totals: dict = {}
     chests: dict[str, int] = {}
     claimed_tiers = 0
@@ -470,18 +491,18 @@ def claim(user: User) -> dict:
                 totals[k] = totals.get(k, 0) + v
 
     for t in range(progress.free_claimed + 1, tier + 1):
-        add(free_reward(t))
+        add(free_reward(t, calc))
         claimed_tiers += 1
     if progress.premium:
         for t in range(progress.premium_claimed + 1, tier + 1):
-            add(premium_reward(t))
+            add(premium_reward(t, calc))
             claimed_tiers += 1
     royal = has_royal(user)
     if royal:
         from game import reward_chests
 
         for t in range(progress.royal_claimed + 1, tier + 1):
-            reward = royal_reward(t)
+            reward = royal_reward(t, calc)
             add(reward)
             reward_chests.give(user, reward["chest"], ROYAL_CHEST_SOURCE, ref=t)
             claimed_tiers += 1

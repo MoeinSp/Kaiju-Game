@@ -1,8 +1,8 @@
 """The luck wheels.
 
 «گردونه‌ی روزانه»: one free spin per Tehran day for everybody. «گردونه‌ی طلایی»: a second one for gold
-subscribers, with richer slices. Gold and DNA scale with the active kaiju's power (and lightly with
-cups). Both have twelve slices whose amounts and odds the player sees before spinning.
+subscribers, with richer slices. Gold and DNA come from the reward engine (game/rewards.py: the
+strongest kaiju's power). Both have twelve slices whose amounts and odds the player sees before spinning.
 
 Every STREAK_DAYS-th day in a row the daily wheel is «چرخش بزرگ»: the small slices (big=False) are off.
 """
@@ -15,30 +15,14 @@ from django.db import transaction
 from django.db.models import F
 
 from bio_lab.models import User
-from bio_lab.repository import get_active_creature, lock_row
+from bio_lab.repository import lock_row
 from game import constants
 from game.buildings import grant_speedup_card
-from game.creature import GameError, creature_power
+from game.creature import GameError
 from game.daily import check_missions, consume_daily
-from game.equipment import get_equipped_items, roll_equipment
+from game.equipment import roll_equipment
 from game.lootbox import _roll_creature
-
-
-def _compute_user_scale(user: User) -> tuple[float, int, int]:
-    """Power + cup → continuous scale factor for gold/DNA amounts."""
-    active = get_active_creature(user)
-    if active:
-        power = max(400, creature_power(active, get_equipped_items(active)))
-    else:
-        power = 400
-
-    cup = max(0, getattr(user, "cup", 0) or 0)
-    # Soft curve so mid-game grows fast, late game still climbs toward the 1M cap
-    # without linear explosion: power 500→1.0, 2500→~2.6, 8000→~5.5, 18000→~9.5
-    power_factor = max(1.0, (power / 500.0) ** 0.70)
-    cup_factor = 1.0 + min(1.5, cup / 2500.0)
-    scale = power_factor * cup_factor
-    return scale, power, cup
+from game.rewards import Calc
 
 
 def _roll_creature_rarity(cup: int, power: int) -> str:
@@ -79,43 +63,49 @@ WHEELS = {"daily": "wheel_spin", "gold": "wheel_gold"}   # wheel → its DailyAc
 NAMES = {"daily": "گردونه‌ی روزانه", "gold": "گردونه‌ی طلایی"}
 
 
-def _slices(which: str, scale: float) -> list[dict]:
-    """The twelve slices in the order they sit on the wheel. Weights sum to 100."""
-    dna = scale * 0.7
+def _slices(which: str, calc: Calc) -> list[dict]:
+    """The twelve slices in the order they sit on the wheel. Weights sum to 100. Gold and دی‌ان‌ای are
+    shares of the engine's prize for this wheel (game/rewards.py), so one number there moves them all."""
+    key = f"wheel_{which}"
 
-    def coins(per: int, low: int, cap: int) -> int:
-        return min(cap, max(low, round(per * scale)))
+    def coins(share: float, weight: int, **kw) -> dict:
+        return {"kind": "coins", "amount": calc.gold(key, share), "weight": weight, **kw}
+
+    def dna(share: float, weight: int, **kw) -> dict:
+        return {"kind": "dna", "amount": calc.dna(key, share), "weight": weight, **kw}
+
+    def jackpot(coin_share: float, dna_share: float, diamonds: int, weight: int) -> dict:
+        return {"kind": "jackpot", "coins": calc.gold(key, coin_share), "dna": calc.dna(key, dna_share),
+                "diamonds": diamonds, "speedup": 60, "weight": weight, "big": True}
 
     if which == "gold":
         return [
-            {"kind": "coins", "amount": coins(44_000, 40_000, 1_500_000), "weight": 13},
+            coins(1, 13),
             {"kind": "creature", "tier": "gold", "weight": 8, "big": True},
-            {"kind": "dna", "amount": max(300, round(320 * dna)), "weight": 12},
+            dna(1, 12),
             {"kind": "diamonds", "amount": 60, "weight": 3, "big": True},
-            {"kind": "dust", "amount": 600, "weight": 10},
-            {"kind": "coins", "amount": coins(150_000, 150_000, 3_000_000), "weight": 12, "big": True},
+            {"kind": "dust", "amount": calc.mats(600), "weight": 10},
+            coins(3.4, 12, big=True),
             {"kind": "speedup", "amount": 60, "count": 3, "weight": 7},
             {"kind": "equipment", "tier": "gold", "weight": 6, "big": True},
             {"kind": "diamonds", "amount": 20, "weight": 10},
             {"kind": "skin_shards", "amount": 10, "weight": 7},
-            {"kind": "dna", "amount": max(800, round(800 * dna)), "weight": 6, "big": True},
-            {"kind": "jackpot", "coins": coins(200_000, 200_000, 4_000_000), "dna": max(1_000, round(1_000 * dna)),
-             "diamonds": 100, "speedup": 60, "weight": 6, "big": True},
+            dna(2.5, 6, big=True),
+            jackpot(4.5, 3.1, 100, 6),
         ]
     return [
-        {"kind": "coins", "amount": coins(8_000, 6_000, 500_000), "weight": 22},
+        coins(1, 22),
         {"kind": "creature", "tier": "daily", "weight": 7, "big": True},
-        {"kind": "dna", "amount": max(40, round(50 * dna)), "weight": 15},
+        dna(1, 15),
         {"kind": "diamonds", "amount": 50, "weight": 3, "big": True},
-        {"kind": "dust", "amount": 250, "weight": 9},
-        {"kind": "coins", "amount": coins(100_000, 80_000, 1_500_000), "weight": 4, "big": True},
+        {"kind": "dust", "amount": calc.mats(250), "weight": 9},
+        coins(12.5, 4, big=True),
         {"kind": "speedup", "amount": 60, "count": 1, "weight": 6},
         {"kind": "equipment", "tier": "daily", "weight": 5, "big": True},
         {"kind": "diamonds", "amount": 10, "weight": 10},
-        {"kind": "coins", "amount": coins(22_000, 15_000, 1_000_000), "weight": 10, "big": True},
-        {"kind": "dna", "amount": max(150, round(200 * dna)), "weight": 6, "big": True},
-        {"kind": "jackpot", "coins": coins(120_000, 100_000, 2_000_000), "dna": max(300, round(300 * dna)),
-         "diamonds": 80, "speedup": 60, "weight": 3, "big": True},
+        coins(2.75, 10, big=True),
+        dna(4, 6, big=True),
+        jackpot(15, 6, 80, 3),
     ]
 
 
@@ -140,9 +130,9 @@ def _label(p: dict) -> str:
     return f"جک‌پات: {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['diamonds']} الماس + کارت سرعت 1 ساعته"
 
 
-def slices_for(which: str, scale: float, big_only: bool = False) -> list[dict]:
+def slices_for(which: str, calc: Calc, big_only: bool = False) -> list[dict]:
     """The slices with what the player may read: label and odds (0 for one that is off today)."""
-    rows = _slices(which, scale)
+    rows = _slices(which, calc)
     for p in rows:
         p["big"] = p.get("big", False)
         if big_only and not p["big"]:
@@ -185,16 +175,16 @@ def view(user: User) -> dict:
     """Both wheels for a screen: {"daily": {...}, "gold": {...}}."""
     from game.subscription import get_subscription_tier
 
-    scale, _power, _cup = _compute_user_scale(user)
+    calc = Calc.for_user(user)
     row = streak(user)
     can = available(user)
     # the days filled on the way to the big spin; the seventh day itself still counts as seven after it
     filled = row % STREAK_DAYS if can else (row % STREAK_DAYS or STREAK_DAYS if row else 0)
     big = can and filled == STREAK_DAYS - 1
     return {
-        "daily": {"available": can, "slices": slices_for("daily", scale, big), "streak": filled,
+        "daily": {"available": can, "slices": slices_for("daily", calc, big), "streak": filled,
                   "streak_need": STREAK_DAYS, "big": big},
-        "gold": {"available": available(user, "gold"), "slices": slices_for("gold", scale),
+        "gold": {"available": available(user, "gold"), "slices": slices_for("gold", calc),
                  "member": get_subscription_tier(user) == "gold"},
     }
 
@@ -214,8 +204,9 @@ def spin(user: User, which: str = "daily") -> dict:
     consume_daily(user, WHEELS[which])
     lock_row(user)
 
-    scale, power, cup = _compute_user_scale(user)
-    rows = slices_for(which, scale, big)
+    calc = Calc.for_user(user)
+    power, cup = calc.power, user.cup or 0
+    rows = slices_for(which, calc, big)
     index = random.choices(range(len(rows)), weights=[p["weight"] for p in rows], k=1)[0]
     prize = dict(rows[index], index=index, wheel=which, big_spin=big)
     if prize["kind"] in ("creature", "equipment"):
@@ -224,7 +215,6 @@ def spin(user: User, which: str = "daily") -> dict:
     _apply_prize(user, prize)
     prize["missions"] = check_missions(user, "wheel_spin") if which == "daily" else []
     prize["power"] = power
-    prize["scale"] = round(scale, 2)
     return prize
 
 

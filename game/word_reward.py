@@ -20,7 +20,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bio_lab.models import Group, User
-from game import constants, lab
+from game import lab
 from game.daily import record_action
 
 # The cooldown is a fresh RANDOM value in this window, chosen after every claim, and
@@ -39,8 +39,9 @@ PRIZES: tuple[tuple[int, str, int, int], ...] = (
     (24, "dna", 6, 22),
     (10, "speedup", 0, 0),   # minutes chosen from SPEEDUP_CHOICES below
     (10, "food", 0, 0),      # a live animal to feed a kaiju — tier from FOOD_TIER_CHOICES
-    (8, "jackpot", 700, 1600),  # gold, but announced as a jackpot
+    (8, "jackpot", 655, 985),  # gold, but announced as a jackpot
 )
+COINS_BASE, DNA_BASE = 260, 14   # the PRIZES amount that is ONE «word» prize
 SPEEDUP_CHOICES: tuple[tuple[int, int], ...] = ((1, 55), (5, 33), (30, 12))  # (minutes, weight)
 # «غذای هیولا» drop: mostly the small animal, rarely the big one (so it's a nice-but-not-
 # spammy bonus). tiers are the keys of constants.XP_CAPSULES.
@@ -63,32 +64,17 @@ def seconds_left(user: User) -> int:
     return max(0, int((user.reward_ready_at - timezone.now()).total_seconds()))
 
 
-def _reward_scale(user: User) -> float:
-    """Multiplier that scales the gold/دی‌ان‌ای/jackpot reward by the player's strength —
-    lab level and (heavily) their active creature's power — so «جایزه» stays worthwhile
-    for strong players instead of paying the same tiny flat amount to everyone."""
-    from bio_lab.repository import get_active_creature
-    from game.creature import battle_stats
-    from game.equipment import get_equipped_items
-    from game.lab import reward_level
-
-    c = get_active_creature(user)
-    power = 0
-    if c is not None:
-        s = battle_stats(c, get_equipped_items(c))   # card-power stats: gear + equipment powers count
-        power = round(s["hp"] + s["atk"] + s["def"] + s["spd"])
-    return 1 + reward_level(user) * 0.06 + power * 0.0025
-
-
 def _roll_prize(user: User) -> tuple[str, int, int, str | None]:
     kind = random.choices([p[1] for p in PRIZES], weights=[p[0] for p in PRIZES], k=1)[0]
     low, high = next((lo, hi) for _w, k, lo, hi in PRIZES if k == kind)
     amount = random.randint(low, high) if high else 0
-    # gold / دی‌ان‌ای / jackpot scale with the player's power; speed-up cards & food don't
+    # gold / دی‌ان‌ای / jackpot follow the player's power (PRIZES holds their shares of the reward
+    # engine's «word» prize); speed-up cards & food don't
     if kind in ("coins", "jackpot", "dna"):
-        amount = round(amount * _reward_scale(user))
-        if kind == "jackpot":
-            amount = min(amount, constants.JACKPOT_DROP_MAX_COINS)
+        from game.rewards import Calc
+
+        calc = Calc.for_user(user)
+        amount = calc.dna("word", amount / DNA_BASE) if kind == "dna" else calc.gold("word", amount / COINS_BASE)
     minutes = 0
     food_tier = None
     if kind in ("coins", "jackpot"):

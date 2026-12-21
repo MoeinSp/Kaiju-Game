@@ -127,7 +127,7 @@
       "</span></div><div><span>جعبه‌ی بازنده‌ها</span><span>" + K.esc(cr.lose) + '</span></div></div><p class="note">جعبه فقط به کسایی می‌رسه که توی جنگ شرکت کردن.</p>';
     h += '<div class="h2">' + K.ic("flag") + 'جنگ هفتگی</div><div class="panel kv"><div><span>امتیاز جنگ این هفته</span><span>' + K.n(a.war_points) + "</span></div>" +
       "<div><span>جایزه‌ی اتحاد اول هفته</span><span>" + K.amounts({ coins: a.war_week_bonus }) + " به خزانه</span></div>" +
-      "<div><span>جایزه‌ی هر عضو فعال</span><span>" + K.amounts({ coins: a.war_member_gold }) + '</span></div></div>' +
+      "<div><span>سهم تو اگه عضو فعال باشی</span><span>" + K.amounts({ coins: a.war_member_gold }) + '</span></div></div>' +
       '<p class="note">عضو فعال: کسی که اون هفته حداقل ' + K.n(a.war_active_min) + " امتیاز جنگ آورده یا توی یه جنگ یک‌روزه شرکت کرده.</p>";
     var rd = a.raid, b = rd.boss;
     h += '<div class="h2">' + K.ic("skull") + 'رید اتحاد</div><div class="panel pad"><div class="flex between"><span class="b">سطح رید اتحاد: ' + K.n(rd.level) + "</span>" + (b ? K.elTag(b.element) : "") + "</div>" +
@@ -425,7 +425,7 @@
           var note = d.board === "power" ? (d.league_open ? "جایزه‌ی «لیگ اتحادها» آخر هفته به هر عضوِ ۱۰ اتحاد اول داده می‌شه." : "جایزه‌های «لیگ اتحادها» از سطح " + d.league_hall + " تالار مِهر نمایش داده می‌شه.")
             : d.board === "treasury" ? "جدول بر اساس میانگین خزانه‌ی امروزه؛ هر روز به خزانه‌ی ۳ اتحاد اول طلا واریز می‌شه."
             : d.board === "raid" ? "جایزه‌ی هفتگی رید بین ریدرهای برترِ اتحادهای بالای جدول تقسیم می‌شه."
-            : "به خزانه‌ی اتحاد اولِ هر هفته " + Number(d.bonus).toLocaleString("en-US") + " طلا واریز می‌شه و هر عضو فعالش " + Number(d.member_gold).toLocaleString("en-US") + " طلا می‌گیره.";
+            : "به خزانه‌ی اتحاد اولِ هر هفته " + Number(d.bonus).toLocaleString("en-US") + " طلا واریز می‌شه و هر عضو فعالش به اندازه‌ی قدرت خودش طلا می‌گیره (سهم تو: " + Number(d.member_gold).toLocaleString("en-US") + ").";
           html += '<p class="note">' + note + "</p>";
         }
         if (!d.in_alliance) html += '<div class="callout mt">' + K.ic("info") + "<div>هنوز عضو هیچ اتحادی نیستی. از «اتحاد» ببین چطور عضو بشی.</div></div>";

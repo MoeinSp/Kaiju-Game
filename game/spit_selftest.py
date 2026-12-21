@@ -24,6 +24,7 @@ from django.utils import timezone  # noqa: E402
 from bio_lab.models import Creature, DailyActionLog, SpitMatch, User  # noqa: E402
 from game import spit_texts as texts, spitgame as sg  # noqa: E402
 from game.creature import GameError  # noqa: E402
+from game.rewards import Calc  # noqa: E402
 from game import constants, spit_rules  # noqa: E402
 from game.spit_rules import GAMES, Far, Hide, Luck  # noqa: E402
 
@@ -494,11 +495,11 @@ def check_play_clock_prize() -> None:
             first = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
         prize = first.state.get("prize")
         assert first.winner_id == x.id and prize["kind"] == kind and prize["nth"] == 1, prize
-        after = User.objects.get(id=x.id)
+        after, calc = User.objects.get(id=x.id), Calc.for_user(x)
         if kind == "coins":
-            assert after.coins == before.coins + prize["n"] and sg.FIRST_COINS[0] <= prize["n"] <= sg.FIRST_COINS[1] == 250_000
+            assert after.coins == before.coins + prize["n"] and calc.gold("spit_first", 0.6) <= prize["n"] <= calc.gold("spit_first", 1.4)
         elif kind == "dna":
-            assert after.dna_fragments == before.dna_fragments + prize["n"] and sg.FIRST_DNA[0] <= prize["n"] <= sg.FIRST_DNA[1] == 7_500
+            assert after.dna_fragments == before.dna_fragments + prize["n"] and calc.dna("spit_first", 0.6) <= prize["n"] <= calc.dna("spit_first", 1.4)
         elif kind == "energy":
             assert prize["n"] == min(sg.FIRST_ENERGY * 5, 30 - before.energy) and after.energy == before.energy + prize["n"] <= 30
         else:
@@ -513,14 +514,15 @@ def check_play_clock_prize() -> None:
         assert DailyActionLog.objects.get(action=sg.ACTION, user=x).count == 2
     # the 2nd and 3rd win over new rivals pay a little; the 4th a small extra one (check_extra)
     x = _user()
+    small = [Calc.for_user(x).gold("spit_small", s) for s in (0.6, 1.4)]
     for nth in (1, 2, 3, 4):
         y = _user("سیمرغ")
         with mock.patch.object(sg.random, "choices", return_value=["coins"]):
             won = _play_out(sg.accept(sg.invite_in_group(x, -BASE - 4, y.id).id, y, "far"), 0)
         if nth == 1:
-            assert won.state["prize"]["n"] >= 20_000
+            assert won.state["prize"]["n"] >= Calc.for_user(x).gold("spit_first", 0.6)
         elif nth < 4:
-            assert won.state["prize"]["nth"] == nth and 25_000 <= won.state["prize"]["n"] <= 60_000, won.state.get("prize")
+            assert won.state["prize"]["nth"] == nth and small[0] <= won.state["prize"]["n"] <= small[1], won.state.get("prize")
         else:
             assert won.state["prize"]["nth"] == 4 and sg.prize_taken(User.objects.get(id=x.id)), won.state.get("prize")
     # energy that doesn't fit becomes gold; no kaiju = nothing yet
@@ -537,9 +539,7 @@ def check_play_clock_prize() -> None:
 def check_extra() -> None:
     """The 4th win of the day onwards: 1 diamond (5 a day), 2 energy (10 a day), a little dust, or
     the main hall's level × 1000 gold / × 100 دی‌ان‌ای; one rival pays at most RIVAL_PRIZE_MAX ever."""
-    from bio_lab.models import Building
     from game import forge_mats
-    from game.buildings import get_or_create_buildings
 
     def win(x, kind, y=None):
         y = y or _user("سیمرغ")
@@ -548,17 +548,16 @@ def check_extra() -> None:
             return m.state.get("prize"), m.state.get("rival_cap")
 
     x = _user()
-    get_or_create_buildings(x)
-    Building.objects.filter(owner=x, building_type=constants.MAIN_BUILDING).update(level=7)
+    calc = Calc.for_user(x)
     for _ in range(3):
         win(x, "coins")
     assert sg.prize_taken(User.objects.get(id=x.id))
     before = User.objects.get(id=x.id)
     p, _cap = win(x, "coins")
-    assert p == {"kind": "coins", "n": 7_000, "nth": 4, "hall": 7}, p
-    assert User.objects.get(id=x.id).coins == before.coins + 7_000
+    assert p == {"kind": "coins", "n": calc.gold("spit_extra"), "nth": 4}, p
+    assert User.objects.get(id=x.id).coins == before.coins + p["n"]
     p, _cap = win(x, "dna")
-    assert p["n"] == 700 and p["nth"] == 5 and User.objects.get(id=x.id).dna_fragments == before.dna_fragments + 700
+    assert p["n"] == calc.dna("spit_extra") and p["nth"] == 5 and User.objects.get(id=x.id).dna_fragments == before.dna_fragments + p["n"]
     dust = forge_mats.get(x).metal_dust
     p, _cap = win(x, "dust")
     assert p["kind"] == "dust" and sg.EXTRA_DUST[0] <= p["n"] <= sg.EXTRA_DUST[1], p
@@ -649,7 +648,7 @@ def check_week() -> None:
     before = {u.id: User.objects.get(id=u.id).coins for u in (top, mid, low, farm)}
     paid = sg.settle_due_week()
     assert [(uid, rank) for uid, rank, _w, _p in paid] == [(top.id, 1), (mid.id, 2), (low.id, 3)], paid
-    assert User.objects.get(id=top.id).coins == before[top.id] + sg.WEEK_PRIZES[0][1]
+    assert User.objects.get(id=top.id).coins == before[top.id] + Calc.for_user(top).gold("spit_week")
     assert User.objects.get(id=farm.id).coins == before[farm.id]
     assert sg.settle_due_week() == []       # once a week
     info = sg.week_info(top.id)

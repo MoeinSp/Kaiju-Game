@@ -6,35 +6,23 @@ Progress lives on ``User.login_calendar_day`` (0…30). The old consecutive
 Miss a Tehran day → calendar resets to day 1.
 After day 30, the next consecutive login starts a fresh cycle at day 1.
 
-Gold / DNA: table totals 50k / 5k; ``GOLD_DNA_TABLE_MULT`` lifts the table,
-then power factor 1.0 (power 400) → 40.0 (power 6000+) scales further.
-Effective weak ≈ 100k gold / 10k DNA; max ≈ 4M gold / 400k DNA.
-
-Dust / shards: mild curve (×0.7…×2.2). Diamonds and mythic picks are flat.
+Gold / DNA: ``DAY_REWARDS`` only holds each day's SHARE; the size is the reward engine's
+(game/rewards.py, key «login» = an average day). Dust / shards follow the power softly.
+Diamonds and mythic picks are the same for everybody.
 """
 
 from __future__ import annotations
 
-import math
-
 from bio_lab.models import User
+from game import rewards
 
 LOGIN_CALENDAR_DAYS = 30
 MILESTONE_DAYS = (7, 14, 21, 30)
 
-# Table units (sum of DAY_REWARDS gold/dna). Display/weak totals multiply by TABLE_MULT.
+# What DAY_REWARDS adds up to: a day's gold / this × 30 = its share of an average day
 GOLD_TABLE_TOTAL = 50_000
 DNA_TABLE_TOTAL = 5_000
-GOLD_DNA_TABLE_MULT = 2.0
-GOLD_TOTAL_WEAK = int(GOLD_TABLE_TOTAL * GOLD_DNA_TABLE_MULT)  # 100_000
-DNA_TOTAL_WEAK = int(DNA_TABLE_TOTAL * GOLD_DNA_TABLE_MULT)  # 10_000
-GOLD_DNA_FACTOR_MIN = 1.0
-GOLD_DNA_FACTOR_MAX = 40.0
-POWER_FLOOR = 400
-POWER_CEIL = 6_000
-
-MAT_FACTOR_MIN = 0.7
-MAT_FACTOR_MAX = 2.2
+MAT_MULT = 2.2   # the table's dust / shards × this at the engine's PIVOT
 
 # Base amounts before scaling. Flat: diamonds, pick=(rarity, star_level).
 DAY_REWARDS: dict[int, dict] = {
@@ -71,60 +59,16 @@ DAY_REWARDS: dict[int, dict] = {
 }
 
 
-def _user_power(user: User) -> int:
-    from game.hunt import strongest_power
-
-    try:
-        best = int(strongest_power(user) or 0)
-    except Exception:  # noqa: BLE001
-        best = 0
-    return max(POWER_FLOOR, best)
-
-
-def gold_dna_factor_for_power(power: int) -> float:
-    """1.0 at power 400 → 40.0 at power 6000+ (log interpolation)."""
-    p = max(POWER_FLOOR, int(power or POWER_FLOOR))
-    if p >= POWER_CEIL:
-        return GOLD_DNA_FACTOR_MAX
-    t = (math.log(p) - math.log(POWER_FLOOR)) / (math.log(POWER_CEIL) - math.log(POWER_FLOOR))
-    return GOLD_DNA_FACTOR_MIN + t * (GOLD_DNA_FACTOR_MAX - GOLD_DNA_FACTOR_MIN)
-
-
-def mat_factor_for_power(power: int) -> float:
-    p = max(POWER_FLOOR, int(power or POWER_FLOOR))
-    return max(MAT_FACTOR_MIN, min(MAT_FACTOR_MAX, (p / 1000.0) ** 0.55))
-
-
-def power_factor(user: User) -> float:
-    return gold_dna_factor_for_power(_user_power(user))
-
-
-def factors_for_user(user: User) -> tuple[float, float]:
-    power = _user_power(user)
-    return gold_dna_factor_for_power(power), mat_factor_for_power(power)
-
-
-def _scale(amount: int, factor: float) -> int:
-    return max(0, int(round(int(amount or 0) * factor)))
-
-
-def preview_day(
-    day: int,
-    gold_factor: float = 1.0,
-    mat_factor: float | None = None,
-) -> dict:
-    """Resolved reward dict for UI (already scaled)."""
-    if mat_factor is None:
-        mat_factor = max(MAT_FACTOR_MIN, min(MAT_FACTOR_MAX, float(gold_factor)))
+def preview_day(day: int, calc: rewards.Calc) -> dict:
+    """What this day pays the player `calc` was made for."""
     day = max(1, min(LOGIN_CALENDAR_DAYS, int(day)))
-    base = DAY_REWARDS.get(day) or {"gold": 490}
-    gd = float(gold_factor) * GOLD_DNA_TABLE_MULT
+    base = DAY_REWARDS[day]
     out: dict = {
         "day": day,
-        "gold": _scale(base.get("gold", 0), gd),
-        "dna": _scale(base.get("dna", 0), gd),
-        "dust": _scale(base.get("dust", 0), mat_factor),
-        "shards": _scale(base.get("shards", 0), mat_factor),
+        "gold": calc.gold("login", base.get("gold", 0) * LOGIN_CALENDAR_DAYS / GOLD_TABLE_TOTAL),
+        "dna": calc.dna("login", base.get("dna", 0) * LOGIN_CALENDAR_DAYS / DNA_TABLE_TOTAL),
+        "dust": calc.mats(base.get("dust", 0) * MAT_MULT),
+        "shards": calc.mats(base.get("shards", 0) * MAT_MULT),
         "diamonds": int(base.get("diamonds", 0) or 0),
         "pick": None,
     }
@@ -142,15 +86,14 @@ def calendar_day(user: User) -> int:
 
 def calendar_preview(user: User) -> dict:
     """Full cycle state for the panel (does not read login_streak)."""
-    gf, mf = factors_for_user(user)
-    days = [preview_day(d, gf, mf) for d in range(1, LOGIN_CALENDAR_DAYS + 1)]
+    calc = rewards.Calc.for_user(user)
+    days = [preview_day(d, calc) for d in range(1, LOGIN_CALENDAR_DAYS + 1)]
     progress = calendar_day(user)
     return {
         "day": progress,
         "streak": progress,  # alias for older call sites
         "last_login_day": user.last_login_day or "",
-        "factor": round(gf, 2),
-        "mat_factor": round(mf, 2),
+        "power": calc.power,
         "days": days,
     }
 
@@ -225,7 +168,6 @@ def format_calendar_html(
 
     progress = int(preview.get("day") if preview.get("day") is not None else preview.get("streak") or 0)
     progress = max(0, min(LOGIN_CALENDAR_DAYS, progress))
-    factor = float(preview.get("factor") or 1)
     days_by_n = {int(d["day"]): d for d in (preview.get("days") or [])}
     nxt = focus_day(progress)
 
@@ -262,7 +204,7 @@ def format_calendar_html(
         "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
     ]
     for day_n in range(start, end + 1):
-        d = days_by_n.get(day_n) or preview_day(day_n, factor)
+        d = days_by_n[day_n]
         mark = _day_status(day_n, progress, nxt)
         # Don't double the gift emoji when the status mark is already 🎁.
         gift = " 🎁" if day_n in MILESTONE_DAYS and mark != "🎁" else ""
@@ -275,26 +217,22 @@ def format_calendar_html(
 
     lines += ["", "<b>روزهای ویژهٔ کل دوره</b>"]
     for n in MILESTONE_DAYS:
-        d = days_by_n.get(n) or preview_day(n, factor)
+        d = days_by_n[n]
         mark = "✓" if 0 < n <= progress else ("▸" if n == nxt else "🎁")
         lines.append(f"{mark} روز {n} — {reward_short(d)}")
 
-    weak_k = GOLD_TOTAL_WEAK // 1000
-    max_k = int(GOLD_TOTAL_WEAK * GOLD_DNA_FACTOR_MAX) // 1000
     lines += [
         "",
-        f"ضریب قدرت تو: <code>×{factor:g}</code>",
-        f"<i>طلا و دی‌ان‌ای با قدرت هیولات بیشتر می‌شه "
-        f"(حدود {_num(weak_k)} هزار تا {_num(max_k // 1000)} میلیون طلا در کل دوره). "
-        f"الماس و بلیت اساطیری برای همه یکسانه.</i>",
+        f"💪 قدرت قوی‌ترین هیولات: <code>{preview['power']:,}</code>",
+        "<i>هرچی هیولات قوی‌تر بشه، طلا، دی‌ان‌ای، خاکه و خرده‌ی این تقویم بیشتر می‌شه. "
+        "الماس و بلیت اساطیری برای همه یکسانه.</i>",
     ]
     return "\n".join(lines)
 
 
 def grant_day(user: User, day: int) -> dict:
     """Apply one calendar day's rewards. Caller owns calendar day / streak / save."""
-    gf, mf = factors_for_user(user)
-    reward = preview_day(day, gf, mf)
+    reward = preview_day(day, rewards.Calc.for_user(user))
     coins = int(reward["gold"] or 0)
     dna = int(reward["dna"] or 0)
     diamonds = int(reward["diamonds"] or 0)
@@ -342,5 +280,4 @@ def grant_day(user: User, day: int) -> dict:
         "mat_dust": dust,
         "star_shards": shards,
         "pick": pick_note,
-        "factor": round(gf, 2),
     }

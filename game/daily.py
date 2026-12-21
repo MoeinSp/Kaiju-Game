@@ -180,7 +180,7 @@ def get_daily_count(user: User, action: str) -> int:
 
 # ── missions: daily + weekly, points, and the weekly box track ────────────────
 # Rewards are expressed in «hunt units» so a mission is worth the same number of hunts
-# at every stage of the game: one unit = what a won «هم‌سطح» hunt pays THIS player.
+# at every stage of the game: one unit = a share of what a won «هم‌سطح» hunt pays THIS player.
 MISSION_UNIT_MIN_GOLD = 150  # a brand-new player's unit (their real hunt pays less)
 
 
@@ -206,16 +206,12 @@ def seconds_until_week_reset() -> int:
 
 def mission_unit(user: User) -> tuple[int, int]:
     """(gold, dna) one hunt unit is worth for this player right now."""
-    from game import hunt
+    from game.rewards import Calc
 
-    # ÷ ENERGY_REBASE: a hunt pays 50/30 as much since the energy re-base, but a mission
-    # is worth a share of a DAY's income, and that didn't change.
-    power = hunt.hunt_benchmark_power(user)
-    lo, hi = hunt.hunt_coin_range(power, "normal")
-    gold = max(MISSION_UNIT_MIN_GOLD, round((lo + hi) / 2 / constants.ENERGY_REBASE))
-    dlo, dhi = hunt.hunt_dna_range(power, "normal")
-    dna = max(5, round((dlo + dhi) / 2 / constants.ENERGY_REBASE))
-    return gold, dna
+    # 0.6 of a hunt («mission» in game/rewards.py): a hunt pays 50/30 as much since the energy
+    # re-base, but a mission is worth a share of a DAY's income, and that didn't change.
+    calc = Calc.for_user(user)
+    return max(MISSION_UNIT_MIN_GOLD, calc.gold("mission")), max(5, calc.dna("mission"))
 
 
 def mission_reward(defn: dict, unit: tuple[int, int]) -> dict:

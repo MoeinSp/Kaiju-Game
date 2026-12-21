@@ -421,8 +421,6 @@ ENERGY_CAPS = {
 # guardians earn proportionally less down to a small floor (so even a fresh
 # guardian gets something worth claiming). Paid once per day PER PLAYER — the
 # daily-action log is keyed on the user, so it's shared across every group.
-GUARDIAN_SALARY_MAX_COINS = 100_000
-GUARDIAN_SALARY_MAX_DNA = 4_000
 GUARDIAN_SALARY_MIN_COINS = 1_000
 GUARDIAN_SALARY_MIN_DNA = 40
 
@@ -444,7 +442,6 @@ ENERGY_REBASE = 50 / 30
 DIAMOND_VEIN_COOLDOWN_MINUTES = 60
 DIAMOND_VEIN_DAILY_CAP = 1  # a player may claim at most one diamond vein per day
 JACKPOT_DROP_DAILY_CAP = 3   # a player may claim at most 3 rare jackpots per day across all groups
-JACKPOT_DROP_MAX_COINS = 10000  # hard max cap on rare jackpot reward
 ENERGY_REGEN_MINUTES = 10  # empty -> full in 5 hours
 # Instant diamond refill is priced by how many points are actually missing
 # (max includes gold-sub / relic / alliance). ≤40 → mid, >40 → high.

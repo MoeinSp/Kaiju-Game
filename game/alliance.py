@@ -936,7 +936,6 @@ CAPACITY_PER_LEVEL = 5        # تالار: +5 member slots per level
 PERK_MAX_LEVEL = 5
 HALL_MAX_LEVEL = 4
 WAR_WINNER_TREASURY_BONUS = 5000  # gold added to the top alliance's treasury each week
-WAR_WINNER_MEMBER_GOLD = 25_000   # and paid to EACH active member of that alliance (5× the treasury prize)
 # «active» = earned this many weekly-war points for the alliance during the week (≈10 hunt wins);
 # rallying in a one-day war counts as active on its own
 WAR_ACTIVE_MIN_POINTS = 100
@@ -1095,6 +1094,13 @@ def active_member_ids(alliance_id: int, week: str) -> list[int]:
     return list(User.objects.filter(id__in=list(ids), alliance_id=alliance_id).values_list("id", flat=True))
 
 
+def war_member_gold(user: User) -> int:
+    """What the winning alliance's week pays this member, if active (game/rewards.py, «war»)."""
+    from game.rewards import Calc
+
+    return Calc.for_user(user).gold("war")
+
+
 def war_leaderboard(limit: int = 10) -> list[dict]:
     week = _war_week()
     rows = Alliance.objects.filter(war_week=week, war_points__gt=0).order_by("-war_points")[:limit]
@@ -1183,7 +1189,7 @@ def collect_vault(user: User) -> dict:
 
 def settle_war_if_needed() -> list[tuple[int, str]]:
     """Weekly: once the ISO week rolls over, award the top alliance's treasury a bonus, pay
-    each of its ACTIVE members WAR_WINNER_MEMBER_GOLD and DM its members, then leave points
+    each of its ACTIVE members a prize sized to them (war_member_gold) and DM its members, then leave points
     to reset on next award. Returns (user_id, text) DMs. Safe to call often — settles each
     week exactly once (the state row is locked)."""
     from bio_lab.models import AllianceWarState
@@ -1222,21 +1228,22 @@ def _settle_week(state, current: str) -> list[tuple[int, str]]:
         winner.war_points = 0
         winner.war_week = current
         winner.save(update_fields=["treasury_gold", "war_points", "war_week"])
-        active = set(active_member_ids(winner.id, closing))
+        active, paid = set(active_member_ids(winner.id, closing)), {}
         if active:
-            User.objects.filter(id__in=active).update(coins=F("coins") + WAR_WINNER_MEMBER_GOLD)
-            for uid in active:
-                record_gain(User(id=uid), "alliance_war", coins=WAR_WINNER_MEMBER_GOLD)
+            for member in User.objects.filter(id__in=active):
+                paid[member.id] = war_member_gold(member)
+                User.objects.filter(id=member.id).update(coins=F("coins") + paid[member.id])
+                record_gain(member, "alliance_war", coins=paid[member.id])
         head = (f"🏰 <b>اتحادت «{winner.name}» جنگ هفتگی رو برد!</b>\n"
                 f"خزانه‌ی اتحاد {WAR_WINNER_TREASURY_BONUS:,} طلا جایزه گرفت.")
         for member_id in User.objects.filter(alliance_id=winner.id, notifications_on=True).values_list(
             "id", flat=True
         ):
             if member_id in active:
-                line = f"\n\n🎁 <b>جایزه‌ی تو:</b> {WAR_WINNER_MEMBER_GOLD:,} طلا — چون این هفته عضو فعال بودی!"
+                line = f"\n\n🎁 <b>جایزه‌ی تو:</b> {paid.get(member_id, 0):,} طلا — چون این هفته عضو فعال بودی!"
             else:
                 line = (f"\n\n<i>این هفته عضو فعال نبودی (کمتر از {WAR_ACTIVE_MIN_POINTS} امتیاز جنگ)، "
-                        f"برای همین جایزه‌ی {WAR_WINNER_MEMBER_GOLD:,} طلایی اعضای فعال بهت نرسید.</i>")
+                        f"برای همین جایزه‌ی طلای اعضای فعال بهت نرسید.</i>")
             out.append((member_id, head + line))
     # only the closing week's rows are needed (for the payout above) — drop older ones
     AllianceWarMember.objects.exclude(week__in=[closing, current]).delete()

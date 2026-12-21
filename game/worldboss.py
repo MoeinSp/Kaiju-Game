@@ -47,10 +47,8 @@ MAX_SPAWN_TIMES = 6
 # only players seen this recently are told a boss appeared (no DM storm to dead accounts)
 ANNOUNCE_ACTIVE_DAYS = 3
 
-# reward per hit, as a share of the damage dealt (damage ≈ the creature's power). One hit
-# is worth about three hunts — the boss comes twice a day and people wait for it.
-HIT_GOLD_PER_DAMAGE = 1.50
-HIT_DNA_PER_DAMAGE = 0.045
+# reward per hit: the engine's «worldboss» prize (game/rewards.py) for the damage dealt (≈ the
+# creature's power), about two hunts — the boss comes twice a day and people wait for it.
 
 # first boss ever / fallback when there is nothing to go on
 DEFAULT_HP = 120_000
@@ -296,7 +294,10 @@ def leaderboard(boss: WorldBoss, limit: int = 5) -> list[dict]:
 
 
 def hit_reward(damage: int) -> tuple[int, int]:
-    return max(1, round(damage * HIT_GOLD_PER_DAMAGE)), max(1, round(damage * HIT_DNA_PER_DAMAGE))
+    from game.rewards import Calc
+
+    calc = Calc(damage)
+    return max(1, calc.gold("worldboss")), max(1, calc.dna("worldboss"))
 
 
 @transaction.atomic

@@ -163,7 +163,7 @@ def _war_sync(tg_user):
     if my_id:
         my_name = Alliance.objects.filter(id=my_id).values_list("name", flat=True).first()
     return {"board": board, "my_id": my_id, "my_name": my_name, "bonus": alliance.WAR_WINNER_TREASURY_BONUS,
-            "member_gold": alliance.WAR_WINNER_MEMBER_GOLD, "active_min": alliance.WAR_ACTIVE_MIN_POINTS}
+            "member_gold": alliance.war_member_gold(user), "active_min": alliance.WAR_ACTIVE_MIN_POINTS}
 
 
 async def war_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -174,7 +174,7 @@ async def war_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "⚔️ <b>جنگ هفتگی اتحادها</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"<blockquote>هر فعالیتِ اعضا امتیاز جنگ می‌ده. آخر هفته خزانه‌ی اتحاد اول "
-        f"<b>{view['bonus']:,} طلا</b> جایزه می‌گیره و <b>هر عضو فعالش {view['member_gold']:,} طلا</b>!\n"
+        f"<b>{view['bonus']:,} طلا</b> جایزه می‌گیره و <b>هر عضو فعالش هم به اندازه‌ی قدرت خودش طلا</b> (سهم تو: <b>{view['member_gold']:,}</b>)!\n"
         f"<i>عضو فعال: کسی که اون هفته حداقل {view['active_min']} امتیاز جنگ آورده "
         f"یا توی یه جنگ یک‌روزه شرکت کرده.</i></blockquote>",
         "",

@@ -28,7 +28,7 @@ def _render(user, view: dict, is_group: bool = False) -> tuple[str, InlineKeyboa
     ]
     for item in view["items"]:
         ach = item["ach"]
-        reward = achievements._reward_text(ach.reward)
+        reward = achievements._reward_text(item["reward"])
         if item["claimed"]:
             status = f"{get_emoji('check')}️ دریافت‌شده"
         elif item["earned"]:

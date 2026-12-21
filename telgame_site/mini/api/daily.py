@@ -154,7 +154,7 @@ def _pass_line(user, hall: int) -> dict | None:
         return None
     from game import battlepass
 
-    st = battlepass.status(user)
+    st = battlepass.status(user, prizes=False)
     # the strip's badge is a NUMBER: how many tier rewards wait to be claimed on the tracks the player owns
     t = st["can_take"]
     claim = max(0, t - st["free_claimed"]) + (max(0, t - st["premium_claimed"]) if st["premium"] else 0) + (max(0, t - st["royal_claimed"]) if st["royal"] else 0)

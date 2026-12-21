@@ -21,8 +21,8 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from bio_lab.models import Group, GroupDrop, GroupMembership, User
-from game import constants, lab
+from bio_lab.models import Group, GroupDrop, User
+from game import constants
 
 # how often drops appear: checked every job tick; a group won't get a new one
 # within MIN_GAP of its last, and each open drop self-expires after EXPIRE.
@@ -47,7 +47,7 @@ DROP_KINDS = {
                 "btn": "بگیرش!", "btn_key": "btn_energy", "res": {"energy": "full", "coins": (400, 960)}, "weight": 3},
     "jackpot": {"emoji": "🌟", "title": "جک‌پات نادر", "flavor": "🌟 یه جک‌پات نادر ظاهر شد!!",
                 # gem jackpots are gone from groups — the diamonds are replaced by quadrupled gold
-                "btn": "شانستو امتحان کن!", "btn_key": "btn_wheel", "res": {"coins": (3000, 100000)}, "weight": 1},
+                "btn": "شانستو امتحان کن!", "btn_key": "btn_wheel", "res": {}, "weight": 1},   # sized by «drop_jackpot» in game/rewards.py
 }
 
 
@@ -68,45 +68,33 @@ def _pick_kind() -> str:
 # The diamond vein pays a flat random amount, INDEPENDENT of the claimer's power —
 # diamonds are the premium currency, so a strong player shouldn't out-mine a weak one
 # on the vein (it already has a per-hour + daily cap). Everything else DOES scale with
-# power, and strongly, so a powerful kaiju is a real edge on gold/دی‌ان‌ای drops.
+# power, and strongly, so a powerful kaiju is a real edge on gold/دی‌ان‌ای drops: the
+# amounts in DROP_KINDS are shares, sized by the reward engine (game/rewards.py, «drop»).
 VEIN_DIAMONDS_MIN = 10
 VEIN_DIAMONDS_MAX = 30
-# Owner 2026-12-06: rewards follow the REAL power (the number on every card, arena
-# active_power), which tops out around 18,000 — the old stat sum stopped near 5,800.
-DROP_POWER_CAP = 18_000
-DROP_POWER_SCALE = 20          # a capped player gets x(1 + 20) on top of the lab bonus
-GROUP_JACKPOT_MIN = (3_000, 60_000)    # floor of the roll: weakest .. power cap
-GROUP_JACKPOT_MAX = (6_000, 100_000)   # top of the roll: weakest .. power cap
-GROUP_JACKPOT_DNA_DIV = 25             # the jackpot also pays gold / 25 دی‌ان‌ای
-
-
-def _power_ratio(user: User) -> float:
-    from game.arena import active_power
-
-    return min(1.0, max(0, active_power(user)) / DROP_POWER_CAP)
+DROP_COINS_BASE, DROP_DNA_BASE = 1520, 100   # the DROP_KINDS amount that is ONE «drop» prize
 
 
 def reward_for(user: User, kind: str) -> dict:
     """Random reward for `kind`. The vein is a flat, power-independent diamond roll;
-    the rare jackpot scales with real power: 3K-6K at 0 up to 60K-100K at 18,000;
-    every other drop scales with the claimer's lab level and (heavily) creature power."""
+    everything else follows the claimer's strongest kaiju (game/rewards.py)."""
+    from game.rewards import Calc
+
     if kind == "vein":
         return {"diamonds": random.randint(VEIN_DIAMONDS_MIN, VEIN_DIAMONDS_MAX)}
     if kind == "jackpot":
-        r = _power_ratio(user)
-        lo = round(GROUP_JACKPOT_MIN[0] + (GROUP_JACKPOT_MIN[1] - GROUP_JACKPOT_MIN[0]) * r)
-        hi = round(GROUP_JACKPOT_MAX[0] + (GROUP_JACKPOT_MAX[1] - GROUP_JACKPOT_MAX[0]) * r)
-        coins = random.randint(lo, hi)
-        return {"coins": coins, "dna": coins // GROUP_JACKPOT_DNA_DIV}
+        calc, share = Calc.for_user(user), random.uniform(0.63, 1.37)
+        return {"coins": calc.gold("drop_jackpot", share), "dna": calc.dna("drop_jackpot", share)}
     cfg = DROP_KINDS[kind]
-    scale = 1 + lab.reward_level(user) * 0.06 + _power_ratio(user) * DROP_POWER_SCALE
+    calc = Calc.for_user(user)
     out: dict = {}
     for res, spec in cfg["res"].items():
         if res == "energy":
             out["energy"] = "full"
             continue
         lo, hi = spec
-        val = round(random.randint(lo, hi) * scale)
+        val = random.randint(lo, hi)
+        val = calc.gold("drop", val / DROP_COINS_BASE) if res == "coins" else calc.dna("drop", val / DROP_DNA_BASE)
         if val > 0:
             out[res] = val
     return out

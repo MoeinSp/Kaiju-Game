@@ -48,7 +48,8 @@ ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS
 EXTRA = "spit_extra"          # DailyActionLog key: today's paid 4th+ wins (no cap, just counted)
 REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")   # a win by timeout / leaving pays nothing
 # Prizes (owner 2026-12-04: bigger, the 2nd and 3rd win pay too, a weekly top 3, never diamonds).
-# The same size for everybody: power plays no part in these games.
+# Power plays no part in who wins; the gold / دی‌ان‌ای of a prize follow the winner's strongest kaiju
+# (game/rewards.py: spit_first, spit_small, spit_extra, spit_week).
 FIRST_PRIZES = (("coins", 50), ("dna", 30), ("energy", 12), ("speedup", 8))   # the day's first win
 SMALL_PRIZES = (("coins", 60), ("dna", 40))                                   # its 2nd and 3rd
 FIRST_SPEEDUP_MINUTES = 60
@@ -56,23 +57,19 @@ FIRST_SPEEDUP_MINUTES = 60
 # goes past the bar, so its ×5 (50) is "up to a full bar": at least FIRST_ENERGY must fit, else gold.
 PRIZE_X = 5
 FIRST_ENERGY = 10
-FIRST_COINS, FIRST_DNA = (20_000 * PRIZE_X, 50_000 * PRIZE_X), (600 * PRIZE_X, 1_500 * PRIZE_X)
-SMALL_COINS, SMALL_DNA = (5_000 * PRIZE_X, 12_000 * PRIZE_X), (150 * PRIZE_X, 400 * PRIZE_X)
 # The 4th win of the day onwards (owner 2026-12-05): a small random prize, no daily limit except
-# per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, or the main hall's level
-# × 1000 gold / × 100 دی‌ان‌ای. One rival pays at most RIVAL_PRIZE_MAX prizes a day (resets at
+# per kind: 1 diamond (5 a day), 2 energy (10 a day), a little metal dust, gold or دی‌ان‌ای. One rival pays at most RIVAL_PRIZE_MAX prizes a day (resets at
 # midnight); after that every end screen that day tells the winner to find someone else.
 EXTRA_PRIZES = (("diamonds", 10), ("energy", 20), ("dust", 20), ("coins", 25), ("dna", 25))
 EXTRA_DIAMOND, EXTRA_ENERGY = "spit_extra_diamond", "spit_extra_energy"   # DailyActionLog keys (caps in ENERGY_CAPS)
 EXTRA_DIAMONDS, EXTRA_ENERGY_N = 1, 2
 EXTRA_DUST = (200, 500)
-EXTRA_COINS_PER_HALL, EXTRA_DNA_PER_HALL = 1000, 100
 RIVAL_PRIZE_MAX = 10          # prize-paying wins vs one rival per DAY (owner 2026-12-11; was lifetime since 2026-12-07)
 DAY_WINS = 50                 # owner 2026-12-05: after this many real wins in a day, wins pay no prize (the newcomer bonus has its own cap)
 WEEK_MIN_WINS = 5             # fewer real wins than this in a week can't take a weekly place
 WEEK_RIVAL_DAY_WINS = 3       # wins over one rival in one day that count for the week (two friends farming)
-# rank → (gold, دی‌ان‌ای, speed-up cards (minutes, count))
-WEEK_PRIZES = ((1, 500_000, 10_000, (60, 2)), (2, 300_000, 6_000, (60, 1)), (3, 150_000, 3_000, (30, 1)))
+# (rank, share of the engine's «spit_week» prize, speed-up cards (minutes, count))
+WEEK_PRIZES = ((1, 1.0, (60, 2)), (2, 0.6, (60, 1)), (3, 0.3, (30, 1)))
 
 # Bringing someone in (owner 2026-12-04/05): a newcomer's first real match pays BOTH players
 # 50 الماس, once per newcomer. Newcomer = an account that started at most NEWBIE_DAYS ago and has
@@ -652,10 +649,10 @@ def wins_today(user: User) -> int:
 def _extra_prize(user: User, rival_id: int | None) -> dict | None:
     """A 4th+ win of the day: one small random prize (EXTRA_PRIZES). `user` is locked.
     The rival's daily cap is checked in `_finish` before this runs."""
-    from game.buildings import main_hall_level
     from game.daily import consume_daily, get_daily_count
     from game.energy import get_max_energy, sync_energy
     from game.ledger import record_gain
+    from game.rewards import Calc
 
     nth = constants.ENERGY_CAPS[ACTION] + 1 + extra_paid(user)
     pool = dict(EXTRA_PRIZES)
@@ -685,13 +682,13 @@ def _extra_prize(user: User, rival_id: int | None) -> dict | None:
         amount = random.randrange(EXTRA_DUST[0], EXTRA_DUST[1] + 1, 50)
         forge_mats.add(user, metal_dust=amount, source=ACTION)
         return {"kind": kind, "n": amount, "nth": nth}
-    hall = main_hall_level(user)
-    amount = hall * (EXTRA_COINS_PER_HALL if kind == "coins" else EXTRA_DNA_PER_HALL)
+    calc = Calc.for_user(user)
+    amount = calc.gold("spit_extra") if kind == "coins" else calc.dna("spit_extra")
     field = {"coins": "coins", "dna": "dna_fragments"}[kind]
     setattr(user, field, getattr(user, field) + amount)
     user.save(update_fields=[field])
     record_gain(user, ACTION, **{kind: amount})
-    return {"kind": kind, "n": amount, "nth": nth, "hall": hall}
+    return {"kind": kind, "n": amount, "nth": nth}
 
 
 def extra_paid(user: User) -> int:
@@ -708,6 +705,7 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
     from game.daily import consume_daily
     from game.energy import get_max_energy, sync_energy
     from game.ledger import record_gain
+    from game.rewards import Calc
 
     if get_active_creature(user) is None:   # a guest without a kaiju can still win it later today
         return None
@@ -734,9 +732,8 @@ def _daily_prize(user: User, rival_id: int | None = None) -> dict | None:
             user.energy_updated_at = timezone.now()
         user.save(update_fields=["energy", "energy_updated_at"])
         return {"kind": kind, "n": gain, "nth": nth}
-    lo, hi = (FIRST_COINS if kind == "coins" else FIRST_DNA) if nth == 1 else (SMALL_COINS if kind == "coins" else SMALL_DNA)
-    step = 5_000 if hi >= 100_000 else 2_500 if hi >= 20_000 else 250 if hi >= 5_000 else 125
-    amount = random.randrange(lo, hi + 1, step)
+    calc, key = Calc.for_user(user), "spit_first" if nth == 1 else "spit_small"
+    amount = calc.roll_gold(key) if kind == "coins" else calc.roll_dna(key)
     field = {"coins": "coins", "dna": "dna_fragments"}[kind]
     setattr(user, field, getattr(user, field) + amount)
     user.save(update_fields=[field])
@@ -804,16 +801,26 @@ def week_table(when=None) -> list[tuple[int, int]]:
     return sorted(wins.items(), key=lambda kv: (-kv[1], reached[kv[0]]))
 
 
+def _week_prizes(user: User | None) -> list[dict]:
+    """The three weekly prizes as THIS player would be paid them."""
+    from game.rewards import Calc
+
+    calc = Calc.for_user(user) if user else Calc(0)
+    return [{"rank": rank, "coins": calc.gold("spit_week", share), "dna": calc.dna("spit_week", share), "cards": n, "min": mins}
+            for rank, share, (mins, n) in WEEK_PRIZES]
+
+
 def week_info(user_id: int) -> dict:
     """The weekly table for a front end: the top 5, this player's place and wins, time left."""
     table = week_table()
     names = {u.id: lab_plain(u) for u in User.objects.filter(id__in=[uid for uid, _ in table[:5]])}
     mine = next(((i + 1, w) for i, (uid, w) in enumerate(table) if uid == user_id), (None, 0))
+    prizes = _week_prizes(User.objects.filter(id=user_id).first())
     left = (_week_start() + datetime.timedelta(days=7) - timezone.localtime()).total_seconds()
     return {
         "top": [{"rank": i + 1, "name": names.get(uid, "?"), "wins": w, "me": uid == user_id} for i, (uid, w) in enumerate(table[:5])],
         "rank": mine[0], "wins": mine[1], "left": max(0, int(left)), "min": WEEK_MIN_WINS,
-        "prizes": [{"rank": r, "coins": c, "dna": d, "cards": n, "min": mins} for r, c, d, (mins, n) in WEEK_PRIZES],
+        "prizes": prizes,
     }
 
 
@@ -836,10 +843,12 @@ def settle_due_week() -> list[tuple[int, int, int, dict]]:
     try:
         with transaction.atomic():
             SpitWeekPrize.objects.create(week=week, winners=[{"user_id": u, "wins": w} for u, w in table])
-            for (rank, coins, dna, (mins, cards)), (uid, wins) in zip(WEEK_PRIZES, table):
+            for place, (uid, wins) in enumerate(table):
                 user = User.objects.select_for_update().filter(id=uid).first()
                 if user is None:
                     continue
+                prize = _week_prizes(user)[place]
+                rank, coins, dna, mins, cards = (prize[k] for k in ("rank", "coins", "dna", "min", "cards"))
                 user.coins += coins
                 user.dna_fragments += dna
                 user.save(update_fields=["coins", "dna_fragments"])

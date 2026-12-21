@@ -33,8 +33,10 @@ from game import constants, fortune, keywords  # noqa: E402
 from game.creature import GameError, creature_power  # noqa: E402
 from game.energy import get_max_energy  # noqa: E402
 from game.fortune_texts import TEXTS, lines_for  # noqa: E402
+from game.rewards import Calc  # noqa: E402
 
 UID = 9300000001
+POWERS = (0, 2_000, 6_000, 16_000)
 
 
 def _wipe():
@@ -76,25 +78,7 @@ def _draw(user, kind=None, power=None):
 def _check_tables():
     assert sum(fortune.CHANCES.values()) == 100
     assert set(fortune.CHANCES) == set(TEXTS)
-    floors = [t.min_power for t in fortune.TIERS]
-    assert floors == [0, 1_000, 2_500, 5_000, 8_000, 11_000, 12_500, 14_000, 15_500]
-    for i, t in enumerate(fortune.TIERS):
-        assert fortune.tier_for(t.min_power) is t
-        if i:
-            assert fortune.tier_for(t.min_power - 1) is fortune.TIERS[i - 1]
-            before = fortune.TIERS[i - 1]
-            for field in ("coins", "dna", "dust", "diamonds", "golden"):
-                a, b = getattr(before, field), getattr(t, field)
-                assert b[0] > a[0] and b[1] > a[1], (field, t.min_power)
-            assert t.energy > before.energy
-            assert t.cards[0] * t.cards[1] >= before.cards[0] * before.cards[1]
-        assert t.cards[1] in constants.SPEEDUP_MINUTES
-        for field in ("coins", "dna", "dust", "diamonds"):
-            lo, hi = getattr(t, field)
-            for pick, want in ((0, lo), (-1, hi)):   # both ends can come out, nothing outside can
-                with mock.patch("random.randrange", lambda a, b, s=1, pick=pick: range(a, b, s)[pick]):
-                    assert fortune._between((lo, hi)) == want, (field, lo, hi)
-    assert fortune.tier_for(15_960) is fortune.TIERS[-1] and fortune.tier_for(99_999) is fortune.TIERS[-1]
+    assert fortune.PRIZES.cards[1] in constants.SPEEDUP_MINUTES
 
 
 def _check_texts():
@@ -118,12 +102,14 @@ def _check_texts():
 
 
 def _check_grants():
-    for tier in fortune.TIERS:
+    p = fortune.PRIZES
+    for power in POWERS:
+        calc = Calc(power)
         for kind in fortune.CHANCES:
             user = _user()
             _kaiju(user)
-            res = _draw(user, kind, tier.min_power)
-            assert res["ok"] and res["kind"] == kind and res["power"] == tier.min_power, (kind, tier)
+            res = _draw(user, kind, power)
+            assert res["ok"] and res["kind"] == kind and res["power"] == power, (kind, power)
             assert res["text"] in lines_for(kind, "electric")
             prize = res["prize"]
             fresh = User.objects.get(id=UID)
@@ -135,13 +121,15 @@ def _check_grants():
             card = SpeedupCard.objects.filter(owner=user).first()
             want = dict.fromkeys(got, 0)
             if kind == "golden":
-                assert (prize["coins"], prize["diamonds"]) == tier.golden
+                assert (prize["coins"], prize["diamonds"]) == (calc.gold("fortune", p.golden[0]), p.golden[1])
             elif kind == "energy":
-                assert prize["energy"] == tier.energy
+                assert prize["energy"] == p.energy
             elif kind == "speedup":
-                assert (card.count, card.minutes) == tier.cards == (prize["cards"], prize["minutes"])
+                assert (card.count, card.minutes) == p.cards == (prize["cards"], prize["minutes"])
             else:
-                lo, hi = getattr(tier, kind)
+                size = {"coins": calc.gold, "dna": calc.dna}.get(kind)
+                lo, hi = ((size("fortune", 1 - p.spread), size("fortune", 1 + p.spread)) if size
+                          else map(calc.mats, p.dust) if kind == "dust" else p.diamonds)
                 assert lo <= prize[kind] <= hi
             want.update({k: v for k, v in prize.items() if k in want})
             assert got == want, (kind, got, want)
@@ -220,7 +208,7 @@ def _check_swaps():
     user = _user()
     _kaiju(user)
     top = get_max_energy(user)
-    need = fortune.TIERS[0].energy
+    need = fortune.PRIZES.energy
     for energy, want in ((top, "coins"), (top - need + 1, "coins"), (top - need, "energy")):
         user = _user(energy=energy)
         _kaiju(user)
@@ -237,7 +225,7 @@ def _check_swaps():
             assert res["kind"] == want, (days, rolled, res)
             if want == "coins":
                 assert User.objects.get(id=UID).diamonds == 10
-                assert 400_000 <= res["prize"]["coins"] <= 750_000
+                assert Calc(16_000).gold("fortune", 0.6) <= res["prize"]["coins"] <= Calc(16_000).gold("fortune", 1.4)
 
 
 def main():
@@ -252,7 +240,7 @@ def main():
         _check_daily_limit()
         _check_strongest()
         _check_swaps()
-        print(f"fortune selftest: OK ({len(fortune.TIERS)} tiers x {len(fortune.CHANCES)} kinds, {lines} lines)")
+        print(f"fortune selftest: OK ({len(POWERS)} powers x {len(fortune.CHANCES)} kinds, {lines} lines)")
     finally:
         _wipe()
 

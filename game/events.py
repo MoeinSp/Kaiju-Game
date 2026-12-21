@@ -137,26 +137,27 @@ def _event_day() -> int:
     return _now_local().isoweekday()
 
 
-def daily_reward(day: int | None = None) -> dict:
+def daily_reward(calc, day: int | None = None) -> dict:
     """The event's daily reward for a given weekday (1..7). Grows through the week;
-    the 7th day is a diamond jackpot. Scaled by the event's reward multiplier."""
+    the 7th day is a diamond jackpot. Scaled by the event's reward multiplier.
+    `calc`: the player's amounts (game/rewards.py, «event»)."""
     day = day or _event_day()
     mult = current_event().get("reward_mult", 1)
     if day >= 7:
         reward = {"diamonds": 25 * mult, "speedup": 60}
     elif day >= 4:
-        reward = {"dna": 15 * mult, "coins": 200 * mult}
+        reward = {"coins": calc.gold("event", 1.5 * mult), "dna": calc.dna("event", 1.5 * mult)}
     else:
-        reward = {"coins": 150 * mult, "dna": 5 * mult}
+        reward = {"coins": calc.gold("event", mult), "dna": calc.dna("event", mult)}
     return reward
 
 
 def reward_text(reward: dict) -> str:
     parts = []
     if reward.get("coins"):
-        parts.append(f"{reward['coins']} طلا")
+        parts.append(f"{reward['coins']:,} طلا")
     if reward.get("dna"):
-        parts.append(f"{reward['dna']} دی‌ان‌ای")
+        parts.append(f"{reward['dna']:,} دی‌ان‌ای")
     if reward.get("diamonds"):
         parts.append(f"{reward['diamonds']} 💎")
     if reward.get("speedup"):
@@ -164,14 +165,21 @@ def reward_text(reward: dict) -> str:
     return " + ".join(parts) or "—"
 
 
+def can_claim(user: User) -> bool:
+    return user.last_event_claim_day != today_str()
+
+
 def status(user: User) -> dict:
-    ev = current_event()
+    from game.rewards import Calc
+
+    ev, calc = current_event(), Calc.for_user(user)
     return {
         "event": ev,
         "seconds_left": seconds_left(),
         "day": _event_day(),
-        "today_reward": daily_reward(),
-        "can_claim": user.last_event_claim_day != today_str(),
+        "today_reward": daily_reward(calc),
+        "calc": calc,
+        "can_claim": can_claim(user),
     }
 
 
@@ -183,7 +191,9 @@ def claim_daily(user: User) -> dict | None:
     today = today_str()
     if user.last_event_claim_day == today:
         return None
-    reward = daily_reward()
+    from game.rewards import Calc
+
+    reward = daily_reward(Calc.for_user(user))
     from game.battlepass import _grant
 
     _grant(user, reward)

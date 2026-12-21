@@ -37,7 +37,7 @@ from bio_lab.models import (
     User,
 )
 from game import backup as backup_mod
-from game import ads, button_emoji, button_style, emoji, force_join, moderation, theme
+from game import ads, button_emoji, button_style, emoji, force_join, moderation, rewards, theme
 from game.creature import GameError
 
 RESTORE_CONFIRM_PHRASE = "بازیابی"
@@ -848,6 +848,37 @@ def ads_panel(request):
     )
     page.update({"page": "ads", "api_url": ads.api_endpoint()})
     return render(request, "panel/ads.html", page)
+
+
+# --- prize sizes (game/rewards.py) -----------------------------------------
+
+
+@staff_member_required(login_url="panel:login")
+def rewards_panel(request):
+    if request.method == "POST":
+        try:
+            if _post_action(request) == "reset":
+                rewards.save_config(100, {})
+                messages.success(request, "همه‌ی عددها به حالت اول برگشت.")
+            else:
+                rates = {}
+                for key, rule in rewards.RULES.items():
+                    raw = (request.POST.get(f"rate_{key}") or "").strip()
+                    rates[key] = float(raw) if raw else rule.gold   # empty = the default
+                rewards.save_config(float(request.POST.get("all") or 100), rates)
+                messages.success(request, "ذخیره شد. تا 30 ثانیه دیگه توی ربات اعمال می‌شه.")
+        except ValueError as exc:
+            text = str(exc)
+            messages.error(request, "یکی از عددها درست نیست." if "convert" in text or "cannot" in text else text)
+        return redirect("panel:rewards")
+
+    groups: dict[str, list] = {}
+    for row in rewards.table():
+        groups.setdefault(row["group"], []).append(row)
+    return render(request, "panel/rewards.html", {
+        "page": "rewards", "groups": list(groups.items()), "powers": rewards.SAMPLE_POWERS,
+        "all": rewards.config()["all"], "floor": rewards.FLOOR,
+    })
 
 
 # --- black market auctions -------------------------------------------------

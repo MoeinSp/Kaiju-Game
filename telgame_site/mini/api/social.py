@@ -128,7 +128,7 @@ def _alliance_dict(user, al: Alliance) -> dict:
         "war": war,
         "war_points": alliance_mod.perks_info(al)["war_points"],
         "war_week_bonus": alliance_mod.WAR_WINNER_TREASURY_BONUS,
-        "war_member_gold": alliance_mod.WAR_WINNER_MEMBER_GOLD,
+        "war_member_gold": alliance_mod.war_member_gold(user),
         "war_active_min": alliance_mod.WAR_ACTIVE_MIN_POINTS,
         "war_chests": alliance_mod.unopened_war_chests(user),
         "war_chest_rule": {k: clean(alliance_mod.war_chest_text(*v)) for k, v in alliance_mod.WAR_CHESTS.items()},
@@ -371,7 +371,7 @@ def ranks(request, user):
 
     # weekly war points (the «جنگ هفتگی» board inside the alliance menu — not gated)
     out.update({"banner": _feature_img("alliance"), "bonus": alliance_mod.WAR_WINNER_TREASURY_BONUS,
-                "member_gold": alliance_mod.WAR_WINNER_MEMBER_GOLD})
+                "member_gold": alliance_mod.war_member_gold(user)})
     for i, r in enumerate(alliance_mod.war_leaderboard(), start=1):
         out["rows"].append({"rank": i, "name": r["name"], "value": r["war_points"], "members": None,
                             "me": r["id"] == mine, "reward": None})

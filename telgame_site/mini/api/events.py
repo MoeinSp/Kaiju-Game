@@ -235,7 +235,7 @@ def _week_state(user) -> dict:
         "day": st["day"],
         "today_reward": _reward(st["today_reward"]),
         "can_claim": st["can_claim"],
-        "days": [{"day": d, "reward": _reward(events.daily_reward(d))} for d in range(1, 8)],
+        "days": [{"day": d, "reward": _reward(events.daily_reward(st["calc"], d))} for d in range(1, 8)],
         "upcoming": _rotation(),
     }
 
@@ -281,8 +281,8 @@ def _pass_state(user) -> dict:
         "royal": st["royal"], "royal_claimed": st["royal_claimed"], "royal_name": st["royal_name"],
         "royal_chests": st["royal_chests"], "royal_mega_every": battlepass.ROYAL_MEGA_EVERY,
         "seconds_left": battlepass.seconds_until_period_end(),
-        "tiers": [{"tier": t, "opens": battlepass.opens_on(t), "free": _reward(battlepass.free_reward(t)), "premium": _reward(battlepass.premium_reward(t)),
-                   "royal": _royal(battlepass.royal_reward(t))}
+        "tiers": [{"tier": t, "opens": battlepass.opens_on(t), "free": _reward(battlepass.free_reward(t, st["calc"])), "premium": _reward(battlepass.premium_reward(t, st["calc"])),
+                   "royal": _royal(battlepass.royal_reward(t, st["calc"]))}
                   for t in range(1, st["max_tier"] + 1)],
     }
 
@@ -353,7 +353,7 @@ def _achievements_state(user) -> dict:
         "done": view["done"], "total": view["total"], "claimable": view["claimable"],
         "items": [
             {"key": i["ach"].key, "title": clean(i["ach"].title), "desc": clean(i["ach"].desc),
-             "reward": _reward(i["ach"].reward), "current": i["current"], "target": i["target"],
+             "reward": _reward(i["reward"]), "current": i["current"], "target": i["target"],
              "earned": i["earned"], "claimed": i["claimed"]}
             for i in view["items"]
         ],

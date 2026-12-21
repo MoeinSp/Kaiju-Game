@@ -40,15 +40,13 @@ def _power_key(members: list[Creature]):
 def salary_for(creature: Creature) -> tuple[int, int]:
     """The guardian's daily salary (coins, دی‌ان‌ای) for a creature of this power.
 
-    Scales linearly with the creature's combat power against the game's ceiling
-    (ARENA_BOT_MAX_POWER, a maxed mythic 5★): a maxed guardian earns the full
-    100,000🪙 / 4,000🧬, a weaker one earns proportionally less down to a floor so
-    the claim is always worth making."""
-    power = _power(creature)
-    frac = min(1.0, max(0.0, power / constants.ARENA_BOT_MAX_POWER))
-    coins = max(constants.GUARDIAN_SALARY_MIN_COINS, round(constants.GUARDIAN_SALARY_MAX_COINS * frac))
-    dna = max(constants.GUARDIAN_SALARY_MIN_DNA, round(constants.GUARDIAN_SALARY_MAX_DNA * frac))
-    return coins, dna
+    Follows the guardian's own power (game/rewards.py, «guardian») down to a floor, so the seat is
+    always worth holding."""
+    from game.rewards import Calc
+
+    calc = Calc(_power(creature))
+    return (max(constants.GUARDIAN_SALARY_MIN_COINS, calc.gold("guardian")),
+            max(constants.GUARDIAN_SALARY_MIN_DNA, calc.dna("guardian")))
 
 
 _SEAT_LOCK = 72600118

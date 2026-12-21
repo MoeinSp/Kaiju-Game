@@ -270,7 +270,7 @@
       '<div class="sp-wk-prizes">' + w.prizes.map(function (p) {
         return '<div><span class="sp-wk-rank r' + p.rank + '">' + K.n(p.rank) + "</span>" + K.amounts({ coins: p.coins, dna: p.dna }) +
           ' <span class="faint">·</span> <span class="t-accent b">' + K.ic("clock") + " " + K.n(p.cards) + " کارت " + K.n(p.min) + " دقیقه‌ای</span></div>";
-      }).join("") + "</div><p class=\"sp-wk-note\">فقط برد واقعی جلوی بازیکن‌ها حساب می‌شه؛ از یه حریف روزی حداکثر 3 برد. حداقل " + K.n(w.min) + " برد برای جایزه لازمه.</p></section>";
+      }).join("") + "</div><p class=\"sp-wk-note\">طلا و دی‌ان‌ای جایزه به اندازه‌ی قدرت خودته. فقط برد واقعی جلوی بازیکن‌ها حساب می‌شه؛ از یه حریف روزی حداکثر 3 برد. حداقل " + K.n(w.min) + " برد برای جایزه لازمه.</p></section>";
   }
 
   function choose(g) {

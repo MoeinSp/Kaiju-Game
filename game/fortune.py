@@ -24,35 +24,22 @@ ACTION = "fortune"          # DailyActionLog key + ledger source (its cap lives 
 NEW_ACCOUNT_DAYS = 7        # younger accounts get the tier's gold instead of gems / golden
 
 
-class Tier(NamedTuple):
-    min_power: int
-    coins: tuple[int, int]
-    dna: tuple[int, int]
-    dust: tuple[int, int]
-    diamonds: tuple[int, int]
-    energy: int
-    cards: tuple[int, int]    # (how many, minutes each)
-    golden: tuple[int, int]   # (gold, gems)
+class Prizes(NamedTuple):
+    """The sizes. Gold / دی‌ان‌ای are shares of the engine's «fortune» prize (game/rewards.py), dust is the
+    amount at its PIVOT; the rest is the same for everybody."""
+    coins: float = 1.0
+    dna: float = 1.0
+    spread: float = 0.4
+    dust: tuple[int, int] = (700, 1_500)
+    diamonds: tuple[int, int] = (5, 9)
+    energy: int = 10
+    cards: tuple[int, int] = (2, 60)       # (how many, minutes each)
+    golden: tuple[float, int] = (6, 20)    # (share of the gold, gems)
 
 
-# The last tier is 15,500, not 16,000: a normal-element kaiju in 4 full titans tops out at 15,960.
-TIERS = (
-    Tier(0, (3_000, 8_000), (150, 400), (100, 250), (2, 4), 5, (1, 30), (40_000, 10)),
-    Tier(1_000, (8_000, 20_000), (400, 1_000), (200, 500), (3, 5), 6, (1, 30), (80_000, 12)),
-    Tier(2_500, (20_000, 50_000), (1_000, 2_500), (400, 900), (4, 7), 8, (2, 30), (200_000, 15)),
-    Tier(5_000, (40_000, 100_000), (2_500, 5_000), (700, 1_500), (5, 9), 10, (1, 60), (400_000, 20)),
-    Tier(8_000, (80_000, 180_000), (5_000, 9_000), (1_000, 2_200), (6, 11), 12, (2, 60), (750_000, 25)),
-    Tier(11_000, (150_000, 350_000), (8_000, 18_000), (1_500, 3_500), (8, 15), 15, (3, 60), (1_500_000, 30)),
-    Tier(12_500, (220_000, 450_000), (11_000, 22_000), (2_000, 4_000), (10, 17), 17, (4, 60), (2_000_000, 35)),
-    Tier(14_000, (300_000, 580_000), (15_000, 28_000), (2_500, 5_000), (12, 20), 18, (5, 60), (2_600_000, 40)),
-    Tier(15_500, (400_000, 750_000), (20_000, 36_000), (3_000, 6_000), (14, 24), 20, (6, 60), (3_500_000, 50)),
-)
+PRIZES = Prizes()
 
 CHANCES = {"coins": 35, "dna": 25, "energy": 15, "speedup": 12, "dust": 8, "diamonds": 4, "golden": 1}
-
-
-def tier_for(power: int) -> Tier:
-    return next(t for t in reversed(TIERS) if power >= t.min_power)
 
 
 def seconds_until_next() -> int:
@@ -62,59 +49,58 @@ def seconds_until_next() -> int:
     return max(1, int((midnight - now).total_seconds()))
 
 
-def _between(bounds: tuple[int, int]) -> int:
-    """A random round number inside the bounds, both ends included."""
-    lo, hi = bounds
-    step = 1_000 if hi >= 50_000 else 100 if hi >= 5_000 else 10 if hi >= 250 else 1
-    return random.randrange(lo, hi + 1, step)
-
-
 def _is_new(user: User) -> bool:
     return bool(user.created_at) and timezone.now() - user.created_at < datetime.timedelta(days=NEW_ACCOUNT_DAYS)
 
 
-def _roll_kind(user: User, tier: Tier) -> str:
+def _roll_kind(user: User) -> str:
     from game.energy import get_max_energy, sync_energy
 
     kind = random.choices(list(CHANCES), weights=list(CHANCES.values()), k=1)[0]
     if kind in ("diamonds", "golden") and _is_new(user):
         return "coins"
-    if kind == "energy" and sync_energy(user) + tier.energy > get_max_energy(user):
+    if kind == "energy" and sync_energy(user) + PRIZES.energy > get_max_energy(user):
         return "coins"   # the full prize wouldn't fit
     return kind
 
 
-def _grant(user: User, kind: str, tier: Tier) -> dict:
+def _grant(user: User, kind: str, power: int) -> dict:
     """Pay the prize onto the (locked) user and return its amounts."""
     from game.ledger import record_gain
+    from game.rewards import Calc
 
+    calc = Calc(power)
     prize: dict[str, int] = {}
     if kind == "speedup":
         from game.buildings import grant_speedup_card
 
-        prize["cards"], prize["minutes"] = tier.cards
+        prize["cards"], prize["minutes"] = PRIZES.cards
         grant_speedup_card(user, prize["minutes"], count=prize["cards"])
         return prize
     if kind == "dust":
         from game import forge_mats
 
-        prize["dust"] = _between(tier.dust)
+        prize["dust"] = calc.mats(random.randint(*PRIZES.dust))
         forge_mats.add(user, metal_dust=prize["dust"], source=ACTION)
         return prize
     if kind == "energy":
         from game.energy import get_max_energy
 
         # _roll_kind already synced the energy and checked that all of it fits
-        prize["energy"] = tier.energy
-        user.energy += tier.energy
+        prize["energy"] = PRIZES.energy
+        user.energy += PRIZES.energy
         if user.energy >= get_max_energy(user):
             user.energy_updated_at = timezone.now()
         user.save(update_fields=["energy", "energy_updated_at"])
         return prize
     if kind == "golden":
-        prize["coins"], prize["diamonds"] = tier.golden
+        prize["coins"], prize["diamonds"] = calc.gold(ACTION, PRIZES.golden[0]), PRIZES.golden[1]
+    elif kind == "diamonds":
+        prize[kind] = random.randint(*PRIZES.diamonds)
+    elif kind == "dna":
+        prize[kind] = calc.roll_dna(ACTION, PRIZES.dna, PRIZES.spread)
     else:
-        prize[kind] = _between(getattr(tier, kind))
+        prize[kind] = calc.roll_gold(ACTION, PRIZES.coins, PRIZES.spread)
     user.coins += prize.get("coins", 0)
     user.dna_fragments += prize.get("dna", 0)
     user.diamonds += prize.get("diamonds", 0)
@@ -141,10 +127,9 @@ def draw(user: User) -> dict:
     if found is None:   # nothing is used up: they can come back today with a kaiju
         raise GameError("هنوز هیولایی نداری! توی پیوی ربات /start رو بزن و بعد فالت رو بگیر.")
     creature, power = found
-    tier = tier_for(power)
     consume_daily(user, ACTION)
-    kind = _roll_kind(user, tier)
-    prize = _grant(user, kind, tier)
+    kind = _roll_kind(user)
+    prize = _grant(user, kind, power)
     return {
         "ok": True, "kind": kind, "prize": prize, "power": power,
         "text": random.choice(lines_for(kind, creature.element)),

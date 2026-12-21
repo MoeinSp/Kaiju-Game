@@ -9,7 +9,7 @@ def run() -> None:
     from django.utils import timezone
 
     from bio_lab.models import Creature, CreaturePickTicket, User
-    from game import daily, login_calendar
+    from game import daily, login_calendar, rewards
     from game.daily import today_str
 
     uid = 9_303_001
@@ -25,20 +25,13 @@ def run() -> None:
     assert login_calendar.DAY_REWARDS[7]["pick"] == ("mythic", 1)
     assert login_calendar.DAY_REWARDS[21]["pick"] == ("mythic", 1)
     assert login_calendar.DAY_REWARDS[30]["pick"] == ("mythic", 2)
-    assert sum(d.get("gold", 0) for d in login_calendar.DAY_REWARDS.values()) == 50_000
-    assert sum(d.get("dna", 0) for d in login_calendar.DAY_REWARDS.values()) == 5_000
-    assert login_calendar.GOLD_DNA_TABLE_MULT == 2.0
-    assert login_calendar.GOLD_TOTAL_WEAK == 100_000
-    assert login_calendar.gold_dna_factor_for_power(400) == 1.0
-    assert login_calendar.gold_dna_factor_for_power(6000) == 40.0
-    weak = sum(login_calendar.preview_day(d, 1.0, 0.7)["gold"] for d in range(1, 31))
-    strong = sum(login_calendar.preview_day(d, 40.0, 2.2)["gold"] for d in range(1, 31))
-    assert weak == 100_000
-    assert strong == 4_000_000
-    assert sum(login_calendar.preview_day(d, 1.0)["dna"] for d in range(1, 31)) == 10_000
-    assert sum(login_calendar.preview_day(d, 40.0)["dna"] for d in range(1, 31)) == 400_000
-    # Day 1 at max power must clear the old ~10k ceiling.
-    assert login_calendar.preview_day(1, 40.0)["gold"] >= 35_000
+    assert sum(d.get("gold", 0) for d in login_calendar.DAY_REWARDS.values()) == login_calendar.GOLD_TABLE_TOTAL
+    assert sum(d.get("dna", 0) for d in login_calendar.DAY_REWARDS.values()) == login_calendar.DNA_TABLE_TOTAL
+    for power in (3_000, 6_000, 15_000):   # the 30 days together are 30 average days
+        calc = rewards.Calc(power)
+        for key, one in (("gold", calc.gold("login")), ("dna", calc.dna("login"))):
+            total = sum(login_calendar.preview_day(d, calc)[key] for d in range(1, 31))
+            assert abs(total / (30 * one) - 1) < 0.01, (power, key, total, one)
 
     b1 = daily.apply_daily_login(user)
     assert b1 is not None and b1["day"] == 1 and b1["coins"] > 0

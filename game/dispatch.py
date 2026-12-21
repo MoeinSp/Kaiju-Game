@@ -9,7 +9,7 @@ The design goals, in order:
 * **A reason to come back.** Missions run on real-time timers (lazy — no background job
   resolves them; the reward is frozen at dispatch and paid on collect).
 * **Limited, never a second hunt.** A fixed number of offers per day, a couple of slots,
-  and rewards sized to a real but secondary share of a day's hunting (see GOLD_FACTOR).
+  and rewards sized to a real but secondary share of a day's hunting (see HOURS_SHARE).
 
 Rules:
 
@@ -37,6 +37,7 @@ from bio_lab.models import Creature, DispatchMission, User
 from bio_lab.repository import creature_name, lock_row
 from game import constants
 from game.creature import GameError, add_capsules, add_xp, creature_power
+from game.rewards import Calc
 from game.daily import today_str
 from game.emoji import get_emoji
 
@@ -61,15 +62,12 @@ DURATIONS = (2, 6, 12, 24)
 # sits at index 5 = the first offer the level-3 HQ adds.
 _MASTER_DURATIONS = (2, 6, 12, 2, 6, 24, 12)
 
-# Gold for a gold-focused mission = creature power x this. For scale: one won hunt pays
-# about 0.55-0.70 x power (1 energy = 10 minutes), so 2h is ~2 hunts, 6h ~5, 12h ~7 and
-# 24h ~10. Raised ~2.5-3x on 2026-10-08: at the old values a 2-hour mission paid ONE hunt
-# and the whole daily board ~12% of a day's hunting, so few players bothered (215
-# missions against 7,074 hunts a day). The short missions got the biggest raise: they
-# are the ones that bring a player back several times a day. A full level-5 board is now
-# roughly 30% of a day's hunting.
-GOLD_FACTOR = {2: 1.30, 6: 3.00, 12: 4.50, 24: 6.50}
-DNA_PER_GOLD = 0.03  # same gold:دی‌ان‌ای ratio hunts use
+# Size of a mission by its hours, as shares of the engine's «dispatch» prize (game/rewards.py: the
+# 6-hour gold mission, about 4.4 hunts of the kaiju that is sent). Raised ~2.5-3x on 2026-10-08: at
+# the old values a 2-hour mission paid ONE hunt and the whole daily board ~12% of a day's hunting. The
+# short missions got the biggest raise: they bring a player back several times a day. A full level-5
+# board is roughly 30% of a day's hunting.
+HOURS_SHARE = {2: 1.30 / 3, 6: 1.0, 12: 1.5, 24: 6.50 / 3}
 MIN_COINS = 50
 
 # what a mission is «about» → (gold share, دی‌ان‌ای share) of the base
@@ -269,10 +267,10 @@ def preview_reward(user: User, offer: dict, creature: Creature, power: int | Non
     mult = (1 + (ELEMENT_MATCH_BONUS if match else 0)) * (1 + HQ_REWARD_BONUS[level])
     if offer.get("special"):
         mult *= SPECIAL_REWARD_MULT
-    base = power * GOLD_FACTOR[hours] * mult
+    calc, share = Calc(power), HOURS_SHARE[hours] * mult
     return {
-        "coins": max(MIN_COINS, round(base * gold_share)),
-        "dna": max(1, round(base * DNA_PER_GOLD * dna_share)),
+        "coins": max(MIN_COINS, calc.gold("dispatch", share * gold_share)),
+        "dna": max(1, calc.dna("dispatch", share * dna_share)),
         "xp": XP_PER_HOUR * hours,
         "power": power,
         "element_match": match,

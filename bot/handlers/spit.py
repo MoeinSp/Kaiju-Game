@@ -98,9 +98,8 @@ def _prize_line(snap: dict) -> str:
                    "energy": ("energy", "انرژی"), "dust": ("metal_dust", "خاکه‌ی فلز"),
                    "speedup": ("speedup", f"کارت سرعت {prize.get('min', 30)} دقیقه‌ای")}[prize["kind"]]
     nth = prize.get("nth", 1)
-    hall = f" (تالار مهر سطح {prize['hall']})" if prize.get("hall") else ""
     return (f"{get_emoji('gift')} جایزه‌ی {_NTH.get(nth, f'{nth}مین')} برد امروز: "
-            f"{get_emoji(icon)} <b>{prize['n']:,}</b> {label}{hall}")
+            f"{get_emoji(icon)} <b>{prize['n']:,}</b> {label}")
 
 
 def _rival_cap_line(snap: dict) -> str | None:
@@ -400,7 +399,7 @@ def _how_text() -> str:
         f"{get_emoji('gift')} هر برد جلوی بازیکن واقعی جایزه داره: ۳ برد اول روز قوی‌ترن، از چهارم به بعد جایزه‌ی شانسی "
         f"({spitgame.EXTRA_DIAMONDS} الماس تا {constants.ENERGY_CAPS[spitgame.EXTRA_DIAMOND]} بار در روز، "
         f"{spitgame.EXTRA_ENERGY_N} انرژی تا {constants.ENERGY_CAPS[spitgame.EXTRA_ENERGY]} بار، خاکه‌ی فلز، "
-        f"یا سطح تالار مهر × {spitgame.EXTRA_COINS_PER_HALL:,} طلا / × {spitgame.EXTRA_DNA_PER_HALL} دی‌ان‌ای).\n"
+        "یا طلا و دی‌ان‌ای). هرچی قوی‌ترین هیولات قوی‌تر باشه، طلا و دی‌ان‌ای جایزه بیشتره.\n"
         f"{get_emoji('gift')} با هر حریف روزی حداکثر <b>{spitgame.RIVAL_PRIZE_MAX}</b> جایزه می‌گیری؛ بعدش تا فردا باید یکی دیگه پیدا کنی. "
         f"بعد از {spitgame.DAY_WINS} برد در روز هم دیگه جایزه‌ای نیست.\n"
         f"{get_emoji('trophy')} آخر هر هفته 3 نفری که بیشترین برد رو داشتن، جایزه‌ی هفتگی می‌گیرن.\n"
@@ -444,7 +443,7 @@ def _week_text_sync(tg_user) -> str:
     if not info["top"]:
         lines.append("هنوز کسی این هفته نبرده. اولین نفر باش!")
     lines.append(f"تو: {info['wins']} برد" + (f" (رتبه‌ی {info['rank']})" if info["rank"] else ""))
-    lines.append("جایزه‌ها:")
+    lines.append("جایزه‌ها (طلا و دی‌ان‌ای به اندازه‌ی قدرت تو):")
     for p in info["prizes"]:
         lines.append(f"{medals[p['rank']]} {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['cards']} کارت سرعت {p['min']} دقیقه‌ای")
     left = info["left"]

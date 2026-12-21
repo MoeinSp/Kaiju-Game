@@ -1,0 +1,87 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}جایزه‌ها — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .rw-top{display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; justify-content:space-between}
+  .rw-top label{display:flex; flex-direction:column; gap:6px; color:var(--ink-2); font-size:13px}
+  .rw-top input{width:110px}
+  .rw-wrap{overflow-x:auto}
+  .rw td,.rw th{white-space:nowrap; vertical-align:top; padding-inline:8px}
+  .rw small .d{direction:ltr}
+  .rw td:first-child{white-space:normal; min-width:170px}
+  .rw input{width:92px; direction:ltr; text-align:center}
+  .rw small{display:block; color:var(--muted); font-size:12px; margin-top:2px}
+  .rw tr.changed td:first-child b{color:#ffd27a}
+  .rw .g{font-weight:600; font-variant-numeric:tabular-nums}
+  .rw-save button{box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  .rw-save{position:sticky; bottom:10px; display:flex; gap:10px; margin-top:14px}
+</style>
+{% endblock %}
+{% block content %}
+<h1>جایزه‌ها</h1>
+{% localize off %}
+<form method="post" id="rw-form">
+  {% csrf_token %}
+  <div class="card">
+    <div class="rw-top">
+      <p class="muted" style="margin:0; max-width:620px">
+        اندازه‌ی هر جایزه با «شکار» نوشته شده: یعنی چند برابرِ یه شکار هم‌سطحِ برده. این عدد برای همه یکیه و فقط مقدار طلا با قدرت قوی‌ترین هیولا بالا و پایین می‌ره.
+        هر عددی رو عوض کنی، طلای همون ردیف همین‌جا عوض می‌شه. خونه‌ی خالی یعنی عدد اصلی. ستون‌ها قدرت هیولان: عدد درشت طلاست. قدرت زیر {{ floor }} مثل {{ floor }} حساب می‌شه (جز کارهایی که خود هیولا انجام می‌ده و مأموریت‌ها).
+      </p>
+      <label>ضریب کلی (درصد)
+        <input type="number" name="all" id="rw-all" value="{{ all }}" min="1" max="1000" step="any" dir="ltr">
+      </label>
+    </div>
+  </div>
+  {% for group, rows in groups %}
+  <div class="card">
+    <h2>{{ group }}</h2>
+    <div class="rw-wrap">
+      <table class="rw">
+        <thead><tr><th>جایزه</th><th>چند شکار</th>{% for p in powers %}<th>{{ p }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{% if r.changed %}changed{% endif %}">
+            <td><b>{{ r.title }}</b>{% if r.note %}<small>{{ r.note }}</small>{% endif %}</td>
+            <td><input type="number" name="rate_{{ r.key }}" value="{{ r.rate }}" min="0" step="any" placeholder="{{ r.default }}"><small>اصلی: {{ r.default }}</small></td>
+            {% for c in r.cells %}
+            <td data-g="{{ c.per_gold }}" data-d="{{ c.per_dna }}"><span class="g">{{ c.gold }}</span>{% if c.dna %}<small><span class="d">{{ c.dna }}</span> دی‌ان‌ای</small>{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="rw-save">
+    <button type="submit" name="action" value="save" class="blue">ذخیره</button>
+    <button type="submit" name="action" value="reset" onclick="return confirm('همه‌ی عددها به حالت اول برگرده؟')">برگشت به عددهای اصلی</button>
+  </div>
+</form>
+{% endlocalize %}
+<script>
+(function () {
+  var form = document.getElementById("rw-form"), all = document.getElementById("rw-all");
+  function nice(x) {   // game/rewards.py: nice()
+    if (x <= 0) return 0;
+    var s = x >= 1e5 ? 1000 : x >= 1e4 ? 100 : x >= 1e3 ? 10 : 1;
+    return Math.max(1, Math.round(x / s) * s);
+  }
+  function draw() {
+    var k = (parseFloat(all.value) || 0) / 100;
+    form.querySelectorAll("tbody tr").forEach(function (tr) {
+      var inp = tr.querySelector("input"), rate = parseFloat(inp.value === "" ? inp.placeholder : inp.value) || 0;
+      tr.querySelectorAll("td[data-g]").forEach(function (td) {
+        td.querySelector(".g").textContent = nice(td.dataset.g * rate * k).toLocaleString("en-US");
+        var d = td.querySelector(".d");
+        if (d) d.textContent = nice(td.dataset.d * rate * k).toLocaleString("en-US");
+      });
+    });
+  }
+  form.addEventListener("input", draw);
+  draw();
+})();
+</script>
+{% endblock %}

@@ -106,7 +106,7 @@ def state(user: User, full: bool = True) -> dict:
             owner=user, status=DispatchMission.ACTIVE, finishes_at__lte=timezone.now()
         ).count() if hall >= 2 else 0,
         "can_dispatch": can_dispatch,
-        "event_daily": hall >= EVENTS_HALL_REQ and events.status(user)["can_claim"],
+        "event_daily": hall >= EVENTS_HALL_REQ and events.can_claim(user),
         "story_ready": bool(quest and quest["is_done"]),
         "free_boxes": [t for t in ("bronze", "silver") if can_claim_free_diamond_box(user, t)],
         "wheel": wheel.available(user), "wheel_gold": wheel.available(user, "gold"),

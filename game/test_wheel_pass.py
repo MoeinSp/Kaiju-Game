@@ -9,6 +9,7 @@ from bio_lab.models import BotConfig, Creature, DailyActionLog, ForgeMaterials, 
 from game import battlepass, skin_sales, wheel
 from game.creature import GameError
 from game.daily import today_str
+from game.rewards import Calc
 
 
 def _gold(user):
@@ -30,7 +31,7 @@ class WheelTests(TestCase):
     def test_every_slice_can_be_paid(self):
         _gold(self.u)
         for which in wheel.WHEELS:
-            self.assertEqual(sum(p["weight"] for p in wheel._slices(which, 5)), 100)
+            self.assertEqual(sum(p["weight"] for p in wheel._slices(which, Calc(6_000))), 100)
             for i in range(12):
                 DailyActionLog.objects.all().delete()
                 shown = wheel.view(self.u)[which]["slices"][i]
@@ -39,7 +40,7 @@ class WheelTests(TestCase):
                 self.assertEqual((prize["index"], prize["kind"]), (i, shown["kind"]))
                 if "amount" in shown:   # what was promised is what is paid
                     self.assertEqual(prize["amount"], shown["amount"])
-        self.assertEqual(ForgeMaterials.objects.get(user=self.u).metal_dust, 850)
+        self.assertEqual(ForgeMaterials.objects.get(user=self.u).metal_dust, sum(Calc.for_user(self.u).mats(n) for n in (250, 600)))
         self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 10)
         self.assertEqual(self.u.equipment.count(), 2)
 

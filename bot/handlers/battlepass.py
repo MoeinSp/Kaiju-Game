@@ -89,9 +89,9 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
             final = " (جایزه نهایی)" if t == st["max_tier"] else ""
             flourish = " 🔥" if t == st["max_tier"] else ""
             lines.append(f"▫️ <b>سطح {t}{final}:</b>")
-            lines.append(f"🔹 رایگان: {_panel_reward(battlepass.free_reward(t))}")
-            lines.append(f"🔸 ویژه: {_panel_reward(battlepass.premium_reward(t))}{flourish}")
-            lines.append(f"👑 سلطنتی: {_panel_reward(battlepass.royal_reward(t))}")
+            lines.append(f"🔹 رایگان: {_panel_reward(battlepass.free_reward(t, st['calc']))}")
+            lines.append(f"🔸 ویژه: {_panel_reward(battlepass.premium_reward(t, st['calc']))}{flourish}")
+            lines.append(f"👑 سلطنتی: {_panel_reward(battlepass.royal_reward(t, st['calc']))}")
             lines.append("")
     else:
         lines.append(f"{get_emoji('trophy')} <b>به آخرین مرحله‌ی پاس رسیدی!</b>")
