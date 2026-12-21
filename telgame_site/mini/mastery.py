@@ -16,9 +16,18 @@ def grant(user, amount):
     return amount
 
 
-def skill_cost(rank, discount):
-    scale = 85 if discount else 100
-    return [rank*rank*10*scale, rank*30*scale//100, rank*3]
+# Price multiplier per skill, in unlock order (Lv 20, 40, 60, 80, 100, then the ultimates 120, 140).
+# Owner, 2026-12-21: early skills cheaper, the special high-level ones far dearer. Rank 1 -> 5 costs
+# 30K gold x this: 15K for the first skill, 2.1M for the last one (4.4M for all seven).
+SKILL_PRICE = (0.5, 2, 5, 10, 20, 40, 70)
+# Account-wide studies, in RESEARCH order: gold, DNA.
+STUDY_PRICE = ((5_000, 100), (15_000, 300), (40_000, 800), (80_000, 1_600),
+               (150_000, 3_000), (250_000, 5_000), (400_000, 8_000))
+
+
+def skill_cost(rank, discount, tier):
+    scale = SKILL_PRICE[tier] * (0.85 if discount else 1)
+    return [round(rank*rank*1000*scale), round(rank*30*scale), rank*3]
 
 
 def catalog(c, book, studies):
@@ -41,7 +50,7 @@ def catalog(c, book, studies):
             m.update(vs=["strike","shield","charge"], cost=2 if i==5 else 3, points=2 if i==5 else 3)
         m.update(name=names[i], key=key, rank=rank, icon=i+2, ultimate=i>=5,
                  trait=effects[i], trigger=condition, desc=TRIGGERS[condition]+" · "+EFFECTS[effects[i]],
-                 price=skill_cost(rank,"discount" in studies) if rank<5 else None,
+                 price=skill_cost(rank,"discount" in studies,i) if rank<5 else None,
                  blocked=rank==4 and "awaken" not in studies)
         if rank>=2:
             m["points"]+=1
@@ -70,7 +79,7 @@ def panel(user,c):
     return dict(id=c.pk, name=c.name, level=c.level, stones=a.stones, coins=user.coins, dna=user.dna_fragments,
                 items=items, deck=selected(items,b.deck,c.level), lab=research.research_cap(user),
                 studies=[dict(id=k,name=name,desc=desc,owned=k in a.studies,need=1+i//3,
-                              price=[(i+1)*2000,(i+1)*45,4+i]) for i,(k,(name,desc)) in enumerate(RESEARCH.items())])
+                              price=[*STUDY_PRICE[i],4+i]) for i,(k,(name,desc)) in enumerate(RESEARCH.items())])
 
 
 @transaction.atomic

@@ -171,6 +171,22 @@ class SkinTests(TestCase):
         self.c.name = "آذرگشسب"
         self.assertTrue(wardrobe(self.u, self.c)["rewarded"])
 
+    def test_chest_opens_at_20_but_skins_do_not(self):
+        self.c.level = 19
+        self.c.save()
+        self.assertFalse(wardrobe(self.u, self.c)["chest_open"])
+        with self.assertRaises(GameError):
+            self.do("chest")
+        self.c.level = 20
+        self.c.save()
+        state = self.do("chest")
+        self.assertEqual((state["shards"], state["chest_open"], state["unlocked"]), (5, True, False))
+        SkinAlbum.objects.filter(user=self.u).update(shards=500)
+        for args in (dict(), dict(key="az_royal", price=0), dict(action="craft", cost=80), dict(action="reward"),
+                     dict(action="gift", target=self.v.pk)):
+            with self.assertRaises(GameError):
+                self.do(**args)
+
     def test_reachable_levels(self):
         for rarity, minimum in [("common",60), ("rare",80), ("epic",81), ("legendary",81), ("mythic",81)]:
             self.c.rarity = rarity

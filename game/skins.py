@@ -9,6 +9,7 @@ from game.constants import SPECIES, STAR_MAX, creature_max_level
 from game.media import SPECIES_TO_SLUG
 
 DAILY = 5
+CHEST_LEVEL = 20   # the daily shard chest opens long before a skin can be worn (owner, 2026-12-21)
 REWARD = 30
 CRAFT_COSTS = {"shadow": 80, "cyber": 120, "undead": 120, "divine": 200, "cosmic": 300}
 
@@ -86,6 +87,10 @@ def unlock_level(c):
     return min(81, creature_max_level(getattr(c, "rarity", "mythic"), STAR_MAX))
 
 
+def chest_level(c):
+    return min(CHEST_LEVEL, unlock_level(c))
+
+
 def claimed(album, slug):
     return slug in album.claimed_species or (slug == "azargashasp" and album.rewarded)
 
@@ -105,7 +110,7 @@ def wardrobe(user, c):
     catalog = CATALOGS[slug]
     owned = set(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", flat=True))
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
-    return dict(species=NAMES[slug], minimum=unlock_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
+    return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
                 items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=k.endswith('_exclusive'),
@@ -130,8 +135,9 @@ def change(user, cid, data):
         raise GameError("هیولای مناسب پیدا نشد.")
     slug = species(c)
     catalog = CATALOGS[slug]
-    if action != "reset" and c.level < unlock_level(c):
-        raise GameError(f"از سطح {unlock_level(c)} باز می‌شه.")
+    need = chest_level(c) if action == "chest" else unlock_level(c)
+    if action != "reset" and c.level < need:
+        raise GameError(f"از سطح {need} باز می‌شه.")
     if action in ("chest", "reward", "craft"):
         album, _ = SkinAlbum.objects.select_for_update().get_or_create(user=user)
         if action == "chest":

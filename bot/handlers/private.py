@@ -5459,7 +5459,7 @@ async def alliance_top_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await safe_edit_message_text(query, "هنوز هیچ اتحادی ساخته نشده.", reply_markup=keyboard)
         return
     # Rich table — no flag-board photo (tables need sendRichMessage).
-    await send_screen(query, _alliance_top_text(ranked), parse_mode="HTML", reply_markup=keyboard)
+    await send_screen(update, _alliance_top_text(ranked), parse_mode="HTML", reply_markup=keyboard)
 
 
 async def alliance_leave_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -18,6 +18,8 @@ from bio_lab.models import Creature, User
 from game import constants, dungeon as D, relics
 from telgame_site.mini.core import clean, creature_img, endpoint, need_int, need_str, species_img
 
+BOSS_STONES = 3   # «سنگ مهارت» for beating a dungeon boss
+
 
 _EMOJI = re.compile("[\U0001F000-\U0001FFFF☀-➿⬀-⯿️‍⃣]+")
 
@@ -173,7 +175,9 @@ def fight(request, user, data):
                     "hp_lost": res.get("hp_lost", 0), "got": res.get("got"), "warded": bool(res.get("warded"))}
     from telgame_site.mini.mastery import grant
     out["finish"] = _finish(res.get("finish"))
-    out["skill_stones"] = grant(user,1) if res["won"] else 0
+    # only a boss drops skill stones: one per won fight meant ~40 from a single endless key
+    boss = res["won"] and res["enemy"]["kind"] == "boss"
+    out["skill_stones"] = grant(user, BOSS_STONES) if boss else 0
     return out
 
 

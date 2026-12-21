@@ -9,7 +9,7 @@ from . import mastery as m, abilities as ab
 
 class AcademyTests(TestCase):
     def setUp(self):
-        self.u=User.objects.create(id=883, coins=200000,dna_fragments=20000)
+        self.u=User.objects.create(id=883, coins=5000000,dna_fragments=200000)
         self.c=Creature.objects.create(owner=self.u,name="سیمرغ",element="fire",level=140)
         self.a=CombatAcademy.objects.create(user=self.u,stones=500)
 
@@ -60,6 +60,32 @@ class AcademyTests(TestCase):
         self.assertEqual(m.panel(self.u,other)["items"][0]["rank"],1)
         self.assertTrue(m.panel(self.u,other)["studies"][0]["owned"])
 
+    def test_prices_rise_with_the_skill_level(self):
+        def full(discount=False):
+            return [[sum(m.skill_cost(r,discount,i)[k] for r in range(1,5)) for k in range(3)] for i in range(7)]
+        gold=[row[0] for row in full()]
+        self.assertEqual(gold,[15000,60000,150000,300000,600000,1200000,2100000])
+        self.assertEqual([row[1] for row in full()],[150,600,1500,3000,6000,12000,21000])
+        self.assertTrue(all(row[2]==30 for row in full()))
+        self.assertTrue(all(a[0]<b[0] for a,b in zip(full(True),full())))
+        prices=[x["price"] for x in m.panel(self.u,self.c)["studies"]]
+        self.assertEqual(prices,sorted(prices))
+        self.assertEqual(len(m.STUDY_PRICE),len(prices))
+
+    def test_only_a_dungeon_boss_drops_stones(self):
+        from .api import dungeon as api
+        for won,kind,stones in ((True,"boss",3),(False,"boss",0),(True,"elite",0),(True,"normal",0)):
+            res=dict(won=won,mine=2,theirs=1,member="x",enemy=dict(kind=kind))
+            before=m.CombatAcademy.objects.get(pk=self.u.pk).stones
+            with patch.object(api.D,"fight",return_value=res),patch.object(api,"_state",return_value={}),\
+                    patch.object(api,"_finish",return_value=None):
+                view=api.fight
+                while hasattr(view,"__wrapped__"):
+                    view=view.__wrapped__
+                out=view(None,self.u,dict(creature_id=self.c.pk))
+            self.assertEqual(out["skill_stones"],stones)
+            self.assertEqual(m.CombatAcademy.objects.get(pk=self.u.pk).stones,before+stones)
+
     def test_deck(self):
         deck=["spark","break","drain","storm","rift"]
         m.update(self.u,self.c.pk,dict(action="deck",deck=deck))
@@ -81,7 +107,7 @@ class AcademyTests(TestCase):
             self.upgrade(m.panel(self.u,self.c)["items"][0],"rank")
         self.assertFalse(SkillBook.objects.exists())
         self.u.refresh_from_db()
-        self.assertEqual(self.u.coins,200000)
+        self.assertEqual(self.u.coins,5000000)
 
 
     def test_snapshot_and_ultimate(self):

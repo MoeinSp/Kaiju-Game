@@ -364,7 +364,7 @@ def _serve_thumb(request, source, cache: str):
 def object_image(request, kind: str, obj_id: int):
     """Thumbnail of one creature / equipment piece. An <img> can't send the auth header, so
     the URL carries a short HMAC of the id (see core.creature_img / equipment_img)."""
-    from game.media import get_creature_image_path, get_equipment_image_path
+    from game.media import get_creature_image_path, get_equipment_image_path, prune_cache_soon
 
     if kind not in ("c", "e") or not hmac.compare_digest(request.GET.get("k", ""), _sig(kind, obj_id)):
         raise Http404
@@ -372,6 +372,7 @@ def object_image(request, kind: str, obj_id: int):
     if obj is None:
         raise Http404
     source = get_creature_image_path(obj, mini_skin=True) if kind == "c" else get_equipment_image_path(obj)
+    prune_cache_soon()   # this process has no job queue to do it
     # The art changes when the creature grows / the item is upgraded. URLs made by core.py
     # carry `v` (stage, star, rarity / level) and change with it → the browser may keep them
     # for a month; an old URL without `v` keeps the short cache.

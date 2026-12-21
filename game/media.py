@@ -32,6 +32,25 @@ CACHE_ONE_OFF_MAX_AGE = 3 * 3600
 CACHE_MAX_BYTES = 300 * 1024 * 1024
 
 
+_last_prune = 0.0
+
+
+def prune_cache_soon(every: float = 1800) -> bool:
+    """Run prune_cache in a background thread, at most once per `every` seconds in this process.
+    The bot has a job for it; the web container draws the same cards for the Mini App but has no
+    job queue, so its copy only ever grew (~1 GB a day on the VPS, 2026-12-21)."""
+    import threading
+    import time
+
+    global _last_prune
+    now = time.monotonic()
+    if _last_prune and now - _last_prune < every:
+        return False
+    _last_prune = now
+    threading.Thread(target=prune_cache, name="prune-cache", daemon=True).start()
+    return True
+
+
 def prune_cache() -> tuple[int, int]:
     """Trim CACHE_DIR (top-level files only — the Mini App's thumbs/ folder is separate).
     Returns (files removed, bytes freed). Safe to run at any time."""
