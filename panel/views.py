@@ -794,7 +794,9 @@ def _ads_redirect(request):
             params[dest] = value
     url = reverse("panel:ads")
     encoded = params.urlencode()
-    return redirect(f"{url}?{encoded}" if encoded else url)
+    # the campaign just touched opens again under its row
+    mark = f"#camp-{_int(request, 'campaign_id')}" if request.POST.get("campaign_id") else ""
+    return redirect((f"{url}?{encoded}" if encoded else url) + mark)
 
 
 @staff_member_required(login_url="panel:login")
@@ -810,9 +812,14 @@ def ads_panel(request):
                     request.POST.get("note") or "",
                 )
                 messages.success(request, "کمپین ساخته شد.")
-            elif action == "price":
-                ads.set_price(_int(request, "campaign_id"), _int(request, "price_toman"))
-                messages.success(request, "قیمت ذخیره شد.")
+            elif action == "edit":
+                row = ads.update_campaign(
+                    _int(request, "campaign_id"),
+                    request.POST.get("name") or "",
+                    _int(request, "price_toman"),
+                    request.POST.get("note") or "",
+                )
+                messages.success(request, f"«{row.name}» ذخیره شد.")
             elif action == "toggle":
                 row = ads.set_active(_int(request, "campaign_id"), request.POST.get("active") == "1")
                 messages.success(request, "کمپین فعال شد." if row.is_active else "کمپین خاموش شد.")

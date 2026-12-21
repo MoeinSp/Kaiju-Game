@@ -131,6 +131,20 @@ def main() -> int:
     body = html.content.decode("utf-8", "replace")
     _ok("panel renders search", html.status_code == 200 and "جستجو" in body and "بهترین‌ها" in body and "بایگانی" in body)
 
+    def edit(**data):
+        return client.post("/panel/ads/", {"action": "edit", "campaign_id": banner.id, "filter_view": "live", **data})
+
+    code = banner.code
+    out = edit(name="selftest-banner <i>new</i>", note="CPM 0.1", price_toman="500000")
+    banner.refresh_from_db()
+    _ok("edit saves name, note and price", (banner.name, banner.note, banner.price_toman) == ("selftest-banner <i>new</i>", "CPM 0.1", 500000))
+    _ok("edit keeps the link", banner.code == code and out["Location"].endswith(f"#camp-{banner.id}"))
+    body = client.get("/panel/ads/").content.decode()
+    _ok("names are escaped, the row carries the note", "&lt;i&gt;new&lt;/i&gt;" in body and "<i>new</i>" not in body and "CPM 0.1" in body)
+    edit(name="  ", price_toman="1")
+    banner.refresh_from_db()
+    _ok("an empty name is refused", banner.price_toman == 500000)
+
     User.objects.filter(id=fresh_id).delete()
     _wipe()
     print("FAILS", FAILS)

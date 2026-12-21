@@ -119,12 +119,16 @@ def create_campaign(kind: str, name: str, price_toman: int = 0, note: str = "") 
     return row
 
 
-def set_price(campaign_id: int, price_toman: int) -> AdCampaign:
+def update_campaign(campaign_id: int, name: str, price_toman: int, note: str = "") -> AdCampaign:
+    """Edit what the operator typed. The link and the key stay, so running ads keep counting."""
     row = _campaign(campaign_id)
+    name = (name or "").strip()
+    if not name:
+        raise GameError("اسم کمپین لازمه.")
     if price_toman < 0:
         raise GameError("قیمت نمی‌تونه منفی باشه.")
-    row.price_toman = int(price_toman)
-    row.save(update_fields=["price_toman"])
+    row.name, row.price_toman, row.note = name[:80], int(price_toman), (note or "").strip()[:200]
+    row.save(update_fields=["name", "price_toman", "note"])
     return row
 
 
@@ -564,7 +568,7 @@ def panel_page(query: str = "", kind: str = "", view: str = "live") -> dict:
     query = (query or "").strip()
     kind = (kind or "").strip()
     view = view if view in VIEWS else "live"
-    all_rows = list(AdCampaign.objects.order_by("kind", "-created_at"))
+    all_rows = list(AdCampaign.objects.order_by("-created_at", "-id"))
     live_rows = [row for row in all_rows if row.archived_at is None]
     live_reports = [campaign_report(row) for row in live_rows]
     _apply_ranks(live_reports)
@@ -591,6 +595,7 @@ def panel_page(query: str = "", kind: str = "", view: str = "live") -> dict:
     sparks = _sparks([r["campaign"].id for r in reports])
     for report in reports:
         report["spark"] = sparks.get(report["campaign"].id, [])
+        report["today"] = report["spark"][-1]["n"] if report["spark"] else 0
 
     scored = [r for r in live_reports if r["latest_score"] is not None]
     scored.sort(key=lambda r: r["latest_score"], reverse=True)
@@ -605,8 +610,16 @@ def panel_page(query: str = "", kind: str = "", view: str = "live") -> dict:
         for r in scored[:8]
     ]
     chart_ids = [row.id for row in live_rows]
+    priced = [r for r in reports if r["campaign"].price_toman > 0]
+    spent, bought = sum(r["campaign"].price_toman for r in priced), sum(r["played"] for r in priced)
     return {
         "reports": reports,
+        "totals": {
+            "today": sum(r["today"] for r in reports), "arrived": sum(r["arrived"] for r in reports),
+            "price": spent, "revenue": sum(r["revenue"] for r in reports),
+            # only campaigns with a price: the free ones would make it look cheaper than it is
+            "cost": round(spent / bought) if spent and bought else None,
+        },
         "query": query,
         "kind": kind if kind in KIND_LABELS else "",
         "view": view,

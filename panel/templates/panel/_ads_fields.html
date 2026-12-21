@@ -1,0 +1,5 @@
+{% csrf_token %}
+<input type="hidden" name="filter_q" value="{{ query }}">
+<input type="hidden" name="filter_kind" value="{{ kind }}">
+<input type="hidden" name="filter_view" value="{{ view }}">
+{% if c %}<input type="hidden" name="campaign_id" value="{{ c.id }}">{% endif %}
