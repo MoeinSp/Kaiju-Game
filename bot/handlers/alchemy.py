@@ -47,6 +47,7 @@ def _home_sync(tg_user):
         "tickets": alch.ticket_balance(user),
         "dna": int(user.dna_fragments or 0),
         "buffs": alchemy_buffs.snapshot(user),
+        "pity": int(user.alchemy_pity or 0),
     }
 
 
@@ -68,7 +69,11 @@ def _home_text(data: dict) -> str:
         lines.append(f"   <i>{alch.TICKET_BLURB[size]} · هزینه {cost:,} دی‌ان‌ای</i>")
     lines.extend([
         "",
-        "<i>مُهرها از باکس ژنتیکی و باکس امگا/جادویی مأموریت می‌آن. باند فقط برچسبه.</i>",
+        f"🌟 <b>صبر طلایی:</b> <code>{data['pity']}/{alch.PITY_GOAL}</code>",
+        "<i>هر آیینِ بدون اساطیری پرش می‌کنه؛ پر که شد یه اساطیری به انتخاب خودت می‌گیری.</i>",
+        "<i>اگه همه‌ی قربانی‌ها هیولای هم‌عنصر باشن، هیولای جایزه هم از همون عنصره.</i>",
+        "",
+        "<i>مُهرها از باکس ژنتیکی و باکس امگا/جادویی می‌آن.</i>",
     ])
     if data["buffs"]:
         lines.append("")
@@ -159,7 +164,8 @@ def _picker_kb(size: int, tab: str, items, picks: list[dict], page: int) -> Inli
     ]]
     for it in chunk:
         mark = "✅" if (it.kind, it.obj_id) in selected else "☐"
-        label = f"{mark} +{it.raw_score:.2f} {it.label}"[:64]
+        label = f"{mark} +{it.raw_score:.1f} {it.label}" + (f" · {it.guarded}" if it.guarded else "")
+        label = label[:64]
         rows.append([btn(
             label, emoji_key="btn_alchemy", style=CONFIRM if (it.kind, it.obj_id) in selected else LIST,
             callback_data=f"alch:tog:{it.kind}:{it.obj_id}",
@@ -306,6 +312,13 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     ]
     for inp in prev["inputs"]:
         lines.append(f"• +{inp.raw_score:.2f} {inp.label} <i>({inp.detail})</i>")
+    if prev.get("element"):
+        from game import constants
+
+        lines.append(f"\n✨ همه هم‌عنصرن: هیولای جایزه {constants.element_label(prev['element'])} می‌شه.")
+    keep = [f"{i.label} ({i.guarded})" for i in prev["inputs"] if i.guarded]
+    if keep:
+        lines.append("\n❗️ <b>مطمئنی؟ این‌ها رو معمولاً نگه می‌دارن:</b> " + "، ".join(keep))
     lines.append("")
     lines.append("<blockquote>⚠️ این کار برگشت‌ناپذیره. هیولا/تجهیزات انتخابی حذف می‌شن.</blockquote>")
     kb = InlineKeyboardMarkup([
@@ -335,13 +348,17 @@ async def _do_perform(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     reward = result["reward"]
     lines = [
         f"⚗ <b>کیمیاگری انجام شد!</b>",
-        f"امتیاز: <code>{result['score']:.2f}</code> · باند <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
+        f"امتیاز: <code>{result['score']:.2f}</code> · رتبه <b>{BAND_LABEL.get(result['band'], result['band'])}</b>",
         f"🧬 مصرف‌شده: <code>{result.get('dna_cost', 0):,}</code> دی‌ان‌ای",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🎁 جایزه:",
         f"<tg-spoiler>{reward.get('text', '—')}</tg-spoiler>",
+        "",
+        f"🌟 صبر طلایی: <code>{result['pity']}/{alch.PITY_GOAL}</code>",
     ]
     kb = InlineKeyboardMarkup([
+        *([[btn("انتخاب اساطیری دلخواه", emoji_key="btn_confirm", style=CONFIRM, callback_data="cpick:open")]]
+          if reward.get("pity") else []),
         [btn("دوباره", emoji_key="btn_alchemy", style=PRIMARY, callback_data="alch:home")],
         [back_btn("menu:hub_shop", "فروشگاه")],
     ])

@@ -1,48 +1,50 @@
-/* 62_market — the black market (mk-) */
-.mk-kv { text-align: right; font-size: 13.5px; margin: 10px 0 4px; }
-.mk-kv > div > :last-child { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-.mk-end { margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #dfe6f7; }
-
-.mk-lot { margin-bottom: 10px; overflow: hidden; position: relative; }
-.mk-lot.mine { border-color: rgba(53,212,138,.5); box-shadow: 0 0 22px rgba(53,212,138,.1) inset; }
-.mk-lot.out { border-color: rgba(255,84,112,.45); }
-.mk-head { display: flex; align-items: center; gap: 11px; width: 100%; padding: 13px 14px 10px; text-align: right; }
-.mk-ttl { display: block; line-height: 1.5; }
-.mk-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.mk-tags.center { justify-content: center; margin-top: 10px; }
-.mk-tags:empty { display: none; }
-.mk-tags .timer svg { width: 13px; height: 13px; }
-.mk-bid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
-.mk-bid > div { background: var(--bg-2); padding: 9px 14px; min-width: 0; font-size: 14px; }
-.mk-bid small { display: block; font-size: 11px; color: var(--muted); }
-.mk-bid .cut { display: block; } .mk-bid .cut svg { width: 13px; height: 13px; color: var(--faint); }
-.mk-acts { padding: 11px 14px 13px; }
-
-.mk-prog details { border-bottom: 1px solid var(--line); } .mk-prog details:last-child { border-bottom: 0; }
-.mk-prog summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; cursor: pointer; list-style: none; }
-.mk-prog summary::-webkit-details-marker { display: none; }
-.mk-prog summary svg { width: 15px; height: 15px; transition: transform .15s; } .mk-prog details[open] summary svg { transform: rotate(-90deg); }
-.mk-day { min-width: 66px; font-size: 12px; color: var(--accent); }
-.mk-plots { padding: 0 14px 10px; }
-.mk-plots > div { display: flex; align-items: center; gap: 9px; padding: 6px 0; font-size: 13px; color: #cfd8ee; }
-.mk-plots svg { width: 15px; height: 15px; }
-
-.mk-hero { text-align: center; }
-.mk-hero.mine { border-color: rgba(53,212,138,.5); } .mk-hero.out { border-color: rgba(255,84,112,.45); }
-.mk-big { width: 84px; height: 84px; margin: 4px auto 12px; display: grid; place-items: center; border-radius: 26px; background: radial-gradient(circle, color-mix(in srgb, currentColor 28%, transparent), transparent 72%); border: 1px solid color-mix(in srgb, currentColor 45%, transparent); }
-.mk-big svg { width: 40px; height: 40px; }
-.mk-name { font-size: 17px; line-height: 1.6; }
-.mk-amt { display: flex; align-items: center; gap: 9px; margin: 9px 0 12px; }
-.mk-amt .input { flex: 1; text-align: center; font-size: 20px; font-weight: 700; height: 50px; }
-.mk-amt .iconbtn { width: 46px; height: 50px; background: var(--surface-2); }
-
+/* 62_market — «کیمیاگری» (mk-). --c is the seal's colour, --f how full the furnace is (0..1). */
 .mk-top { min-height: 150px; background-position: center 30%; }
-.mk-kick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--accent-2); filter: brightness(1.5); text-shadow: 0 1px 6px #000; }
-.mk-kick svg { width: 14px; height: 14px; }
-.mk-end .timer { height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(8,11,18,.74); border: 1px solid rgba(255,171,61,.45); font-size: 13.5px; }
-.timer.soon { color: var(--bad); animation: mk-blink 1s steps(2) infinite; }
-@keyframes mk-blink { 50% { opacity: .55; } }
-.mk-spin svg { animation: spin .7s linear infinite; }
-.mk-lot.mine::before, .mk-lot.out::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--good); }
-.mk-lot.out::before { background: var(--bad); }
-.mk-acts .btn { min-width: 0; padding: 0 10px; }
+.mk-card { padding: 14px; margin-top: 12px; border-color: color-mix(in srgb, var(--c) 40%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 15%, var(--surface)), var(--surface) 60%); }
+.mk-card.none { opacity: .62; }
+.mk-row { display: flex; align-items: center; gap: 12px; }
+.mk-row b { font-size: 16px; } .mk-row small { display: block; color: var(--muted); font-size: 12.5px; }
+.mk-seal { width: 58px; height: 58px; flex: none; color: var(--c); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--c) 55%, transparent)); }
+.mk-have { text-align: center; } .mk-have b { font-family: "KDisplay"; font-size: 24px; line-height: 1.1; color: var(--c); }
+.mk-card details { margin: 10px 0 12px; } .mk-card summary { cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 6px 0; }
+.mk-odd { display: grid; grid-template-columns: minmax(0, 1.5fr) 1.2fr 48px; align-items: center; gap: 9px; padding: 4px 0; font-size: 13px; }
+.mk-odd > i { height: 7px; border-radius: 9px; background: rgba(255,255,255,.08); overflow: hidden; }
+.mk-odd > i > i { display: block; height: 100%; border-radius: 9px; background: var(--c); transition: width .4s var(--ease); }
+.mk-odd b { text-align: left; }
+.mk-pity { margin-top: 14px; border-color: rgba(255,200,87,.4); } .mk-pity svg { color: var(--gold); width: 16px; height: 16px; vertical-align: -3px; } .mk-pity p { margin: 8px 0 0; }
+
+.mk-altar { position: relative; width: min(100%, 330px); aspect-ratio: 1; margin: 4px auto 0; --f: 0; }
+.mk-glow { position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 60%, transparent), transparent 68%);
+  opacity: calc(.18 + var(--f) * .6); transition: opacity .5s; animation: mk-breathe 2.6s ease-in-out infinite; }
+@keyframes mk-breathe { 50% { transform: scale(1.08); } }
+.mk-ring { position: absolute; inset: 0; }
+.mk-ring::before { content: ""; position: absolute; inset: 10%; border-radius: 50%; border: 1.500px dashed color-mix(in srgb, var(--c) 45%, transparent); animation: mk-turn 40s linear infinite; }
+@keyframes mk-turn { to { transform: rotate(360deg); } }
+.mk-slot { position: absolute; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; color: var(--faint);
+  background: #0b1020; border: 2px dashed var(--line-2); transition: transform .15s; }
+.mk-slot svg { width: 20px; height: 20px; } .mk-slot img { width: 100%; height: 100%; object-fit: cover; }
+.mk-slot.on { border: 2.500px solid var(--rc); box-shadow: 0 0 16px color-mix(in srgb, var(--rc) 50%, transparent); animation: mk-pop .3s var(--ease); }
+.mk-slot.common { --rc: var(--common); } .mk-slot.rare { --rc: var(--rare); } .mk-slot.epic { --rc: var(--epic); } .mk-slot.legendary { --rc: var(--legendary); }
+.mk-slot.mythic { --rc: var(--mythic); } .mk-slot.titan { --rc: var(--titan); } .mk-slot.cosmic { --rc: var(--cosmic); }
+@keyframes mk-pop { from { transform: scale(.4); } }
+.mk-pot { position: absolute; inset: 27%; display: grid; place-items: center; pointer-events: none; }
+.mk-pot svg { width: 100%; height: 100%; overflow: visible; }
+.mk-liq { transform: translateY(calc(104px - var(--f) * 56px)); transition: transform .6s var(--ease); }
+.mk-liq path { animation: mk-wave 3s linear infinite; } @keyframes mk-wave { to { transform: translateX(60px); } }
+.mk-pct { position: absolute; top: 56%; font-family: "KDisplay"; font-size: 24px; text-shadow: 0 2px 8px #000; }
+.mk-altar.hot .mk-pot { animation: mk-shake .5s ease-in-out infinite; } @keyframes mk-shake { 25% { transform: translate(1px,-1px); } 75% { transform: translate(-1px,1px); } }
+.mk-altar.ready .mk-ring::before { border-style: solid; border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
+.mk-name { margin: 2px 0 10px; font-size: 17px; }
+.mk-el { margin: 8px 0 0; font-size: 13px; color: var(--good); } .mk-el svg { width: 15px; height: 15px; vertical-align: -3px; }
+.mk-foot { position: sticky; bottom: calc(var(--tabs-h) + var(--safe-bottom, 0px) + 8px); z-index: 5; margin-top: 16px; padding-top: 14px; background: linear-gradient(180deg, transparent, var(--bg) 45%); }
+.mk-list .seg { margin-bottom: 10px; }
+/* the fire: victims dive in one after another, the pot swells, a flash of the seal's colour */
+.mk-altar.burn .mk-slot { animation: mk-dive .7s cubic-bezier(.5,0,.8,.3) forwards; }
+.mk-altar.burn .mk-slot:nth-child(2) { animation-delay: .1s; } .mk-altar.burn .mk-slot:nth-child(3) { animation-delay: .2s; } .mk-altar.burn .mk-slot:nth-child(4) { animation-delay: .3s; }
+.mk-altar.burn .mk-slot:nth-child(5) { animation-delay: .4s; } .mk-altar.burn .mk-slot:nth-child(6) { animation-delay: .5s; }
+@keyframes mk-dive { 40% { transform: scale(1.15); } 100% { left: 50%; top: 52%; transform: scale(.1) rotate(200deg); opacity: 0; } }
+.mk-altar.burn .mk-pot { animation: mk-swell 1.300s ease-in forwards; } @keyframes mk-swell { 60% { transform: scale(1.06) rotate(-2deg); } 80% { transform: scale(1.12) rotate(2deg); } 100% { transform: scale(1.2); filter: brightness(1.8); } }
+.mk-altar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: 0; pointer-events: none; background: radial-gradient(circle, #fff 0%, var(--c) 35%, transparent 70%); }
+.mk-altar.flash::after { animation: mk-flash .5s ease-out forwards; } @keyframes mk-flash { 20% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1.7); } }
+@media (prefers-reduced-motion: reduce) { .mk-glow, .mk-ring::before, .mk-liq path, .mk-altar.hot .mk-pot { animation: none; } }

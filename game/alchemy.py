@@ -4,6 +4,11 @@ Replaces the player-facing black-market hub slot (hall 4). Auctions stay in
 game/blackmarket.py for admin/settle only.
 
 Rewards: creature / equipment / mats / 1-day buff / diamonds — tables per ticket.
+
+Reopened 2026-12-21 with the owner's balance: a mythic kaiju is 1–3★ (it was always 5★ on a
+full 6-seal, more than fusion had made in the whole game), six slots need about five mythic
+pieces, no cosmic gear. «صبر طلایی» pays a mythic of the player's choice after a run of rites
+without one, and victims that share an element pass it on to the kaiju that comes out.
 """
 
 from __future__ import annotations
@@ -20,8 +25,7 @@ from game import constants
 from game.creature import GameError
 from game.equipment import get_equipped_items, roll_equipment
 
-# Owner: parked until they flip this back on after reviewing the reticket balance.
-ALCHEMY_ENABLED = False
+ALCHEMY_ENABLED = True
 
 
 def assert_alchemy_open() -> None:
@@ -79,8 +83,15 @@ BANDS = (
 )
 BAND_ORDER = [b[0] for b in BANDS]
 
-# soft = size × this → one ~god raw (~20–30) fills a 6-ticket to ~100
-_SCORE_SOFT_PER_SLOT = 5.0
+# soft = size × this → a 6-ticket is full at raw 48, about five level-1 mythic pieces
+_SCORE_SOFT_PER_SLOT = 8.0
+
+# «صبر طلایی»: a rite that brings nothing mythic adds these points; at PITY_GOAL the player gets a
+# 1★ mythic kaiju of their choice (a CreaturePickTicket) and the count starts over. Any mythic resets it.
+PITY_POINTS = {2: 1, 4: 2, 6: 4}
+PITY_GOAL = 20
+# stars of a mythic kaiju on a full bar: 70% 1★, 25% 2★, 5% 3★ from the 6-seal; smaller seals less
+MYTHIC_STAR_CHANCE = {6: (0.25, 0.05), 4: (0.15, 0.02), 2: (0.08, 0.0)}
 
 
 @dataclass
@@ -91,6 +102,8 @@ class AlchemyInput:
     rarity: str
     raw_score: float
     detail: str
+    element: str = ""    # kaiju only
+    guarded: str = ""    # why the player probably wants to keep it ("" = spare)
 
 
 def ticket_balance(user: User) -> dict[int, int]:
@@ -149,8 +162,43 @@ def _equip_raw(item: Equipment) -> float:
     return rarity_w + level * level_w
 
 
-def score_creature(creature: Creature) -> AlchemyInput:
-    raw = _creature_raw(creature)
+def _guard_reason(creature: Creature, team_ids=()) -> str:
+    """A kaiju the player likely cares about: shown last, never auto-picked, confirmed twice."""
+    if creature.id in team_ids:
+        return "توی تیم"
+    if getattr(creature, "shadow_level", 0):
+        return "فرم سیاه"
+    if getattr(creature, "skin_key", ""):
+        return "اسکین‌دار"
+    if int(creature.star_level or 1) >= 3:
+        return f"{creature.star_level} ستاره"
+    if (getattr(creature, "custom_name", "") or "").strip():
+        return "نام‌دار"
+    return ""
+
+
+def _team_ids(user: User) -> set[int]:
+    from bio_lab.models import DefenseTeam, Team
+
+    out: set[int] = set()
+    for model in (Team, DefenseTeam):
+        for row in model.objects.filter(owner=user).values_list("slot1_id", "slot2_id", "slot3_id"):
+            out.update(i for i in row if i)
+    return out
+
+
+def shared_element(inputs: list[AlchemyInput]) -> str | None:
+    """The element every victim has — all of them kaiju. Crystal / plasma never pass on: that
+    would turn junk premium kaiju into guaranteed premium mythics."""
+    els = {i.element for i in inputs}
+    if len(els) != 1:
+        return None
+    el = els.pop()
+    return el if el and not constants.is_premium_element(el) else None
+
+
+def score_creature(creature: Creature, power: float | None = None, team_ids=()) -> AlchemyInput:
+    raw = _creature_raw(creature, power)
     return AlchemyInput(
         kind="creature",
         obj_id=creature.id,
@@ -159,6 +207,8 @@ def score_creature(creature: Creature) -> AlchemyInput:
         raw_score=round(raw, 2),
         detail=f"{constants.RARITY_LABELS.get(creature.rarity, creature.rarity)} · "
                f"{creature.star_level}★ · سطح {creature.level}",
+        element=creature.element or "",
+        guarded=_guard_reason(creature, team_ids),
     )
 
 
@@ -176,7 +226,7 @@ def score_equipment(item: Equipment) -> AlchemyInput:
 
 
 def normalize_score(raw_total: float, size: int) -> float:
-    """Map raw sum into 0..ticket_cap. soft = size×5 so one strong piece can fill the cap."""
+    """Map raw sum into 0..ticket_cap (see _SCORE_SOFT_PER_SLOT)."""
     cap = TICKET_SCORE_CAP[size]
     soft = size * _SCORE_SOFT_PER_SLOT
     if soft <= 0:
@@ -247,6 +297,7 @@ def resolve_inputs(user: User, picks: list[dict]) -> list[AlchemyInput]:
         raise GameError("حداقل یک ورودی انتخاب کن.")
     seen: set[tuple[str, int]] = set()
     out: list[AlchemyInput] = []
+    team = _team_ids(user)
     for p in picks:
         kind = p.get("kind")
         oid = int(p.get("id") or 0)
@@ -261,7 +312,7 @@ def resolve_inputs(user: User, picks: list[dict]) -> list[AlchemyInput]:
             if c is None:
                 raise GameError("هیولا پیدا نشد.")
             _assert_creature_ok(user, c)
-            out.append(score_creature(c))
+            out.append(score_creature(c, team_ids=team))
         else:
             it = Equipment.objects.filter(id=oid, owner=user).first()
             if it is None:
@@ -302,6 +353,7 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
         "dna_cost": cost,
         "dna_have": int(user.dna_fragments or 0),
         "quality_bonus": quality_power_bonus(inputs),
+        "element": shared_element(inputs),
         "tickets": ticket_balance(user),
     }
 
@@ -355,9 +407,9 @@ def _unit_rarity(kind: str, size: int, fill: float) -> tuple[str, str]:
     is_cre = random.random() < 0.5
     fill = max(0.0, min(1.0, fill))
     if kind == "unit_mythic":
-        # 70% pool at full: almost always mythic; tiny titan/cosmic on equip at high fill
-        if not is_cre and fill >= 0.95 and random.random() < 0.08:
-            rarity = "titan" if random.random() < 0.7 else "cosmic"
+        # 70% pool at full: almost always mythic; a small titan chance on gear (never cosmic)
+        if not is_cre and fill >= 0.95 and random.random() < 0.056:
+            rarity = "titan"
         else:
             rarity = "mythic"
     elif kind == "unit_legend":
@@ -401,12 +453,16 @@ def _diamonds_amount(size: int, fill: float) -> int:
     return random.randint(lo, hi)
 
 
-def _star_for(rarity: str, fill: float) -> int:
-    if rarity in ("mythic",):
-        return min(5, 1 + int(2 + 2 * fill + random.random()))
-    if rarity == "legendary":
-        return min(4, 1 + int(1 + 2 * fill + random.random()))
-    return 1 + int(fill > 0.7)
+def _star_for(rarity: str, fill: float, size: int = 6) -> int:
+    """Higher stars stay the business of fusion."""
+    if rarity == "mythic":
+        two, three = MYTHIC_STAR_CHANCE[size]
+    elif rarity == "legendary":
+        two, three = 0.35, 0.10
+    else:
+        return 1 + int(fill > 0.7)
+    roll = random.random()
+    return 3 if roll < three * fill else 2 if roll < (three + two) * fill else 1
 
 
 def _equip_level_for(rarity: str, fill: float) -> int:
@@ -442,9 +498,9 @@ def loot_preview(size: int, score: float, fill: float | None = None) -> dict:
     }
 
 
-def _make_creature(user: User, rarity: str, star: int) -> Creature:
+def _make_creature(user: User, rarity: str, star: int, element: str | None = None) -> Creature:
     mult = constants.RARITY_STAT_MULTIPLIER.get(rarity, 1.0)
-    element = constants.random_element()
+    element = element or constants.random_element()
     star_mult = 1.0 + 0.04 * max(0, star - 1)
     return Creature.objects.create(
         owner=user,
@@ -510,8 +566,8 @@ def grant_alchemy_rewards(
     if kind.startswith("unit_"):
         slot, rarity = _unit_rarity(kind, size, fill)
         if slot == "creature":
-            star = _star_for(rarity, fill)
-            c = _make_creature(user, rarity, star)
+            star = _star_for(rarity, fill, size)
+            c = _make_creature(user, rarity, star, shared_element(inputs))
             out["creature"] = c
             out["primary"] = {"kind": "creature", "rarity": rarity}
             lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} {star}★")
@@ -548,6 +604,24 @@ def grant_alchemy_rewards(
 
     out["text"] = " · ".join(lines)
     return out
+
+
+def _advance_pity(user: User, size: int, reward: dict) -> None:
+    """«صبر طلایی»: count this rite (the caller holds the player's row) and pay when it fills."""
+    if (reward.get("primary") or {}).get("rarity") in ("mythic", "titan", "cosmic"):
+        points = 0
+    else:
+        points = int(user.alchemy_pity or 0) + PITY_POINTS[size]
+    if points >= PITY_GOAL:
+        from game import creature_pick
+
+        points -= PITY_GOAL
+        creature_pick.grant_tickets(user, "mythic", 1, star_level=1)
+        reward["pity"] = True
+        reward["lines"].append("صبر طلایی: یه هیولای اساطیری به انتخاب خودت")
+        reward["text"] = " · ".join(reward["lines"])
+    User.objects.filter(pk=user.pk).update(alchemy_pity=points)
+    user.alchemy_pity = points
 
 
 @transaction.atomic
@@ -592,6 +666,7 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
 
     band = prev["band"]
     reward = grant_alchemy_rewards(user, size, prev["score"], prev["inputs"], band)
+    _advance_pity(user, size, reward)
     return {
         "score": prev["score"],
         "raw_total": prev["raw_total"],
@@ -602,29 +677,53 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
         "dna_cost": cost,
         "size": size,
         "reward": reward,
+        "pity": int(user.alchemy_pity or 0),
         "tickets": ticket_balance(user),
     }
 
 
-def candidates_creatures(user: User) -> list[AlchemyInput]:
+def _by_rarity():
+    """Best rarity first in SQL (the column is text: plain "-rarity" sorts alphabetically)."""
+    from django.db.models import Case, IntegerField, Value, When
+
+    return Case(*[When(rarity=r, then=Value(n)) for r, n in RARITY_RANK.items()],
+                default=Value(0), output_field=IntegerField()).desc()
+
+
+_TOP_RARITIES = ("mythic", "titan", "cosmic")
+
+
+def candidates_creatures(user: User, *, below_mythic: bool = False) -> list[AlchemyInput]:
+    """Free kaiju, the spare ones first (highest score first), the ones worth keeping last."""
+    from game.creature import creature_power
+    from game.equipment import equipped_items_map
     from game.workers import busy_creature_ids
 
-    busy = busy_creature_ids(user)
-    rows = []
-    for c in Creature.objects.filter(owner=user, is_active=False).exclude(id__in=busy).order_by(
-        "-rarity", "-star_level", "-level", "id"
-    )[:200]:
-        rows.append(score_creature(c))
-    rows.sort(key=lambda x: -x.raw_score)
+    qs = Creature.objects.filter(owner=user, is_active=False).exclude(id__in=busy_creature_ids(user))
+    if below_mythic:
+        qs = qs.exclude(rarity__in=_TOP_RARITIES)
+    pool = list(qs.order_by(_by_rarity(), "-star_level", "-level", "id")[:200])
+    gear, team = equipped_items_map(pool), _team_ids(user)   # one query each, not one per kaiju
+    rows = [score_creature(c, creature_power(c, gear[c.pk]), team) for c in pool]
+    rows.sort(key=lambda x: (bool(x.guarded), -x.raw_score))
     return rows
 
 
-def candidates_equipment(user: User) -> list[AlchemyInput]:
-    rows = [
-        score_equipment(it)
-        for it in Equipment.objects.filter(owner=user, equipped_on__isnull=True).order_by(
-            "-rarity", "-level", "id"
-        )[:200]
-    ]
+def suggest(user: User, size: int) -> list[AlchemyInput]:
+    """«چیدن خودکار»: the strongest SPARE victims — nothing guarded, nothing mythic or above."""
+    if size not in TICKET_SIZES:
+        raise GameError("نوع مُهر نامعتبره.")
+    # asked of the DB without the mythics: a rich bag has more than one page of them
+    pool = [i for i in (*candidates_creatures(user, below_mythic=True), *candidates_equipment(user, below_mythic=True))
+            if not i.guarded]
+    pool.sort(key=lambda i: -i.raw_score)
+    return pool[:size]
+
+
+def candidates_equipment(user: User, *, below_mythic: bool = False) -> list[AlchemyInput]:
+    qs = Equipment.objects.filter(owner=user, equipped_on__isnull=True)
+    if below_mythic:
+        qs = qs.exclude(rarity__in=_TOP_RARITIES)
+    rows = [score_equipment(it) for it in qs.order_by(_by_rarity(), "-level", "id")[:200]]
     rows.sort(key=lambda x: -x.raw_score)
     return rows

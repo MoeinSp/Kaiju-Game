@@ -69,7 +69,7 @@ def main():
         assert u.alchemy_ticket_2 == alch.TICKET_CAP[2]
         assert alch.grant_tickets(u, 2, 5) == 0
 
-        # one strong piece can nearly fill top ticket
+        # one strong piece no longer fills the top ticket alone
         from game import constants as _c
 
         god = type("C", (), {
@@ -78,13 +78,13 @@ def main():
         god_raw = alch._creature_raw(god, power=float(_c.PREMIUM_MAX_POWER))
         assert god_raw >= 25
         solo = alch.normalize_score(god_raw, 6)
-        assert solo >= 90, solo
+        assert 60 <= solo < 95, solo   # one god crystal kaiju is a big step, not the whole bar
 
         fire_god = type("C", (), {
             "rarity": "mythic", "star_level": 5, "level": 140, "element": "fire",
         })()
         fire_raw = alch._creature_raw(fire_god, power=float(_c.MAX_KAIJU_POWER))
-        assert alch.normalize_score(fire_raw, 6) >= 70
+        assert 40 <= alch.normalize_score(fire_raw, 6) < solo
 
         # full-table odds at fill=1 for size 6
         loot = alch.loot_preview(6, 100.0, fill=1.0)

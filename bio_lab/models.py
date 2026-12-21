@@ -35,6 +35,7 @@ class User(models.Model):
     alchemy_ticket_2 = models.IntegerField(default=0)
     alchemy_ticket_4 = models.IntegerField(default=0)
     alchemy_ticket_6 = models.IntegerField(default=0)
+    alchemy_pity = models.IntegerField(default=0)   # «صبر طلایی»: points since the last mythic rite (game/alchemy.py)
     gem_kaiju_claimed_on = models.DateField(null=True, blank=True)  # last day the daily gem-kaiju was bought
     # crystal/plasma twin of gem_kaiju — separate daily claim so the harder elements get a lane
     ancient_kaiju_claimed_on = models.DateField(null=True, blank=True)

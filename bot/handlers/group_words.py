@@ -1298,7 +1298,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
         lines.append("<i>تا بالانس امتیاز و جوایز قفل بشه آیین قربانی باز نیست.</i>")
         return "\n".join(lines), None
     lines.append(
-        "هیولا و تجهیز آزاد رو قربانی کن؛ <b>هر ذره امتیاز</b> طلا/دی‌ان‌ای رو جابه‌جا می‌کنه."
+        "هیولا و تجهیز اضافه رو توی کوره بنداز؛ هرچی قربانی قوی‌تر، شانس جایزه‌ی اساطیری بیشتر."
     )
     lines.append("")
     lines.append(f"🧬 دی‌ان‌ای: <code>{dna:,}</code>")
@@ -1308,6 +1308,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
             f"<code>{alch.TICKET_CAP[size]}</code>\n"
             f"   <i>{alch.TICKET_BLURB[size]}</i>"
         )
+    lines.append(f"🌟 صبر طلایی: <code>{int(user.alchemy_pity or 0)}/{alch.PITY_GOAL}</code>")
     if buffs:
         lines.append("")
         lines.append("<b>بوست‌های فعال:</b>")
@@ -1316,8 +1317,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
             lines.append(f"• {b['label']}{extra}")
     lines.append("")
     lines.append(
-        "<blockquote>آیین قربانی توی پیویه — اینجا فقط موجودی مُهر و بوست‌هات. "
-        "باند فقط برچسبه؛ جایزه روی امتیاز اسکیل می‌شه.</blockquote>"
+        "<blockquote>آیین قربانی توی پیوی و مینی‌اپه؛ اینجا فقط موجودی مُهر و بوست‌هات رو می‌بینی.</blockquote>"
     )
     return "\n".join(lines), None
 
