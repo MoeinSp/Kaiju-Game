@@ -839,6 +839,7 @@ BIOCRATE_TIERS = {
         # Equip: full 7× on mythic (19.6%) + as much legendary as the band allows
         # (~50%; 7× of حماسی's 8% would be 56%). Epic-gear 7× of 20% can't fit beside that.
         "label": "👑 باکس ژنتیکی افسانه‌ای", "gold": 50000, "dna": 5_500,
+        "full_hall": 5,   # the full price from the hall of 5★ kaiju on, not from the cap (owner 2026-12-21)
         "creature_chance": 0.24,
         # overall ≈ epic 14.7% · legendary 6.8% · mythic 2.2%  (= 7× حماسی)
         "weights": {"epic": 61.27, "legendary": 28.17, "mythic": 9.13},
@@ -1123,18 +1124,18 @@ def building_max_level(building_type: str) -> int:
     return BUILDING_MAX_LEVEL_BY_TYPE.get(building_type, BUILDING_MAX_LEVEL)
 
 
-def hall_price_scale(hall_level: int) -> float:
-    """Fraction of the full list price at this main-hall level: level/cap.
+def hall_price_scale(hall_level: int, full_at: int | None = None) -> float:
+    """Fraction of the full list price at this main-hall level: level/cap (`full_at`: an earlier full price).
     Cap = building_max_level("main_hall") (6 today) — raising the hall max later
     (e.g. to 7) automatically changes every hall-scaled cost to n/7 without edits."""
-    cap = building_max_level("main_hall")
+    cap = full_at or building_max_level("main_hall")
     lvl = max(1, min(int(hall_level or 1), cap))
     return lvl / cap
 
 
-def hall_scaled_cost(base: int, hall_level: int) -> int:
+def hall_scaled_cost(base: int, hall_level: int, full_at: int | None = None) -> int:
     """List price × hall/cap, rounded (at least 1). Used by genetic boxes and the cave."""
-    return max(1, round(int(base) * hall_price_scale(hall_level)))
+    return max(1, round(int(base) * hall_price_scale(hall_level, full_at)))
 
 
 # Lab-level required to REACH each building level. Lab level comes from actual play

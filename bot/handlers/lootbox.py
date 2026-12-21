@@ -283,7 +283,7 @@ def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
     """Short open screen: cost + one-liner. Odds live in ``_biocrate_help_text``."""
     cfg = cfg or constants.BIOCRATE_TIERS[tier]
     hall_note = ""
-    if cfg.get("hall") is not None and cfg.get("full_gold") is not None:
+    if cfg.get("hall") is not None and cfg["gold"] < cfg.get("full_gold", 0):
         hall_note = (
             f"\n<i>قیمت با سطح تالار مِهر ({cfg['hall']}) — "
             f"لیست کامل: {cfg['full_gold']:,} طلا / {cfg['full_dna']:,} دی‌ان‌ای</i>"

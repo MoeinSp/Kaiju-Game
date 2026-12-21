@@ -169,8 +169,8 @@ def priced_biocrate_cfg(user: User, tier: str) -> dict:
     base = _biocrate_cfg(tier)
     cfg = dict(base)
     hall = main_hall_level(user)
-    cfg["gold"] = constants.hall_scaled_cost(base["gold"], hall)
-    cfg["dna"] = constants.hall_scaled_cost(base["dna"], hall)
+    cfg["gold"] = constants.hall_scaled_cost(base["gold"], hall, base.get("full_hall"))
+    cfg["dna"] = constants.hall_scaled_cost(base["dna"], hall, base.get("full_hall"))
     cfg["hall"] = hall
     cfg["full_gold"] = base["gold"]
     cfg["full_dna"] = base["dna"]

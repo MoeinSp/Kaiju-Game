@@ -115,3 +115,20 @@ class RewardTests(TestCase):
         self.assertEqual(rewards.config()["all"], 120.0)
         self.client.post(url, {"action": "reset"})
         self.assertEqual(rewards.config(), {"all": 100, "rates": {}})
+
+
+class BoxPriceTests(TestCase):
+    def test_legendary_box_is_full_price_from_hall_5(self):
+        from unittest.mock import patch
+        from bot.handlers.lootbox import _biocrate_detail_text
+        from game.lootbox import priced_biocrate_cfg
+
+        got = {}
+        for hall in range(1, 7):
+            with patch("game.buildings.main_hall_level", return_value=hall):
+                got[hall] = [priced_biocrate_cfg(None, t) for t in ("epic", "legendary")]
+        self.assertEqual([got[h][1]["gold"] for h in got], [10_000, 20_000, 30_000, 40_000, 50_000, 50_000])
+        self.assertEqual([got[h][1]["dna"] for h in got], [1_100, 2_200, 3_300, 4_400, 5_500, 5_500])
+        self.assertEqual((got[5][0]["gold"], got[6][0]["gold"]), (8_333, 10_000))    # the others follow the cap
+        self.assertIn("لیست کامل", _biocrate_detail_text("legendary", got[4][1]))
+        self.assertNotIn("لیست کامل", _biocrate_detail_text("legendary", got[5][1]))
