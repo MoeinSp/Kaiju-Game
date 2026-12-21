@@ -124,7 +124,14 @@
     pop(s, [{ transform: "scale(.2)", opacity: 1 }, { transform: "scale(1.15)", opacity: 1, offset: .2 }, { transform: "scale(1)", opacity: 1, offset: .6 }, { transform: "scale(1.04, .96)", opacity: 0 }], 1250, { fill: "forwards" })
       .then(function () { setTimeout(function () { s.remove(); }, reduced ? 500 : 0); });
   }
-  function fly(host, a, b, size, h, ms) { return fx(host).fly(a, b, size, h, ms); }
+  function launch(host, k, from, power) {
+    if (reduced) return;
+    var sign = from.x < host.clientWidth / 2 ? 1 : -1;
+    pop(k, [{transform:"scale(1.09,.92)"}, {transform:"translateX("+(-sign*power*12)+"px) rotate("+(-sign*9)+"deg) scale(.9,1.1)", offset:.24},
+      {transform:"translateX("+(sign*4)+"px) scale(1.06,.96)",offset:.65},{transform:"none"}],420);
+    fx(host).add({kind:"ring",x:from.x,y:from.y,r:4,to:28*power,life:.27});
+  }
+  function fly(host, a, b, size, h, ms, tier) { return fx(host).fly(a, b, size, h, ms, tier); }
   function say(host, text, cls) {
     var old = host.querySelector(".sp-say"); if (old) old.remove();
     var el = document.createElement("span"); el.className = "sp-say " + (cls || ""); el.textContent = text; host.appendChild(el);
@@ -157,8 +164,62 @@
   }
   function open(d) { K.go("spit_match", { id: d.match.id }); }
 
-  function duelArt() {
-    return '<div class="sp-hero-art">' + kaiju("water", "spit", "a") + '<i class="sp-loop">' + BLOB + "</i>" + kaiju("fire", "scared", "b") + "</div>";
+  function duelArt(el) {
+    return '<button type="button" class="sp-practice"><span class="sp-quip" aria-live="polite">جرئت داری بزن تو خال!</span>' +
+      '<span class="sp-pair">' + kaiju(el || "water", "puff", "a") + '<i class="sp-shot">' + BLOB + '</i>' +
+      '<b class="sp-chain">★ 0</b>' + kaiju("fire", "think", "b") + '</span>' +
+      '<span class="sp-meter"><i></i><b></b></span><strong>وقتی رسید به سبز، بزن!</strong></button>';
+  }
+  function practicePicker() {
+    var labels = ["آبی", "آتشی", "بلوری", "پلاسما", "برقی", "خاکی"];
+    return '<details class="sp-pick"><summary>انتخاب کایجوی تمرین</summary><div>' +
+      ["water", "fire", "crystal", "plasma", "electric", "earth"].map(function (el, i) {
+        return '<button type="button" aria-label="' + labels[i] + '" aria-pressed="' + (i === 0) + '" data-practice="' + el + '">' +
+          kaiju(el, ["idle", "laugh", "scared", "think", "puff", "wet"][i], "still") + "</button>";
+      }).join("") + "</div></details>";
+  }
+  function bindPractice(root) {
+    var picker = root.querySelector(".sp-pick");
+    if (picker) picker.onclick = function (ev) {
+      var choice = ev.target.closest("[data-practice]");
+      if (!choice) return;
+      picker.querySelectorAll("button").forEach(function (item) { item.setAttribute("aria-pressed", String(item === choice)); });
+      btn.outerHTML = duelArt(choice.dataset.practice);
+      picker.open = false;
+      bindPractice(root);
+      root.querySelector(".sp-practice").focus({preventScroll:true});
+    };
+    var btn = root.querySelector(".sp-practice"), chain = 0, hits = 0, misses = 0;
+    var a = btn.querySelector(".a"), b = btn.querySelector(".b"), quote = btn.querySelector(".sp-quip");
+    var hitLines = ["آخ! فرق سرمو تازه باز کرده بودم!", "یکی حوله بده!", "من آتیشم، خاموش می‌شم!", "این دیگه تف نبود، سونامی بود!"];
+    var missLines = ["اون ابره رو زدی!", "جات خالی، چه نسیمی!", "عینکمو بیارم برات؟"];
+    btn.onclick = function () {
+      if (btn.classList.contains("firing")) return;
+      var pin = btn.querySelector(".sp-meter b").getBoundingClientRect();
+      var zone = btn.querySelector(".sp-meter i").getBoundingClientRect();
+      var x = pin.left + pin.width / 2, hit = x >= zone.left && x <= zone.right;
+      btn.classList.add("firing", hit ? "bullseye" : "wide");
+      a.dataset.mood = "spit";
+      b.dataset.mood = "scared";
+      snd("puff", chain);
+      setTimeout(function () {
+        if (!btn.isConnected) return;
+        chain = hit ? chain + 1 : 0;
+        a.dataset.mood = hit ? "laugh" : "sad";
+        b.dataset.mood = hit ? "wet" : "laugh";
+        quote.textContent = hit ? hitLines[hits++ % hitLines.length] : missLines[misses++ % missLines.length];
+        btn.querySelector(".sp-chain").textContent = "★ " + chain;
+        btn.classList.add("landed");
+        snd(hit ? "splat" : "pop");
+        if (hit) K.haptic("hit");
+        setTimeout(function () {
+          btn.style.setProperty("--pace", (1.25 - Math.min(7, chain) * .1) + "s");
+          btn.classList.remove("firing", "bullseye", "wide", "landed");
+          a.dataset.mood = "puff";
+          b.dataset.mood = "think";
+        }, 740);
+      }, reduced ? 0 : 360);
+    };
   }
   var CAST = {
     hide: function () { return '<span class="c1">' + kaiju("earth", "think", "still") + '</span><span class="c2">' + kaiju("crystal", "scared", "still") + "</span>" + Art.hedge; },
@@ -174,7 +235,7 @@
         META = d;
         var r = d.record;
         root.className = "sp";
-        root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "<h1>تف‌بازی</h1><p>سه بازی دونفره، فکری و خنده‌دار</p></div>" +
+        root.innerHTML = '<div class="sp-hero">' + Art.scene("luck") + duelArt() + "</div>" + practicePicker() +
           (d.live ? '<button class="btn primary lg block sp-live" data-act="live">' + K.ic("play") + "بازیت هنوز ادامه داره. برگرد!</button>" : "") +
           '<div class="sp-info"><span>' + K.ic("trophy") + "<b>" + K.n(r.wins) + "</b>برد</span><span>" + K.ic("drop", "f") + "<b>" + K.n(r.losses) + "</b>باخت</span>" +
           '<span class="gift ' + "on" + '">' + K.ic("gift") +
@@ -188,6 +249,7 @@
           '<div class="callout sp-newbie">' + K.ic("users") + "<span>یه دوست تازه‌وارد بیار: اولین تف‌بازیش با تو باشه، برد یا باخت هر دوتون <b>" + K.n(d.newbie_diamonds || 50) + "</b> الماس می‌گیرین.</span></div>" +
           weekHtml(d.week) +
           '<div class="callout mt">' + K.ic("users") + "<span>توی گروه هم می‌شه: روی پیام حریفت ریپلای کن و بنویس «تف‌بازی». جایزه فقط مال برد جلوی بازیکن واقعیه.</span></div>";
+        bindPractice(root);
         K.on(root, "live", function () { K.go("spit_match", { id: d.live }); });
         K.on(root, "how", function (el) { K.sheet(howHtml(gameOf(el.dataset.id))); });
         K.on(root, "play", function (el) { choose(gameOf(el.dataset.id)); });
@@ -246,6 +308,39 @@
 
   // ───────────────────────── the match ─────────────────────────
   var met = {};   // matches whose opening was already shown
+  var castVoices = {
+    "simurgh": ["sp_voice_simurgh", "پرمو به هم نریز!", "پرمو خشک کن!", "یه شونه میارم!"],
+    "azhdahak": ["sp_voice_azhdahak", "سه تا دهن دارما!", "فقط یکیش خیس شد!", "سه برابر خطا!"],
+    "azargashasp": ["sp_voice_azargashasp", "آمادهٔ کبابی؟", "بخار شد، ندیدی؟", "من که خام نمی‌شم!"],
+    "zahhak": ["sp_voice_zahhak", "مارام تشنه‌ن!", "مارام خندیدن!", "براشون نی میارم!"],
+    "farnbagh": ["sp_voice_farnbagh", "مشعلم روشنه!", "کبریت داری؟", "فوت کنم؟"],
+    "apam_napat": ["sp_voice_apam_napat", "آب مال خودمه!", "مرسی، پسش دادی!", "قرض گرفتمش!"],
+    "anahita": ["sp_voice_anahita", "به‌به، مهمونِ آب!", "بفرما یه دور دیگه!", "با حوله اومدم!"],
+    "tishtrya": ["sp_voice_tishtrya", "بارون سفارش دادی؟", "این که نم‌نمه!", "من آفتاب خواستم!"],
+    "karkas_darya": ["sp_voice_karkas_darya", "صیادت اومد!", "طعمه رو گم کردم!", "تورت سوراخه!"],
+    "mahivar": ["sp_voice_mahivar", "شنا بلدی؟", "آخ جون، استخر!", "کرال یا قورباغه؟"],
+    "karkadann": ["sp_voice_karkadann", "شاخمو ببین!", "شاخم لیز شد!", "جالباسی خوبیه!"],
+    "alborzkuh": ["sp_voice_alborzkuh", "کوه تکون نمی‌خوره!", "فقط یه لرزش بود!", "زلزله چی؟"],
+    "spandarmad": ["sp_voice_spandarmad", "گل‌هام تشنه‌ن!", "مرسی باغبون!", "شلنگو بیارم؟"],
+    "gav_barmayeh": ["sp_voice_gav_barmayeh", "مــواظب باش!", "مــو به مــو خیس!", "چشم، گاو بزرگ!"],
+    "sang_div": ["sp_voice_sang_div", "سنگم، امتحان کن!", "خزه زدم!", "سنگم خزه می‌زنه!"],
+    "bahram": ["sp_voice_bahram", "دوئل می‌طلبم!", "راند بعد، پهلوون!", "دو قدم عقب برو!"],
+    "vayu": ["sp_voice_vayu", "باد طرف منه!", "باد دو رو بود!", "پنکه دست منه!"],
+    "homa": ["sp_voice_homa", "بخت با منه!", "شانسم خوابید!", "امروز مرخصیه!"],
+    "rakhsh": ["sp_voice_rakhsh", "بگیرم اگه تونستی!", "سُمم سُر خورد!", "اول نعلتو ببند!"],
+    "shahbaz": ["sp_voice_shahbaz", "هدف قفل شد!", "یه پر خطا رفت!", "رمزش چند بود؟"],
+    "zebarjad": ["sp_voice_zebarjad", "قیمت منو می‌دونی؟", "خش نیفتاد، دیدی؟", "نصف یه حوله!"],
+    "yashmtan": ["sp_voice_yashmtan", "پوستم ضدآبه!", "ضمانتش تموم شد!", "امتحان کنیم؟"],
+    "boloorzad": ["sp_voice_boloorzad", "آروم، شکستنی‌ام!", "تَر شدم، نه ترک!", "توی پتو بپیچمت؟"],
+    "derakhshandeh": ["sp_voice_derakhshandeh", "عینک آفتابی داری؟", "برقم بیشتر شد!", "نور بالا نزن!"],
+    "almasgoon": ["sp_voice_almasgoon", "توپُرم، حریف!", "یه پولیش لازمم!", "ببینیم چند قیراطی!"],
+    "akhgarzad": ["sp_voice_akhgarzad", "داغم، فوت کن!", "فسسس… خاموش!", "با تف خنک‌تری!"],
+    "shahabshekan": ["sp_voice_shahabshekan", "شهابم تو راهه!", "فرود اضطراری!", "کلاه ایمنی دارم!"],
+    "tondarmehr": ["sp_voice_tondarmehr", "بعد من رعد میاد!", "صدای شکمم بود!", "من که نترسیدم!"],
+    "azarakhshtan": ["sp_voice_azarakhshtan", "برقت می‌گیره!", "فیوزم پرید!", "دمپایی پام کردم!"],
+    "sholehsay": ["sp_voice_sholehsay", "آب؟ جدی جدی؟", "بوی دود میاد؟", "با یخ، لطفاً!"]
+  };
+  if (K.registerSpitVoices) K.registerSpitVoices(Object.values(castVoices).map(function (v) { return v[0]; }));
   K.screen("spit_match", {
     title: "تف‌بازی", tab: "battle", skeleton: "detail",
     render: function (root, params, ctx) {
@@ -344,6 +439,8 @@
         showCheers();
         if (log.length > shown) {
           var row = log[log.length - 1]; shown = log.length;
+          if (q(".sp-arrival")) q(".sp-arrival").remove();
+          ++exchange; root.querySelectorAll(".sp-who .banter").forEach(function (b) { b.remove(); });
           playing = true; q(".sp-match").classList.add("playing");
           Promise.resolve().then(function () { return PLAY[m.game](row); })
             .catch(function (e) { console.error(e); }).then(function () {
@@ -444,18 +541,63 @@
         if (how) how.onclick = function () { K.sheet(howHtml(G)); };
         if (quit) quit.onclick = giveUp;
       }
-      /* Both players slide in, «VS» lands between them. A tap skips it. */
       function intro() {
-        snd("drum"); K.haptic("ok");
-        if (reduced) return;
-        var el = document.createElement("div");
-        function half(i, cls) { return '<div class="half ' + cls + '">' + face(S.who[i]) + "<span><b class=\"cut\">" + whoLabel(i) + "</b></span></div>"; }
-        el.className = "sp-vs " + S.game;
-        el.innerHTML = Art.scene(S.game) + half(foe(), "foe") + half(me(), "mine") + '<i class="vs"><b>VS</b></i><em>' + K.esc(G.title) + "</em>";
-        el.onclick = function () { el.remove(); };
-        document.body.appendChild(el);
-        setTimeout(function () { if (el.isConnected) { snd("pop"); K.haptic("hit"); } }, 620);
-        setTimeout(function () { el.remove(); }, 2300);
+        var old=q(".sp-arrival");
+        if(old) old.remove();
+        if (!S.solo && until && until-Date.now()<7000) return;
+        var game=S.game, script={
+          hide:["enter_hide","منو پیدا نمی‌کنی!","دُمت از بوته زده بیرون!","دُمِ خودِ بوته‌ست!"],
+          far:["enter_far","رکورد محله دستمه!","محله چند نفره‌ست؟","من و مامانم!"],
+          luck:["enter_luck","با شانس اومدم!","پس چرا می‌لرزی؟","جعبه‌م سکسکه داره!"]
+        }[game];
+        var el=document.createElement("div");
+        el.className="sp-arrival";
+        function side(i) {
+          return '<div class="sp-enter-player">'+body(i,"think")+'<b class="cut">'+whoLabel(i)+'</b></div>';
+        }
+        el.innerHTML='<div class="sp-curtain '+game+'">'+Art.scene(game,"YMid")+'<h2>'+K.esc(G.title)+'</h2>'+
+          '<div class="sp-entrants">'+side(foe())+side(me())+'</div><strong dir="ltr">VS</strong>'+
+          '<button type="button">رد کردن ورود</button></div>';
+        root.appendChild(el);
+        var stage=el.firstChild, duo=stage.querySelectorAll(".sp-enter-player");
+        var faces=[duo[0].querySelector(".kj"),duo[1].querySelector(".kj")];
+        function cue(ms,fn) {
+          setTimeout(function () { if (ctx.alive() && el.isConnected && !playing && S.status==="live") fn(); },ms);
+        }
+        el.onclick=function () {el.remove();};
+        snd(script[0]);
+        K.haptic("ok");
+        duo.forEach(function (player,i) {
+          var sign=i?1:-1;
+          var start=game==="hide"?"translateY(165px) scale(.5)":game==="far"?"translateX("+sign*280+"px) rotate("+sign*36+"deg)":"translateY(-360px) rotate("+sign*180+"deg)";
+          pop(player,[{transform:start,opacity:0},{transform:"translateY(-13px) scale(.95,1.08)",opacity:1,offset:.7},
+            {transform:"scale(1.13,.85)"},{transform:"none"}],650,{delay:i*155,fill:"both"});
+          if(game==="luck") {
+            var gift=layer(player,"sp-entry-gift",boxArt(i?2:4),player.clientWidth/2,player.clientWidth*.73);
+            cue(930+i*175,function(){gift.classList.add("unwrap");snd("pop");});
+          }
+        });
+        if(game==="hide") stage.insertAdjacentHTML("beforeend",Art.hedge);
+        cue(670,function () {
+          var center=stage.clientWidth/2;
+          if(game==="far") {
+            var target={x:center,y:stage.clientHeight*.49};
+            faces.forEach(function (k){fly(stage,centre(k,stage),target,.85,42,420,4);});
+            cue(435,function(){fx(stage).burst(center,target.y,20,245);snd("splat");});
+          } else fx(stage).flash(center,stage.clientHeight*.49,72,game==="luck");
+        });
+        [820,1930,3110].forEach(function (ms,index) {
+          cue(ms,function () {
+            var i=index%2;
+            say(duo[i],script[index+1],"sp-intro-line");
+            sndVoice(i?me():foe());
+            mood(faces[i],index===2?"scared":"laugh");mood(faces[1-i],index===2?"laugh":"think");
+            pop(faces[i],[{transform:"none"},{transform:"translateY(-9px) rotate(7deg)"},{transform:"none"}],390);
+          });
+        });
+        function sndVoice(i) {K.sfx(actor(i)[0],0,i===me()?1.08:.95);}
+        cue(4090,function () {stage.querySelector("strong").textContent="شروع!";snd("hop");K.haptic("ok");});
+        setTimeout(function () {el.remove();},4650);
       }
       function draw() {
         var v = S.view, over = S.status === "done", next = choiceFor && choiceFor !== S.round && !over;
@@ -485,7 +627,14 @@
       }
       function tick() {
         var el = q("#sp-clock"), box = q("#sp-time"); if (!el) return;
-        if (S.status !== "live" || !until) { el.innerHTML = S.status === "done" ? K.ic("flag") : S.solo ? K.ic("flask") : ""; box.classList.remove("hot"); q("#sp-ring").style.strokeDashoffset = 0; return; }
+        box.classList.toggle("round-only", !until || S.status !== "live");
+        if (S.status !== "live" || !until) {
+          var title = S.status === "done" ? "" : "دور";
+          if (el.textContent !== title) el.textContent = title;
+          box.classList.remove("hot");
+          q("#sp-ring").style.strokeDashoffset = S.status === "done" ? 0 : 100*(1-S.round/S.view.rounds);
+          return;
+        }
         var left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
         whole = Math.max(whole, left, S.secs || 30);
         el.textContent = left; box.classList.toggle("hot", left <= 10);
@@ -717,6 +866,121 @@
             choice.lie ? "با دروغ: عددی که حریف می‌بینه یکی غلط می‌شه. پس تف کن!" : "مطمئنی؟ پس تف کن!");
       }
       /* One round: my spit on the rival's field, then theirs on mine. */
+      // Only public clues drive the jokes, including when a player bluffs.
+      var jokes = {
+        found: ["من یه بوته‌م!", "دُمم بیرون بود؟", "آخ! برگام ریخت!"],
+        close: ["هیس! شکمم صدا نده!", "سبیلم خیس شد!", "یه قدم؟ با پای کی؟"],
+        dodge: ["من اینجام… شایدم اونجام!", "اون درخته چه گناهی داشت؟", "به سلامتی، باغچه آب خورد!"],
+        gust: ["باد بود، من نبودم!", "تفم دنده عقب گرفت!", "کی پنکه رو روشن کرد؟"],
+        tie: ["حتی تف‌هامون دوقلوئن!", "تو هم از رو من زدی؟"],
+        champ: ["اینم از کلاس شنا!", "بگو سیییب… شِلَپ!", "رکورد محله رو زدم!"],
+        both: ["ول کن مال منه… آخ!", "نصف نصف؟ هر دومون خیس!"],
+        duck: ["چرا قارقار نمی‌کنی؟", "این اردکه داور بود؟"],
+        back: ["مرجوعی قبول نمی‌کنم!", "عه! خودم بودم؟"],
+        dry: ["براشینگ رایگان!", "دمم پف کرد!"],
+        soak: ["منو بچلونین لطفاً!", "حوله‌مو کی برد؟", "توی گوشم ماهی رفت!"],
+        safe: ["خشکِ خشک! مثل بیسکویت!", "امروز حموم تعطیله!"]
+      };
+      var replies = {
+        found: ["بوته که دم نداره!", "آره، دُمت داد زد!", "پاییز شد انگار!"],
+        close: ["صداتو شنیدم!", "سبیلتم شمردم!", "با پای خودت!"],
+        dodge: ["رد پاتو دیدم!", "شبیه تو بود!", "دفعه بعد نوبت توئه!"],
+        gust: ["پنکه رو خاموش کن!", "گواهینامه داری؟", "من! روی دور تند!"],
+        tie: ["پس تو داداشمی؟", "نه، تو از رو من!"],
+        champ: ["شهریه‌ش چنده؟", "دوربینم خیس شد!", "محله چند نفره‌ست؟"],
+        both: ["تو اول ول کن!", "نصف من بیشتر بود!"],
+        duck: ["چون اردکه نابغه!", "سوتشو خورده!"],
+        back: ["فاکتورش هم هست!", "آینه دروغ نمی‌گه!"],
+        dry: ["یه کمم این‌ور!", "مدلش بهت میاد!"],
+        soak: ["بند رخت بیارم؟", "دادمش خشکشویی!", "اسمشو بذار پفک!"],
+        safe: ["چایی بیارم؟", "تا دور بعدی!"]
+      };
+      var defaults = {fire:"azhdahak", water:"mahivar", earth:"sang_div", electric:"rakhsh", plasma:"azarakhshtan", crystal:"almasgoon"};
+      var exchange = 0;
+      function actor(i) {
+        var w = S.who[i];
+        return castVoices[w.character] || castVoices[defaults[w.el]] || castVoices.simurgh;
+      }
+      function chat(i, first, answer) {
+        var seq = ++exchange, stage = arena();
+        if (!stage) return;
+        stage.querySelectorAll(".sp-who .sp-say").forEach(function (b) { b.remove(); });
+        function speak(side, words) {
+          if (!ctx.alive() || !stage.isConnected || seq !== exchange) return;
+          var host = stage.querySelector('.sp-who[data-side="' + side + '"]');
+          if (!host) return;
+          say(host, words, "banter");
+          var bubble = host.querySelector(".sp-say");
+          bubble.setAttribute("role","status");
+          var voice = actor(side)[0];
+          K.sfx(voice, 0, (side && actor(0) === actor(1) ? 1.16 : 1) * (side === i ? .97 : 1.06));
+          var face = host.querySelector(".kj");
+          if (face && !reduced) {
+            face.classList.add("sp-chatting");
+            setTimeout(function () { face.classList.remove("sp-chatting"); }, 690);
+          }
+        }
+        speak(i, first);
+        setTimeout(function () { speak(1-i, answer); }, 830);
+      }
+      var turns = {};
+      function gag(k, key, faceName) {
+        if (!k || !k.isConnected) return;
+        var type = S.game, lines = jokes[key], idx = turns[key] || 0;
+        turns[key] = idx + 1;
+        mood(k, faceName);
+        var side = Number(k.closest(".sp-who").dataset.side);
+        if (faceName === "wet" && idx % 3 === 1) chat(1-side, "حوله لازم نداری؟", actor(side)[2]);
+        else chat(side, lines[idx % lines.length], replies[key][idx % replies[key].length]);
+        if (reduced) return;
+        var poses = type === "hide" ? ["scale(1.13,.7)", "translateY(-28%) rotate(-12deg)", "rotate(9deg)"] :
+          type === "far" ? ["skewX(-17deg) scale(1.12,.8)", "translateX(10%) rotate(18deg)", "rotate(-12deg)"] :
+          ["rotate(-17deg)", "translateY(-22%) rotate(19deg)", "scale(1.18,.79)"];
+        pop(k, ["none"].concat(poses, ["none"]).map(function (v) { return {transform:v}; }), 730);
+        var marks = type === "hide" ? ["✦","!","?"] : type === "far" ? ["★","✧","★"] : ["○","✧","○"];
+        for (var j=0; j<3; j++) {
+          var bit = document.createElement("i");
+          bit.className = "sp-joke-bit"; bit.textContent = marks[j];
+          bit.style.setProperty("--dx", (j-1)*35+"px");
+          k.appendChild(bit);
+          setTimeout(function (node) { node.remove(); }, 950, bit);
+        }
+      }
+      var rangeSounds = ["hide_0","hide_1","hide_2","hide_3","hide_4","hide_5","hide_6"];
+      var shotSounds = ["","far_1","far_2","far_3","far_4","far_5","far_6","far_7"];
+      var cluesFX = [
+        ["wet","دُمم بیرون بود؟","دُمت دست تکون داد!","scale(1.22,.7)","translateY(-21%) rotate(9deg)"],
+        ["scared","ابرو‌مو بردی!","اون یکی رو بپا!","translateX(-11px) rotate(-12deg)","translateX(10px) rotate(9deg)"],
+        ["think","دو قدمِ کوچولو!","کفش چند می‌پوشی؟","rotate(-18deg)","rotate(16deg)"],
+        ["idle","سه قدم، یه لی‌لی!","پاتو بذار زمین!","translateY(-16px)","translateY(-5px) rotate(9deg)"],
+        ["laugh","دنبال منی؟","نه، دنبال دمپاییم!","skewX(12deg)","skewX(-12deg)"],
+        ["laugh","از اونجا سلام!","صدات نمیاد!","rotate(18deg) scale(1.12)","rotate(-15deg)"],
+        ["laugh","اونجا هوا چطوره؟","ابری با احتمال تف!","scale(1.24,.75)","scale(.88,1.14)"]
+      ];
+      var moves = [
+        null,
+        ["نم‌نم","یه قطره؟","اقتصادیه!","scale(.92,1.08)","think"],
+        ["آب‌پاش","دو تا پشه زدی!","جفتشون قهرمان بودن!","rotate(-9deg)","laugh"],
+        ["تف ساده","پیچش دادی؟","کلاس رقص رفتم!","rotate(15deg)","think"],
+        ["تف آبدار","شامپو هم داری؟","چشماتو ببند!","translateY(-10px) scale(1.1)","laugh"],
+        ["تف سنگین","زلزله اومد؟","نه، آروغ زدم!","scale(1.22,.74)","scared"],
+        ["فواره","آب رفت تو گوشم!","ماهی نگرفتی؟","translateY(-20px) rotate(-12deg)","scared"],
+        ["سیل","قایق نجات کو؟","روی دُمم سوار شو!","translateY(-22px) rotate(21deg) scale(1.13)","scared"]
+      ];
+      function clueShow(all, to, victim, distance) {
+        var scene=cluesFX[distance], engine=fx(all);
+        snd(rangeSounds[distance]);
+        var pigment=["#ffda56","#ff7560","#ffb65c","#c697ff","#55f9de","#70bcff","#c0dcff"][distance];
+        for(var i=0;i<(distance<=2?3:distance===3?2:1);i++){
+          engine.add({kind:"echo",distance:distance,x:to.x,y:to.y,r:34+(6-distance)*5+i*11,
+            color:pigment,delay:i*.12,life:.84});
+        }
+        mood(victim,scene[0]);
+        var side=Number(victim.closest(".sp-who").dataset.side);
+        if (distance===0 && S.round%2===0) chat(1-side,"پیدات کردم!",actor(side)[2]);
+        else chat(side,scene[1],scene[2]);
+        pop(victim,["none",scene[3],scene[4],scene[3],"none"].map(function (v) {return {transform:v};}),760);
+      }
       function playHide(row) {
         var view = S.view, before = view.log.slice(0, -1), order = [me(), foe()];
         q("#sp-news").innerHTML = "";
@@ -740,31 +1004,35 @@
             mood(shooterK, "spit"); puff(shooterK, 0); snd("ptoo");
             var to = centre(cell, all);
             cell.classList.add("target");
-            return fly(all, centre(shooterK, all), to, 1.15, 34, 720).then(function () { return to; });
+            var mouth = centre(shooterK, all);
+            mouth.y += shooterK.offsetHeight * .11;
+            launch(all, shooterK, mouth, 1);
+            return fly(all, mouth, to, 1.15, 34, 720).then(function () { return to; });
           }).then(function (to) {
             if (!ctx.alive()) return;
             cell.classList.remove("target");
             splash(all, to.x, to.y, !!s.hit, s.hit ? word("splash") : "");
             tell(shooter);
+            clueShow(all,to,victimK,s.hit ? 0 : s.ans);
             if (s.hit) {
               if (!k) k = sitAt(s.shot, "wet", "foe"); else mood(k, "wet");
               if (k) pop(k, [{ transform: "translateY(30%) scale(.5)" }, { transform: "translateY(-30%) scale(1.25)", offset: .5 }, { transform: "none" }], 520);
               mood(victimK, "wet"); mood(shooterK, "laugh"); quake(all); if (k) setTimeout(function () { if (ctx.alive() && k.isConnected) say(k.parentNode, word("ouch")); }, 900); K.haptic(victim === S.me ? "err" : "ok");
               var hearts = q('[data-hearts="' + victim + '"]').querySelectorAll(".on"), lost = hearts[hearts.length - 1];
-              setTimeout(function () { snd(victim === S.me ? "sad" : "giggle"); }, 350);
+
               if (lost && hearts.length > view.sides[victim].hp) pop(lost, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.9) rotate(20deg)", opacity: 1 }, { transform: "translateY(26px) scale(.4)", opacity: 0 }], 800, { fill: "forwards" });
               return wait(1900);
             }
             cell.classList.add("wet");
             cell.insertAdjacentHTML("beforeend", '<i class="pud"></i><b class="clue new"><em>' + s.ans + "</em><small>قدم</small></b>");
             pop(cell.querySelector(".clue.new"), [{ transform: "scale(0) rotate(-30deg)" }, { transform: "scale(1.5) rotate(8deg)" }, { transform: "none" }], 460);
-            setTimeout(function () { snd("boing"); }, 200);
+
             if (mineField && at != null && k) {   // how it really was: only I can see my own kaiju
               var gap = Math.abs((at >> 2) - (s.shot >> 2)) + Math.abs((at & 3) - (s.shot & 3));
               mood(k, gap <= 1 ? "scared" : "laugh"); say(k.parentNode, word(gap <= 1 ? "near" : "far"));
               if (gap > 1) snd("giggle");
             }
-            mood(victimK, s.ans === 1 ? "scared" : "laugh"); mood(shooterK, s.ans === 1 ? "think" : "sad");
+            mood(shooterK, s.ans <= 2 ? "think" : s.ans >= 5 ? "scared" : "sad");
             return wait(1900);
           });
         }
@@ -846,7 +1114,7 @@
         })(step);
         return chain.then(function () {
           if (!ctx.alive()) return;
-          ks.forEach(function (k, i) { say(k.parentNode, "زور " + row.n[i] + (row.wind[i] ? " + باد!" : "")); });
+          ks.forEach(function (k, i) { say(k.parentNode, META.spits[row.n[i]] + " " + row.n[i] + (row.wind[i] ? " + باد!" : ""), "sp-load"); });
           return wait(700);
         }).then(function () {
           if (!ctx.alive()) return;
@@ -856,26 +1124,46 @@
         }).then(function () {
           if (!ctx.alive()) return;
           var mid = centre(target, host), from = ks.map(function (k) { var c = centre(k, host); return { x: c.x, y: c.y + k.offsetHeight * 0.12 }; });
-          ks.forEach(function (k) { mood(k, "spit"); puff(k, 0); }); snd("ptoo");
-          var size = function (n) { return 0.55 + n * 0.1; };
+          ks.forEach(function (k) { mood(k, "spit"); puff(k, 0); });
+          host.querySelectorAll(".sp-load").forEach(function (b) { b.remove(); });
+          function fire(i) {
+            var n=row.n[i], origin=from[i];
+            var beat=moves[n];
+            var face=ks[i].querySelector(".kj-all");
+            if (face) pop(face,[{transform:"none"},{transform:beat[3]},{transform:"none"}],310+n*35);
+            launch(host,ks[i],origin,.34+n*.18);
+            if (row.w!==null || i===me()) snd(shotSounds[n]);
+            if (n>=4) fx(host).burst(origin.x,origin.y,n*2,n*27,true);
+            if (n>=6) fx(host).flash(origin.x,origin.y,n*7,n===7);
+          }
+          if (row.w == null) { fire(0); fire(1); } else fire(1-row.w);
+          var size = function (n) { return .38 + n * .165; };
           if (row.w == null) {            // both meet over the target and it rains
             var air = { x: mid.x, y: mid.y - 62 };
-            return Promise.all([0, 1].map(function (i) { return fly(host, from[i], air, size(row.n[i]), 46, 760); })).then(function () {
+            return Promise.all([0, 1].map(function (i) { return fly(host, from[i], air, size(row.n[i]), 32+row.n[i]*2, 760, row.n[i]); })).then(function () {
               splash(host, air.x, air.y, true, word("clash")); ks.forEach(function (k) { mood(k, "scared"); }); quake(host);
               fx(host).rain(air.x, air.y, 170, host.clientHeight - air.y - 24, 36);
             });
           }
           var win = row.w, lose = 1 - win, short = { x: from[lose].x + (mid.x - from[lose].x) * 0.55, y: mid.y + 34 };
           var first = turned
-            ? fly(host, from[lose], { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, size(row.n[lose]), 50, 620).then(function () {   // the heavy one turns round…
-              return fly(host, { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, from[lose], size(row.n[lose]), 26, 560);
+            ? fly(host, from[lose], { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, size(row.n[lose]), 50, 620, row.n[lose]).then(function () {   // the heavy one turns round…
+              return fly(host, { x: from[lose].x + (mid.x - from[lose].x) * 0.6, y: mid.y - 30 }, from[lose], size(row.n[lose]), 26, 560, row.n[lose]);
             }).then(function () {                                                                                                                     // …and finds its owner
               if (!ctx.alive()) return; splash(host, from[lose].x, from[lose].y, true); mood(ks[lose], "wet"); shake(ks[lose]); say(ks[lose].parentNode, word("ouch"));
             })
-            : fly(host, from[lose], short, size(row.n[lose]), 70, 640).then(function () { if (!ctx.alive()) return; splash(host, short.x, short.y); mood(ks[lose], "sad"); });
-          var second = wait(turned ? 350 : 120).then(function () { return fly(host, from[win], mid, size(row.n[win]), 84, 700); }).then(function () {
+            : fly(host, from[lose], short, size(row.n[lose]), 18+7*row.n[lose], 640, row.n[lose]).then(function () { if (!ctx.alive()) return; splash(host, short.x, short.y); mood(ks[lose], "sad"); });
+          var second = wait(turned ? 350 : 120).then(function () { if (!ctx.alive()) return; fire(win); return fly(host, from[win], mid, size(row.n[win]), 22+9*row.n[win], 700, row.n[win]); }).then(function () {
             if (!ctx.alive()) return;
-            splash(host, mid.x, mid.y, true, word("crash")); mood(ks[win], "laugh"); quake(host); float(host, from[win].x, from[win].y - 40, "+" + row.pot, "gold");
+            var rank=row.n[win];
+            splash(host, mid.x, mid.y, rank>=4, word("crash")); mood(ks[win], "laugh");
+            if(rank>=5) quake(host);
+            if(rank===6) fx(host).burst(mid.x,mid.y,26,365,true);
+            if(rank===7) {
+              fx(host).flash(mid.x,mid.y,116,true);
+              fx(host).rain(mid.x,Math.max(14,mid.y-129),host.clientWidth*.86,158,46);
+            }
+             float(host, from[win].x, from[win].y - 40, "+" + row.pot, "gold");
             pop(target, [{ transform: "none", opacity: 1 }, { transform: "translateY(-18px) rotate(14deg)", opacity: 1, offset: .35 }, { transform: "translateY(90px) rotate(70deg)", opacity: 0 }], 900, { fill: "forwards", delay: 250 });
           });
           return Promise.all([first, second]);
@@ -883,7 +1171,15 @@
           if (!ctx.alive()) return;
           host.classList.remove("gust"); news();
           [0, 1].forEach(function (i) { var el = q('[data-pts="' + i + '"]'), to = S.view.sides[i].pts; if (el.textContent !== String(to)) { el.innerHTML = K.n(to); pop(el, [{ transform: "scale(1)" }, { transform: "scale(1.7)" }, { transform: "scale(1)" }], 500); } });
-          setTimeout(function () { if (ctx.alive()) snd(row.w == null ? "boing" : row.w === S.me ? "giggle" : "sad"); }, 150);
+          var reversed = row.wind[0] !== row.wind[1];
+          if (row.w == null || reversed) {
+            gag(ks[row.w == null ? me() : 1-row.w], row.w == null ? "tie" : "gust", row.w == null ? "think" : "wet");
+          } else {
+            var loser=1-row.w, move=moves[max];
+            mood(ks[loser],move[4]);
+            pop(ks[loser],[{transform:"none"},{transform:move[3]},{transform:"none"}],550,{iterations:max>=5?2:1});
+            chat(loser,move[1],move[2]);
+          }
           K.haptic(row.w === S.me ? "ok" : "hit");
           return wait(2000);
         }).then(function () { if (!ctx.alive()) return; target.getAnimations && target.getAnimations().forEach(function (a) { a.cancel(); }); target.dataset.t = ""; });
@@ -959,17 +1255,125 @@
           if (f.out === "hit") return fly(host, front[i], at[j], size, 24, 420).then(function () { if (n) soak(j, n, big); });
           return fly(host, front[i], shield, size, 18, 380).then(function () {
             if (!ok()) return;
-            shake(gads[j]);
-            if (f.out === "block") { snd("pat"); bounce(shield); mood(ks[j], "laugh"); if (n) comic(host, shield.x, shield.y - 46, word("block"), "red"); return; }
-            snd("ting"); mood(ks[i], "scared"); mood(ks[j], "laugh");
+            if (n) shieldAct(j);
+            if (f.out === "block") { bounce(shield); mood(ks[j], "laugh"); if (n) comic(host, shield.x, shield.y - 46, word("block"), "red"); return; }
+            mood(ks[i], "scared"); mood(ks[j], "laugh");
             return fly(host, shield, at[i], size, 30, 480).then(function () { if (n) soak(i, n, big); });
           });
         }
+        var sounds = {pistol:"toy_pistol", hose:"toy_hose", pepper:"toy_pepper", boomerang:"toy_boomerang",
+          soda:"toy_soda", cloud:"toy_cloud", dryer:"toy_dryer", duck:"toy_duck", umbrella:"toy_umbrella", mirror:"toy_mirror"};
+        var calls = {
+          pistol:["هفت‌تیرکش اومد!", "آب‌پاشه، کابوی!"],
+          hose:["شیرشو کی باز کرد؟", "ترمز نداره؟!"],
+          pepper:["ها… هااا…", "جلوتو بگیر!"],
+          boomerang:["برو که رفتی!", "پشت سرتو ببین!"],
+          soda:["تکونش ندادم!", "دروغگو، کف کرد!"],
+          cloud:["ابر کوچولوی من!", "قلاده‌ش کو؟"],
+          dryer:["فقط نوک موهام!", "شبیه پشمک شدی!"],
+          duck:["فرمانده، دستور؟", "گفت کواک!"],
+          umbrella:["زیر چتر جا نیست!", "باشه، قهرم!"],
+          mirror:["بیا خودتو ببین!", "چه خوشگلم!"]
+        };
+        function pose(el, frames, ms) {
+          return pop(el, frames.map(function (t) { return {transform:t}; }), ms, {easing:"ease-in-out"});
+        }
+        function prop(point, html, frames, duration, cls) {
+          if (reduced || !ok()) return;
+          var el = layer(host,"sp-prop "+(cls || ""),html,point.x,point.y);
+          pop(el, frames, duration, {easing:"ease-out"}).then(function () { el.remove(); });
+        }
+        function spray(p, cls, count, dx, dy) {
+          if (reduced) return;
+          for (var j=0; j<count; j++) {
+            var x=dx+rnd(-34,34), y=dy+rnd(-26,12);
+            prop(p,"",[{transform:"scale(.15)",opacity:0},{opacity:1,offset:.21},
+              {transform:"translate("+x+"px,"+y+"px) rotate("+rnd(-110,110)+"deg) scale("+rnd(.6,1.35)+")",opacity:0}],
+              rnd(410,850),cls);
+          }
+        }
+        function shieldAct(i) {
+          var tool=row.fx[i].g, mirror=tool==="mirror", p=front[i];
+          snd(sounds[tool]);
+          mood(ks[i],"laugh"); mood(ks[1-i],mirror?"scared":"sad");
+          say(ks[i].parentNode,mirror?"مرسوله برگشت خورد!":"بارون؟ کدوم بارون؟");
+          fx(host).flash(p.x,p.y,mirror?66:44,mirror);
+          pose(gads[i],["none","scale(.65,1.24)","scale(1.48) rotate(-12deg)","none"],540);
+          pose(ks[i],mirror?["none","rotate(-10deg)","rotate(8deg)","none"]:["none","translateY(-13px)","scale(1.14,.86)","none"],520);
+          if (mirror) {
+            prop(p,gadget("mirror"),[{transform:"scale(.8)"},{transform:"scale(2.1) rotate(25deg)",opacity:0}],550,"echo");
+          } else {
+            fx(host).burst(p.x,p.y-17,16,215,true);
+          }
+        }
+        function perform(i) {
+          var f=row.fx[i], tool=f.g, k=ks[i], rival=ks[1-i], side=dir[i], p=front[i];
+          snd(sounds[tool]);
+          say(k.parentNode,calls[tool][0]);
+          if (tool!=="cloud") say(rival.parentNode,calls[tool][1]);
+          switch(tool) {
+            case "pistol":
+              mood(k,"think");
+              pose(k,["none","translateX("+(-side*13)+"px) rotate("+(-side*14)+"deg)","scale(1.08,.93)","none"],460);
+              fx(host).flash(p.x+side*22,p.y-9,38,false);
+              prop(at[1-i],'<svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="2"><circle cx="32" cy="32" r="21"/><path d="M32 2v17m0 26v17M2 32h17m26 0h17"/></svg>',
+                [{transform:"scale(1.6) rotate(-45deg)"},{transform:"scale(.52)",opacity:0}],415,"sight");
+              break;
+            case "hose":
+              mood(k,"scared");
+              pop(gads[i],[{transform:"rotate(-13deg)"},{transform:"rotate(14deg)"},{transform:"rotate(-13deg)"}],180,{iterations:5});
+              pose(k,["none","skewX("+side*13+"deg)","translateX("+(-side*12)+"px)","skewX("+side*16+"deg)","none"],1090);
+              break;
+            case "pepper":
+              spray(at[i],"pepper",13,side*10,-39);
+              pose(k,["none","rotate(-7deg)","rotate(7deg)","scale(.95,1.16)","scale(1.21,.74)","none"],770);
+              break;
+            case "boomerang":
+              mood(k,"laugh");gads[i].style.opacity=0;
+              prop(p,gadget(tool),[{transform:"rotate(0deg)"},{transform:"translate("+(at[1-i].x-p.x)+"px,-56px) rotate(480deg)",offset:.48},
+                {transform:"translate("+(at[i].x-p.x)+"px,-4px) rotate(1050deg) scale(.5)"}],1200,"spin");
+              pose(rival,["none","translateY(12px) scale(1.28,.6)","translateY(12px) scale(1.28,.6)","none"],940);
+              break;
+            case "soda":
+              spray(p,"bubble",15,0,-88);
+              pose(k,["none","rotate(-9deg)","rotate(9deg)","rotate(-9deg)","rotate(9deg)","none"],830);
+              break;
+            case "cloud":
+              f.want.forEach(function (s) {
+                say(ks[s].parentNode,"چرا دنبال منه؟");
+                pose(ks[s],["none","translateX(-9px)","translateX(9px)","none"],730);
+              });
+              break;
+            case "dryer":
+              for (var w=0; w<4; w++) prop({x:p.x,y:p.y+w*9-12},"",[
+                {transform:"scaleX(.2)",opacity:0},{opacity:1,offset:.27},{transform:"translateX("+(-side*(45+w*9))+"px) scaleX(1.4)",opacity:0}],500+w*120,"breeze");
+              mood(rival,"laugh");
+              break;
+            case "duck":
+              k.parentNode.querySelector(".sp-say").classList.add("sp-duck-talk");
+              pose(gads[i],["none","translateY(-16px) rotate(-12deg)",
+                "translate("+(-side*46)+"px,-68px) rotate(11deg)",
+                "translate("+(-side*46)+"px,-58px) rotate(-12deg)",
+                "translate("+(-side*46)+"px,-62px) rotate(8deg)","none"],1240);
+              pose(rival,["none","rotate(18deg)","rotate(-16deg)","none"],940);
+              break;
+            case "mirror":
+              prop(at[i],kaiju(S.who[i].el,"laugh","still"),[{opacity:.8},{transform:"translateY(-60px) scaleX(-1)",opacity:0}],720,"echo");
+              mood(rival,"think");
+              break;
+            case "umbrella":
+              pose(gads[i],["scale(.25,1)","scale(1.5)","rotate(-16deg)","none"],640);
+              pose(k,["none","translateY(-19px) rotate(7deg)","none"],650);
+              mood(rival,"sad");
+              break;
+          }
+          return DO[tool](i,f);
+        }
         var DO = {
-          pistol: function (i, f) { mood(ks[1 - i], "scared"); shake(gads[i]); snd("ptoo"); return shoot(i, f, 0.9, f.n, true); },
+          pistol: function (i, f) { mood(ks[1 - i], "scared"); pose(gads[i],["none","rotate("+(-dir[i]*32)+"deg) translateY(-10px)","none"],360); return shoot(i, f, 0.9, f.n, true); },
           hose: function (i, f) {
             var last, victim = f.out === "hit" ? 1 - i : f.out === "back" ? i : null;
-            mood(ks[1 - i], "scared"); snd("hose");
+            mood(ks[1 - i], "scared");
             for (var s = 0; s < 8; s++) (function (s) { last = wait(s * 95).then(function () { if (ok()) return shoot(i, f, 0.75 + (s % 3) * 0.12, s === 7 ? f.n : 0, true); }); })(s);
             return last.then(function () {
               if (victim != null && ok()) return pop(ks[victim], [{ transform: "none" }, { transform: "translateX(" + -dir[victim] * 34 + "px) rotate(" + -dir[victim] * 24 + "deg)", offset: .35 }, { transform: "none" }], 800);
@@ -978,61 +1382,85 @@
           pepper: function (i, f) {
             var todo = []; puff(ks[i], 0.3);
             for (var s = 0; s < f.n; s++) todo.push(function () {
-              mood(ks[i], "puff"); puff(ks[i], 0.7); snd("ah");
-              return wait(520).then(function () { if (!ok()) return; mood(ks[i], "spit"); puff(ks[i], 0); snd("choo"); say(ks[i].parentNode, word("sneeze")); return shoot(i, f, 1, 1, true); });
+              mood(ks[i], "puff"); puff(ks[i], 0.7);
+              return wait(520).then(function () { if (!ok()) return; mood(ks[i], "spit"); puff(ks[i], 0); say(ks[i].parentNode, word("sneeze")); return shoot(i, f, 1, 1, true); });
             });
             return then(todo);
           },
           boomerang: function (i) {
             var j = 1 - i, far = { x: at[j].x - dir[j] * -26, y: at[j].y - 26 };
-            mood(ks[j], "scared"); snd("whoosh");
-            return fly(host, front[i], far, 1, 50, 560).then(function () { if (!ok()) return; mood(ks[j], "laugh"); snd("whoosh"); return fly(host, far, at[i], 1, 66, 640); }).then(function () { soak(i, 1, true); });
+            mood(ks[j], "scared");
+            return fly(host, front[i], far, 1, 50, 560).then(function () { if (!ok()) return; mood(ks[j], "laugh"); mood(ks[i], "scared"); say(ks[i].parentNode,"نه، برنگرد!"); return fly(host, far, at[i], 1, 66, 640); }).then(function () { soak(i, 1, true); });
           },
           soda: function (i, f) {
-            snd("fizz"); pop(gads[i], [0, -12, 12, -14, 14, -10, 0].map(function (a) { return { transform: "rotate(" + a + "deg) scale(1.15)" }; }), 260, { iterations: 3 });
+            pop(gads[i], [0, -12, 12, -14, 14, -10, 0].map(function (a) { return { transform: "rotate(" + a + "deg) scale(1.15)" }; }), 260, { iterations: 3 });
             [0, 1].forEach(function (s) { mood(ks[s], "scared"); });
             return wait(800).then(function () {
-              if (!ok()) return; snd("pop");
+              if (!ok()) return; snd("pop"); spray(front[i],"foam",18,0,-94); fx(host).flash(front[i].x,front[i].y,55,true);
               return Promise.all(f.want.map(function (s) {
                 var hit = f.to.indexOf(s) >= 0, end = hit ? at[s] : front[s], all = [0, 1, 2, 3].map(function (d) { return wait(d * 80).then(function () { if (ok()) return fly(host, front[i], end, 0.6 + d * 0.1, s === i ? 60 : 34, 460); }); });
-                return Promise.all(all).then(function () { if (!ok()) return; if (hit) soak(s, 1, true); else { snd("pat"); bounce(end); mood(ks[s], "laugh"); } });
+                return Promise.all(all).then(function () { if (!ok()) return; if (hit) soak(s, 1, true); else { shieldAct(s); bounce(end); mood(ks[s], "laugh"); } });
               }));
             });
           },
           cloud: function (i, f) {
-            gads[i].style.opacity = 0; snd("thunder");
+            gads[i].style.opacity = 0;
             return Promise.all(f.want.map(function (s) {
               var c = layer(host, "sp-gad", gadget("cloud"), over[s].x, over[s].y); mood(ks[s], "scared");
               pop(c, [{ transform: "translate(" + (front[i].x - over[s].x) + "px," + (front[i].y - over[s].y) + "px)" }, { transform: "none" }], 700);
               return wait(800).then(function () {
                 if (!ok()) return;
                 var hit = f.to.indexOf(s) >= 0;
-                return rain(over[s], at[s], function () { if (hit) soak(s, 1, false); else { snd("pat"); bounce(over[s]); mood(ks[s], "laugh"); } });
+                prop(over[s],'<svg viewBox="0 0 64 64"><path d="M37 1L11 37H29L21 63L55 24H36Z" fill="#ffef65" stroke="#fff" stroke-width="3"/></svg>',
+                  [{transform:"translateY(17px) scale(.4)"},{transform:"translateY(30px) scale(1.05)",offset:.34},{transform:"translateY(36px)",opacity:0}],440,"bolt");
+                return rain(over[s], at[s], function () { if (hit) soak(s, 1, false); else { shieldAct(s); bounce(over[s]); mood(ks[s], "laugh"); } });
               }).then(function () { return wait(350); }).then(function () { c.remove(); });
             }));
           },
           dryer: function (i, f) {
-            snd("dryer"); mood(ks[i], "laugh");
+            mood(ks[i], "laugh");
             fx(host).steam(front[i].x, front[i].y, -dir[i], 22);
             return wait(650).then(function () {
               if (!ok()) return;
+              spray(at[i],"foam",8,-dir[i]*14,-55);
               live[i] -= f.n; gauge(i, live[i]); snd("puff", 7); say(ks[i].parentNode, word("dry"));
               if (f.n) float(host, at[i].x, at[i].y - 6, "-" + f.n, "warm");
               return pop(ks[i], [{ transform: "none" }, { transform: "scale(1.34,1.16)", offset: .3 }, { transform: "scale(1.28,1.12)", offset: .8 }, { transform: "none" }], 900);
             });
           },
-          umbrella: function (i) { mood(ks[i], "think"); snd("drip"); return wait(650); },
-          mirror: function (i) { mood(ks[i], "laugh"); snd("ting"); return pop(ks[i], [{ transform: "none" }, { transform: "rotate(-8deg) scale(1.08)" }, { transform: "rotate(8deg) scale(1.08)" }, { transform: "none" }], 700); },
+          umbrella: function (i) { mood(ks[i], "think"); return wait(650); },
+          mirror: function (i) { mood(ks[i], "laugh"); return pop(ks[i], [{ transform: "none" }, { transform: "rotate(-8deg) scale(1.08)" }, { transform: "rotate(8deg) scale(1.08)" }, { transform: "none" }], 700); },
           duck: function (i) {
-            [0, 1].forEach(function (s) { mood(ks[s], "think"); }); snd("quack"); say(gads[i], word("quack"));
-            return pop(gads[i], [{ transform: "none" }, { transform: "translateY(-30px) rotate(-10deg)" }, { transform: "none" }, { transform: "translateY(-18px) rotate(10deg)" }, { transform: "none" }], 900)
+            [0, 1].forEach(function (s) { mood(ks[s], "think"); }); say(ks[1-i].parentNode,"کواااک!");
+            return wait(900)
               .then(function () { if (!ok()) return; snd("giggle"); [0, 1].forEach(function (s) { mood(ks[s], "laugh"); }); return wait(350); });
           }
         };
         function used(i) { var f = row.fx[i], o = row.fx[1 - i].out; return f.g === "umbrella" && o === "block" || f.g === "mirror" && o === "back"; }
+        var table = q(".sp-match");
+        function unseal(n) {
+          var chest = box(n), at = centre(chest, table);
+          chest.classList.add("open");
+          if (reduced) return;
+          fx(table).flash(at.x,at.y-15,80,true);
+          for (var j=0; j<12; j++) fx(table).add({ kind:"paper", x:at.x, y:at.y-12,
+            vx:rnd(-110,110), vy:rnd(-225,-90), gravity:460, r:rnd(3,6), life:.88,
+            c:["#fffcae","#ff8ac5","#69faff"][j%3], a:rnd(0,6), va:rnd(-8,8) });
+        }
+        function deliver(i) {
+          var src = centre(box(row.box[i]),table), rect = table.getBoundingClientRect(), stage = host.getBoundingClientRect();
+          var dx = stage.left-rect.left+front[i].x-src.x, dy = stage.top-rect.top+front[i].y-src.y+26;
+          if (reduced) { hold(i); return; }
+          var parcel = layer(table,"sp-gad sp-delivery",gadget(row.fx[i].g),src.x,src.y-26);
+          pop(parcel,[{transform:"scale(.95)"},{transform:"translate("+(dx*.52+dir[i]*22)+"px,"+(dy*.66)+"px) rotate("+(dir[i]*22)+"deg) scale(1.32)",offset:.54},
+            {transform:"translate("+dx+"px,"+dy+"px) scale(1)"}],510,{easing:"cubic-bezier(.27,.1,.35,1)"}).then(function () {
+            parcel.remove(); if (ok()) hold(i);
+          });
+        }
         function hold(i) {
           var f = row.fx[i], g = gads[i] = layer(host, "sp-gad" + (dir[i] < 0 && f.g !== "dryer" || dir[i] > 0 && f.g === "dryer" ? " flip" : ""), gadget(f.g), front[i].x, front[i].y);
-          pop(g, [{ transform: "translateY(120px) scale(.2) rotate(-90deg)", opacity: 0 }, { transform: "translateY(-18px) scale(1.25)", opacity: 1, offset: .7 }, { transform: "none", opacity: 1 }], 560);
+          fx(host).flash(front[i].x,front[i].y,34,true);
+          pop(g, [{ transform:"scale(1)" }, {transform:"scale(1.23) rotate(-8deg)"}, {transform:"none"}], 275);
           say(ks[i].parentNode, META.gadgets[f.g] + "!");
         }
         return then([
@@ -1042,19 +1470,19 @@
             snd("blab"); rattle(row.box[0], 1400);
             return wait(1400).then(function () {
               if (!ok()) return;
-              box(row.box[0]).classList.add("boom"); snd("pop"); comic(host, host.clientWidth / 2, host.clientHeight * 0.42, word("crash"));
+              unseal(row.box[0]); box(row.box[0]).classList.add("boom"); snd("pop"); comic(host, host.clientWidth / 2, host.clientHeight * 0.42, word("crash"));
               [0, 1].forEach(function (i) { puff(ks[i], 0); soak(i, 1, true); });
               return wait(900);
             });
           } : function () {
-            row.box.forEach(function (n) { box(n).classList.add("open"); }); snd("pop"); K.haptic("ok");
-            return wait(650).then(function () { if (!ok()) return; row.box.forEach(function (n) { box(n).classList.add("out"); }); [0, 1].forEach(hold); snd("hop"); return wait(1050); });
+            row.box.forEach(unseal); snd("pop"); K.haptic("ok");
+            return wait(650).then(function () { if (!ok()) return; row.box.forEach(function (n) { box(n).classList.add("out"); }); [0, 1].forEach(deliver); snd("hop"); return wait(1050); });
           },
           function () {
             if (row.same) return;
             // a hairdryer works first; a shield that was used already showed in the rival's scene
             var order = [0, 1].sort(function (x, y) { return (row.fx[y].g === "dryer") - (row.fx[x].g === "dryer"); }).filter(function (i) { return !used(i); });
-            return then(order.map(function (i) { return function () { return DO[row.fx[i].g](i, row.fx[i]).then(function () { return wait(350); }); }; }));
+            return then(order.map(function (i) { return function () { return perform(i).then(function () { return wait(350); }); }; }));
           },
           function () {
             if (!row.saved) return;
@@ -1065,7 +1493,17 @@
             [0, 1].forEach(function (i) { gauge(i, row.wet[i]); });
             news();
             var d = [0, 1].map(function (i) { return row.wet[i] - prev[i]; }), m = me();
-            if (d[m] !== d[1 - m]) snd(d[m] < d[1 - m] ? "giggle" : "sad");
+            var actor = d[0] > d[1] ? 0 : d[1] > d[0] ? 1 : m;
+            var joke = row.same ? "both" : d[actor] > 0 ? "soak" : "safe";
+            if (!row.same) ["dryer", "duck", "mirror"].forEach(function (name) {
+              row.fx.forEach(function (f, i) {
+                if (f.g !== name) return;
+                if (name === "mirror" && row.fx[1-i].out !== "back") return;
+                actor = name === "mirror" ? 1-i : i;
+                joke = name === "mirror" ? "back" : name === "dryer" ? "dry" : "duck";
+              });
+            });
+            gag(ks[actor], joke, d[actor] > 0 ? "wet" : joke === "duck" ? "think" : "laugh");
             K.haptic(d[m] > 0 ? "hit" : "ok");
             boxes.querySelectorAll(".sp-box.not").forEach(function (el) { el.classList.add("peek"); });   // what nobody took
             return wait(2100);
@@ -1087,13 +1525,181 @@
         return [per("خیسی", function (i) { return sides[i].total; }), per("حریف رو خیس کرد", function (i) { return log.reduce(function (n, r) { var f = r.fx[i]; return n + (f && f.to.indexOf(1 - i) >= 0 ? f.n : 0); }, 0); }),
           per("اردک پیدا کرد", count(function (r, i) { return r.fx[i] && r.fx[i].g === "duck"; }))];
       }
+      var endings = {
+        hide: [
+          ["final_hide_loss","تو بوته بودی؟","بله، با ریشه!","پس چرا عطسه کردی؟","به برگ حساسیت دارم!"],
+          ["final_hide_win","پیدات کردم!","از کجا فهمیدی؟","بوته کی سکسکه می‌کنه؟","هِـق!"]
+        ],
+        far: [
+          ["final_far_loss","تفِت کجا رفت؟","دور دنیا!","عه، برگشت!","تو چشم خودم؟!"],
+          ["final_far_win","رکوردمو دیدی؟","هنوز داره می‌ره!","براش بلیت گرفتم!","یه‌طرفه؟!"]
+        ],
+        luck: [
+          ["final_luck_loss","جایزه‌تو باز کن!","تو جعبه چی بود؟","دوشِ سیار!","حوله‌ش کو پس؟"],
+          ["final_luck_win","داور رأی داد!","این که اردکه!","به نفع من کواک زد!","رشوه‌ش نون بود؟"]
+        ]
+      };
+      function podium(top) {
+        return '<div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
+          (top == null ? '<span data-end="' + foe() + '">' + body(foe(), "wet") + '</span><span data-end="' + me() + '">' + body(me(), "wet") + "</span>"
+            : '<span class="win" data-end="' + top + '"><i class="crown">' + TARGET[7] + "</i>" + body(top, "laugh") + '</span><span class="lose" data-end="' + (1 - top) + '">' + body(1 - top, "wet") + "</span>") + "</div>";
+      }
+      function showFinale(stage, top) {
+        var tie=top==null, win=!tie && top === S.me, game = S.game;
+        var script = tie ? {
+          hide:["tie_hide","تو دنبالم می‌گشتی؟","نه، قایم شده بودم!","منم قایم شده بودم!","پس کی دنبالمون بود؟"],
+          far:["tie_far","تفِ من کجا رفت؟","چسبید به تف من!","پس این بالا چیه؟","سقف داره می‌چکه!"],
+          luck:["tie_luck","داور چی گفت؟","کواک!","یعنی من بردم؟","نه، خودش برد!"]
+        }[game] : endings[game][win ? 1 : 0];
+        var players = tie ? Array.from(stage.querySelectorAll("[data-end]")) : [stage.querySelector(".win"),stage.querySelector(".lose")];
+        var cast = players.map(function (p) {return p.querySelector(".kj");});
+        var voices = [actor(tie?foe():top)[0],actor(tie?me():1-top)[0]];
+        function active() {
+          var dialog = stage.closest("dialog");
+          return ctx.alive() && stage.isConnected && (!dialog || dialog.open);
+        }
+        function later(ms,fn) { setTimeout(function () { if(active()) fn(); },ms); }
+        function dance(i,poses,ms) {
+          pop(cast[i],["none"].concat(poses,["none"]).map(function (v) {return {transform:v};}),ms);
+        }
+        function item(html,side) {
+          var el=document.createElement("i");
+          el.className="sp-prank";el.innerHTML=html;players[side].appendChild(el);
+          later(5400,function () { el.remove(); });
+          return el;
+        }
+        function move(el,poses,ms) {
+          pop(el,poses.map(function (t) {return {transform:t};}),ms,{fill:"forwards"});
+        }
+        function point(i) {return centre(cast[i],stage);}
+        function drench() {
+          var pos=point(1);
+          fx(stage).burst(pos.x,pos.y,20,280,true);
+          mood(cast[1],"wet");snd("splat");
+          dance(1,["scale(1.3,.6)","translateY(-13px) rotate(15deg)","rotate(-10deg)"],700);
+        }
+        ++exchange;
+        snd(script[0]);
+        mood(cast[1],"think");
+        mood(cast[0],"laugh");
+        if(win) fx(stage).confetti();
+        dance(0,win?["scale(1.15,.82)","translateY(-13px) rotate(8deg)","rotate(-9deg)"]:["rotate(-14deg)","rotate(13deg)"],730);
+        [720,1980,3300,4690].forEach(function (ms,index) {
+          later(ms,function () {
+            var i=index%2;
+            say(players[i],script[index+1],"sp-punchline");
+            players[i].querySelector(".sp-punchline").setAttribute("role","status");
+            K.sfx(voices[i],0,i?1.12:.96);
+            if(!reduced) {
+              cast[i].classList.add("sp-chatting");
+              later(660,function () {cast[i].classList.remove("sp-chatting");});
+            }
+          });
+        });
+        if(tie) {
+          mood(cast[0],"think");
+          if(game==="hide") {
+            [0,1].forEach(function(i) {
+              var bush=item(Art.hedge,i);bush.classList.add("bush");
+              move(bush,["translateY(46px)","none"],410);
+              later(1180+i*770,function(){
+                dance(i,["translateY(36px) scale(.85,.65)","translateY(-12px)","rotate(-10deg)"],1150);
+                snd("hop");
+              });
+            });
+            later(3890,function(){
+              snd("sp_peep");
+              [0,1].forEach(function(i){mood(cast[i],"scared");dance(i,["translateY(-18px)","rotate(14deg)","scale(1.2,.72)"],690);});
+            });
+          } else if(game==="far") {
+            later(1170,function(){
+              var mid={x:stage.clientWidth/2,y:stage.clientHeight*.47};
+              snd("ptoo");
+              [0,1].forEach(function(i){mood(cast[i],"spit");fly(stage,point(i),mid,.95,30,640,4);});
+              later(650,function(){
+                snd("boing");fx(stage).flash(mid.x,mid.y,56,false);
+                var bubble=layer(stage,"sp-draw-drop",BLOB,mid.x,mid.y);
+                move(bubble,["scale(.25)","scale(1.3,.85)","scale(.9,1.2)","scale(1.6)"],1780);
+                cast.forEach(function(k){mood(k,"scared");});
+                later(1790,function(){
+                  bubble.remove();snd("rain");fx(stage).rain(mid.x,mid.y,stage.clientWidth*.88,124,52);
+                  later(530,function(){drench();mood(cast[0],"wet");dance(0,["scale(1.22,.71)","rotate(16deg)"],620);});
+                });
+              });
+            });
+          } else {
+            var judge=layer(stage,"sp-draw-duck",gadget("duck"),stage.clientWidth/2,stage.clientHeight*.58);
+            move(judge,["scale(.1)","rotate(14deg) scale(1.24)","none"],700);
+            later(1880,function(){snd("toy_duck");move(judge,["none","translateY(-15px) rotate(20deg)","none"],800);});
+            later(3950,function(){
+              judge.insertAdjacentHTML("beforeend",'<i class="crown">'+TARGET[7]+'</i>');
+              snd("ting");fx(stage).flash(stage.clientWidth/2,stage.clientHeight*.49,48,true);
+              cast.forEach(function(k){mood(k,"scared");});
+            });
+          }
+          later(5370,function(){cast.forEach(function(k){mood(k,"laugh");});snd("giggle");});
+          return;
+        }
+        if(game==="hide") {
+          var bush=item(Art.hedge,1);bush.classList.add("bush");
+          move(bush,["translateY(60px)","translateY(-9px)","none"],600);
+          later(1670,function () {
+            mood(cast[1],"scared");
+            dance(1,["translateY(22px) scale(.93,.81)","translateY(24px)","translateY(-7px)"],1470);
+            move(bush,["none","rotate(7deg)","rotate(-8deg)","none"],770);
+          });
+          later(4000,function () {
+            snd(win?"hop":"choo");
+            mood(cast[1],win?"puff":"spit");
+            dance(1,win?["scale(1.26,.66)","translateY(-26px)","scale(1.13,.86)"]:["rotate(-14deg)","scale(1.1,.69)","rotate(14deg)"],640);
+            move(bush,["none",win?"translateY(-47px) rotate(10deg)":"translate(-28px,-28px) rotate(-35deg)","translateY(28px)"],710);
+            var p=point(1);
+            for(var j=0;j<20;j++) fx(stage).add({kind:"paper",x:p.x,y:p.y+14,vx:rnd(-116,116),vy:rnd(-218,-104),gravity:388,r:rnd(4,8),life:1.04,c:j%2?"#8bff94":"#28cb80",a:j,va:8});
+          });
+        } else if(game==="far") {
+          later(1250,function () {
+            var a=point(win?0:1), b=point(win?1:0);
+            mood(cast[win?0:1],"spit");snd(win?"far_7":"far_3");
+            fly(stage,a,{x:win?stage.clientWidth+28:-28,y:b.y-40},1.26,41,860,win?7:3);
+            dance(1,["rotate(-19deg)","translateY(12px) scale(1.12,.8)","rotate(18deg)"],860);
+          });
+          later(3270,function () {
+            var p=point(1);
+            if(win) {
+              snd("whoosh");
+              var plane=item('<svg viewBox="0 0 64 64"><path d="M3 19L61 5 35 58 26 33Z" fill="#fff" stroke="#283d76" stroke-width="3"/><path d="M26 33 61 5 33 39 15 50Z" fill="#80ccff"/></svg>',1);
+              move(plane,["translate(-300px,38px)","translate(-90px,-14px) rotate(20deg)","translate(130px,-15px)"],1240);
+              dance(1,["translateY(18px) scale(1.23,.62)","rotate(18deg)"],1200);
+            } else {
+              mood(cast[1],"scared");snd("whoosh");
+              fly(stage,{x:-10,y:p.y-5},p,1.42,42,780,5).then(function () {if(active())drench();});
+            }
+          });
+        } else if(win) {
+          var duck=item(gadget("duck"),1);
+          move(duck,["translateY(76px) scale(.3)","translateY(-8px) rotate(-18deg)","none"],870);
+          later(2320,function () {
+            snd("toy_duck");
+            move(duck,["none","translateY(-14px) rotate(-20deg)","rotate(14deg)","translateY(-9px)","none"],980);
+            mood(cast[1],"scared");dance(1,["scale(1.2,.72)","rotate(12deg)","rotate(-12deg)"],870);
+          });
+        } else {
+          var gift=item(boxArt(3),1);
+          move(gift,["translateY(-160px)","translateY(9px)","none"],690);
+          later(2480,function () {
+            snd("pop");gift.innerHTML=gadget("cloud");
+            mood(cast[1],"scared");
+            var p=point(1);fx(stage).rain(p.x,p.y-55,72,81,35);
+            later(930,drench);
+          });
+        }
+        later(5040,function () {mood(cast[0],"laugh");mood(cast[1],win?"sad":"wet");snd("giggle");});
+      }
       function drawEnd() {
         var e = S.end, watch = spectating(), won = !watch && e.winner === S.me, draw = e.winner == null, lies = e.lies || [], table = facts();
         var again = S.again || [false, false], i = me(), f = foe(), top = draw ? null : (e.winner != null ? e.winner : null);
         q("#sp-news").innerHTML = "";
-        var html = '<div class="sp-end ' + (draw ? "draw" : watch ? "draw" : won ? "won" : "lost") + '"><div class="sp-end-art ' + S.game + '">' + Art.scene(S.game) + '<i class="rays"></i>' +
-          (draw || top == null ? '<span data-end="' + f + '">' + body(f, "wet") + '</span><span data-end="' + i + '">' + body(i, "wet") + "</span>"
-            : '<span class="win" data-end="' + top + '"><i class="crown">' + TARGET[7] + "</i>" + body(top, "laugh") + '</span><span class="lose" data-end="' + (1 - top) + '">' + body(1 - top, "wet") + "</span>") + "</div>" +
+        var html = '<div class="sp-end ' + (draw ? "draw" : watch ? "draw" : won ? "won" : "lost") + '">' + podium(top) +
           '<div class="sp-end-b"><h2 class="sp-t">' + (S.why === "asleep" ? "بازی لغو شد" : watch ? "👁 تموم شد" : draw ? line("draw", S.id) : S.why === "quit" || S.why === "timeout" ? (won ? "بردی!" : "باختی!") : line(won ? "won" : "lost", S.id)) + "</h2><p>" + K.esc(e.say) + "</p>" +
           (table.length ? '<div class="sp-facts">' + face(S.who[i]) + "<b>نتیجه</b>" + face(S.who[f]) + table.map(function (t) {
             return '<span class="num">' + t[1] + "</span><small>" + t[0] + '</small><span class="num">' + t[2] + "</span>";
@@ -1114,8 +1720,8 @@
         if (finaleDone) { q(".sp-end").classList.add("still"); return; }
         finaleDone = true;
         if (Date.now() - started < 1500) { q(".sp-end").classList.add("still"); return; }   // the match was already over when it was opened
-        if (won) party();
-        K.sfx(draw || watch ? "coin" : won ? "win" : "lose"); setTimeout(function () { snd(draw || watch ? "boing" : won ? "yay" : "sad"); }, 500);
+        if (watch || S.why === "asleep") snd("coin");
+        else showFinale(q(".sp-end-art"),top);
         K.haptic(won ? "ok" : "hit"); K.invalidate("spit/");
         window.scrollTo(0, 0);
       }
@@ -1195,7 +1801,10 @@
         if (playing) return;
         snd("squeak"); K.haptic();
         pop(el.querySelector(".kj"), [{ transform: "none" }, { transform: "scale(1.25,.72)", offset: .3 }, { transform: "scale(.88,1.16)", offset: .6 }, { transform: "none" }], 460);
-        if (++pokes % 3 === 0) { say(el, word("poke")); snd("giggle"); }
+        if (++pokes % 2 === 1) {
+          var side = Number(el.dataset.side);
+          chat(side, actor(side)[1], actor(side)[3]);
+        }
       });
       function choiceBody() {
         var body = { id: S.id, round: S.round };

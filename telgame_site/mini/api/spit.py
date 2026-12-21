@@ -27,10 +27,13 @@ def _portrait(who: dict, solo_rival: bool) -> str | None:
 
 def _snap(m: SpitMatch, user) -> dict:
     out = {"match": spitgame.snapshot(m, user.id), "res": None}
+    from game.skins import SPECIES_TO_SLUG
     for i, who in enumerate(out["match"].get("who", ())):
         who["img"] = _portrait(who, m.solo and i == 1)
         art = first_form_img((who["pic"] or {}).get("species") or who["name"], who["el"])
         who["art"] = art and art + "&s=l"   # the large thumbnail: the 320 px one was blurry on a 3x screen
+        species = (who["pic"] or {}).get("species") or who["name"]
+        who["character"] = SPECIES_TO_SLUG.get(species, species if species in SPECIES_TO_SLUG.values() else None)
         del who["pic"]
     prize = out["match"].get("prize")
     if prize and m.winner_id != user.id:   # the rival's prize is not this player's

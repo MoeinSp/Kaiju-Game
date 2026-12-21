@@ -316,9 +316,11 @@
      sound the instant of the tap), the ends fade so nothing clicks, UI sounds are capped short, and
      the loudness is evened out per kind — soft for the interface, louder for rewards and results. */
   var SFX = {};
-  Object.entries({"ui":"tap tab open card error puff ptoo splat drip hop boing nose pop ah choo pat squeak wind fizz hose rain thunder dryer whoosh ting quack blab yay sad giggle","reward":"coin collect chest levelup arena hunt dungeon tower wave boost miss guard bait spark mirror drain storm rift forge equip skin feed merge egg hatch serum research dispatch market alliance wheel quest roster build drum","big":"win lose hit boss break nova"}).forEach(function(pair){
+  Object.entries({"ui":"tap tab open card error puff ptoo splat drip hop boing nose pop ah choo pat squeak wind fizz hose rain thunder dryer whoosh ting quack blab yay sad giggle sp_peep sp_rasp sp_bloop toy_pistol toy_hose toy_pepper toy_boomerang toy_soda toy_cloud toy_dryer toy_duck toy_umbrella toy_mirror far_1 far_2 far_3 far_4 far_5 far_6 far_7 hide_0 hide_1 hide_2 hide_3 hide_4 hide_5 hide_6 final_hide_win final_hide_loss final_far_win final_far_loss final_luck_win final_luck_loss enter_hide enter_far enter_luck tie_hide tie_far tie_luck","reward":"coin collect chest levelup arena hunt dungeon tower wave boost miss guard bait spark mirror drain storm rift forge equip skin feed merge egg hatch serum research dispatch market alliance wheel quest roster build drum","big":"win lose hit boss break nova"}).forEach(function(pair){
     pair[1].split(" ").forEach(function(name){SFX[name]=pair[0];});
   });
+  // The cast is registered by the match screen before playback.
+  K.registerSpitVoices = function (names) { names.forEach(function (name) { SFX[name] = "ui"; }); };
   var TARGET = { ui: .035, reward: .07, big: .09 }, MAXLEN = { tap: .25, tab: .4, open: .6, card: .5, error: .5, coin: .8 };
   var actx = null, bufs = {}, lastAt = {};
   function prep(buf, name) {
