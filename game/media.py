@@ -772,7 +772,7 @@ def get_equipment_image_path(item_or_slot, rarity: str = "common") -> str | None
         base_file = EQUIPMENT_DIR / "equip_steel_claws.jpg"
 
     # Separate old cards and any fallback rendered before a tier's artwork was installed.
-    version = ("_art2" if base_file.stem.endswith("_" + rarity) else "_fallback2") if rarity in ASCENDED_ART else ""
+    version = ("_art2" if base_file.stem.endswith("_" + rarity) else "_fallback2") if rarity in ASCENDED_ART else "_cinematic1"
     cache_file = CACHE_DIR / f"equip_card_{slug}_{rarity}{version}_lvl{level}_{item_id}.jpg"
     if cache_file.exists() and cache_file.stat().st_size > 5000:
         return str(cache_file)
