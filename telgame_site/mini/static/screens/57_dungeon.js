@@ -11,7 +11,7 @@
     mystery: ["compass", "در مرموز", "var(--rare)"],
   };
 
-  function runes(n) { return '<span class="dg-rn b">' + K.ic("spark") + " " + K.n(n) + "</span>"; }
+  function runes(n) { return '<span class="dg-rn b">' + K.ic("black_rune") + " " + K.n(n) + "</span>"; }
   function loot(l) { return K.amounts({ coins: l.coins, dna: l.dna }) + (l.runes ? ' <span class="faint">·</span> ' + runes(l.runes) : ""); }
   function hpBar(hp) { return K.bar(hp / 100, hp > 60 ? "good" : hp > 30 ? "gold" : "bad"); }
 
@@ -81,14 +81,14 @@
     var html = '<div class="banner dg-banner dg-art"' + (art ? ' style="background-image:url(\'' + K.esc(art) + '\')"' : "") + '><div class="grow"><div class="ttl">سیاه‌چال</div><div class="sm" style="color:#c5cee2">' + K.n(d.rooms) + " اتاق و یه باس · جون هیولاها تا آخر می‌مونه</div></div></div>" +
       '<div class="tiles mt">' +
       '<div class="panel info" style="color:var(--gold)"><span class="ic">' + K.ic("lock") + "</span><span><small>کلید (روزی " + K.n(d.daily_keys) + ")</small><b>" + K.n(d.keys) + "</b></span></div>" +
-      '<div class="panel info" style="color:var(--mythic)"><span class="ic">' + K.ic("spark") + "</span><span><small>رون سیاه</small><b>" + K.n(d.black_runes) + "</b></span></div></div>" +
+      '<div class="panel info" style="color:var(--mythic)"><span class="ic">' + K.ic("black_rune") + "</span><span><small>رون سیاه</small><b>" + K.n(d.black_runes) + "</b></span></div></div>" +
       '<div class="tiles mt">' +
       '<div class="panel info" style="color:var(--good)"><span class="ic">' + K.ic("trophy") + "</span><span><small>ورود موفق</small><b>" + K.frac(d.clears, d.runs) + "</b></span></div>" +
       '<div class="panel info" style="color:var(--accent)"><span class="ic">' + K.ic("ring") + "</span><span><small>آثار فعال</small><b>" + K.n(d.relics) + "</b></span></div></div>" +
       (d.week_el ? '<div class="panel pad mt dg-week"><div class="flex between"><span class="b">' + K.ic("spark") + " عنصر هفته</span>" + K.elTag(d.week_el) + "</div>" +
         '<div class="sm muted" style="margin-top:6px">بیشتر دشمن‌ها این عنصرن. برکت هفته: هیولاهای ' +
         d.week_favoured.map(function (e) { return K.esc(K.elLabel(e)); }).join("، ") + " +" + K.n(d.week_boost) + "٪ قدرت.</div></div>" : "") +
-      '<button class="panel dg-shadow-cta mt" data-act="shadow"><span class="dg-core">' + K.ic("atom") + '</span><span class="grow"><b>فرم سیاه</b>' +
+      '<button class="panel dg-shadow-cta mt" data-act="shadow"><span class="dg-core">' + K.ic("shadow_core") + '</span><span class="grow"><b>فرم سیاه</b>' +
       '<small class="muted">هسته‌ی سایه: ' + K.n(d.shadow_cores) + " · قدرتی فراتر از سقف</small></span>" + K.ic("chevron") + "</button>";
     if (d.run) {
       html += '<div class="callout warn mt">' + K.ic("warn") + "<div>یه ورود نیمه‌کاره داری · " + (d.run.boss ? "باس" : "اتاق " + K.n(d.run.room) + " از " + K.n(d.rooms)) + "</div></div>" +
@@ -215,7 +215,7 @@
       (f.endless ? '<div class="dg-floor"><b class="num">' + K.n(f.floor) + "</b><small>طبقه</small></div>" +
         (f.new_record ? '<div class="tag" style="color:var(--gold)">' + K.ic("trophy") + "رکورد جدید این هفته!</div>" : "") +
         '<p class="sm muted mt">رکورد هفته‌ات: طبقه‌ی ' + K.n(f.week_best) + " · رتبه‌ی " + (f.rank ? K.n(f.rank) : "—") + "</p>" : "") +
-      '<div class="mt">' + loot(f.loot) + (f.loot.cores ? ' <span class="faint">·</span> <span class="dg-rn b">' + K.ic("atom") + " " + K.n(f.loot.cores) + " هسته‌ی سایه</span>" : "") + "</div>" +
+      '<div class="mt">' + loot(f.loot) + (f.loot.cores ? ' <span class="faint">·</span> <span class="dg-rn b">' + K.ic("shadow_core") + " " + K.n(f.loot.cores) + " هسته‌ی سایه</span>" : "") + "</div>" +
       (f.unlocked ? '<div class="callout good mt">' + K.ic("lock") + "<div><b>سختی «" + K.esc(f.unlocked) + "» باز شد!</b></div></div>" : "") +
       (f.badge ? '<div class="callout mt dg-badge">' + K.ic("medal") + "<div><b>نشان جدید: " + K.esc(f.badge) + '</b><br><span class="sm muted">از این به بعد کنار اسم آزمایشگاهت دیده می‌شه.</span></div></div>' : "") +
       (f.relic ? '<div class="callout good mt">' + K.ic("ring") + "<div><b>اثر باستانی: " + K.esc(f.relic.label) + "</b><br><span class=\"sm\">" + K.esc(f.relic.desc) + "</span><br><span class=\"sm muted\">" +
@@ -346,13 +346,13 @@
         return '<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">فرم سیاه</div>' +
           '<p class="lead" style="margin:4px 0 10px">هیولای اساطیری ۵ ستاره‌ای که قدرتش به سقف (' + K.n(s.cap) + ") رسیده، با هسته‌ی سایه تا " + K.n(s.max_level) +
           " سطح فرم سیاه می‌گیره: هر سطح +" + K.n(s.per_level) + " قدرت و سقفش هم همون‌قدر بالا می‌ره.</p>" +
-          '<div class="tiles"><div class="panel info" style="color:var(--mythic)"><span class="ic">' + K.ic("atom") + "</span><span><small>هسته‌ی سایه</small><b>" + K.n(s.cores) + "</b></span></div>" +
+          '<div class="tiles"><div class="panel info" style="color:var(--mythic)"><span class="ic">' + K.ic("shadow_core") + "</span><span><small>هسته‌ی سایه</small><b>" + K.n(s.cores) + "</b></span></div>" +
           '<div class="panel info" style="color:var(--gold)"><span class="ic">' + K.ic("coin") + "</span><span><small>طلا</small><b>" + K.n(s.coins) + "</b></span></div></div>" +
           (note || "") +
           (s.creatures.length ? s.creatures.map(function (c) {
             var foot = c.max ? K.tag("آخرین سطح", "var(--gold)", "crown")
               : !c.ok ? '<span class="sm muted">' + K.esc(c.why) + "</span>"
-              : '<button class="btn sm dg-hard" data-asc="' + c.id + '">' + K.ic("up") + "سطح " + K.n(c.shadow + 1) + ' · <span class="dg-rn">' + K.ic("atom") + K.n(c.next.cores) + "</span> · " + K.ic("coin") + K.n(c.next.coins) + "</button>";
+              : '<button class="btn sm dg-hard" data-asc="' + c.id + '">' + K.ic("up") + "سطح " + K.n(c.shadow + 1) + ' · <span class="dg-rn">' + K.ic("shadow_core") + K.n(c.next.cores) + "</span> · " + K.ic("coin") + K.n(c.next.coins) + "</button>";
             return '<div class="panel pad mt dg-sh-row">' + K.fighter(c, '<div style="margin-top:6px">' + pips(c.shadow, s.max_level) + "</div>") + '<div class="mt">' + foot + "</div></div>";
           }).join("") : '<div class="panel pad center muted mt">هنوز هیولای اساطیری ۵ ستاره نداری.</div>') + "</div>";
       }

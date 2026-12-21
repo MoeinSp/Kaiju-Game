@@ -64,7 +64,7 @@
   function offBtn(cls, label, why) { return '<button class="btn ' + cls + ' cr-off" data-act="why" data-why="' + K.esc(why) + '">' + label + "</button>"; }
   function bindWhy(root) { K.on(root, "why", function (el) { K.haptic("err"); K.toast(el.dataset.why, "err"); }); }
   function xpBlock(c) {
-    return '<div class="cr-xp"><div class="flex between xs"><span class="t-xp b">' + K.ic("up") + " تجربه</span><span class=\"muted\">" +
+    return '<div class="cr-xp"><div class="flex between xs"><span class="t-xp b">' + K.ic("xp") + " تجربه</span><span class=\"muted\">" +
       (c.maxed ? "به سقف سطح رسیده" : '<bdi class="num" dir="ltr">' + K.frac(c.xp, c.xp_need) + " XP</bdi>") + "</span></div>" + K.bar(c.maxed ? 1 : (c.xp_need ? c.xp / c.xp_need : 0), c.maxed ? "gold" : "") + "</div>";
   }
   /* the creature on top of every screen of this module: art, level against its ceiling, power */
@@ -98,7 +98,7 @@
   }
   function levelUp(done, extraChips) {
     celebrate({ big: Number(done.level_after), title: "رسید به سطح " + done.level_after + "!", text: done.maxed ? "به سقف سطحش رسید. با ادغام و ستاره‌ی بالاتر، سقف هم بالا می‌ره." : "",
-      chips: ['<span class="t-xp">' + K.ic("up") + "</span>" + plus(done.xp) + " XP"].concat(extraChips || []),
+      chips: ['<span class="t-xp">' + K.ic("xp") + "</span>" + plus(done.xp) + " XP"].concat(extraChips || []),
       rows: [["سطح", K.n(done.level_before), K.n(done.level_after)], ["قدرت", K.n(done.power_before), K.n(done.power_after)]] });
   }
   /* GET creature/panel/ once per creature while it is fresh */
@@ -276,7 +276,7 @@
             html: "<p>این هیولاها <b>برای همیشه حذف می‌شن</b> و تجربه‌شون به «" + K.esc(d.creature.name) + "» می‌رسه:</p>" +
               '<div class="cr-eatlist">' + list.slice(0, 8).map(function (x) { return "<div><span class=\"c-" + x.rarity + '">' + K.ic("gem") + "</span><span class=\"grow cut\">" + K.esc(x.name) + '</span><span class="muted num">' + x.star + " ستاره · سطح " + x.level + "</span></div>"; }).join("") +
               (list.length > 8 ? '<div class="muted">… و ' + K.n(list.length - 8) + " هیولای دیگه</div>" : "") + "</div>" +
-              '<div class="items"><span class="it t-xp">' + K.ic("up") + '<span style="color:var(--text)">' + plus(sumXp(list)) + " XP</span></span></div>" }).then(function (yes) {
+              '<div class="items"><span class="it t-xp">' + K.ic("xp") + '<span style="color:var(--text)">' + plus(sumXp(list)) + " XP</span></span></div>" }).then(function (yes) {
             if (!yes) return;
             K.api.post("creature/devour/do/", { id: d.creature.id, sacrifices: list.map(function (x) { return x.id; }) }, el).then(function (r) {
               var done = r.done;
@@ -881,7 +881,7 @@
       function draw() {
         var item = d.items[index];
         root.innerHTML = '<div class="flex between"><b>کمد ' + K.esc(d.species) + ' · ' +
-          K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>💎 ' + K.n(d.balance) + '</span></div>' +
+          K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>' + K.ic("diamond") + ' ' + K.n(d.balance) + '</span></div>' +
           '<div style="display:grid;grid-template-columns:repeat(' + d.items.length + ',1fr);gap:5px;margin:12px 0">' +
           d.items.map(function (x, i) {
             return '<button aria-label="' + K.esc(x.name) + '" data-skin="pick" data-index="' + i +
@@ -896,15 +896,15 @@
           '<p class="muted xs">فقط ظاهر تغییر می‌کند. ' + (d.unlocked ? "برای همین گونه از سطح " + K.n(d.minimum) : "فعال‌سازی از سطح " + K.n(d.minimum)) + '</p>' +
           (item.exclusive && !d.complete ? '<p class="muted">برای دریافت رایگان، شش اسکین اصلی همین گونه رو جمع کن.</p>' :
             !d.unlocked ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
-            button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · 💎 " + K.n(item.price) : "دریافت رایگان", "primary")) +
+            button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
           (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
           (d.unlocked && item.price ? button("gift", "خرید برای دوست") : "") +
           (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
-          '<div class="panel pad mt"><div class="flex between"><b>تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
+          '<div class="panel pad mt"><div class="flex between"><b>' + K.ic("skin_shard") + ' تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
           (item.craft && !item.owned ? K.bar(Math.min(1,d.shards/item.craft), "gold", "thick") +
           (d.shards < item.craft ? '<p class="xs muted">' + K.n(item.craft-d.shards) + ' تکه تا ساخت · ' + K.n(Math.ceil((item.craft-d.shards)/d.daily)) + ' صندوق روزانه</p>' : '') : '') +
           (d.unlocked ? (d.available ? button("chest", "🎁 صندوق روزانه · " + K.n(d.daily) + " تکه") : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '') +
-          (d.rewarded ? '<p>🏆 جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · 💎 " + K.n(d.reward),"primary") :
+          (d.rewarded ? '<p>' + K.ic("trophy") + ' جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · " + K.ic("diamond") + " " + K.n(d.reward),"primary") :
           '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
       }
       function send(action, target, el) {
@@ -936,13 +936,13 @@
           draw();
         } else if (a === "reset" || a === "buy") send(a, null, el);
         else if (a === "apply" && (item.owned || !item.price)) send(item.owned ? "equip" : "buy", null, el);
-        else if (a === "apply") area.innerHTML = button("buy", "تأیید خرید " + item.name + " · 💎 " + K.n(item.price), "primary");
+        else if (a === "apply") area.innerHTML = button("buy", "تأیید خرید " + item.name + " · " + K.ic("diamond") + " " + K.n(item.price), "primary");
         else if (a === "gift") area.innerHTML = '<input class="input mt" inputmode="numeric" placeholder="شناسه عددی تلگرام گیرنده">' + button("review", "بررسی هدیه");
         else if (a === "review") {
           var id = Number(area.querySelector("input").value);
           if (!Number.isSafeInteger(id) || id < 1) return K.toast("شناسه نامعتبره", "err");
           area.dataset.target = id;
-          area.innerHTML = button("give", "تأیید هدیه به " + id + " · 💎 " + K.n(item.price), "primary");
+          area.innerHTML = button("give", "تأیید هدیه به " + id + " · " + K.ic("diamond") + " " + K.n(item.price), "primary");
         } else if (a === "give") send("gift", Number(area.dataset.target), el);
         if (area.childNodes.length) area.scrollIntoView({block:"nearest"});
       };

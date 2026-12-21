@@ -129,9 +129,8 @@ window.K = (function () {
   K.icons = ICONS;
   K.addIcons = function (map) { for (var k in map) ICONS[k] = map[k]; };
   /* coin / dna / diamond are drawn in full colour (the same art as the resource bar) wherever they appear */
-  var ART_IC = { coin: "coin", dna: "dna", diamond: "gem" };
   K.ic = function (name, cls) {
-    if (ART_IC[name] && typeof RES_ART !== "undefined") return '<svg class="i art ' + (cls || "") + '" viewBox="0 0 32 32" aria-hidden="true">' + RES_ART[ART_IC[name]] + "</svg>";
+    if (K.resourceIcon && K.resourceURL(name)) return K.resourceIcon(name, cls);
     return '<svg class="i ' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || ICONS.info) + "</svg>";
   };
   K.EL_ICON = { fire: "flame", water: "drop", earth: "mountain", electric: "bolt", crystal: "crystal", plasma: "atom" };
@@ -313,7 +312,7 @@ window.K = (function () {
           : r.status >= 500 ? "سرور الان جواب نمی‌ده. کمی بعد دوباره امتحان کن." : "این کار الان ممکن نیست.");
         e.status = r.status; e.code = j.code; e.data = j; throw e;
       }
-      if (method === "POST") { postSeq++; meStale = true; if(K.actionSound) K.actionSound(path,body||{}); if(j.skill_stones) K.toast("💠 "+K.n(j.skill_stones)+" سنگ مهارت","ok"); }   // an action may have changed the profile
+      if (method === "POST") { postSeq++; meStale = true; if(K.actionSound) K.actionSound(path,body||{}); if(j.skill_stones) K.toast(K.ic("skill_stone")+" "+K.n(j.skill_stones)+" سنگ مهارت","ok"); }   // an action may have changed the profile
       return j;
     }, function (err) {
       err.message = !err.timeout ? "اتصال برقرار نشد. اینترنتت رو چک کن."
@@ -418,13 +417,7 @@ window.K = (function () {
     more: '<rect x="4" y="4" width="10.4" height="10.4" rx="3" fill="#22c55e" stroke="#052e16" stroke-width="2"/><rect x="17.6" y="4" width="10.4" height="10.4" rx="3" fill="#06b6d4" stroke="#05202e" stroke-width="2"/><rect x="4" y="17.6" width="10.4" height="10.4" rx="3" fill="#eab308" stroke="#2e2405" stroke-width="2"/><rect x="17.6" y="17.6" width="10.4" height="10.4" rx="3" fill="#ec4899" stroke="#2e0516" stroke-width="2"/>'
   };
   /* the resource bar's icons: small solid coins in the resource's colour (gold, gem, energy) */
-  K.hudIcon = function(key) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + RES_SOLID[key] + '</svg>'; };
-  var RES_SOLID = {
-    coin: '<circle cx="12" cy="12" r="10" fill="#f5b301"/><circle cx="12" cy="12" r="7" fill="#ffd84d" stroke="#c98a00" stroke-width="1.4"/><path d="M12 8.2v7.6M9.8 10.2h3.6a1.5 1.5 0 0 1 0 3h-2.8a1.5 1.5 0 0 0 0 3h3.6" fill="none" stroke="#a86a00" stroke-width="1.5" stroke-linecap="round"/>',
-    dna: '<circle cx="12" cy="12" r="10" fill="#14a86b"/><path d="M8.6 5.6c0 4.3 6.8 4.3 6.8 8.6s-6.8 4.3-6.8 4.2M15.4 5.6c0 4.3-6.8 4.3-6.8 8.6s6.8 4.3 6.8 4.2" fill="none" stroke="#e9fff4" stroke-width="1.7" stroke-linecap="round"/><path d="M9.6 8h4.8M9.6 16.4h4.8" stroke="#9ff0c8" stroke-width="1.4" stroke-linecap="round"/>',
-    gem: '<circle cx="12" cy="12" r="10" fill="#1f7bff"/><path d="M8 7.6h8l2.6 3.4L12 18.4 5.4 11z" fill="#bfe3ff"/><path d="M5.4 11h13.2M9.6 7.6 8.6 11l3.4 7.4 3.4-7.4-1-3.4" fill="none" stroke="#5aa8ff" stroke-width="1"/>',
-    energy: '<circle cx="12" cy="12" r="10" fill="#f08c00"/><path d="M13.4 4.6 7.4 13h4.1l-1.2 6.4 6.3-8.6h-4.1z" fill="#fff3c4"/>'
-  };
+  K.hudIcon = function(key) { return K.resourceIcon(key); };
   var GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13.4 2l.6 2.4c.6.2 1.2.4 1.7.7l2.1-1.3 2 2-1.3 2.1c.3.5.5 1.1.7 1.7l2.4.6v2.8l-2.4.6c-.2.6-.4 1.2-.7 1.7l1.3 2.1-2 2-2.1-1.3c-.5.3-1.1.5-1.7.7l-.6 2.4h-2.8l-.6-2.4a7 7 0 0 1-1.7-.7l-2.1 1.3-2-2 1.3-2.1a7 7 0 0 1-.7-1.7L2.4 13.4v-2.8l2.4-.6c.2-.6.4-1.2.7-1.7L4.2 6.2l2-2 2.1 1.3c.5-.3 1.1-.5 1.7-.7L10.6 2zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>';
   /* The resource bar: gold, DNA, diamonds and energy as dark pills (a coloured coin, the number, a
      green «+» that opens the store / exchange) and a gear for the settings. Cups live on their own screen.
@@ -526,7 +519,7 @@ window.K = (function () {
   K.reward = function (o) {
     return new Promise(function (resolve) {
       var chips = [];
-      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["dust", "mdust", "t-coin"], ["energy", "bolt", "t-energy"], ["xp", "up", "t-xp"]].forEach(function (c) {
+      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["dust", "mdust", "t-coin"], ["energy", "bolt", "t-energy"], ["xp", "xp", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span style="color:var(--text)">+' + Number(o[c[0]]).toLocaleString("en-US") + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       if (o.cup) chips.push('<span class="it t-cup">' + K.ic("trophy") + '<span style="color:var(--text)" class="num">' + (o.cup > 0 ? "+" : "") + o.cup + "</span></span>");
@@ -706,24 +699,7 @@ window.K = (function () {
   var navDir = "tab";   // how the next screen arrives: "fwd" (K.go) slides in, "back" slides the other way, "tab" fades
   K.TABS = [["home", "home", "خانه"], ["creatures", "claw", "هیولاها"], ["battle", "swords", "نبرد"], ["base", "hall", "پایگاه"], ["more", "grid", "بیشتر"]];
   backEl.innerHTML = K.ic("back");
-  /* Full-colour currency art, used by K.ic("coin" | "dna" | "diamond") inside the screens (prices,
-     rewards). Flat fills only: the iPhone webview of Telegram does not always draw SVG gradients
-     referenced by id. The resource bar and the tab bar use the thin line icons instead. */
-  var RES_ART = {
-    coin: '<circle cx="16" cy="16.6" r="13.4" fill="#a86a0c"/><circle cx="16" cy="15.2" r="12.6" fill="#ffc53d"/><circle cx="16" cy="15.2" r="9.2" fill="#f0a51b"/>' +
-      '<path d="M16 9.4l1.8 3.7 4 .5-3 2.8.8 4-3.6-2-3.6 2 .8-4-3-2.8 4-.5z" fill="#ffe08a"/><ellipse cx="10.8" cy="8.8" rx="3.3" ry="1.7" transform="rotate(-32 10.8 8.8)" fill="#fff6d6"/>',
-    gem: '<path d="M8.6 4.5h14.8l6.1 7.6L16 28.6 2.5 12.1z" fill="#0d6fb8"/><path d="M3.6 12.1h24.8L16 27.2z" fill="#1d97e6"/><path d="M11 12.1h10L16 27.2z" fill="#5ccaff"/>' +
-      '<path d="M9.2 5.6h13.6l5.1 6.5H4.1z" fill="#8fe3ff"/><path d="M12.8 5.6h6.4l1.8 6.5H11z" fill="#d9f7ff"/><path d="M6.5 11.2l2.4-2.7" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>',
-    dna: '<path d="M11.7 8.5h8.6M11.2 13h9.6M11.2 19h9.6M11.7 23.5h8.6" stroke="#c9ffe0" stroke-width="1.8" stroke-linecap="round"/>' +
-      '<path d="M10 3.5c0 7 12 7.5 12 12.5S10 21.5 10 28.5" fill="none" stroke="#1fb866" stroke-width="3.6" stroke-linecap="round"/>' +
-      '<path d="M22 3.5c0 7-12 7.5-12 12.5s12 5.5 12 12.5" fill="none" stroke="#7ef0ae" stroke-width="3.6" stroke-linecap="round"/>',
-    energy: '<path d="M18.8 2 6.4 18.2h8.1l-2.1 11.8 12.9-17.4h-8.6z" fill="#ffd23d" stroke="#b85f00" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<path d="M17.2 6.8 10.6 15.9h4.6" fill="none" stroke="#fff6c2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
-    cup: '<path d="M8.5 7.2H4.6v2.6a5.4 5.4 0 0 0 5.4 5.4M23.5 7.2h3.9v2.6a5.4 5.4 0 0 1-5.4 5.4" fill="none" stroke="#c7861a" stroke-width="2.4"/>' +
-      '<path d="M8 4h16v7.5a8 8 0 0 1-16 0z" fill="#ffc53d"/><path d="M16 4h8v7.5a8 8 0 0 1-8 8z" fill="#f0a51b"/><path d="M14 18.8h4V23h-4z" fill="#c7861a"/>' +
-      '<path d="M9.4 23.2h13.2l1.6 4.8H7.8z" fill="#9a5c0a"/><path d="M11.2 6.5v4.6" stroke="#fff3c4" stroke-width="1.8" stroke-linecap="round"/>'
-  };
-  K.resArt = function (k) { return '<svg viewBox="0 0 32 32" aria-hidden="true">' + (RES_ART[k] || "") + "</svg>"; };
+  K.resArt = function (k) { return K.resourceIcon(k); };
 
 
   /* Register a screen. def: {title: "…" | fn(params), tab: "home|creatures|battle|base|more",

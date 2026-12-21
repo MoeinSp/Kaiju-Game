@@ -27,7 +27,7 @@
     return SIZES.map(function (n) {
       return '<div><span>' + K.esc(labelOf(d, n)) +
         ' <small class="muted">' + K.esc(blurbOf(d, n)) + "</small></span>" +
-        '<span class="num">' + K.n(d.tickets[n] || 0) +
+        '<span class="num">' + K.ic("alchemy") + K.n(d.tickets[n] || 0) +
         " / " + K.n((d.caps && d.caps[n]) || 0) + "</span></div>";
     }).join("");
   }
@@ -74,7 +74,7 @@
           var disabled = !(d.tickets[n] > 0);
           h += '<button class="btn ' + (disabled ? "ghost" : "primary") + '" data-size="' + n + '"' +
             (disabled ? " disabled" : "") + ">" + K.esc(labelOf(d, n)) +
-            " ×" + K.n(d.tickets[n] || 0) + "</button>";
+            " ×" + K.ic("alchemy") + K.n(d.tickets[n] || 0) + "</button>";
         });
         h += "</div>";
         if (d.unopened) {

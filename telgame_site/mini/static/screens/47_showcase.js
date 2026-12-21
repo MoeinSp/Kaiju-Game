@@ -134,11 +134,7 @@
   }
   function reportIcons(){
     return Promise.all(["coin","dna","power","trophy"].map(async key=>{
-      const hud=key==="coin"||key==="dna";
-      const src=hud?K.hudIcon(key):K.ic(key);
-      const attrs=hud?"":' fill="none" stroke="'+(key==="power"?"#81dcff":"#ffce56")+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"';
-      const svg=src.replace("<svg",'<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"'+attrs);
-      return [key,await image("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg))];
+      return [key,await image(K.resourceURL(key))];
     })).then(Object.fromEntries);
   }
   K.defenseCards=function(root,rows,now){

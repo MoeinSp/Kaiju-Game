@@ -759,7 +759,7 @@
             '<div class="panel pad mt"><div class="b">شارژ کامل انرژی</div><div class="sm muted" style="margin:2px 0 12px">انرژیت یک‌جا به ' + K.n(d.max_energy) + " می‌رسه.</div>" +
             '<button class="btn gold block lg" data-act="refill"' + (full ? " disabled" : "") + ">" + K.ic("bolt", "f") + "<span>" + (full ? "نیازی به شارژ نیست" : "شارژ کامل") + '</span><span class="cost">' + K.ic("diamond") + " " + K.n(d.cost) + "</span></button>" +
             (!full && d.gold && d.half_amount > 0
-              ? '<button class="btn primary block lg" style="margin-top:8px" data-act="refill_half">' + K.ic("bolt") + "<span>شارژ نصف (+" + K.n(d.half_amount) + "⚡)</span><span class=\"cost\">" + K.ic("diamond") + " " + K.n(d.half_cost) + "</span></button>"
+              ? '<button class="btn primary block lg" style="margin-top:8px" data-act="refill_half">' + K.ic("bolt") + "<span>شارژ نصف (+" + K.n(d.half_amount) + K.ic("bolt") + ")</span><span class=\"cost\">" + K.ic("diamond") + " " + K.n(d.half_cost) + "</span></button>"
               : "") +
             (!full && d.show_escalate && d.escalate_hint ? '<div class="sm muted center" style="margin-top:8px">' + K.ic("warn") + " " + K.esc(d.escalate_hint) + "</div>" : "") +
             (!full && d.diamonds < d.cost ? '<div class="t-bad sm center" style="margin-top:8px">' + K.ic("warn") + " الماس کافی نداری.</div>" : "") + "</div>" +

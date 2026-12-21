@@ -2,7 +2,7 @@
   "use strict";
   const n=K.n,esc=K.esc;
   const targets={strike:"ضربه",shield:"سپر",charge:"شارژ"};
-  const price=p=>n(p[0])+" طلا · "+n(p[1])+" DNA · "+n(p[2])+" سنگ";
+  const price=p=>K.ic("coin")+n(p[0])+" · "+K.ic("dna")+n(p[1])+" · "+K.ic("skill_stone")+n(p[2]);
   K.openAcademy=async function(id, study=false){
     let d;
     try{d=await K.api.get("ability/academy/"+(id?"?id="+Number(id):""));}catch(e){return;}
@@ -26,7 +26,7 @@
           (study||locked?"":'<button data-pick="'+x.id+'">'+(chosen?"✓ حذف":"انتخاب")+'</button>')+
           '</div>'+detail+'<p>'+esc(x.desc)+'</p>'+buy+'</article>';
       }).join("");
-      root.innerHTML='<header><b>'+esc(d.name)+' · سطح '+n(d.level)+'</b><small>💠 '+n(d.stones)+' سنگ · '+n(d.coins)+' طلا · '+n(d.dna)+' DNA</small>'+
+      root.innerHTML='<header><b>'+esc(d.name)+' · سطح '+n(d.level)+'</b><small>'+K.ic("skill_stone")+' '+n(d.stones)+' · '+K.ic('coin')+n(d.coins)+' · '+K.ic('dna')+n(d.dna)+'</small>'+
         '<div class="ms-row"><button data-tab="0" aria-pressed="'+(!study)+'">مهارت‌ها</button><button data-tab="1" aria-pressed="'+study+'">علوم رزمی</button></div>'+
         (study?"":'<button class="ms-save" data-save>ذخیرهٔ ترکیب · '+n(draft.length)+' از '+n(d.deck.length)+'</button>')+'</header>'+
         '<p>'+(study?"پژوهش آنی برای همهٔ کایجوها · آزمایشگاه سطح "+n(d.lab):

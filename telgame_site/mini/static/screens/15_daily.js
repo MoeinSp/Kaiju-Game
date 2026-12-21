@@ -48,7 +48,7 @@
       var chips = [], box = null;
       if (K.fxHold) K.fxHold();   // 05_fx.js: the bar's numbers wait, then the loot flies into it on close
       [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"],
-       ["dust", "mdust", "t-coin"], ["xp", "up", "t-xp"]].forEach(function (c) {
+       ["dust", "mdust", "t-coin"], ["xp", "xp", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span class="num" style="color:var(--text)">+' + num(o[c[0]]) + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       (o.extra || []).forEach(function (h) { chips.push('<span class="it">' + h + "</span>"); });

@@ -6,11 +6,11 @@
   function prize(r) {
     if (!r) return "پاداش اضافه نگرفتی. نتیجهٔ اصلی حفظ شد.";
     if (r.kind === "retry") return r.energy ? "یک انرژی گرفتی؛ دوباره تلاش کن!" : "انرژی‌ات از قبل پره.";
-    if (r.dust) return n(r.dust)+" خاکهٔ فلز";
-    if (r.minutes) return "کارت سرعت "+n(r.minutes)+" دقیقه‌ای";
+    if (r.dust) return K.ic("mdust")+n(r.dust)+" خاکهٔ فلز";
+    if (r.minutes) return K.ic("speed")+"کارت سرعت "+n(r.minutes)+" دقیقه‌ای";
     const title = r.kind === "bonus" ? n(r.percent)+"٪ لوت بیشتر" :
       r.kind === "salvage" ? "نبرد رو باختی ولی لوت رو گرفتی!" : "پاداش تلاش";
-    const amounts=[r.coins && n(r.coins)+" طلا", r.dna && n(r.dna)+" DNA"].filter(Boolean);
+    const amounts=[r.coins && K.ic("coin")+n(r.coins)+" طلا", r.dna && K.ic("dna")+n(r.dna)+" DNA"].filter(Boolean);
     return title+" · "+(amounts.join(" و ") || "لوت قابل پرداختی نبود");
   }
   function battleFX(scene, field) {
@@ -211,11 +211,11 @@
       function draw() {
         const s=state;
         scene.querySelector("i").textContent=combo>1?"×"+n(combo):"VS";
-        const msg=(s.last&&s.last.points?"+"+n(s.last.points)+" امتیاز  ":"")+"♥".repeat(s.lives)+"♡".repeat(3-s.lives);
+        const msg=(s.last&&s.last.points?"+"+n(s.last.points)+" امتیاز  ":"")+K.ic("health").repeat(s.lives)+"♡".repeat(3-s.lives);
         area.innerHTML='<div class="ab-line"><b>امتیاز '+n(s.score)+' از '+n(s.goal)+'</b><span>'+msg+'</span></div>'+
           '<div class="ab-meter"><i style="width:'+Math.min(100,s.score*100/s.goal)+'%"></i></div>';
         if(s.done) {
-          area.innerHTML+='<h2>'+(s.reward?"دوئل رو بردی!":"دوئل رو باختی")+'</h2><p>'+prize(s.reward)+(s.reward&&s.reward.stones?' · '+n(s.reward.stones)+' سنگ مهارت':'')+'</p>';
+          area.innerHTML+='<h2>'+(s.reward?"دوئل رو بردی!":"دوئل رو باختی")+'</h2><p>'+prize(s.reward)+(s.reward&&s.reward.stones?' · '+K.ic('skill_stone')+n(s.reward.stones)+' سنگ مهارت':'')+'</p>';
           buttons.innerHTML="";
           if(K.combatCue) K.combatCue(s.reward?"win":"lose");
           scene.classList.add(s.reward?"ab-victory":"ab-defeat");

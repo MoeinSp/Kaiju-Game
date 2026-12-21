@@ -517,7 +517,7 @@ function playCue(key){
       var v = Number(o[l[0]]) || 0; if (!v) return;
       loot += '<span class="rs-it' + (v < 0 ? " neg" : "") + '" data-fly="' + l[0] + '"><i>' + K.resArt(l[1]) + '</i><b class="num" data-to="' + v + '">' + (v > 0 ? "+" : "") + "0</b></span>";
     });
-    if (o.xp) loot += '<span class="rs-it xp"><i>' + K.ic("up") + '</i><b class="num" data-to="' + o.xp + '">+0</b><small>XP</small></span>';
+    if (o.xp) loot += '<span class="rs-it xp"><i>' + K.ic("xp") + '</i><b class="num" data-to="' + o.xp + '">+0</b><small>XP</small></span>';
     (o.extra || []).forEach(function (h) { loot += '<span class="rs-it ex">' + h + "</span>"; });
     var confetti = "";
     if (won && !reduced) for (var i = 0; i < 26; i++) {
