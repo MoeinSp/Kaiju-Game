@@ -113,6 +113,14 @@ def active(c):
     return ""
 
 
+def _public_exclusives():
+    """Exclusives anyone may look at: those on sale so far and the running pass's three."""
+    from game import battlepass, skin_sales
+
+    season = battlepass.season_key()
+    return {*skin_sales.state()["released"], *(battlepass.season_skins(season) if battlepass.is_timed(season) else ())}
+
+
 def wardrobe(user, c):
     from telgame_site.mini.core import asset_img
     slug = species(c)
@@ -124,13 +132,19 @@ def wardrobe(user, c):
     serials = dict(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", "serial"))
     owned = set(serials)
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
+    public, sale = _public_exclusives(), skin_sales.state()
+
+    def item(k, name, price):
+        if is_exclusive(k) and k not in owned and k not in public:   # a surprise until its week: no name, no picture
+            return dict(key=k, name="به‌زودی", price=0, craft=0, owned=False, exclusive=True, serial=0, sale=None, img=None, hidden=True)
+        return dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
+                    sale=skin_sales.offer(k, sale) if is_exclusive(k) and k not in owned else None,
+                    img=asset_img(f"kaijus/{k}.jpg"))
+
     return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), fights=fights, fights_need=skin_capsule.DAY_FIGHTS, rewarded=claimed(album, slug),
                 complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds,
-                items=[dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
-                            sale=skin_sales.offer(k) if is_exclusive(k) and k not in owned else None,
-                            img=asset_img(f"kaijus/{k}.jpg"))
-                       for k, (name, price) in catalog.items()])
+                items=[item(k, name, price) for k, (name, price) in catalog.items()])
 
 
 @transaction.atomic

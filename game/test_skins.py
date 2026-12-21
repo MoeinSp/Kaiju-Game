@@ -44,7 +44,7 @@ class SkinTests(TestCase):
 
     def test_purchase(self):
         url = creature_img(self.c)
-        self.assertTrue(all(i["img"] for i in wardrobe(self.u, self.c)["items"]))
+        self.assertTrue(all(i["img"] for i in wardrobe(self.u, self.c)["items"] if not i.get("hidden")))
         self.do()
         self.do()
         self.c.refresh_from_db()
@@ -156,7 +156,7 @@ class SkinTests(TestCase):
                 self.assertNotIn(k, keys)
                 self.assertLessEqual(len(k), 32)
                 keys.add(k)
-                self.assertTrue(item["img"], k)
+                self.assertTrue(item["img"] or item.get("hidden"), k)
                 with Image.open(KAIJU_DIR / (k + ".jpg")) as im:
                     self.assertGreater(min(im.size), 300)
                     im.verify()

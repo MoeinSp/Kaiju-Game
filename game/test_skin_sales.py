@@ -46,6 +46,25 @@ class SaleTests(TestCase):
         self.assertEqual(sales.set_open(False)["released"], [])
         self.assertEqual(sales.set_open(True)["start"], start)   # the calendar goes on
 
+    def test_an_exclusive_is_a_surprise_until_its_week(self):
+        from game import battlepass
+
+        def item(name):
+            c = Creature.objects.create(owner=self.u, name=name, element="fire", rarity="common")
+            return next(i for i in skins.wardrobe(self.u, c)["items"] if i["exclusive"])
+
+        month = {sales.slug_of(k) for k in battlepass.season_skins(battlepass.season_key())}
+        slug = next(s for s in reversed(sales.ORDER) if s not in month)
+        got = item(skins.NAMES[slug])
+        self.assertEqual((got["name"], got["img"], got["hidden"]), ("به‌زودی", None, True))
+        self.assertNotIn(skins.EXCLUSIVES[slug], str(got))
+        self.assertTrue(item("سیمرغ")["img"])                                  # on sale since the first week
+        with_pass = next(s for s in month)
+        self.assertTrue(item(skins.NAMES[with_pass])["img"])                    # shown on the pass anyway
+        sales.grant(self.u, sales.key_of(slug))
+        got = item(skins.NAMES[slug])
+        self.assertTrue(got["owned"] and got["img"] and got["name"] == skins.EXCLUSIVES[slug])
+
     def test_buying_gives_a_numbered_copy_and_dresses_the_kaiju(self):
         req = sales.order(self.u, "homa_exclusive")
         self.assertEqual((req.price_toman, req.status), (500_000, "awaiting_receipt"))
