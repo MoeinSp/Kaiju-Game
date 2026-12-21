@@ -181,6 +181,24 @@ def prize(s, rng=RNG):
     return dict(kind="speed", minutes=5)
 
 
+# «salvage» pays the lost fight's loot out of nothing (10% of a rich target's gold can be a
+# million): in full for the first few a day, capped after that (owner, 2026-12-21).
+SALVAGE_FULL_PER_DAY = 3
+SALVAGE_CAP = {"coins": 25_000, "dna": 1_500}
+
+
+def limit_salvage(user, reward):
+    """Count today's salvage prizes (the caller holds the player's row) and cap the later ones."""
+    if reward.get("kind") != "salvage":
+        return reward
+    from game.daily import record_action
+
+    if record_action(user, "duel_salvage") > SALVAGE_FULL_PER_DAY:
+        for key, top in SALVAGE_CAP.items():
+            reward[key] = min(reward.get(key, 0), top)
+    return reward
+
+
 def pay(user, reward):
     gold, dna = reward.get("coins", 0), reward.get("dna", 0)
     if gold or dna:
@@ -215,7 +233,7 @@ def play(user, token, turn, move, boost=False):
         raise GameError("حرکت در دسترس نیست.")
     resolve_turn(s, item, boost)
     if s["turn"] == len(s["plan"]) and s.get("lives",3)>0 and s["score"] >= s.get("goal",5):
-        s["reward"] = prize(s)
+        s["reward"] = limit_salvage(user, prize(s))
         pay(user, s["reward"])
         s["reward"]["stones"]=mastery.grant(user, 1 + int("stones" in s.get("studies",[])))
     row.save(update_fields=["state"])

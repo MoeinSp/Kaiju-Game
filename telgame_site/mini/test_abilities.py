@@ -77,6 +77,23 @@ class DuelTests(TestCase):
         self.assertGreater(ForgeMaterials.objects.get(user=self.u).metal_dust,0)
         self.assertEqual(SpeedupCard.objects.get(owner=self.u,minutes=5).count,1)
 
+    def test_salvage_is_full_three_times_a_day_then_capped(self):
+        from bio_lab.models import DailyActionLog
+        rich = dict(kind="salvage", coins=1_000_000, dna=40_000)
+        got = [ab.limit_salvage(self.u, dict(rich)) for _ in range(5)]
+        self.assertEqual([r["coins"] for r in got], [1_000_000]*3 + [25_000]*2)
+        self.assertEqual([r["dna"] for r in got], [40_000]*3 + [1_500]*2)
+        small = ab.limit_salvage(self.u, dict(kind="salvage", coins=450, dna=22))
+        self.assertEqual((small["coins"], small["dna"]), (450, 22))
+        # other prizes neither count nor change
+        self.assertEqual(ab.limit_salvage(self.u, dict(kind="bonus", coins=90_000, dna=9_000))["coins"], 90_000)
+        self.assertEqual(DailyActionLog.objects.get(user=self.u, action="duel_salvage").count, 6)
+        # a new day starts over; another player has their own count
+        DailyActionLog.objects.filter(user=self.u).update(day="2026-01-01")
+        self.assertEqual(ab.limit_salvage(self.u, dict(rich))["coins"], 1_000_000)
+        other = User.objects.create(id=124)
+        self.assertEqual(ab.limit_salvage(other, dict(rich))["coins"], 1_000_000)
+
     def test_expiry(self):
         t = self.start()["token"]
         self.start()

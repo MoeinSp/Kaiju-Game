@@ -2582,7 +2582,7 @@ _ACTION_LABELS = {
     "feed": "تغذیه", "train": "تمرین", "hunt": "شکار", "arena_attack": "حمله آرنا",
     "raid_attack": "حمله رید", "duel_win": "برد نبرد گروهی", "fusion": "ادغام",
     "collect": "جمع‌آوری", "wheel_spin": "گردونه", "fortune": "فال هیولا", "guardian_stipend": "حقوق محافظ",
-    "heist": "شبیخون", "guardian_challenge": "چالش محافظ", "spit_win": "برد تف‌بازی",
+    "heist": "شبیخون", "guardian_challenge": "چالش محافظ", "spit_win": "برد تف‌بازی", "duel_salvage": "غارت کامل دوئل",
 }
 
 

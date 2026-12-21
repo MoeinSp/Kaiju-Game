@@ -18,8 +18,8 @@ def grant(user, amount):
 
 # Price multiplier per skill, in unlock order (Lv 20, 40, 60, 80, 100, then the ultimates 120, 140).
 # Owner, 2026-12-21: early skills cheaper, the special high-level ones far dearer. Rank 1 -> 5 costs
-# 30K gold x this: 15K for the first skill, 2.1M for the last one (4.4M for all seven).
-SKILL_PRICE = (0.5, 2, 5, 10, 20, 40, 70)
+# 30K gold x this: 45K for the first skill, 6.3M for the last one (13.3M for all seven).
+SKILL_PRICE = (1.5, 6, 15, 30, 60, 120, 210)
 # Account-wide studies, in RESEARCH order: gold, DNA.
 STUDY_PRICE = ((5_000, 100), (15_000, 300), (40_000, 800), (80_000, 1_600),
                (150_000, 3_000), (250_000, 5_000), (400_000, 8_000))

@@ -64,8 +64,8 @@ class AcademyTests(TestCase):
         def full(discount=False):
             return [[sum(m.skill_cost(r,discount,i)[k] for r in range(1,5)) for k in range(3)] for i in range(7)]
         gold=[row[0] for row in full()]
-        self.assertEqual(gold,[15000,60000,150000,300000,600000,1200000,2100000])
-        self.assertEqual([row[1] for row in full()],[150,600,1500,3000,6000,12000,21000])
+        self.assertEqual(gold,[45000,180000,450000,900000,1800000,3600000,6300000])
+        self.assertEqual([row[1] for row in full()],[450,1800,4500,9000,18000,36000,63000])
         self.assertTrue(all(row[2]==30 for row in full()))
         self.assertTrue(all(a[0]<b[0] for a,b in zip(full(True),full())))
         prices=[x["price"] for x in m.panel(self.u,self.c)["studies"]]
