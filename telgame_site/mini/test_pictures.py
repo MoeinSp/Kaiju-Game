@@ -1,5 +1,7 @@
 import tempfile
+import threading
 from pathlib import Path
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.http import Http404
@@ -32,6 +34,8 @@ class PictureFormatTests(SimpleTestCase):
         return data
 
     def test_format_follows_accept(self):
+        self.get("image/avif,image/webp").close()
+        urls._avif_jobs.join()   # the background encoder has finished
         cases = [("image/webp,*/*", "image/webp", b"WEBP"), ("text/html", "image/jpeg", b"\xff\xd8\xff")]
         if features.check("avif"):
             cases.append(("image/avif,image/webp,*/*", "image/avif", b"ftypavif"))
@@ -44,6 +48,41 @@ class PictureFormatTests(SimpleTestCase):
                 self.assertIn(magic, self.body(resp)[:16])
                 tags.add(resp["ETag"])
         self.assertEqual(len(tags), len(cases))
+
+    @skipUnless(features.check("avif"), "no AVIF in this Pillow")
+    def test_nobody_waits_for_avif(self):
+        gate, real = threading.Event(), urls._thumb
+
+        def slow(source, size, fmt="jpeg"):
+            if fmt == "avif":
+                calls.append(size)
+                gate.wait(10)
+            return real(source, size, fmt)
+        calls = []
+        with patch.object(urls, "_thumb", slow):
+            for _ in range(3):   # served at once, and the picture is queued only once
+                resp = self.get("image/avif,image/webp")
+                self.assertEqual(resp["Content-Type"], "image/webp")
+                resp.close()
+            gate.set()
+            urls._avif_jobs.join()
+        self.assertEqual(calls, [320])
+        resp = self.get("image/avif,image/webp")
+        self.assertEqual(resp["Content-Type"], "image/avif")
+        resp.close()
+
+    @skipUnless(features.check("avif"), "no AVIF in this Pillow")
+    def test_failed_encode_does_not_stop_the_worker(self):
+        real = urls._thumb
+        with patch.object(urls, "_thumb", lambda s, z, f="jpeg": 1 / 0 if f == "avif" else real(s, z, f)), \
+                self.assertLogs(urls.log, "ERROR"):
+            self.get("image/avif,image/webp").close()
+            urls._avif_jobs.join()
+        self.get("image/avif,image/webp").close()
+        urls._avif_jobs.join()
+        resp = self.get("image/avif,image/webp")
+        self.assertEqual(resp["Content-Type"], "image/avif")
+        resp.close()
 
     def test_no_avif_support_falls_back_to_webp(self):
         with patch.dict(urls._CODECS, {"avif": False}):

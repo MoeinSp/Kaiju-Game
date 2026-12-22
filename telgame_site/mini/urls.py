@@ -7,14 +7,17 @@ every file in static/screens/ is loaded by the shell page. Adding a feature = ad
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import hmac
 import importlib
 import json
+import logging
 import mimetypes
 import os
 import pkgutil
+import queue
 import re
 import threading
 import time
@@ -30,6 +33,8 @@ from django.views.decorators.http import require_GET
 from bio_lab.models import Creature, Equipment
 from telgame_site.mini import api as api_pkg
 from telgame_site.mini.core import MINI_DIR, STATIC_DIR, _sig, meta
+
+log = logging.getLogger(__name__)
 
 THUMB_SIZE = 320          # grid tiles
 THUMB_SIZE_LARGE = 720    # detail views (`&s=l`)
@@ -337,14 +342,87 @@ def _codec_ok(fmt: str) -> bool:
 
 
 def _modern(request, source, size: int) -> Path | None:
-    """The smallest format this client can show: AVIF (about a fifth under WebP at the same look),
-    then WebP. None = neither is possible, the caller falls back to JPEG."""
-    for fmt in ("avif", "webp"):
-        if _accepts(request, f"image/{fmt}", "Accept"):
-            out = _thumb(source, size, fmt)
-            if out is not None:
-                return out
-    return None
+    """The smallest format this client can show: AVIF (about a fifth under WebP at the same look)
+    once it is made, then WebP. None = neither is possible, the caller falls back to JPEG.
+    Nobody waits for an AVIF: encoding one took 1.8 s and 27 MB on the server (WebP: 0.2 s, 4 MB) and
+    a burst after a deploy filled the web container's memory (2026-12-22). The first viewers get WebP
+    while one background thread makes the AVIF for the next ones."""
+    if _accepts(request, "image/avif", "Accept") and _codec_ok("avif"):
+        out = _thumb_path(source, size, "avif")
+        if out is not None and out.exists():
+            return out
+        if out is not None:
+            _avif_later(source, size, out)
+    return _thumb(source, size, "webp") if _accepts(request, "image/webp", "Accept") else None
+
+
+_avif_jobs: queue.Queue = queue.Queue(maxsize=300)   # full = skip; a later view asks again
+_avif_seen: set[str] = set()
+_avif_worker_lock = threading.Lock()
+_avif_worker: threading.Thread | None = None
+
+
+def _avif_later(source, size: int, out: Path) -> None:
+    global _avif_worker
+    with _avif_worker_lock:
+        if out.name in _avif_seen:
+            return
+        try:
+            _avif_jobs.put_nowait((source, size, out.name))
+        except queue.Full:
+            return
+        _avif_seen.add(out.name)
+        if _avif_worker is None or not _avif_worker.is_alive():
+            _avif_worker = threading.Thread(target=_avif_loop, name="avif", daemon=True)
+            _avif_worker.start()
+
+
+def _avif_loop() -> None:
+    while True:
+        source, size, name = _avif_jobs.get()
+        try:
+            with _one_encoder():
+                _thumb(source, size, "avif")
+        except Exception:  # noqa: BLE001 — the player already has the WebP
+            log.exception("avif encode failed")
+        finally:
+            with _avif_worker_lock:
+                _avif_seen.discard(name)
+            _avif_jobs.task_done()
+
+
+@contextlib.contextmanager
+def _one_encoder():
+    """One AVIF at a time for the whole server: the gunicorn workers share a lock file."""
+    try:
+        import fcntl
+    except ImportError:   # Windows (local run): one process, one thread anyway
+        yield
+        return
+    from game.media import CACHE_DIR
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(CACHE_DIR / ".avif.lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)   # released when the file closes, also if the worker dies
+        yield
+
+
+def _thumb_quality(size: int, fmt: str) -> int:
+    large = size == 0 or size > THUMB_SIZE
+    return 56 if fmt == "avif" else (72 if large else 70) if fmt == "webp" else (76 if large else 74)
+
+
+def _thumb_path(source, size: int, fmt: str) -> Path | None:
+    """Where the cached copy lives (its name changes with the source file); None = no such source."""
+    from game.media import CACHE_DIR
+
+    src = Path(source)
+    try:
+        stat = src.stat()
+    except OSError:
+        return None
+    key = f"{src}:{stat.st_mtime_ns}:{stat.st_size}:{size}:{fmt}:{_thumb_quality(size, fmt)}"
+    return CACHE_DIR / "thumbs" / (hashlib.md5(key.encode()).hexdigest()[:20] + (".jpg" if fmt == "jpeg" else f".{fmt}"))
 
 
 def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
@@ -354,23 +432,14 @@ def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
     worker never serves a half-written picture."""
     from PIL import Image
 
-    from game.media import CACHE_DIR
-
     src = Path(source)
     if fmt != "jpeg" and not _codec_ok(fmt):
         return None
-    try:
-        stat = src.stat()
-    except OSError:
-        return None
-    large = size == 0 or size > THUMB_SIZE
-    quality = 56 if fmt == "avif" else (72 if large else 70) if fmt == "webp" else (76 if large else 74)
-    key = f"{src}:{stat.st_mtime_ns}:{stat.st_size}:{size}:{fmt}:{quality}"
-    out_dir = CACHE_DIR / "thumbs"
-    out = out_dir / (hashlib.md5(key.encode()).hexdigest()[:20] + (".jpg" if fmt == "jpeg" else f".{fmt}"))
-    if out.exists():
+    out = _thumb_path(src, size, fmt)
+    if out is None or out.exists():
         return out
-    out_dir.mkdir(parents=True, exist_ok=True)
+    quality = _thumb_quality(size, fmt)
+    out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f"{out.name}.{os.getpid()}-{threading.get_ident()}.tmp")
     try:
         with Image.open(src) as im:
