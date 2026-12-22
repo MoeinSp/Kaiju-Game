@@ -52,7 +52,7 @@ img { -webkit-user-drag: none; -webkit-user-select: none; user-select: none; -we
 img.broken { visibility: hidden; }   /* failed twice (core.js): keep the dark placeholder, hide the broken-image mark */
 [hidden] { display: none !important; }
 .wrap { padding: 12px 14px 0; padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); max-width: 760px; margin: 0 auto; }
-.wrap.enter { animation: rise .22s var(--ease) both; }
+.wrap > .enter { animation: rise .22s var(--ease) both; }
 /* ctx.reload(): the old content stays until the new one is ready; it cannot be tapped and
    only dims when the answer takes longer than a blink */
 .wrap.reloading { pointer-events: none; opacity: .62; transition: opacity .2s linear .3s; }
@@ -445,7 +445,21 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 /* ── hubs (battle / base / more), game style — K.renderHub in core.js ── */
 .hubx { position: relative; margin: -12px calc(-1 * max(14px, env(safe-area-inset-left, 0px))) 0; padding: 14px max(14px, env(safe-area-inset-left, 0px)) 6px;
   min-height: calc(100dvh - var(--hud-h) - var(--safe-top) - var(--tabs-h) - var(--safe-bottom) - 30px); overflow: hidden; }
-.hx-bg { position: absolute; inset: 0 0 auto 0; height: 480px; z-index: 0; overflow: hidden; background: #070910 center 30% / cover no-repeat; }
+nav.tabs { background: linear-gradient(180deg,#12192a,#070a13 85%); border-top-color: #b690504a; }
+nav.tabs [data-tab="home"] { --gem-x: 0%; --glow: #24e4ce40; }
+nav.tabs [data-tab="creatures"] { --gem-x: 25%; --glow: #52ed703b; }
+nav.tabs [data-tab="battle"] { --gem-x: 50%; --glow: #ff49264d; }
+nav.tabs [data-tab="base"] { --gem-x: 75%; --glow: #429aff52; }
+nav.tabs [data-tab="more"] { --gem-x: 100%; --glow: #bf67ff52; }
+nav.tabs .gem-tabs button { color: #b9c4da; gap: 4px; }
+nav.tabs .gem-tabs .ti { width: 35px; height: 35px; background: var(--tab-art) var(--gem-x) center / 500% 100% no-repeat; mix-blend-mode: screen; opacity: .8; }
+nav.tabs .gem-tabs .ti svg { display: none; }
+nav.tabs .gem-tabs button.on { color: #ffda84; background: radial-gradient(ellipse at 50% 30%,var(--glow),transparent 72%); }
+nav.tabs .gem-tabs button.on .ti { opacity: 1; }
+nav.tabs .gem-tabs button.on::before { background: linear-gradient(90deg,transparent,#ffe099,transparent); width: 70%; left: 15%; height: 2px; }
+@media (prefers-reduced-motion: reduce) { nav.tabs .gem-tabs .ti { transition: none; } }
+
+.hx-bg { position: absolute; inset: 0 0 auto 0; height: 580px; max-height: 100%; pointer-events: none; z-index: 0; overflow: hidden; background: #070910 center 15% / cover no-repeat; }
 .hx-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,11,18,.3), rgba(8,11,18,.6) 45%, var(--bg) 100%); }
 .hubx > :not(.hx-bg) { position: relative; z-index: 2; }
 .hubx img.bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
@@ -573,39 +587,25 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 /* ── «نبرد» as a hall of gates (K.renderHub, HUB_HALL): arched portals, art inside, rim in the tile's colour ── */
 .hubx-battle .hx-bg { height: 100%; }
 .hubx-battle .hx-bg::after { background: linear-gradient(180deg, rgba(8,11,18,.35), rgba(8,11,18,.62) 40%, rgba(8,11,18,.78) 75%, var(--bg)); }
-.pt-hall { position: relative; display: flex; flex-direction: column; gap: 16px; padding-bottom: 6px; }
-.pt-row { display: grid; gap: 10px; align-items: end; }
-.pt-row.n1 { grid-template-columns: 1fr; } .pt-row.n2 { grid-template-columns: 1fr 1fr; } .pt-row.n3 { grid-template-columns: 1fr 1fr 1fr; }
-.pt-split { grid-template-columns: 1.08fr 1fr; align-items: stretch; }
-.pt-stack { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
-.pt { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; --tc: var(--accent); }
-.pt-gate { position: relative; display: block; width: 100%; height: var(--h); transition: transform .15s var(--ease);
-  filter: drop-shadow(0 8px 14px rgba(0,0,0,.55)); filter: drop-shadow(0 0 12px color-mix(in srgb, var(--tc) 55%, transparent)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
-.pt-rim, .pt-in { position: absolute; }
-.pt-rim { inset: 0; background: conic-gradient(from 200deg, var(--tc), #0b1222 22%, var(--tc) 45%, #0b1222 70%, var(--tc)); }
-.pt-in { inset: 4px; overflow: hidden; background: #0d111b; }
-.pt-in .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pt-fog { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 20%, transparent 40%, rgba(6,9,16,.5)), linear-gradient(0deg, rgba(6,9,16,.55), transparent 38%); }
-.pt-stone { position: absolute; left: -5px; right: -5px; bottom: -7px; height: 12px; border-radius: 4px; background: linear-gradient(180deg, #2b3550, #121826); border-top: 1px solid rgba(255,255,255,.16); }
-/* the shapes: a round arch, a pointed arch (boss), a tall gothic gate (hunt), a tall narrow tower gate */
-.pt-arch .pt-rim, .pt-arch .pt-in { clip-path: polygon(0 100%,0 34%,3% 24%,8% 15%,15% 8%,24% 3%,34% .6%,50% 0,66% .6%,76% 3%,85% 8%,92% 15%,97% 24%,100% 34%,100% 100%); }
-.pt-point .pt-rim, .pt-point .pt-in { clip-path: polygon(0 100%,0 40%,5% 27%,13% 15%,24% 6%,37% 1.5%,50% 0,63% 1.5%,76% 6%,87% 15%,95% 27%,100% 40%,100% 100%); }
-.pt-goth .pt-rim, .pt-goth .pt-in { clip-path: polygon(0 100%,0 30%,6% 18%,14% 9%,26% 3%,40% .5%,50% 0,60% .5%,74% 3%,86% 9%,94% 18%,100% 30%,100% 100%); }
-.pt-tall .pt-rim, .pt-tall .pt-in { clip-path: polygon(0 100%,0 22%,8% 12%,20% 5%,35% 1.2%,50% 0,65% 1.2%,80% 5%,92% 12%,100% 22%,100% 100%); }
-.pt-ic { position: absolute; left: 50%; bottom: 4px; width: 28px; height: 28px; margin-left: -14px; z-index: 2; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  background: var(--tc); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tc) 65%, #fff 35%), var(--tc) 60%, color-mix(in srgb, var(--tc) 60%, #000 40%));
-  border: 2px solid #0b0f18; box-shadow: 0 3px 8px rgba(0,0,0,.55); }
-.pt-ic svg { width: 15px; height: 15px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-.pt-goth .pt-ic { width: 34px; height: 34px; margin-left: -17px; bottom: 10px; } .pt-goth .pt-ic svg { width: 18px; height: 18px; }
-.pt .hx-badge { top: 18%; inset-inline-end: 4px; }
-.pt-name { margin-top: 12px; max-width: 100%; font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #000; }
-.pt-goth .pt-name { font-size: 18px; margin-top: 14px; }
-.pt-sub { margin-top: 1px; max-width: 100%; font-size: 10.5px; line-height: 1.4; color: #c5cee2; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pt.hot .pt-gate { animation: ptPulse 2.2s ease-in-out infinite; }
-@keyframes ptPulse { 50% { filter: drop-shadow(0 0 22px color-mix(in srgb, var(--tc) 85%, transparent)) drop-shadow(0 8px 12px rgba(0,0,0,.5)); } }
-.pt:active .pt-gate { transform: scale(.96); }
-.pt.locked .pt-gate { filter: grayscale(.85) brightness(.6) drop-shadow(0 8px 12px rgba(0,0,0,.5)); }
-.pt.locked .pt-name, .pt.locked .pt-sub { opacity: .7; }
+.pt-hall { position:relative; padding-bottom:12px; }
+.war-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.war-card { position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:start; justify-content:flex-end; min-width:0; height:116px; padding:10px; text-align:start; overflow:hidden; border-radius:16px; border:1px solid #ffffff2b; background:#121c31; box-shadow:0 5px 13px #0006; }
+.war-card:last-child:nth-child(odd) { grid-column:1/-1; }
+.war-card .pt-gate,.war-card .pt-gate::after { position:absolute; inset:0; z-index:-1; }
+.war-card .pt-gate::after { content:""; z-index:0; background:linear-gradient(180deg,#07101c08 15%,#05091744 43%,#060a16ed 89%); }
+.war-card .bg { width:100%; height:100%; object-fit:cover; object-position:50% 35%; }
+.war-card .hx-ic { position:absolute; inset:8px 8px auto auto; width:27px; height:27px; background:#070b18cf; color:var(--tc); border:1px solid #ffffff40; border-radius:9px; display:grid; place-items:center; }
+.war-card .hx-ic svg { width:17px; height:17px; }
+.war-card .hx-badge { top:9px; left:9px; right:auto; }
+.war-card strong { color:white; font:400 19px/1.25 var(--display); text-shadow:0 2px 4px #000; }
+.war-card small { font-size:11px; line-height:1.5; color:#d5deef; }
+.war-lead .war-card { height:clamp(162px,47vw,220px); border-color:#e7bc6c99; }
+.war-lead strong { font-size:25px; color:#ffe19e; }
+.war-title { margin:16px 0 9px; display:flex; align-items:center; gap:9px; font-size:14px; color:#ffe1a3; }
+.war-title::after { content:""; height:1px; flex:1; background:linear-gradient(to left,#ffcf705c,transparent); }
+.war-card.locked .pt-gate { filter:grayscale(.85) brightness(.6); }
+.war-card:active { transform:scale(.97); }
+@media (prefers-reduced-motion:no-preference) { .war-card { transition:transform .15s; } }
 
 /* ── display face: titles, big numbers, main buttons (Lalezar has one weight: never fake-bold it) ── */
 :root { --display: "KDisplay", "Vazirmatn", system-ui, sans-serif; }
@@ -618,9 +618,9 @@ nav.tabs .dot.live { top: 7px; inset-inline-end: calc(50% - 21px); }
 .h2 { font-size: 16.5px; }
 
 /* ── screen changes: forward slides in from the reading side, «back» the other way, a tab fades ── */
-.wrap.enter.e-fwd { animation: scrIn .26s var(--ease) both; }
-.wrap.enter.e-back { animation: scrBack .24s var(--ease) both; }
-.wrap.enter.e-tab { animation: scrTab .24s var(--ease) both; }
+.wrap > .enter.e-fwd { animation: scrIn .26s var(--ease) both; }
+.wrap > .enter.e-back { animation: scrBack .24s var(--ease) both; }
+.wrap > .enter.e-tab { animation: scrTab .24s var(--ease) both; }
 @keyframes scrIn { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 @keyframes scrBack { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes scrTab { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
@@ -999,3 +999,26 @@ body .rs.lose { background: radial-gradient(120% 80% at 50% 40%, rgba(24,32,56,.
 .state.st-full b { font-family: var(--display); font-size: 19px; color: #fff; margin-bottom: 6px; }
 .state.st-full .btn { margin-top: 12px; }
 .state:not(.st-full) .big { width: 68px; height: 76px; } .state:not(.st-full) .big svg { width: 30px; height: 30px; }
+
+/* Keep the two primary actions visible while fitting the larger More catalogue. */
+.hubx-more { --hall-accent:#e3c2ff; }
+.hubx-more .war-title { color:var(--hall-accent); }
+.hubx-more .war-title::after { background:linear-gradient(to left,var(--hall-accent),transparent); opacity:.45; }
+.hubx-more .war-lead .war-card { height:clamp(148px,42vw,194px); border-color:#dbabff9e; }
+.hubx-more .war-lead strong { font-size:21px; }
+.hubx-more .war-grid:not(.war-lead) .war-card { height:100px; padding:7px; }
+.hubx-more .war-grid:not(.war-lead) strong { font-size:16px; }
+.hubx-more .war-grid:not(.war-lead) .war-card:not(.locked) small { display:none; }
+.war-trio { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.war-trio .war-card:last-child:nth-child(odd) { grid-column:auto; }
+.hubx-more .war-trio .war-card { align-items:center; text-align:center; }
+.hubx-more .war-trio .hx-ic { width:23px; height:23px; inset:6px 6px auto auto; }
+.hubx-more .war-trio .hx-ic svg { width:14px; height:14px; }
+.hubx-more .war-trio .locked small { font-size:10px; }
+@media (max-width:359px) {
+ .hubx-more .war-grid:not(.war-lead) strong { font-size:14px; }
+ .hubx-more .war-lead strong { font-size:18px; }
+ .hubx-more .war-card small { font-size:10px; }
+}
+
+.kl-perf { position:fixed; z-index:9999; bottom:calc(var(--tabs-h) + var(--safe-bottom) + 2px); left:50%; transform:translateX(-50%); pointer-events:none; padding:2px 8px; border-radius:6px; background:#020813ed; color:#98ffce; font:600 11px/1.5 monospace; white-space:pre; }

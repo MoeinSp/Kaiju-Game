@@ -186,12 +186,20 @@
   if (K.textScale > 1.05) document.documentElement.classList.add("big-text");
   K.fit = function (root, sel) {
     if (!root) return;
-    [].forEach.call(root.querySelectorAll(sel || ".cut, [data-fit]"), function (el) {
+    // Reset, measure, then write. Interleaving these forces a layout per truncated label.
+    var labels = root.querySelectorAll(sel || ".cut, [data-fit]"), changes = [];
+    [].forEach.call(labels, function (el) {
       if (el.dataset.fz) { el.style.fontSize = ""; delete el.dataset.fz; }
-      if (!el.offsetParent || !el.clientWidth || el.scrollWidth <= el.clientWidth + 1) return;
-      var size = parseFloat(getComputedStyle(el).fontSize), min = Math.max(9, size * 0.7);
-      el.style.fontSize = Math.max(min, Math.floor(size * el.clientWidth / el.scrollWidth * 10) / 10) + "px";
-      el.dataset.fz = "1";
+    });
+    [].forEach.call(labels, function (el) {
+      var width = el.clientWidth, full = el.scrollWidth;
+      if (!width || full <= width + 1 || !el.offsetParent) return;
+      var size = parseFloat(getComputedStyle(el).fontSize);
+      changes.push([el, Math.max(9, size * .7, Math.floor(size * width / full * 10) / 10)]);
+    });
+    changes.forEach(function (change) {
+      change[0].style.fontSize = change[1] + "px";
+      change[0].dataset.fz = "1";
     });
   };
   var ovSent = {};
@@ -328,7 +336,7 @@
   SFX.cave_common = SFX.cave_rare = SFX.cave_epic = SFX.cave_legendary = SFX.cave_mythic = "reward";
   SFX.birth_pulse = SFX.birth_rise = SFX.birth_anthem = "reward";
   var TARGET = { ui: .035, reward: .07, big: .09 }, MAXLEN = { tap: .25, tab: .4, open: .6, card: .5, error: .5, coin: .8 };
-  var actx = null, bufs = {}, lastAt = {};
+  var actx = null, bufs = new Map(), lastAt = {};
   function prep(buf, name) {
     var ch = buf.getChannelData(0), n = ch.length, sr = buf.sampleRate, thr = .01, s = 0, e = n - 1, i, c;
     while (s < n && Math.abs(ch[s]) < thr) s++;
@@ -348,12 +356,29 @@
   K.soundOn = function () { try { return localStorage.getItem("ksfx") !== "0"; } catch (e) { return true; } };
   var pendingSounds = {}, playing = new Set(), bus, epoch = 0;
   function loadSound(name) {
-    if (bufs[name]) return Promise.resolve(bufs[name]);
+    if (bufs.has(name)) {
+      var cached = bufs.get(name);
+      bufs.delete(name); bufs.set(name, cached);
+      return Promise.resolve(cached);
+    }
     if (pendingSounds[name]) return pendingSounds[name];
     pendingSounds[name] = fetch(K.asset("sfx/" + name + ".mp3"))
       .then(function(r) { if (!r.ok) throw Error("audio"); return r.arrayBuffer(); })
       .then(function(b) { return new Promise(function(ok,no){ actx.decodeAudioData(b,ok,no); }); })
-      .then(function(buf){ return bufs[name] = prep(buf,name); })
+      .then(function (buf) {
+        var ready = prep(buf, name);
+        if (!K.soundOn()) return ready;
+        bufs.set(name, ready);
+        var bytes = 0, limit = (K.constrained ? 12 : 32) * 1024 * 1024;
+        bufs.forEach(function (v) { bytes += v.length * v.numberOfChannels * 4; });
+        // Playing sources retain their buffers until the sound has finished.
+        while (bytes > limit && bufs.size) {
+          var oldest = bufs.keys().next().value, v = bufs.get(oldest);
+          bytes -= v.length * v.numberOfChannels * 4;
+          bufs.delete(oldest);
+        }
+        return ready;
+      })
       .catch(function(){ return null; })
       .finally(function(){ delete pendingSounds[name]; });
     return pendingSounds[name];
@@ -365,7 +390,7 @@
   }
   K.setSound = function(on) {
     try { localStorage.setItem("ksfx",on?"1":"0"); } catch(e) {}
-    if (on) unlock(); else stopAll();
+    if (on) unlock(); else { stopAll(); bufs.clear(); }
   };
   function unlock() {
     if (!K.soundOn()) return;

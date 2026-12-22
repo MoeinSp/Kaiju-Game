@@ -1,6 +1,6 @@
 """Profile, collection, equipment list and the cup leaderboard (read-only)."""
 
-from bio_lab.models import Creature, Equipment, User
+from bio_lab.models import Building, Creature, Equipment, User
 from game import constants
 from telgame_site.mini.core import clean, creature_dict, creature_list, endpoint, equipment_img, hub_badges, meta
 
@@ -8,7 +8,7 @@ LEADERBOARD_SIZE = 50
 
 
 def _counts(user) -> dict:
-    """Cup rank + collection sizes in ONE query (they were three)."""
+    """Hall level, cup rank and collection sizes in one query."""
     from django.db.models import F, Func, IntegerField, OuterRef, Subquery
 
     def count(queryset):
@@ -19,15 +19,16 @@ def _counts(user) -> dict:
         count(User.objects.filter(is_banned=False, cup__gt=OuterRef("cup"))),
         count(Creature.objects.filter(owner_id=OuterRef("pk"))),
         count(Equipment.objects.filter(owner_id=OuterRef("pk"))),
-    ).first() or (0, 0, 0)
-    return {"ahead": row[0] or 0, "creatures": row[1] or 0, "equipment": row[2] or 0}
+        Subquery(Building.objects.filter(owner_id=OuterRef("pk"), building_type=constants.MAIN_BUILDING)
+                 .order_by("pk").values("level")[:1]),
+    ).first() or (0, 0, 0, 1)
+    return {"ahead": row[0] or 0, "creatures": row[1] or 0, "equipment": row[2] or 0, "hall": max(1, row[3] or 1)}
 
 
 @endpoint()
 def me(request, user):
     from bio_lab.repository import get_active_creature
     from game import lab, research
-    from game.buildings import main_hall_level
     from game.subscription import get_subscription_info
 
     league = constants.league_for_cup(user.cup)
@@ -46,7 +47,7 @@ def me(request, user):
         "lab_progress": {"into": progress["into"], "span": progress["span"], "ratio": round(progress["ratio"], 4)},
         "league": {"name": league["name"], "key": league["key"]},
         "cup_rank": counts["ahead"] + 1,
-        "hall_level": main_hall_level(user),
+        "hall_level": counts["hall"],
         "creatures": counts["creatures"],
         "equipment": counts["equipment"],
         "tower_floor": min(max(0, (user.mugen_tower_floor or 1) - 1), 100),  # tower ends at 100

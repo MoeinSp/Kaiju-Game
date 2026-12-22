@@ -609,7 +609,14 @@
             '" role="switch" aria-checked="' + (K.soundOn() ? "true" : "false") + '" data-act="sound"><i></i></button></div></div>' : "") +
           (K.tour ? '<div class="h2">' + K.ic("info") + 'آموزش</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("info") +
             '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
+          '<div class="h2">عملکرد بازی</div><div class="panel list"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
+          '<button role="switch" aria-label="نمایش عملکرد" data-act="perf" aria-checked="' + K.perfOn() + '" class="so-switch' + (K.perfOn() ? ' on' : '') + '"><i></i></button></div></div>' +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
+        K.on(root, "perf", function (el) {
+          K.setPerf(!K.perfOn());
+          el.classList.toggle("on", K.perfOn());
+          el.setAttribute("aria-checked", String(K.perfOn()));
+        });
         var notif = root.querySelector("#so-notif"), nameEl = root.querySelector("#so-name"), saving = false;
 
         function drawNotif() {

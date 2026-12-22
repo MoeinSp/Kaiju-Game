@@ -364,10 +364,13 @@
     flare: function (g,b,dt,p) {
       g.save(); g.translate(b.x,b.y); g.globalAlpha = (1-p)*.9;
       var r = b.r * (.4 + .6*Math.sqrt(p));
-      var glow = g.createRadialGradient(0,0,0,0,0,r);
-      glow.addColorStop(0,"#fff"); glow.addColorStop(.28,b.gold ? "#ffe67c" : "#7dfaff");
-      glow.addColorStop(1,b.gold ? "#ff8e0000" : "#327aff00");
-      g.fillStyle=glow; g.fillRect(-r,-r,r*2,r*2);
+      // Unit gradients follow the canvas transform. Reuse across frames of the same effect.
+      if (!b.glow) {
+        var glow = b.glow = g.createRadialGradient(0,0,0,0,0,1);
+        glow.addColorStop(0,"#fff"); glow.addColorStop(.28,b.gold ? "#ffe67c" : "#7dfaff");
+        glow.addColorStop(1,b.gold ? "#ff8e0000" : "#327aff00");
+      }
+      g.save(); g.scale(r,r); g.fillStyle=b.glow; g.fillRect(-1,-1,2,2); g.restore();
       g.strokeStyle=b.gold?"#fff7b4":"#adffff"; g.lineWidth=3*(1-p)+.5;
       g.beginPath(); g.ellipse(0,0,r,r*.49,-.18,0,TAU); g.stroke(); g.restore();
     },
@@ -413,19 +416,24 @@
       var tier=b.tier, tint=jets[tier];
       // Sample the same arc backwards so the tail stays smooth at low frame rates.
       g.save(); g.lineCap="round";
+      var t=Math.max(0,p-12*.024), rise=b.b.y-b.a.y;
+      var tx=b.a.x+dx*t, ty=b.a.y+rise*t-Math.sin(t*Math.PI)*b.h;
       for (var i=12; i>0; i--) {
-        var t=Math.max(0,p-i*.024), u=Math.max(0,p-(i-1)*.024);
+        var u=Math.max(0,p-(i-1)*.024);
         if (!u) continue;
         var weight=(13-i)/12;
         g.beginPath();
-        g.moveTo(b.a.x+dx*t,b.a.y+(b.b.y-b.a.y)*t-Math.sin(t*Math.PI)*b.h);
-        g.lineTo(b.a.x+dx*u,b.a.y+(b.b.y-b.a.y)*u-Math.sin(u*Math.PI)*b.h);
+        g.moveTo(tx,ty);
+        tx=b.a.x+dx*u; ty=b.a.y+rise*u-Math.sin(u*Math.PI)*b.h; g.lineTo(tx,ty);
         g.globalAlpha=.6*weight;g.lineWidth=r*weight*1.65;g.strokeStyle=tint;g.stroke();
         g.globalAlpha=.87*weight;g.lineWidth=r*weight*.52;g.strokeStyle="#caffff";g.stroke();
       }
-      var aura=g.createRadialGradient(x,y,0,x,y,3*r);
-      aura.addColorStop(0,tint);aura.addColorStop(1,"#00acff00");
-      g.globalAlpha=.8;g.fillStyle=aura;g.fillRect(x-3*r,y-3*r,6*r,6*r);g.restore();
+      if (!b.aura) {
+        b.aura=g.createRadialGradient(0,0,0,0,0,3);
+        b.aura.addColorStop(0,tint); b.aura.addColorStop(1,"#00acff00");
+      }
+      g.translate(x,y); g.scale(r,r);
+      g.globalAlpha=.8; g.fillStyle=b.aura; g.fillRect(-3,-3,6,6); g.restore();
       if(tier>=2) {
         g.save();g.translate(x,y);g.rotate(a);g.globalAlpha=.9;g.lineWidth=2;
         g.strokeStyle=tint;g.fillStyle="#f1ffff";

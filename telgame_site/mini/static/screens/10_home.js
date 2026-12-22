@@ -68,11 +68,21 @@
       '<i class="lb-lv next num">' + Math.min(p.max, p.tier + 1) + "</i></span></button>";
   }
 
-  /* The active kaiju standing on a small hex plate, its name in Nastaliq on a dark plaque.
+  /* The active kaiju standing on a rift pedestal, its name in Nastaliq on a dark plaque.
      Every kaiju card is the same 4:3 picture with the kaiju in the middle and an English caption
      strip from 86% of its height down: .lb-pic shows the middle 80% × 1–86% of it, so the whole
      body is in (wide wings too), the caption never is, and the feet land on the plate. */
-  var PED = '<svg viewBox="0 0 180 46" aria-hidden="true"><defs><filter id="lbPedBl"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="lbPedTop" cx="45%" cy="40%"><stop offset="0" stop-color="#2e3758"/><stop offset="1" stop-color="#121729"/></radialGradient></defs><ellipse cx="90" cy="36" rx="84" ry="9" fill="#000" opacity=".8" filter="url(#lbPedBl)"/><polygon points="166.0,16.0 128.0,27.3 128.0,34.3 166.0,23.0" fill="#232a40" stroke="#e2a42a" stroke-width="1"/><polygon points="128.0,27.3 52.0,27.3 52.0,34.3 128.0,34.3" fill="#3b4566" stroke="#e2a42a" stroke-width="1"/><polygon points="52.0,27.3 14.0,16.0 14.0,23.0 52.0,34.3" fill="#2a3150" stroke="#e2a42a" stroke-width="1"/><polygon points="166.0,16.0 128.0,27.3 52.0,27.3 14.0,16.0 52.0,4.7 128.0,4.7" fill="url(#lbPedTop)" stroke="#ffd257" stroke-width="1.8"/><polygon points="142.0,16.0 116.0,22.9 64.0,22.9 38.0,16.0 64.0,9.1 116.0,9.1" fill="none" stroke="rgba(255,210,87,.45)"/></svg>';
+  var PED = '<svg viewBox="0 0 180 46" aria-hidden="true">' +
+    '<defs><linearGradient id="pedMetal"><stop stop-color="#55300e"/><stop offset=".18" stop-color="#fff3ae"/><stop offset=".38" stop-color="#b66921"/><stop offset=".5" stop-color="#fff6ca"/><stop offset=".8" stop-color="#cd832d"/><stop offset="1" stop-color="#ffe799"/></linearGradient>' +
+    '<radialGradient id="pedPool"><stop stop-color="white"/><stop offset=".22" stop-color="#86fbff"/><stop offset=".62" stop-color="#168aab"/><stop offset=".9" stop-color="#061125"/><stop offset="1" stop-color="#298ba1"/></radialGradient></defs>' +
+    '<ellipse cx="90" cy="33" rx="83" ry="12" fill="#020815" opacity=".8"/>' +
+    '<path d="M3 16v9Q10 42 90 43Q170 42 177 25v-9" fill="#0a1425" stroke="url(#pedMetal)" stroke-width="2"/>' +
+    '<ellipse cx="90" cy="21" rx="86" ry="17" stroke="#55edff" stroke-width="2"/>' +
+    '<ellipse cx="90" cy="16" rx="87" ry="17" fill="url(#pedPool)" stroke="url(#pedMetal)" stroke-width="3"/>' +
+    '<ellipse class="ped-orbit" cx="90" cy="16" rx="80" ry="14" fill="none" stroke="#ffedac" stroke-width="2" stroke-dasharray="9 3 2 3"/>' +
+    '<ellipse cx="90" cy="16" rx="65" ry="10" stroke="#98ffff" fill="none"/>' +
+    '<path fill="#142039" stroke="url(#pedMetal)" stroke-width="2" d="M9 20L30 28L57 33L76 35L90 30L104 35L123 33L150 28L171 20L160 33L106 41L90 46L74 41L20 33Z"/>' +
+    '<path d="M78 36L90 29L102 36L90 46Z" fill="#0086b5" stroke="#ffe294" stroke-width="2"/><path d="M81 36L90 31L99 36L90 38Z" fill="white"/></svg>';
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
     return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
@@ -149,6 +159,7 @@
   }
 
   function modes(me, d) {
+    d = d || {};
     var cur = modeNow(), m = MODES.filter(function (x) { return x[0] === cur; })[0];
     var t = K.hubTile(cur), need = t ? K.hallNeed(t, me) : 0;
     if (need || !t || !K.unlocked("modes")) { cur = "hunt"; m = MODES[0]; }
@@ -156,8 +167,8 @@
       var tt = K.hubTile(x[0]), lk = tt ? K.hallNeed(tt, me) : 0;
       return '<button class="lb-mode' + (x[0] === cur ? " on" : "") + (lk ? " locked" : "") + '" data-act="mode" data-mode="' + x[0] + '"><span class="cut">' + x[1] + "</span>" + (lk ? LOCK : "") + dot(lk ? 0 : badgeOf(x[0])) + "</button>";
     }).join("") + "</div>") +
-      '<button class="lb-fight fm-' + cur + '" data-act="fight" data-mode="' + cur + '" aria-label="نبرد · ' + m[1] + '">' +
-        '<span class="lb-med"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FIGHT_IC[cur] + "</svg></span>" +
+      '<button class="lb-fight fm-' + cur + '" style="--war-art:url(' + K.asset("img/bg_battle.jpg") + ')" data-act="fight" data-mode="' + cur + '" aria-label="نبرد · ' + m[1] + '">' +
+        '<span class="lb-sheen" aria-hidden="true"></span><span class="lb-med"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FIGHT_IC[cur] + "</svg></span>" +
         '<span class="lb-ft"><b class="cut">نبرد</b><small class="cut">' + m[2] + "</small></span>" + fightChip(cur, me, d) + "</button>";
   }
 
@@ -399,7 +410,6 @@
     el.style.transform = "translateY(" + (lh / 2 - mid).toFixed(1) + "px)";
   }
   function fitNameWhenReady(root) {
-    fitName(root);
     var el = root.querySelector(".lb-kn");
     if (el && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
   }
@@ -467,8 +477,8 @@
         if (html === shown) return;
         shown = html; root.innerHTML = html; fit(root); fitNameWhenReady(root); painted();
         if (K.overflowCheck) K.overflowCheck(root, "home");   // the screen shows its skeleton until this first draw
-        // the first draw can happen before the screen is attached: fit again once it is on the page
-        requestAnimationFrame(function () { if (ctx.alive()) fit(root); }); setTimeout(function () { if (ctx.alive()) fit(root); }, 350);
+        // The root may stay detached until the soft reload has decoded its images.
+        if (!root.isConnected) ctx.afterMount = function () { fit(root); };
         if (K.coach) setTimeout(function () {
           if (!ctx.alive()) return;
           // first visit (or «آموزش» in settings): the step-by-step tour; afterwards the single hints
@@ -489,14 +499,30 @@
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);
       }
-      var refit = function () { if (ctx.alive()) fit(root); else if (curRefit === refit) curRefit = null; };
+      var fitPending = false;
+      var refit = function () {
+        if (fitPending) return;
+        if (ctx.alive()) {
+          fitPending = true;
+          requestAnimationFrame(function () { fitPending = false; if (ctx.alive()) fit(root); });
+        } else if (curRefit === refit) curRefit = null;
+      };
       curRefit = refit; listenResize();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
-      setTimeout(function () { ready = true; draw(); }, 700);   // a slow summary must not leave the screen empty
+      if (document.fonts && document.fonts.status === "loading") document.fonts.ready.then(refit);
+      K.after(200, function () { if (!ready) { ready = true; draw(); } });   // a slow summary must not leave the screen empty
       (K.dy && K.dy.home ? K.dy.home() : K.api.get("daily/home/")).then(function (d) {
         daily = d; ready = true; if (K.setFestival) K.setFestival(d.festival && d.festival.element); draw();
         // once the lobby is up and the phone is idle, the few most-opened screens are fetched quietly
-        if (K.prefetch && !prefetched && !slowNet()) { prefetched = true; setTimeout(function () { idle(function () { K.prefetch(PREFETCH, PREFETCH_CACHED); }); }, 2000); }
+        if (!ctx.alive()) return;
+        if (K.prefetch && !prefetched && !slowNet()) {
+          K.after(2000, function () {
+            idle(function () {
+              if (!ctx.alive() || prefetched || slowNet() || document.visibilityState === "hidden") return;
+              prefetched = true;
+              K.prefetch(PREFETCH, PREFETCH_CACHED, ctx.alive);
+            });
+          });
+        }
         // the offers come after the summary: the bubble is slotted in place (no re-draw), and once a day the card
         if (K.offers) K.offers.list().then(function () {
           if (!ctx.alive()) return;
@@ -516,7 +542,18 @@
           var id = el.dataset.mode, t = K.hubTile(id), need = t ? K.hallNeed(t, K.me || me0) : 0;
           if (need) { K.locked(t, need); return; }
           if (id === modeNow()) return;
-          K.haptic(); setMode(id); draw();
+          K.haptic(); setMode(id);
+          // Keep the stage, offers and image animations mounted. Actions delegate to root.
+          var tabs = root.querySelector(".lb-modes"), fight = root.querySelector(".lb-fight");
+          if (!tabs || !fight || !K.unlocked("modes")) { draw(); return; }
+          var fragment = document.createElement("template");
+          fragment.innerHTML = modes(me0, daily);
+          var nextTabs = fragment.content.firstElementChild, nextFight = fragment.content.lastElementChild;
+          if (!nextTabs || nextTabs === nextFight) { draw(); return; }
+          tabs.parentNode.replaceChild(nextTabs, tabs);
+          fight.parentNode.replaceChild(nextFight, fight);
+          shown = ""; // the next server update must compare against the new mode
+          if (K.fit) K.fit(nextFight.parentNode);
         });
         K.on(root, "fight", function (el) {
           var t = K.hubTile(el.dataset.mode), need = t ? K.hallNeed(t, K.me || me0) : 0;
