@@ -2018,6 +2018,7 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
     a_power = round(_creature_power(a_creature) * warrior)
     from bot.group_card import fighter_key
     art_keys = (fighter_key(t_creature), fighter_key(a_creature))
+    defender_power = _creature_power(t_creature)
     battle = resolve_battle(a_creature, t_creature, power_a=a_power if warrior > 1 else None)
     winner_creature = battle["winner"]
     log_text, detail_log = battle["compact"], battle["detail"]
@@ -2111,7 +2112,13 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
         "log_text": log_text,
         "defense_note": defense_note,   # the defender changed since the card (_defender_note)
         "detail_log": detail_log,
-        "group_art": (*art_keys, attacker_won),
+        "group_art": (*art_keys, attacker_won, {
+            "players": (
+                (target.lab_name, target.alliance.name if target.alliance_id else None, defender_power),
+                (attacker.lab_name, attacker.alliance.name if attacker.alliance_id else None, a_power),
+            ),
+            "gold": loot, "dna": dna_win,
+        }),
         "battle_a": battle["a"],
         "battle_b": battle["b"],
         "battle_rounds": battle["rounds"],

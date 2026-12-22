@@ -19,7 +19,7 @@ body::before, body::after, #season-tint { will-change: transform; transform: tra
 /* «فرم سیاه» aura: no blend mode and no blurred smoke (the soft gradients carry it), no box-shadow pulse */
 .shadow .aura { mix-blend-mode: normal; opacity: .85; }
 .shadow .aura i { filter: none; }
-.tile.shadow, .hero.shadow .art, .fighter.shadow > img.tile { animation: none !important; }
+.tile.shadow, .hero.shadow .art:not(svg), .fighter.shadow > img.tile { animation: none !important; }
 
 /* mythic frame: still (it repainted every mythic card on every frame) */
 .tile.mythic:not(.shadow)::before, .panel.hero.mythic::before { animation: none !important; background: conic-gradient(from 210deg, #ff4d6d, #ffc53d, #a77bff, #3ad6ff, #ff4d6d); }

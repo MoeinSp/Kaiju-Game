@@ -6,6 +6,44 @@ from bot.group_card import navigate, pages, publish
 
 
 class GroupCardTests(SimpleTestCase):
+    def test_result_art_preserves_sides_and_highlights_winner(self):
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
+        from PIL import Image
+        from bot.group_card import render
+
+        with TemporaryDirectory() as folder, patch("game.media.KAIJU_DIR", Path(folder)):
+            for name, color in (("left", "blue"), ("right", "red")):
+                Image.new("RGB", (640, 480), color).save(Path(folder) / (name + ".jpg"))
+            for won in (True, False):
+                with Image.open(BytesIO(render(("left", "right"), won))) as card:
+                    self.assertEqual(card.size, (1200, 480))
+                    self.assertGreater(card.getpixel((310, 240))[2], 220)
+                    self.assertGreater(card.getpixel((890, 240))[0], 220)
+                    # The gold crown must follow the winning side.
+                    winner, loser = (910, 290) if won else (290, 910)
+                    self.assertGreater(card.getpixel((winner, 388))[1], 160)
+                    self.assertLess(card.getpixel((loser, 388))[1], 50)
+
+    def test_group_report_uses_actual_transfer_and_power(self):
+        from PIL import ImageDraw
+        from bot.group_card import render
+
+        report = {"players": (("مدافع", None, 1234567), ("مهاجم", "اتحاد", 54000)),
+                  "gold": 48000, "dna": 625}
+        with patch.object(ImageDraw.ImageDraw, "text", autospec=True) as text:
+            render(("yashmtan_star5", "zebarjad_star5"), True, report)
+            values = {call.args[2]: call.args[1][0] for call in text.call_args_list}
+            for value in ("−48,000", "−625", "1,234,567"):
+                self.assertLess(values[value], 600)
+            for value in ("+48,000", "+625", "54,000"):
+                self.assertGreater(values[value], 600)
+            text.reset_mock()
+            render(("yashmtan_star5", "zebarjad_star5"), False, dict(report, gold=0, dna=0))
+            self.assertEqual(sum(call.args[2] == "0" for call in text.call_args_list), 4)
+
     async def test_buttons_keep_original_photo_and_report(self):
         ctx = SimpleNamespace(user_data={})
         q = SimpleNamespace(message=SimpleNamespace(chat_id=-5, message_id=1),

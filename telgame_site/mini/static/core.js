@@ -578,8 +578,8 @@ window.K = (function () {
       var bar = ref && ref[k] > 0 ? '<i class="sb"><i style="width:' + Math.max(4, Math.min(100, 100 * c[k] / ref[k])).toFixed(0) + '%"></i></i>' : "";
       return '<div class="stat ' + k + '">' + K.ic(icon, cls) + "<b>" + K.n(c[k]) + "</b><small>" + label + "</small>" + bar + "</div>";
     }
-    return '<div class="stats' + (ref ? " bars" : "") + '">' + one("hp", "heart", "f", "جان") + one("atk", "sword", "", "حمله") +
-      one("def", "shield", "", "دفاع") + one("spd", "wind", "", "سرعت") + "</div>";
+    return '<div class="stats' + (ref ? " bars" : "") + '">' + one("hp", "heart", "f", "جان") + one("atk", "attack", "", "حمله") +
+      one("def", "shield", "", "دفاع") + one("spd", "agility", "", "سرعت") + "</div>";
   };
   /* A creature in the image grid. opts: {tag:"button"|"div", attrs:'data-act="x"', sel:bool, dim:bool, flag:"متن"} */
   K.creatureTile = function (c, opts) {

@@ -257,3 +257,4 @@
 .cr-seat .fighter .sm, .cr-seat-me .fighter .sm { display: none; }   /* one glance per row: face, name, element, power */
 .cr-seat .fighter img.tile, .cr-seat-me .fighter img.tile { width: 46px; height: 46px; border-radius: 13px; }
 .cr-seat { padding: 7px 10px; margin-bottom: 6px; } .cr-seat-me { padding: 7px 10px; } .cr-seat-h { margin: 11px 2px 6px; } .cr-seat-s { margin-top: 2px; } .cr-seat-s .tag { padding: 1px 8px; font-size: 11px; }
+.cr-path .cr-pl { margin-inline-end: 4px; gap: 1px; font-size: 11.5px; } .cr-path .cr-pl svg, .cr-path .cr-pl img { width: 14px; height: 14px; }   /* two tidy rows of two */

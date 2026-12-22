@@ -26,7 +26,7 @@
   });
 
   var HALL_FORGE = 3;   // SECTION_HALL_REQ["blacksmith"] — the server enforces it
-  var PART_ICON = { wings: "wing", armor: "shield", fangs: "fang", poison: "drop" };
+  var PART_ICON = { wings: "wing", armor: "armor", fangs: "fang", poison: "venom" };
   var PART_COLOR = { wings: "#62e6b4", armor: "#5aa9ff", fangs: "#ff9a3d", poison: "#b58cff" };
   var TIER_COLOR = { small: "var(--common)", medium: "var(--rare)", large: "var(--legendary)" };
   var LIST_PAGE = 40;      // rows of a long list drawn at a time
@@ -1028,14 +1028,14 @@
     h += cr ? '<div class="panel pad cr-level"><div class="flex between"><span class="cr-level-n"><small>سطح</small><b class="num">' + Number(cr.level) + '</b><span class="num muted">/ ' + Number(cr.max_level) + "</span></span>" +
               (cr.maxed ? '<span class="tag" style="color:var(--gold)">' + K.ic("trophy") + "سقف سطح</span>" : '<span class="xs muted"><bdi class="num" dir="ltr">' + K.frac(cr.xp, cr.xp_need) + " XP</bdi></span>") + "</div>" +
               K.bar(cr.maxed ? 1 : (cr.xp_need ? cr.xp / cr.xp_need : 0), cr.maxed ? "gold" : "", "thick") +
-              (cr.poison ? '<div class="xs muted" style="margin-top:8px">' + K.ic("drop") + " زهر: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.poison) + "</b>" + (cr.base_power !== cr.power ? " · قدرت بدون پژوهش: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.base_power) + "</b>" : "") + "</div>"
+              (cr.poison ? '<div class="xs muted" style="margin-top:8px">' + K.ic("venom") + " زهر: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.poison) + "</b>" + (cr.base_power !== cr.power ? " · قدرت بدون پژوهش: <b class=\"num\" style=\"color:var(--text)\">" + fmt(cr.base_power) + "</b>" : "") + "</div>"
                          : cr.base_power !== cr.power ? '<div class="xs muted" style="margin-top:8px">قدرت بدون پژوهش: <b class="num" style="color:var(--text)">' + fmt(cr.base_power) + "</b></div>" : "") + "</div>"
             : '<div class="sk" style="height:74px"></div>';
     h += c.active ? "" : c.busy ? offBtn("block", K.ic("check") + "فعال کن", "این هیولا الان مشغوله — اول آزادش کن تا بتونی فعالش کنی.")
                                 : '<button class="btn primary block" data-act="cr-active">' + K.ic("check") + "انتخاب به عنوان هیولای فعال</button>";
     h += '<div class="cr-paths">' +
       path("cr-feed", "food", "var(--xp)", "تغذیه", !cr ? "با غذا سطحش رو بالا ببر" : cr.maxed ? "به سقف سطح رسیده" : caps ? K.n(caps) + " غذا آماده داری" : "غذایی نداری", cr && (cr.maxed || !caps), cr && !cr.maxed && caps) +
-      path("cr-parts", "up", "var(--gold)", "اندام‌ها", !d ? "بال، زره، نیش و زهر" : d.parts.map(function (p) { return '<span class="cr-pl" style="color:' + (PART_COLOR[p.part] || "inherit") + '">' + K.ic(PART_ICON[p.part] || "up") + '<i class="num">' + Number(p.level) + "</i></span>"; }).join(""), false) +
+      path("cr-parts", "organs", "var(--gold)", "اندام‌ها", !d ? "بال، زره، نیش و زهر" : d.parts.map(function (p) { return '<span class="cr-pl" style="color:' + (PART_COLOR[p.part] || "inherit") + '">' + K.ic(PART_ICON[p.part] || "up") + '<i class="num">' + Number(p.level) + "</i></span>"; }).join(""), false) +
       path("cr-gear", "chest", "var(--accent)", "تجهیزات", K.n((c.gear || []).length) + " از " + K.n(slots) + " جایگاه پره", false, (c.gear || []).length < slots) +
       path("cr-devour", "jaws", "var(--bad)", "بلعیدن", cr && cr.maxed ? "به سقف سطح رسیده" : "XP از هیولاهای اضافه", cr && cr.maxed) +
       "</div>";
