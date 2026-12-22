@@ -1,7 +1,9 @@
 """Which kaiju would the player regret losing? Asked before a kaiju is eaten («بلعیدن»).
 
 `hard` reasons are about THIS kaiju (in a team, starred, geared …): every one needs its own yes.
-`soft` is only its rarity: a player feeding a pile of legendaries says yes once per rarity.
+`soft` is only its rarity: a player feeding a pile of mythics says yes once per rarity.
+Below mythic a kaiju counts only when the player put something into it. Its rarity or element alone is
+not a reason: whole lists of 1★ crystal commons were blocked and players hated it (owner 2026-12-22).
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from typing import NamedTuple
 from bio_lab.models import Creature, User
 from game import constants
 
-SOFT_RARITIES = ("legendary", "mythic")
+SOFT_RARITIES = ("mythic",)
 MIN_STAR = 3
 MIN_LEVEL = 30
 
@@ -73,8 +75,6 @@ def judge(user: User, creatures: list[Creature]) -> dict[int, Worth]:
             hard.append("اسکین‌دار")
         if c.id in skilled:
             hard.append("آموزش‌دیده")
-        if constants.is_premium_element(c.element):
-            hard.append("عنصر ویژه")
         if (c.custom_name or "").strip():
             hard.append("نام‌دار")
         soft = (constants.RARITY_LABELS[c.rarity].split()[-1],) if c.rarity in SOFT_RARITIES else ()

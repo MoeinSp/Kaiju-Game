@@ -247,7 +247,7 @@
             root.innerHTML = html + K.state("claw", "هیولای آزادی نداری", "هیولای فعال و هیولاهایی که سر کار، توی غار یا مأموریت اعزامی‌ان رو نمی‌شه قربانی کرد.");
             return;
           }
-          html += '<div class="callout warn mt">' + K.ic("warn") + "<span>هیولاهایی که تیک می‌زنی <b>برای همیشه حذف می‌شن</b> و XPشون به این هیولا می‌رسه. هرچی نایاب‌تر، XP بیشتر. اونایی که نشان «مهم» دارن رو انتخاب خودکار برنمی‌داره.</span></div>" +
+          html += '<div class="callout warn mt">' + K.ic("warn") + "<span>هیولاهایی که تیک می‌زنی <b>برای همیشه حذف می‌شن</b> و XPشون به این هیولا می‌رسه. هرچی نایاب‌تر، XP بیشتر. «مهم» یعنی اساطیری‌ها و هیولایی که براش خرج کردی (تیم، تجهیزات، ستاره، سطح بالا)؛ انتخاب خودکار برشون نمی‌داره.</span></div>" +
             '<div class="h2">' + K.ic("jaws") + "قربانی‌ها</div>" +
             '<div class="cl-bar"><div class="search">' + K.ic("search") + '<input id="cr-dq" type="search" enterkeyhint="search" placeholder="جستجوی اسم هیولا" value="' + K.esc(q) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
             '<button class="cl-sort" data-act="sort">' + K.ic("swap") + "<span>" + SORTS[sort] + "</span></button></div>" +

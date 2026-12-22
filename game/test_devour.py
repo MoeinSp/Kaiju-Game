@@ -18,7 +18,7 @@ class DevourTests(TestCase):
         self.u = User.objects.create(id=31, coins=0)
         self.target = self.kaiju("سیمرغ", rarity="mythic", is_active=True, base_hp=5_000, base_atk=900)
         self.junk = [self.kaiju("گرگ", element="water") for _ in range(3)]
-        self.gold = self.kaiju("بهرام", rarity="legendary")
+        self.gold = self.kaiju("بهرام", rarity="mythic")
 
     def kaiju(self, name, **kw):
         kw = {"element": "fire", "rarity": "common", "is_active": False, **kw}
@@ -41,9 +41,25 @@ class DevourTests(TestCase):
         for k in (c, d, starred, high, named):
             self.assertTrue(worth[k.id].hard, k.id)
         self.assertIn("قوی‌ترین هیولات", worth[self.target.id].hard)
-        self.assertEqual((worth[self.gold.id].hard, worth[self.gold.id].soft), ((), ("افسانه‌ای",)))
+        self.assertEqual((worth[self.gold.id].hard, worth[self.gold.id].soft), ((), ("اساطیری",)))
         for k in (e, *self.junk):
             self.assertNotIn(k.id, worth)
+
+    def test_only_mythic_counts_by_itself(self):
+        """The players' complaint of 2026-12-22: a page of fresh 1★ crystal kaiju was all «مهم»."""
+        from telgame_site.mini.api import creature as api
+
+        fresh = [self.kaiju("یشم‌تن", element=el, rarity=r)
+                 for el in ("crystal", "plasma", "fire") for r in ("common", "rare", "epic", "legendary")]
+        geared = self.kaiju("یشم‌تن", element="crystal", rarity="epic")
+        Equipment.objects.create(owner=self.u, slot="weapon", template_key="x", name="x", equipped_on=geared)
+        worth = self.judge()
+        self.assertEqual([c.id for c in fresh if c.id in worth], [])
+        self.assertEqual(worth[geared.id].reasons, ("1 تجهیز پوشیده",))
+        self.assertTrue(all(private._devour_autopick_ok(c, _view(), worth) for c in fresh))
+        self.assertFalse(private._devour_autopick_ok(geared, _view(rarity="epic"), worth))
+        marked = {r["id"] for r in api._devour_view(self.u, self.target, [])["candidates"] if "why" in r}
+        self.assertEqual(marked, {geared.id, self.gold.id})
 
     def test_same_number_of_queries_for_a_big_roster(self):
         few = list(Creature.objects.filter(owner=self.u))
@@ -61,14 +77,14 @@ class DevourTests(TestCase):
             target, scored, need, worth = private._devour_list_sync(Tg, self.target.id)
         self.assertEqual(scored[-1][0].id, self.gold.id)   # the valuable ones are last
         ids = lambda **kw: {c.id for c, _xp in private._devour_filtered(scored, _view(**kw), worth)}
-        self.assertEqual(ids(rarity="legendary"), {self.gold.id})
+        self.assertEqual(ids(rarity="mythic"), {self.gold.id})
         self.assertEqual(ids(element="water"), {c.id for c in self.junk})
         self.assertNotIn(self.gold.id, ids(hide=True))
         self.assertFalse(private._devour_autopick_ok(self.gold, _view(), worth))
-        self.assertTrue(private._devour_autopick_ok(self.gold, _view(rarity="legendary"), worth))
+        self.assertTrue(private._devour_autopick_ok(self.gold, _view(rarity="mythic"), worth))
         text, kb = private._devour_list_render(target, scored, {self.junk[0].id}, 0, need, worth, _view())
         data = [b.callback_data for row in kb.inline_keyboard for b in row]
-        for want in ("devour_tab:%d:legendary", "devour_el:%d", "devour_hide:%d", "devour_all:%d", "devour_none:%d", "devour_multi:%d"):
+        for want in ("devour_tab:%d:mythic", "devour_el:%d", "devour_hide:%d", "devour_all:%d", "devour_none:%d", "devour_multi:%d"):
             self.assertIn(want % target.id, data)
         self.assertLess(len(text), 1_000)
         # a filter whose kaiju are all gone falls back to «همه»
@@ -88,7 +104,7 @@ class DevourTests(TestCase):
         from game.creature import GameError
 
         rows = {r["id"]: r for r in api._devour_view(self.u, self.target, [])["candidates"]}
-        self.assertEqual((rows[self.gold.id]["why"], rows[self.gold.id]["own"]), (["افسانه‌ای"], False))
+        self.assertEqual((rows[self.gold.id]["why"], rows[self.gold.id]["own"]), (["اساطیری"], False))
         self.assertNotIn("why", rows[self.junk[0].id])
 
         def eat(**data):

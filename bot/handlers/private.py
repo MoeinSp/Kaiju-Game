@@ -2870,7 +2870,7 @@ def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max
         "سطح و ستاره‌ی قربانی فرقی نداره.</blockquote>",
     ]
     if worth:
-        lines.append("<i>«مهم» یعنی هیولای خاصت (تیم، ستاره، تجهیزات، سطح بالا…). انتخاب خودکار برشون نمی‌داره و موقع تیک زدن ازت می‌پرسم.</i>")
+        lines.append("<i>«مهم» یعنی اساطیری‌ها و هیولایی که براش خرج کردی (تیم، تجهیزات، 3 ستاره به بالا، سطح 30 به بالا…). انتخاب خودکار برشون نمی‌داره و موقع تیک زدن ازت می‌پرسم.</i>")
     if not shown:
         lines.append("با این فیلتر هیولایی نیست.")
     return "\n".join(lines), InlineKeyboardMarkup(rows)
