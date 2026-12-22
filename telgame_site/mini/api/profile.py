@@ -1,10 +1,14 @@
 """Profile, collection, equipment list and the cup leaderboard (read-only)."""
 
+import re
+import time
+
 from bio_lab.models import Building, Creature, Equipment, User
 from game import constants
 from telgame_site.mini.core import clean, creature_dict, creature_list, endpoint, equipment_img, hub_badges, meta
 
 LEADERBOARD_SIZE = 50
+PUT_OFF = re.compile(r"p_([a-z0-9_]+?)__([0-9]{1,5})")   # a window hidden until a day (merge_coach)
 
 
 def _counts(user) -> dict:
@@ -210,13 +214,27 @@ def client_error(request, user, data):
     return {"ok": True}
 
 
+def merge_coach(seen: list, keys: list[str], today: int) -> list:
+    """The saved list with `keys` added. A plain key is a lesson that was shown (at most 100 are kept).
+    `p_<name>__<day>` is a window the player put off (05_fx.js K.later): hidden until that day
+    (days since 1970). One per name, the newest wins; a day that has passed is dropped."""
+    lessons = [k for k in seen if not PUT_OFF.fullmatch(k)]
+    off = {m[1]: k for k in seen if (m := PUT_OFF.fullmatch(k))}
+    for k in dict.fromkeys(keys):
+        if m := PUT_OFF.fullmatch(k):
+            off.pop(m[1], None)
+            off[m[1]] = k
+        elif k not in lessons and len(lessons) < 100:
+            lessons.append(k)
+    live = [k for k in off.values() if int(PUT_OFF.fullmatch(k)[2]) > today]
+    return lessons + live[-30:]
+
+
 @endpoint("POST")
 def coach_seen(request, user, data):
     """Remember that a coach mark («راهنما») or the tour was shown, so it never comes back on any
     device. Takes `key` or `keys`. The row is locked: two saves at the same moment used to read the
     same old list and the later one dropped the other's key (the tour then came back)."""
-    import re
-
     from django.db import transaction
 
     raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
@@ -226,9 +244,9 @@ def coach_seen(request, user, data):
         return {"ok": False}
     with transaction.atomic():
         seen = list(User.objects.select_for_update().values_list("coach_seen", flat=True).get(pk=user.pk) or [])
-        new = [k for k in dict.fromkeys(keys) if k not in seen][: max(0, 100 - len(seen))]
-        if new:
-            User.objects.filter(pk=user.pk).update(coach_seen=seen + new)
+        merged = merge_coach(seen, keys, int(time.time() // 86400))
+        if merged != seen:
+            User.objects.filter(pk=user.pk).update(coach_seen=merged)
     return {"ok": True}
 
 

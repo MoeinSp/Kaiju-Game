@@ -356,7 +356,6 @@
     });
   }
   function homeTour(root, again) {
-    var after = function () { setTimeout(function () { if (root.isConnected && K.qualityIntro) K.qualityIntro(); }, 450); };
     var q = function (s) { return root.querySelector(s) || document.querySelector(s); };
     if (K.guided()) {
       var short = [
@@ -368,7 +367,7 @@
         { title: "شروع کنیم!", text: "اول هدف بعدی رو بزن. هر وقت چیزی رو نفهمیدی، «راهنما» هم همیشه هست." },
       ];
       short.alsoSeen = ["lb_goal", "lb_collect"];
-      return K.tour(short, again ? null : "tour_home", after);
+      return K.tour(short, again ? null : "tour_home");
     }
     var sides = root.querySelectorAll(".lb-side");
     var steps = [
@@ -384,7 +383,7 @@
       { title: "آماده‌ای!", text: "هدف بعدی رو دنبال کن و هر روز جایزه‌هات رو بگیر. توی «بیشتر ← راهنما» یه «مسیر یادگیری» هست که قدم‌به‌قدم کل بازی رو نشونت می‌ده و سر هر قدم جایزه می‌ده." },
     ];
     steps.alsoSeen = ["lb_goal", "lb_collect"];   // the tour already showed what these hints say
-    return K.tour(steps, again ? null : "tour_home", after);
+    return K.tour(steps, again ? null : "tour_home");
   }
 
   /* The lobby must fit between the top bar and the tab bar on every phone — «نبرد» may never need a
@@ -499,8 +498,8 @@
             return;
           }
           if (K.tour && (again || (!welcomed && !K.tourSeen("tour_home"))) && homeTour(root, again)) return;
-          if (K.qualityIntro && K.qualityIntro()) return;
           if (unlockHint(root)) return;
+          if (K.qualityIntro && K.qualityIntro()) return;
           K.coach(root.querySelector(".lb-goal"), "هدف بعدیت همیشه اینجاست؛ بزنش تا بری سراغش", "lb_goal") ||
             K.coach(root.querySelector(".lb-collect"), "همه‌ی جایزه‌هات رو با یه لمس بگیر", "lb_collect");
         }, 900);

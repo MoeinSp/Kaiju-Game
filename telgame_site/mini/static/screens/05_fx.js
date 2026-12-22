@@ -240,6 +240,36 @@
   var tourEl = null;
   K.tourSeen = function (key) { return seen(key); };
   K.markSeen = markSeen;
+
+  /* ── windows that open by themselves (owner 2026-12-22): each comes back every few days, and has a
+     «دیگه نشون نده» tick. K.later(name, days) puts one off (K.NEVER = for good, 0 = show it again),
+     K.off(name) says whether it is put off now, K.muteRow() is the tick, K.muted(root) reads it.
+     Saved on the server with the lessons, as `p_<name>__<day>`. ── */
+  K.NEVER = 90000;
+  function offDay(name) {
+    var pre = "p_" + name + "__", day = 0;
+    ((K.me && K.me.coach) || []).forEach(function (k) { if (k.indexOf(pre) === 0) day = +k.slice(pre.length) || 0; });
+    return day;
+  }
+  function epochDay() { return Math.floor(Date.now() / 864e5); }
+  K.off = function (name) { return !K.me || !K.me.coach || offDay(name) > epochDay(); };
+  K.later = function (name, days) {
+    var pre = "p_" + name + "__";
+    if (K.me && K.me.coach) K.me.coach = K.me.coach.filter(function (k) { return k.indexOf(pre) !== 0; });
+    markSeen(pre + (days ? Math.min(99999, epochDay() + days) : 0));
+  };
+  K.mutedNames = function () {   // what the player hid for good: settings can bring it back
+    return ((K.me && K.me.coach) || []).map(function (k) { return /^p_(\w+?)__(\d+)$/.exec(k); })
+      .filter(function (m) { return m && +m[2] - epochDay() > 60; }).map(function (m) { return m[1]; });
+  };
+  K.muteRow = function (text) {
+    return '<button type="button" class="k-mute" role="checkbox" aria-checked="false" data-mute><i>' + K.ic("check") + "</i>" + K.esc(text || "دیگه نشون نده") + "</button>";
+  };
+  K.muted = function (root) { var b = root.querySelector("[data-mute]"); return !!b && b.getAttribute("aria-checked") === "true"; };
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-mute]"); if (!b) return;
+    b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true"); K.haptic();
+  });
   K.tour = function (steps, key, done) {
     if (tourEl || coachEl || (key && seen(key))) return false;
     var H = window.innerHeight;

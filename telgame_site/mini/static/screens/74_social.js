@@ -618,9 +618,11 @@
       if (to === "home") gearNext = true; else K.go(to);   // the lobby's first draw shows it (K.qualityIntro)
     };
   };
-  /* The first visit (owner 2026-12-22): everybody plays at Ultra, so the lobby says once that it can be
-     lowered, lets the player do it on the spot, and then points at the gear where it lives. Once per
-     account, on the server like the other lessons; not for a player who has already chosen. */
+  /* Everybody plays at Ultra (owner 2026-12-22), so the lobby says that it can be lowered, lets the player
+     do it on the spot, and then points at the gear where it lives. A beginner hears it only after some
+     steps of the story: at the start it was one thing too many. Closed without an answer it comes back
+     every 3 days; an answer or the «دیگه نشون نده» tick ends it. */
+  function settled() { var me = K.me || {}; return me.guided != null ? me.guided >= 10 : (me.lab_level || 0) >= 3; }
   var gearNext = false;   // the lobby still owes the player this lesson
   function showGear() {
     gearNext = true;
@@ -633,16 +635,17 @@
   K.qualityIntro = function () {
     var q = K.quality;
     if (gearNext) return showGear();
-    if (q.own || K.tourSeen("q_intro") || K.sheetOpen() || document.querySelector(".rs, .coach, .hello, .of-modal")) return false;
-    K.markSeen("q_intro");
-    var left = false;
+    if (q.own || !settled() || K.off("quality") || K.sheetOpen() || document.querySelector(".rs, .coach, .hello, .of-modal")) return false;
+    K.later("quality", 3);
+    var left = false, answered = false;
     var box = K.sheet('<div class="grab"></div><div class="pad so-qi"><div class="ttl">کیفیت بازی رو انتخاب کن</div>' +
       '<p class="lead">الان روی <bdi><b>Ultra</b></bdi> هستی و همه‌ی افکت‌ها روشنه. اگه گوشیت کند یا داغ می‌شه، یا اینترنتت ضعیفه، کمترش کن تا روون‌تر بشه.</p>' + levelCards() +
-      '<button class="btn primary lg block mt" data-close>همین <bdi>Ultra</bdi> خوبه</button></div>',
-      { onClose: function () { if (!left) setTimeout(showGear, 350); } });
+      '<button class="btn primary lg block mt" data-close data-keep>همین <bdi>Ultra</bdi> خوبه</button>' + K.muteRow() + "</div>",
+      { onClose: function () { if (left) return; if (answered || K.muted(box)) K.later("quality", K.NEVER); setTimeout(showGear, 350); } });
     box.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-keep]")) answered = true;   // (this listener runs before the sheet's own close)
       var b = ev.target.closest("[data-q]"); if (!b) return;
-      if (b.dataset.q === q.level) return K.closeSheet();
+      if (b.dataset.q === q.level) { answered = true; return K.closeSheet(); }
       K.haptic();
       if (!K.setQuality(b.dataset.q, "home")) { K.toast("گوشیت اجازه‌ی ذخیره‌ی این تنظیم رو نداد", "bad"); return; }
       left = true; K.closeSheet();
@@ -664,7 +667,13 @@
             '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
           '<div class="panel list mt"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
           '<button role="switch" aria-label="نمایش عملکرد" data-act="perf" aria-checked="' + K.perfOn() + '" class="so-switch' + (K.perfOn() ? ' on' : '') + '"><i></i></button></div></div>' +
+          (K.mutedNames().length ? '<div class="panel list mt"><div><span class="t">پنجره‌های مخفی‌شده<small>اونایی که زدی «دیگه نشون نده»</small></span>' +
+            '<button class="btn sm" data-act="unmute">دوباره نشون بده</button></div></div>' : "") +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
+        K.on(root, "unmute", function (el) {
+          K.mutedNames().forEach(function (n) { K.later(n, 0); });
+          el.closest(".panel").remove(); K.toast("پنجره‌های مخفی‌شده دوباره نشون داده می‌شن", "ok");
+        });
         K.on(root, "quality", function (el) {
           if (el.dataset.q === K.quality.level && K.quality.own) return;
           K.haptic();
