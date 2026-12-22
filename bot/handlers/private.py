@@ -520,7 +520,7 @@ def upgrade_panel_text(user, creature, equipped_items: list | None = None, slots
     cap = constants.part_upgrade_cap(creature.rarity, creature.star_level, creature.element)
     for part, cfg in constants.BODY_PARTS.items():
         level = getattr(creature, f"{part}_lvl")
-        label = f"{cfg['label'].split()[0]} {_PART_WORDS[part]}"   # «🦋 بال», not a bare emoji
+        label = f"{get_emoji(_PART_EMOJI[part])} {_PART_WORDS[part]}"   # «🦋 بال», not a bare emoji
         if level >= cap:
             lines.append(f"{label}: <code>{level}/{cap}</code> 🔒 <i>(سقف {creature.star_level}★)</i>")
             continue
@@ -550,6 +550,7 @@ def _fusion_button_label(star_level: int) -> str:
 
 
 # the four body parts as the panel and its buttons name them (BODY_PARTS labels carry the stat too)
+_PART_EMOJI = {"wings": "wings", "armor": "def", "fangs": "fangs", "poison": "poison"}
 _PART_WORDS = {"wings": "بال", "armor": "زره", "fangs": "نیش", "poison": "زهر"}
 _PART_KEYS = {"wings": "btn_wings", "armor": "btn_armor", "fangs": "btn_fangs", "poison": "btn_poison"}
 
@@ -2491,13 +2492,13 @@ def collection_creature_detail_text(creature, equipped_items: list | None = None
 
     parts_info = []
     if getattr(creature, "wings_lvl", 0) > 0:
-        parts_info.append(f"🦋 بال‌ها: لول <code>{creature.wings_lvl}</code>")
+        parts_info.append(f"{get_emoji('wings')} بال‌ها: لول <code>{creature.wings_lvl}</code>")
     if getattr(creature, "fangs_lvl", 0) > 0:
-        parts_info.append(f"🦷 نیش: لول <code>{creature.fangs_lvl}</code>")
+        parts_info.append(f"{get_emoji('fangs')} نیش: لول <code>{creature.fangs_lvl}</code>")
     if getattr(creature, "armor_lvl", 0) > 0:
-        parts_info.append(f"🛡 زره: لول <code>{creature.armor_lvl}</code>")
+        parts_info.append(f"{get_emoji('def')} زره: لول <code>{creature.armor_lvl}</code>")
     if getattr(creature, "poison_lvl", 0) > 0:
-        parts_info.append(f"☠️ غده سمی: لول <code>{creature.poison_lvl}</code>")
+        parts_info.append(f"{get_emoji('poison')} غده سمی: لول <code>{creature.poison_lvl}</code>")
     if parts_info:
         lines += ["", _CARD_DIV, "🧬 <b>اعضای تقویت‌شده:</b>"] + parts_info
 

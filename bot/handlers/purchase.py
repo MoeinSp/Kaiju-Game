@@ -1698,7 +1698,7 @@ def _cpick_screen_sync(tg_user, element: str | None, page: int):
     # element filter row
     el_row = [btn(
         "همه" if element else "✅ همه",
-        emoji_key="btn_nav", style=NAV if element else PRIMARY,
+        emoji_key="btn_filter" if element else "btn_check", style=NAV if element else PRIMARY,
         callback_data="cpick:e:all:0",
     )]
     for el in constants.ELEMENTS:
@@ -1722,11 +1722,11 @@ def _cpick_screen_sync(tg_user, element: str | None, page: int):
     nav = []
     if data["page"] > 0:
         el_key = element or "all"
-        nav.append(btn("‹ قبل", emoji_key="btn_back", style=NAV,
+        nav.append(btn("‹ قبل", emoji_key="btn_prev", style=NAV,
                        callback_data=f"cpick:e:{el_key}:{data['page'] - 1}"))
     if data["page"] + 1 < data["pages"]:
         el_key = element or "all"
-        nav.append(btn("بعد ›", emoji_key="btn_nav", style=NAV,
+        nav.append(btn("بعد ›", emoji_key="btn_next", style=NAV,
                        callback_data=f"cpick:e:{el_key}:{data['page'] + 1}"))
     if nav:
         rows.append(nav)

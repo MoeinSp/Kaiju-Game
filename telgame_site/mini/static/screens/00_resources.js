@@ -26,6 +26,30 @@
     gold: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 96 96\" width=\"96\" height=\"96\">\n<defs><linearGradient id=\"m\" x2=\".45\" y2=\"1\"><stop stop-color=\"#fffbd0\"/><stop offset=\".31\" stop-color=\"#ffda54\"/><stop offset=\".7\" stop-color=\"#fa8b04\"/><stop offset=\"1\" stop-color=\"#ffda54\"/></linearGradient><linearGradient id=\"f\" x2=\".3\" y2=\"1\"><stop stop-color=\"#fa8b04\"/><stop offset=\"1\" stop-color=\"#873200\"/></linearGradient><linearGradient id=\"r\" x2=\"1\" y2=\".6\"><stop stop-color=\"#fffbd0\"/><stop offset=\".38\" stop-color=\"#ffda54\"/><stop offset=\".55\" stop-color=\"#fa8b04\"/><stop offset=\"1\" stop-color=\"#ffda54\"/></linearGradient></defs><g stroke-linejoin=\"round\" stroke-linecap=\"round\"><circle cx=\"48\" cy=\"51\" r=\"43\" fill=\"#873200\"/><circle cx=\"48\" cy=\"46\" r=\"42\" fill=\"url(#m)\" stroke=\"#ffda54\" stroke-width=\"2\"/><circle cx=\"48\" cy=\"46\" r=\"33\" fill=\"url(#f)\" stroke=\"#873200\" stroke-width=\"3\"/><circle cx=\"48\" cy=\"47\" r=\"29\" fill=\"none\" stroke=\"#ffda54\" stroke-width=\"2\"/><path d=\"M24 49L36 26L44 25L33 52L26 58ZM38 62L50 28L60 23L47 62L37 70ZM54 61L67 31L72 42L64 58L54 66Z\" fill=\"url(#m)\"/><path transform=\"translate(76 17)\" fill=\"white\" d=\"M0 -11Q1 -1 10 0Q1 1 0 11Q-1 1 -10 0Q-1 -1 0 -11\"/></g></svg>",
     dna: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 96 96\" width=\"96\" height=\"96\">\n<defs><linearGradient id=\"m\" x2=\".45\" y2=\"1\"><stop stop-color=\"#caffff\"/><stop offset=\".31\" stop-color=\"#46f7d8\"/><stop offset=\".7\" stop-color=\"#00a08e\"/><stop offset=\"1\" stop-color=\"#46f7d8\"/></linearGradient><linearGradient id=\"f\" x2=\".3\" y2=\"1\"><stop stop-color=\"#00a08e\"/><stop offset=\"1\" stop-color=\"#064052\"/></linearGradient><linearGradient id=\"r\" x2=\"1\" y2=\".6\"><stop stop-color=\"#caffff\"/><stop offset=\".38\" stop-color=\"#46f7d8\"/><stop offset=\".55\" stop-color=\"#00a08e\"/><stop offset=\"1\" stop-color=\"#46f7d8\"/></linearGradient></defs><g stroke-linejoin=\"round\" stroke-linecap=\"round\"><circle cx=\"48\" cy=\"51\" r=\"43\" fill=\"#064052\"/><circle cx=\"48\" cy=\"46\" r=\"42\" fill=\"url(#m)\" stroke=\"#46f7d8\" stroke-width=\"2\"/><circle cx=\"48\" cy=\"46\" r=\"33\" fill=\"url(#f)\" stroke=\"#064052\" stroke-width=\"3\"/><circle cx=\"48\" cy=\"47\" r=\"29\" fill=\"none\" stroke=\"#46f7d8\" stroke-width=\"2\"/><g transform=\"translate(48 48) rotate(26) scale(0.54) translate(-48 -48)\" fill=\"none\"><path d=\"M30 14H66 M34 25H62 M34 71H62 M30 82H66 M39 37H57 M39 59H57\" stroke=\"#caffff\" stroke-width=\"5\"/><path d=\"M25 10C25 49 71 47 71 86\" stroke=\"#064052\" stroke-width=\"15\"/><path d=\"M25 10C25 49 71 47 71 86\" stroke=\"url(#m)\" stroke-width=\"11\"/><path d=\"M71 10C71 49 25 47 25 86\" stroke=\"#064052\" stroke-width=\"15\"/><path d=\"M71 10C71 49 25 47 25 86\" stroke=\"#46f7d8\" stroke-width=\"11\"/><path d=\"M70 10Q69 25 59 34M34 61Q25 72 25 84\" stroke=\"#caffff\" stroke-width=\"3\"/></g><path transform=\"translate(76 17)\" fill=\"white\" d=\"M0 -11Q1 -1 10 0Q1 1 0 11Q-1 1 -10 0Q-1 -1 0 -11\"/></g></svg>"
   };
+  // Match the HUD medals. Each silhouette is designed to stay legible at 16px.
+  function medal(light, mid, dark, mark) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">' +
+      '<defs><linearGradient id="rim" x2=".28" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="'+light+'"/><stop offset=".78" stop-color="'+mid+'"/><stop offset="1" stop-color="'+light+'"/></linearGradient>' +
+      '<linearGradient id="face" x2=".45" y2="1"><stop stop-color="'+mid+'"/><stop offset="1" stop-color="'+dark+'"/></linearGradient></defs>' +
+      '<circle cx="48" cy="51" r="43" fill="'+dark+'"/><circle cx="48" cy="46" r="42" stroke="'+light+'" stroke-width="2" fill="url(#rim)"/>' +
+      '<circle cx="48" cy="46" r="34" stroke="'+dark+'" stroke-width="3" fill="url(#face)"/><circle cx="48" cy="46" r="31" stroke="'+light+'" stroke-width="1.8" fill="none"/>' +
+      '<g fill="#fffbed" stroke="'+dark+'" stroke-width="2.6" stroke-linejoin="round">'+mark+'</g>' +
+      '<path d="M76 6Q78 15 86 16Q78 18 76 26Q74 18 66 16Q74 14 76 6" fill="white"/></svg>';
+  }
+  art.wing = medal("#95ffde","#14c693","#034637",
+    '<path d="M25 66Q24 42 46 37Q64 32 73 21Q73 40 56 45L68 42Q64 54 46 55L57 57Q45 67 25 66Z"/><path d="M27 65L52 43" stroke="#159c79" fill="none"/>');
+  art.armor = medal("#95dfff","#4284ff","#142977",
+    '<path d="M37 22Q48 39 59 22L74 32L67 45L61 42L64 63L48 71L32 63L35 42L29 45L22 32Z"/><path d="M34 40L48 46L62 40M48 46V66M35 53L48 58L61 53" fill="none" stroke="#2464cd" stroke-width="4"/>');
+  art.fang = medal("#ffe191","#f08419","#812409",
+    '<path d="M24 28Q47 20 70 30Q57 33 49 51Q43 65 29 71Q43 48 24 28Z"/><path d="M31 34Q45 30 55 33L38 39Z" fill="#ffb63f" stroke="none"/>');
+  art.venom = medal("#edc2ff","#a653f5","#3b1269",
+    '<path d="M48 18Q38 33 29 45A21 21 0 1 0 67 45Q58 32 48 18Z"/><path fill="#55188b" stroke="none" d="M34 46L45 51Q36 58 34 46M62 46L51 51Q60 58 62 46M43 62L48 55L53 62Z"/>');
+  art.attack = medal("#ffdda1","#ff732f","#7d1d12",
+    '<path d="M32 52L57 23L73 20L69 36L42 61Z"/><path d="M29 43L52 66L45 72L37 63L27 73L20 66L31 56L23 49Z" fill="#ffcf54"/><path d="M40 54L65 29" stroke="#f08e38"/>');
+  art.agility = medal("#a9fff5","#19caad","#014653",
+    '<path d="M22 35H51Q54 22 64 26Q77 32 64 43H22ZM27 49H61Q76 51 67 65Q59 71 52 62L54 57H27ZM35 61H46V68H35Z"/>');
+  art.organs = medal("#ffed9e","#efa52d","#692807",
+    '<path d="M48 17L74 44H60V68H36V44H22Z"/><path d="M39 54H57V60H39Z" fill="#ffb849" stroke="none"/>');
   const aliases = {"coin": "gold", "coins": "gold", "gem": "diamond", "diamonds": "diamond", "bolt": "energy", "trophy": "cup", "bs_card": "speed", "dy_fast": "speed", "food": "capsule", "vial": "serum", "heart": "health", "dust": "mdust", "shards": "mshard", "cores": "mcore", "fragments": "mfrag"};
   const urls = Object.create(null);
   Object.keys(art).forEach(key=>{
