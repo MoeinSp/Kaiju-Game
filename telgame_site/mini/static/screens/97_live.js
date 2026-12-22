@@ -7,7 +7,6 @@
   "use strict";
   var html = document.documentElement;
   var reduced = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
   /* ── 1. quality level (owner 2026-12-22): Low / Medium / High / Ultra ──
@@ -26,11 +25,38 @@
   applyLevel();
   /* The page starts again at the new level (pictures, fonts and effects all follow it) and comes
      back to the settings screen. */
-  K.setQuality = function (level) {
+  function keep(level) {   // both stores: some phones block or empty one of them
     write("klQ", level);
-    try { localStorage.removeItem("klFx"); sessionStorage.setItem("klBack", "so_settings"); } catch (e) {}
-    location.reload();
+    try { sessionStorage.setItem("klQ", level); } catch (e) {}
+    return KQ.read("klQ") === level;
+  }
+  K.setQuality = function (level) {
+    if (!keep(level)) return false;
+    try { sessionStorage.setItem("klBack", "so_settings"); } catch (e) {}
+    try { localStorage.removeItem("klFx"); } catch (e) {}
+    var c = cloud(); if (c) try { c.box.setItem(c.key, level); } catch (e) {}
+    setTimeout(function () { location.reload(); }, c ? 250 : 0);   // the cloud copy leaves the page first
+    return true;
   };
+  /* Some Telegram clients empty the web view's storage on every launch. Telegram's own storage keeps
+     the choice, one per kind of device; a launch that finds it there starts again once at that level. */
+  function cloud() {
+    var tg = window.Telegram && Telegram.WebApp;
+    return tg && tg.initData && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9") ? { box: tg.CloudStorage, key: "klQ_" + String(tg.platform || "").replace(/[^a-z0-9_-]/gi, "") } : null;
+  }
+  function restore() {
+    var c = cloud(), t = Date.now(), nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    if (KQ.own || !c) return;
+    try {
+      c.box.getItem(c.key, function (err, level) {
+        if (err || KQ.levels.indexOf(level) < 0) return;
+        KQ.own = level;
+        var again = level !== KQ.level && keep(level);
+        // never a second time in a row, and never under the player's finger
+        if (again && nav && nav.type !== "reload" && Date.now() - t < 3000) location.reload();
+      });
+    } catch (e) {}
+  }
   /* Low lives by the «reduce motion» rules of every stylesheet. */
   K.stillStyles = function () {
     if (KQ.level !== "low") return;
@@ -47,11 +73,12 @@
      away. A level the player chose is never touched. */
   var probes = 0, slow = 0, probing = false;
   function stepDown() {
-    var at = KQ.levels.indexOf(KQ.level) - 1, old = read("klDrop") || "", part = old.split(":");
+    var at = KQ.levels.indexOf(KQ.level) - 1, old = KQ.read("klDrop"), part = old.split(":");
     var n = Date.now() - Number(part[1] || 0) < 7 * 864e5 ? Number(part[0] || 0) : 0;
+    if (at < 1) return;   // Low is for the phone's own numbers or the player to choose, not for slow frames
     write("klDrop", (n + 1) + ":" + Date.now());
-    KQ.best = KQ.levels[at];
-    if (at > 0) { KQ.level = KQ.levels[at]; applyLevel(); }   // Low waits for the next visit: it changes the font too
+    KQ.best = KQ.level = KQ.levels[at];
+    applyLevel();
   }
   function probe(alive) {
     if (probing || probes >= 2 || KQ.own || KQ.level === "low") return;
@@ -64,11 +91,14 @@
       if (dt.length < 60) { requestAnimationFrame(tick); return; }
       probing = false; probes++;
       dt.sort(function (a, b) { return a - b; });
-      if (dt[30] > 26) slow++;
+      // an even 30 fps is a phone saving its battery, not a slow one: no level would make it faster
+      if (dt[30] > 26 && !(dt[6] > 30 && dt[54] < 37)) slow++;
       if (probes < 2) setTimeout(function () { probe(alive); }, 1500);
       else if (slow === 2) stepDown();
     });
   }
+
+  restore();
 
   /* ── 2. the picture's flight ── */
   var FLY = { creature: 1, item: 1 };

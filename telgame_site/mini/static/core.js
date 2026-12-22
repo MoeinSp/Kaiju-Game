@@ -295,7 +295,7 @@ window.K = (function () {
     return fetch(url, opts).then(function (r) {
       if (started != null && K.noteLatency) K.noteLatency(performance.now() - started);
       noteDate(r.headers.get("Date"));
-      return r.text().then(function (t) { var j = JSON.parse(KQ.pics(t)); clearTimeout(timer); return { r: r, j: j || {} }; }, function () {
+      return r.text().then(function (t) { return JSON.parse(KQ.pics(t)); }).then(function (j) { clearTimeout(timer); return { r: r, j: j || {} }; }, function () {
         if (timedOut || r.ok) fail();            // a 200 whose JSON did not arrive whole is a network failure
         clearTimeout(timer); return { r: r, j: {} };   // an error page from the web server (502 …): not JSON
       });
@@ -1276,7 +1276,8 @@ window.K = (function () {
     // opened from a link to one place: ?go=… on a bot button's URL, or a t.me link's startapp=…
     var go = new URLSearchParams(location.search).get("go") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
     var base = screens.home ? "home" : "creatures";
-    if (!go) { K.tab(base); if (K.onStart) K.onStart(); return; }
+    var back = K.comeBack && K.comeBack();   // the page started again for a new quality level (74_social.js)
+    if (!go || back) { K.tab(base); if (back) back(); return; }
     // the home screen sits under the linked one («back» goes there) but is not drawn first: on a
     // slow phone its pictures and requests used to hold up the screen the link was for
     navDir = "tab"; stack = [{ name: base, params: {} }];

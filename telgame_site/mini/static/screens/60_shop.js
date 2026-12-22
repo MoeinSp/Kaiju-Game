@@ -746,7 +746,7 @@
         var busy = false, fired = false, tick = null;
         function draw() {
           var full = d.energy >= d.max_energy, nextAt = Math.round(Date.now() / 1000 + Number(d.next_in || 0));
-          root.innerHTML = '<div class="banner she-top" style="background-image:url(/app/s/img/bg_energy.jpg)"><div class="she-meter"><div class="she-num">' + K.ic("bolt", "f") +
+          root.innerHTML = '<div class="banner she-top" style="background-image:url(' + K.asset("img/bg_energy.jpg") + ')"><div class="she-meter"><div class="she-num">' + K.ic("bolt", "f") +
             '<b class="num">' + d.energy + '</b><span class="num">/' + d.max_energy + "</span></div>" + K.bar(d.max_energy ? d.energy / d.max_energy : 0, "gold", "thick") +
             '<div class="sm she-next">' + (full ? '<span class="t-good b">' + K.ic("check") + " انرژیت پره</span>"
               : 'انرژی بعدی تا <span class="timer" data-until="' + nextAt + '" data-done="رسید"></span>') + "</div></div></div>" +

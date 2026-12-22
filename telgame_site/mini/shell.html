@@ -13,18 +13,23 @@
    the level that suits this phone is used, and settings mark it as the suggested one. */
 (function () {
   var L = ["low", "medium", "high", "ultra"], n = navigator, net = n.connection || {}, html = document.documentElement;
-  function read(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+  function read(k) {   // each store on its own: some web views block or empty one of them
+    var v = "";
+    try { v = localStorage.getItem(k) || ""; } catch (e) {}
+    if (!v) try { v = sessionStorage.getItem(k) || ""; } catch (e) {}
+    return v;
+  }
   var cores = n.hardwareConcurrency || 8, mem = n.deviceMemory || 8;   // iPhones don't tell their memory
   var best = cores <= 2 || mem <= 1 ? 0 : cores <= 4 || mem <= 3 ? 1 : mem <= 4 ? 2 : 3;
   if (net.saveData) best = Math.min(best, 1);
   if (/2g/.test(net.effectiveType || "")) best = Math.min(best, net.effectiveType === "slow-2g" ? 0 : 1);
   var drop = read("klDrop").split(":");   // levels taken off because frames really dropped (97_live.js), kept a week
-  if (Date.now() - Number(drop[1] || 0) < 7 * 864e5) best = Math.max(0, best - Number(drop[0] || 0));
+  if (Date.now() - Number(drop[1] || 0) < 7 * 864e5) best = Math.min(best, Math.max(1, best - Number(drop[0] || 0)));   // slow frames never lead to Low by themselves
   var own = read("klQ") || { lite: "medium", full: "ultra" }[read("klFx")] || "";
   if (L.indexOf(own) < 0) own = "";
   var level = own || L[best], tag = { low: "l", medium: "m" }[level] || "";
   html.classList.add("q-" + level);
-  window.__KQ = { levels: L, level: level, best: L[best], own: own, tag: tag,
+  window.__KQ = { levels: L, read: read, level: level, best: L[best], own: own, tag: tag,
     // every picture URL inside an API answer asks for the smaller copy (urls.py _picture_size)
     pics: function (text) { return tag ? text.replace(/\/app\/(?:img|s\/img)\/[^"'()\\\s?]+\?[^"'()\\\s]*/g, "$&&q=" + tag) : text; } };
   if (level === "low") {   // no motion at all: the paths made for «reduce motion» phones

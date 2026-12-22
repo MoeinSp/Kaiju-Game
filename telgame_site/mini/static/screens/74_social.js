@@ -610,10 +610,9 @@
         (l === q.best ? "<em>پیشنهادی</em>" : "") + "</b><small>" + LEVELS[l][1] + "</small></button>"; }).join("") + "</div>";
   }
   // the page started again for a new quality level: back to where the player was
-  K.onStart = function () {
+  K.comeBack = function () {
     var to = ""; try { to = sessionStorage.getItem("klBack") || ""; sessionStorage.removeItem("klBack"); } catch (e) {}
-    if (to !== "so_settings") return;
-    K.go(to); K.toast("کیفیت بازی: " + LEVELS[K.quality.level][0], "ok");
+    return to !== "so_settings" ? null : function () { K.go(to); K.toast("کیفیت بازی: " + LEVELS[K.quality.level][0], "ok"); };
   };
   K.screen("so_settings", {
     title: "تنظیمات", tab: "more",
@@ -634,8 +633,8 @@
         K.on(root, "quality", function (el) {
           if (el.dataset.q === K.quality.level && K.quality.own) return;
           K.haptic();
-          root.querySelectorAll("[data-q]").forEach(function (b) { b.classList.toggle("on", b === el); });
-          K.setQuality(el.dataset.q);
+          if (!K.setQuality(el.dataset.q)) { K.toast("گوشیت اجازه‌ی ذخیره‌ی این تنظیم رو نداد", "bad"); return; }
+          root.querySelectorAll("[data-q]").forEach(function (b) { b.classList.toggle("on", b === el); b.setAttribute("aria-checked", String(b === el)); });
         });
         K.on(root, "perf", function (el) {
           K.setPerf(!K.perfOn());
