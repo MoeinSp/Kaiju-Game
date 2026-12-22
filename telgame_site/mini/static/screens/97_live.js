@@ -14,7 +14,8 @@
      medium one-shot motion only, smaller pictures
      high   full pictures and effects, without the drifting layers and the tilt
      ultra  everything
-     shell.html picks the level before the first paint; here it reaches the effects. */
+     shell.html picks the level before the first paint; here it reaches the effects. K.setQuality(level,
+     back): back = the screen to return to, the settings unless said otherwise. */
   var KQ = window.__KQ;
   K.quality = KQ;
   function applyLevel() {
@@ -24,15 +25,15 @@
   }
   applyLevel();
   /* The page starts again at the new level (pictures, fonts and effects all follow it) and comes
-     back to the settings screen. */
+     back to where the player chose it. */
   function keep(level) {   // both stores: some phones block or empty one of them
     write("klQ", level);
     try { sessionStorage.setItem("klQ", level); } catch (e) {}
     return KQ.read("klQ") === level;
   }
-  K.setQuality = function (level) {
+  K.setQuality = function (level, back) {
     if (!keep(level)) return false;
-    try { sessionStorage.setItem("klBack", "so_settings"); } catch (e) {}
+    try { sessionStorage.setItem("klBack", back || "so_settings"); } catch (e) {}
     try { localStorage.removeItem("klFx"); } catch (e) {}
     var c = cloud(); if (c) try { c.box.setItem(c.key, level); } catch (e) {}
     setTimeout(function () { location.reload(); }, c ? 250 : 0);   // the cloud copy leaves the page first
@@ -68,20 +69,16 @@
     });
   };
   K.stillStyles();
-  /* Two calm samples of the lobby must both be slow (median under ~38 fps) before the suggested
-     level goes one down, so one busy second (a download, another app) does not take the effects
-     away. A level the player chose is never touched. */
+  /* Two calm samples of the lobby must both be slow (median under ~38 fps) before the suggestion goes
+     down to High, so one busy second (a download, another app) does not count. Only the suggestion
+     moves: the level itself changes by the player's hand alone. */
   var probes = 0, slow = 0, probing = false;
-  function stepDown() {
-    var at = KQ.levels.indexOf(KQ.level) - 1, old = KQ.read("klDrop"), part = old.split(":");
-    var n = Date.now() - Number(part[1] || 0) < 7 * 864e5 ? Number(part[0] || 0) : 0;
-    if (at < 1) return;   // Low is for the phone's own numbers or the player to choose, not for slow frames
-    write("klDrop", (n + 1) + ":" + Date.now());
-    KQ.best = KQ.level = KQ.levels[at];
-    applyLevel();
+  function suggestLess() {
+    write("klDrop", "1:" + Date.now());
+    if (KQ.best === "ultra") KQ.best = "high";
   }
   function probe(alive) {
-    if (probing || probes >= 2 || KQ.own || KQ.level === "low") return;
+    if (probing || probes >= 2 || KQ.level !== "ultra") return;
     probing = true;
     var last = 0, dt = [];
     requestAnimationFrame(function tick(now) {
@@ -94,7 +91,7 @@
       // an even 30 fps is a phone saving its battery, not a slow one: no level would make it faster
       if (dt[30] > 26 && !(dt[6] > 30 && dt[54] < 37)) slow++;
       if (probes < 2) setTimeout(function () { probe(alive); }, 1500);
-      else if (slow === 2) stepDown();
+      else if (slow === 2) suggestLess();
     });
   }
 

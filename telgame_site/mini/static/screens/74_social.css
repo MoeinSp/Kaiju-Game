@@ -92,7 +92,7 @@
 @media (prefers-reduced-motion: reduce) { .lp-ch.now .lp-node { animation: none; } }
 
 /* settings: the effect level */
-.so-qn { margin: 0 2px 10px; text-align: start; } .so-q { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.so-qn { margin: 0 2px 10px; text-align: start; } .so-qi .ttl { font-size: 21px; } .so-qi .lead { margin: 6px 0 14px; } .so-q { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .so-q button { display: flex; flex-direction: column; gap: 5px; min-height: 92px; padding: 11px 12px; text-align: start; border-radius: 14px; background: rgba(8,11,20,.7); border: 1.5px solid var(--line); }
 .so-q button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, rgba(8,11,20,.8)); }
 .so-q b { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 16px; } .so-q small { font-size: 12px; line-height: 1.65; color: var(--muted); }

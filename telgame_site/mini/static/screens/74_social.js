@@ -612,7 +612,42 @@
   // the page started again for a new quality level: back to where the player was
   K.comeBack = function () {
     var to = ""; try { to = sessionStorage.getItem("klBack") || ""; sessionStorage.removeItem("klBack"); } catch (e) {}
-    return to !== "so_settings" ? null : function () { K.go(to); K.toast("کیفیت بازی: " + LEVELS[K.quality.level][0], "ok"); };
+    if (to !== "so_settings" && to !== "home") return null;
+    return function () {
+      K.toast("کیفیت بازی: " + LEVELS[K.quality.level][0], "ok");
+      if (to === "home") gearNext = true; else K.go(to);   // the lobby's first draw shows it (K.qualityIntro)
+    };
+  };
+  /* The first visit (owner 2026-12-22): everybody plays at Ultra, so the lobby says once that it can be
+     lowered, lets the player do it on the spot, and then points at the gear where it lives. Once per
+     account, on the server like the other lessons; not for a player who has already chosen. */
+  var gearNext = false;   // the lobby still owes the player this lesson
+  function showGear() {
+    gearNext = true;
+    var gear = document.querySelector(".hud-gear");
+    if (!gear || K.sheetOpen()) return false;
+    var shown = K.tour([{ el: gear, title: "کیفیت بازی اینجاست", text: "هر وقت خواستی کیفیت رو کم یا زیاد کنی، این چرخ‌دنده رو بزن. «کیفیت بازی» همون بالای تنظیماته." }], null);
+    if (shown) gearNext = false;
+    return shown;
+  }
+  K.qualityIntro = function () {
+    var q = K.quality;
+    if (gearNext) return showGear();
+    if (q.own || K.tourSeen("q_intro") || K.sheetOpen() || document.querySelector(".rs, .coach, .hello, .of-modal")) return false;
+    K.markSeen("q_intro");
+    var left = false;
+    var box = K.sheet('<div class="grab"></div><div class="pad so-qi"><div class="ttl">کیفیت بازی رو انتخاب کن</div>' +
+      '<p class="lead">الان روی <bdi><b>Ultra</b></bdi> هستی و همه‌ی افکت‌ها روشنه. اگه گوشیت کند یا داغ می‌شه، یا اینترنتت ضعیفه، کمترش کن تا روون‌تر بشه.</p>' + levelCards() +
+      '<button class="btn primary lg block mt" data-close>همین <bdi>Ultra</bdi> خوبه</button></div>',
+      { onClose: function () { if (!left) setTimeout(showGear, 350); } });
+    box.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-q]"); if (!b) return;
+      if (b.dataset.q === q.level) return K.closeSheet();
+      K.haptic();
+      if (!K.setQuality(b.dataset.q, "home")) { K.toast("گوشیت اجازه‌ی ذخیره‌ی این تنظیم رو نداد", "bad"); return; }
+      left = true; K.closeSheet();
+    });
+    return true;
   };
   K.screen("so_settings", {
     title: "تنظیمات", tab: "more",

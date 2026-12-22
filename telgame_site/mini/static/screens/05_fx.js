@@ -239,6 +239,7 @@
      Taps outside the card do nothing, so a stray tap can't skip a step. ── */
   var tourEl = null;
   K.tourSeen = function (key) { return seen(key); };
+  K.markSeen = markSeen;
   K.tour = function (steps, key, done) {
     if (tourEl || coachEl || (key && seen(key))) return false;
     var H = window.innerHeight;
@@ -265,12 +266,12 @@
       el.innerHTML = (r ? '<i class="coach-spot" style="left:' + (r.left - pad) + "px;top:" + (r.top - pad) + "px;width:" + (r.width + pad * 2) + "px;height:" + (r.height + pad * 2) + 'px"></i>'
                         : '<i class="coach-spot tour-none"></i>') +
         '<div class="coach-card tour-card"><div class="tour-top"><span class="coach-lbl">' + K.ic("info") + "آموزش</span>" +
-        '<span class="tour-n">' + (i + 1) + " از " + list.length + "</span></div>" +
+        (list.length > 1 ? '<span class="tour-n">' + (i + 1) + " از " + list.length + "</span>" : "") + "</div>" +
         (s.title ? "<h4>" + K.esc(s.title) + "</h4>" : "") + "<p>" + K.esc(s.text) + "</p>" +
-        '<div class="tour-dots">' + dots + "</div>" +
+        (list.length > 1 ? '<div class="tour-dots">' + dots + "</div>" : "") +
         '<div class="tour-btns">' + (last ? "" : '<button class="tour-skip" data-t="skip">رد کردن</button>') +
         (i > 0 ? '<button class="tour-prev" data-t="prev">قبلی</button>' : "") +
-        '<button class="coach-ok" data-t="next">' + (last ? "شروع کنیم" : "بعدی") + "</button></div></div>";
+        '<button class="coach-ok" data-t="next">' + (!last ? "بعدی" : list.length > 1 ? "شروع کنیم" : "فهمیدم") + "</button></div></div>";
       var card = el.querySelector(".coach-card"), ch = card.offsetHeight;
       if (!r) card.style.top = Math.max(12, (H - ch) / 2) + "px";
       else if (r.top + r.height / 2 < H * 0.5) card.style.top = Math.min(H - ch - 12, r.bottom + pad + 14) + "px";
