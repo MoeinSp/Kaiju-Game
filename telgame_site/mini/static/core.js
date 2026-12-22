@@ -201,6 +201,7 @@ window.K = (function () {
       if (kind === "ok") tg.HapticFeedback.notificationOccurred("success");
       else if (kind === "err") tg.HapticFeedback.notificationOccurred("error");
       else if (kind === "hit") tg.HapticFeedback.impactOccurred("medium");
+      else if (kind === "heavy" || kind === "light" || kind === "rigid") tg.HapticFeedback.impactOccurred(kind);
       else tg.HapticFeedback.selectionChanged();
     } catch (e) {}
   };
@@ -874,7 +875,7 @@ window.K = (function () {
       view.classList.remove("reloading");
       dressState(root, cur.name);
       // Each screen gets a fresh node, so its entrance starts without a forced reflow.
-      if (!soft) root.classList.add("enter", "e-" + navDir);
+      if (!soft) root.classList.add("enter", K.flight && K.flight.active() ? "e-fly" : "e-" + navDir);
       view.innerHTML = ""; view.appendChild(root);
       if (ctx.afterMount) ctx.afterMount();
       watchMotion(root);
@@ -883,6 +884,7 @@ window.K = (function () {
       });
       window.scrollTo(0, y);
       cur.scrollY = 0; cur.shown = true;
+      if (!soft && K.flight) K.flight.land(root);   // 97_live.js: the tapped picture flies to its new place
     }).catch(function (err) {
       if (seq !== renderSeq) return;
       console.error(err);
@@ -897,11 +899,12 @@ window.K = (function () {
     if (top && top.sig === sig && Date.now() - top.at < 700) return;   // a double tap would open it twice (and need two «back»)
     if (top) top.scrollY = scrollTop();                                // «back» returns to where the player was
     if(K.screenSound) K.screenSound(name);
+    if (K.flight) K.flight.take(name, params);
     K.haptic(); navDir = "fwd"; stack.push({ name: name, params: params || {}, sig: sig, at: Date.now() }); K.reuseRecent(); paint();
   };
   /* Replace the current screen (no extra «back» step). */
   K.replace = function (name, params) { if (!screens[name]) return; stack[stack.length - 1] = { name: name, params: params || {} }; K.reuseRecent(); paint(); };
-  K.back = function () { if (stack.length > 1) { navDir = "back"; stack.pop(); K.reuseRecent(); paint(); } };
+  K.back = function () { if (stack.length > 1) { if (K.flight) K.flight.leave(current().name, current().params); navDir = "back"; stack.pop(); K.reuseRecent(); paint(); } };
   /* Switch bottom tab (resets the stack). */
   K.tab = function (name) { if (!screens[name]) return; navDir = "tab"; stack = [{ name: name, params: {} }]; K.reuseRecent(); paint(); };
   /* Re-draw the current screen in place (same as ctx.reload()). */

@@ -270,15 +270,15 @@ def static_file(request, rel: str):
     # `?s=s` / `?s=m` ask for a small copy (an icon tile does not need the 640 px scene)
     size = {"s": THUMB_SIZE_SMALL, "m": THUMB_SIZE}.get(request.GET.get("s"), 0) if is_image else 0
     converted = None
-    if is_image and _accepts(request, "image/webp", "Accept"):
-        converted = _thumb(target, size, "webp")
+    if is_image:
+        converted = _modern(request, target, size)
     if converted is None and size:
         converted = _thumb(target, size, "jpeg")
-    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}{"w" if converted else ""}{size or ""}"'
+    etag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}{converted.suffix[1:2] if converted else ""}{size or ""}"'
     resp = _not_modified(request, etag)
     if resp is None:
         if converted is not None:
-            resp = FileResponse(open(converted, "rb"), content_type="image/webp" if converted.suffix == ".webp" else "image/jpeg")
+            resp = FileResponse(open(converted, "rb"), content_type=_IMAGE_TYPE[converted.suffix])
         else:
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if target.suffix in (".js", ".css", ".svg"):
@@ -321,24 +321,35 @@ def font_woff2(request, name: str):
 
 
 # ── images ────────────────────────────────────────────────────────────────────
-_WEBP: bool | None = None
+_IMAGE_TYPE = {".avif": "image/avif", ".webp": "image/webp", ".jpg": "image/jpeg"}
+_CODECS: dict[str, bool] = {}
 
 
-def _webp_ok() -> bool:
-    global _WEBP
-    if _WEBP is None:
+def _codec_ok(fmt: str) -> bool:
+    if fmt not in _CODECS:
         try:
             from PIL import features
 
-            _WEBP = bool(features.check("webp"))
+            _CODECS[fmt] = bool(features.check(fmt))
         except Exception:  # noqa: BLE001
-            _WEBP = False
-    return _WEBP
+            _CODECS[fmt] = False
+    return _CODECS[fmt]
+
+
+def _modern(request, source, size: int) -> Path | None:
+    """The smallest format this client can show: AVIF (about a fifth under WebP at the same look),
+    then WebP. None = neither is possible, the caller falls back to JPEG."""
+    for fmt in ("avif", "webp"):
+        if _accepts(request, f"image/{fmt}", "Accept"):
+            out = _thumb(source, size, fmt)
+            if out is not None:
+                return out
+    return None
 
 
 def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
     """A cached copy of `source`, at most `size` px on its long side (0 = original size), as
-    progressive JPEG or as WebP (about a third smaller). Made on the first request; after
+    progressive JPEG, WebP or AVIF (see _modern). Made on the first request; after
     that a request costs two stat() calls. Written to a temp file and renamed, so another
     worker never serves a half-written picture."""
     from PIL import Image
@@ -346,30 +357,32 @@ def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
     from game.media import CACHE_DIR
 
     src = Path(source)
-    if fmt == "webp" and not _webp_ok():
+    if fmt != "jpeg" and not _codec_ok(fmt):
         return None
     try:
         stat = src.stat()
     except OSError:
         return None
     large = size == 0 or size > THUMB_SIZE
-    quality = (72 if large else 70) if fmt == "webp" else (76 if large else 74)
+    quality = 56 if fmt == "avif" else (72 if large else 70) if fmt == "webp" else (76 if large else 74)
     key = f"{src}:{stat.st_mtime_ns}:{stat.st_size}:{size}:{fmt}:{quality}"
     out_dir = CACHE_DIR / "thumbs"
-    out = out_dir / (hashlib.md5(key.encode()).hexdigest()[:20] + (".webp" if fmt == "webp" else ".jpg"))
+    out = out_dir / (hashlib.md5(key.encode()).hexdigest()[:20] + (".jpg" if fmt == "jpeg" else f".{fmt}"))
     if out.exists():
         return out
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f"{out.name}.{os.getpid()}-{threading.get_ident()}.tmp")
     try:
         with Image.open(src) as im:
-            alpha = fmt == "webp" and (im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info)
+            alpha = fmt != "jpeg" and (im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info)
             if size and not alpha:
                 im.draft("RGB", (size, size))        # JPEG sources: decode at a reduced size
             im = im.convert("RGBA" if alpha else "RGB")
             if size:
                 im.thumbnail((size, size), Image.LANCZOS)
-            if fmt == "webp":
+            if fmt == "avif":
+                im.save(tmp, "AVIF", quality=74 if alpha else quality, speed=6)
+            elif fmt == "webp":
                 im.save(tmp, "WEBP", quality=86 if alpha else quality, method=4)
             else:
                 im.save(tmp, "JPEG", quality=quality, optimize=True, progressive=True)
@@ -387,8 +400,7 @@ def _serve_thumb(request, source, cache: str):
     size = {"l": THUMB_SIZE_LARGE, "s": THUMB_SIZE_SMALL}.get(request.GET.get("s"), THUMB_SIZE)
     thumb = None
     if source:
-        if _accepts(request, "image/webp", "Accept"):
-            thumb = _thumb(source, size, "webp")
+        thumb = _modern(request, source, size)
         if thumb is None:
             thumb = _thumb(source, size, "jpeg")
     if thumb is None:
@@ -396,7 +408,7 @@ def _serve_thumb(request, source, cache: str):
     etag = f'"{thumb.stem}"'
     resp = _not_modified(request, etag)
     if resp is None:
-        resp = FileResponse(open(thumb, "rb"), content_type="image/webp" if thumb.suffix == ".webp" else "image/jpeg")
+        resp = FileResponse(open(thumb, "rb"), content_type=_IMAGE_TYPE[thumb.suffix])
     resp["ETag"] = etag
     resp["Vary"] = "Accept"
     resp["Cache-Control"] = cache

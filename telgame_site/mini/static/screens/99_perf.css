@@ -88,3 +88,7 @@ nav.tabs button.on svg, nav.tabs button.on .ti svg, .lb-c-ic, .shs-coins, .rs-st
 .kl-offscreen.season-fx i { animation-play-state: paused !important; }
 .lb-sheen::before, .lb-ped::after { will-change: transform; }
 .kl-offscreen .lb-sheen::before, .kl-offscreen .lb-ped::after { will-change: auto; }
+
+/* pass 3 (2026-12-22): the last endless loops that repainted their whole area every frame
+   (box-shadow, filter, background-position) keep their glow but stand still */
+.tile.cosmic, .tile.excl, .of-buy, .cv-pity.sure, .cv-plus, .dg-core, .lp-ch.now .lp-node, .wb-hpbar > i.low { animation: none !important; }

@@ -229,3 +229,19 @@
 .panel.cr-free { padding-top: 12px; } .cr-free > b { display: flex; align-items: center; gap: 7px; color: var(--gold); } .cr-free > b svg { width: 18px; height: 18px; flex: none; } .cr-free p { margin: 6px 0 8px; line-height: 1.8; }
 .cr-free-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 13px; border-top: 1px solid #ffffff14; } .cr-free-row span { display: flex; align-items: center; gap: 6px; } .cr-free-row svg { width: 14px; height: 14px; flex: none; opacity: .7; }
 .cr-free-row.ok { color: var(--good, #73ffcc); }
+
+/* ── creature page, 2026-12-22: numbers first, then what can be done now ── */
+.hero[data-el] .stats.bars { grid-template-columns: 1fr 1fr; gap: 8px; }
+.hero[data-el] .stats.bars .stat { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 6px 7px; padding: 9px 11px 10px; text-align: start; }
+.hero[data-el] .stats.bars .stat > svg { grid-area: 1 / 1; margin: 0; width: 20px; height: 20px; }
+.hero[data-el] .stats.bars .stat > small { grid-area: 1 / 2; font-size: 12.5px; font-weight: 700; color: #aeb9d0; }
+.hero[data-el] .stats.bars .stat > b { grid-area: 1 / 3; font-size: 20px; line-height: 1.1; }
+.hero[data-el] .stats.bars .stat > .sb { grid-area: 2 / 1 / 3 / -1; margin: 0; height: 6px; }
+.cr-path.ready { border-color: color-mix(in srgb, var(--pc) 75%, transparent); }
+.cr-path.ready::after { content: ""; position: absolute; top: 9px; inset-inline-end: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(61,220,132,.2); }
+.cr-path .ico-box { flex: none; }
+.cr-more { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; }
+.cr-m { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 9px; border-radius: var(--r); background: rgba(255,255,255,.035); border: 1px solid var(--line-2); transition: transform .12s; }
+.cr-m:active { transform: scale(.96); }
+.cr-m > svg { width: 20px; height: 20px; color: var(--accent); } .cr-m b { font-size: 13px; line-height: 1.5; } .cr-m small { font-size: 11px; color: var(--muted); } .cr-m small svg { width: 11px; height: 11px; vertical-align: -1px; }
+.cr-m.skin { background: linear-gradient(160deg, rgba(143,107,255,.28), rgba(74,163,255,.1)); border-color: rgba(143,107,255,.55); } .cr-m.skin > svg { color: #c9b6ff; }

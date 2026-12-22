@@ -535,11 +535,48 @@ function playCue(key){
   var baseSheet = K.sheet;
   K.sheet = function () { K.sfx("open"); return baseSheet.apply(this, arguments); };
 
+  /* The chest shakes and bursts before the loot shows; the better the best thing inside, the longer
+     and brighter (colour, light rays, a heavier knock). What is inside was already decided and
+     granted by the server. One tap skips it. */
+  var RANK = ["common", "rare", "epic", "legendary", "mythic", "titan", "cosmic"], SHAKE = [560, 680, 860, 1120, 1400, 1500, 1600];
+  function topOf(o) { return ((o && o.creatures) || []).concat((o && o.items) || []).reduce(function (m, x) { return Math.max(m, RANK.indexOf(x && x.rarity)); }, -1); }
+  function chestScene(o, top) {
+    return new Promise(function (resolve) {
+      var rank = Math.max(0, top), ms = K.lite ? 420 : SHAKE[rank], done = false, timers = [], el = document.createElement("div");
+      el.className = "cx " + RANK[rank]; el.style.setProperty("--t", ms + "ms");
+      el.innerHTML = '<div class="cx-in"><span class="cx-rays"></span><span class="cx-glow"></span><span class="cx-box">' + (o.img ? '<img src="' + K.esc(o.img) + '" alt="">' : K.ic(o.icon || "chest")) + '</span><span class="cx-flash"></span></div>';
+      document.body.appendChild(el);
+      requestAnimationFrame(function () { el.classList.add("on"); });
+      function open() {
+        if (done) return; done = true; timers.forEach(clearTimeout);
+        el.classList.add("pop"); K.haptic(rank >= 3 ? "heavy" : "hit");
+        var box = el.querySelector(".cx-in"), n = K.lite ? 0 : 8 + rank * 4;
+        for (var i = 0; i < n; i++) {
+          var b = document.createElement("b"), a = i / n * Math.PI * 2 + Math.random() * .4, r = 110 + Math.random() * 90;
+          b.style.left = b.style.top = "96px"; box.appendChild(b);
+          if (b.animate) b.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translate(" + Math.cos(a) * r + "px," + Math.sin(a) * r + "px) rotate(260deg) scale(.4)" }], { duration: 420 + Math.random() * 160, easing: "ease-out" });
+        }
+        setTimeout(function () { resolve(); el.classList.add("off"); setTimeout(function () { el.remove(); }, 200); }, 230);
+      }
+      el.addEventListener("click", open);
+      for (var k = 1; k <= 2 + rank; k++) timers.push(setTimeout(function () { K.haptic("light"); }, ms * k / (3 + rank)));
+      timers.push(setTimeout(open, ms));
+    });
+  }
+
   /* ── K.reward: hold the count-up while the sheet is open, then fly on «عالیه» ── */
   var baseReward = K.reward;
   K.reward = function (o) {
+    var top = topOf(o);
+    if (reduced || !o || (o.icon !== "chest" && top < 2)) return showReward(o, top);
+    var scene = chestScene(o, top);
+    if (K.cover) K.cover(scene);
+    return scene.then(function () { return showReward(o, top); });
+  };
+  function showReward(o, top) {
     hold++;
     var p = baseReward(o), box = document.querySelector(".sheet .loot");
+    if (box && top >= 0) box.dataset.top = RANK[top];
     // the gift's sound, then one flip per card as they turn over (the delays of .loot .cards in 05_fx.css)
     var cards = ((o && o.creatures) || []).length + ((o && o.items) || []).length;
     K.sfx(cards ? "chest" : "collect");
@@ -548,7 +585,7 @@ function playCue(key){
       hold = Math.max(0, hold - 1);
       flyFrom(box, o || {});
     });
-  };
+  }
 
   /* ── K.result: the full-screen «پیروزی / شکست» ── */
   var LOOT = [["coins", "coin"], ["dna", "dna"], ["diamonds", "gem"], ["energy", "energy"], ["cup", "cup"]];
@@ -654,7 +691,7 @@ function playCue(key){
     el.innerHTML = '<div class="dl-sky"></div><div class="dl-floor"><i></i></div>' +
       '<div class="dl-top">' + card("me", me0) + '<div class="dl-round">' + K.ic("swords") + '<b id="dl-r">راند 1</b></div>' + card("foe", foe0) + "</div>" +
       (edge ? '<div class="dl-edge ' + (f.mult > 1 ? "up" : "down") + '">' + edge + "</div>" : "") +
-      '<div class="dl-stage">' + fighter("me", me0) + '<span class="dl-clash"></span>' + fighter("foe", foe0) + "</div>" +
+      '<div class="dl-stage">' + fighter("me", me0) + fighter("foe", foe0) + '</div><span class="dl-flash"></span>' +
       '<span class="dl-skip">برای رد شدن بزن</span>';
     document.body.appendChild(el);
     var cards = [el.querySelector(".dl-card.me"), el.querySelector(".dl-card.foe")];
@@ -670,25 +707,57 @@ function playCue(key){
     function blow(k) {
       var a = hits[k], d = 1 - a, last = k === hits.length - 1, big = last || (crit[a] && k >= 2);
       if (big && !last) crit[a] = false;      // one crit shown per side is enough
-      var dmg = last ? hp[d] - ends[d] : Math.min(hp[d] - ends[d] - 1, cut[a] * (0.75 + Math.random() * 0.5));
+      if (last) el.classList.add("final");
+      // each side's final blow lands exactly on the health the server left
+      var dmg = hits.lastIndexOf(a) === k ? hp[d] - ends[d] : Math.min(hp[d] - ends[d] - 1, cut[a] * (0.75 + Math.random() * 0.5));
       if (dmg < 0) dmg = 0;
       var dir = a === 0 ? 1 : -1;   // me (left) lunges right, the foe left
-      anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + dir * 34 + "px) scale(1.08)", offset: .45 }, { transform: "none" }], 300);
-      var cl = el.querySelector(".dl-clash"); cl.classList.remove("go"); void cl.offsetWidth; cl.classList.add("go");
-      cl.style.setProperty("--x", (d === 0 ? -24 : 24) + "%");
+      // a wind-up, then the lunge; the last blow draws back further and reaches deeper
+      var pull = big ? 16 : 6, reach = last ? 74 : big ? 56 : 40, land = last ? 300 : 140;
+      anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + -dir * pull + "px) scale(" + (big ? .94 : .98) + ")", offset: last ? .42 : .25 },
+        { transform: "translateX(" + dir * reach + "px) scale(" + (big ? 1.18 : 1.1) + ") rotate(" + dir * (big ? 6 : 3) + "deg)", offset: last ? .6 : .47 }, { transform: "none" }], last ? 500 : 300);
       setTimeout(function () {
         if (!el.isConnected) return;
+        impact(a, d, big, last);
         hp[d] = Math.max(ends[d], hp[d] - dmg); setHp(d, hp[d]);
         mark(d, "hit", true); setTimeout(function () { mark(d, "hit", false); }, 220);
-        anim(sides[d].querySelector(".dl-pic"), [0, -8, 7, -5, 3, 0].map(function (x) { return { transform: "translateX(" + x + "px)" }; }), 300);
+        // knocked back along the blow, then it settles
+        var kick = big ? 26 : 13;
+        anim(sides[d].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + dir * kick + "px) rotate(" + dir * (big ? 9 : 4) + "deg) scale(.95)", offset: .22 }, { transform: "translateX(" + -dir * 5 + "px)", offset: .6 }, { transform: "none" }], big ? 420 : 300);
         var n = document.createElement("i"); n.className = "dl-dmg" + (big ? " crit" : "");
         // the real HP lost when the side's max HP is known, else the share of its health bar
         var shown = maxHp[d] ? Math.max(1, Math.round(dmg / 100 * maxHp[d])).toLocaleString("en-US") : Math.max(1, Math.round(dmg)) + "%";
-        n.textContent = (big && !last ? "بحرانی " : "") + "−" + shown;
+        n.innerHTML = (big && !last ? "<small>بحرانی</small>" : "") + "−" + shown;
         sides[d].querySelector(".dl-pic").appendChild(n); setTimeout(function () { n.remove(); }, 900);
-        K.sfx("hit"); K.haptic(big ? "hit" : "");
+        K.sfx("hit", 0, last ? .72 : big ? .86 : 1); K.haptic(last ? "heavy" : big ? "hit" : "light");
         if (last) { mark(d, "down", true); mark(a, "up", true); }
-      }, 140);
+      }, land);
+    }
+    /* the moment of contact: a shock ring and a slash in the attacker's colour, sparks, and the
+       ground shakes; a big blow also freezes the picture for a blink so its weight is felt */
+    var stageEl = el.querySelector(".dl-stage");
+    function impact(a, d, big, last) {
+      var hitEl = document.createElement("span"), dir = a === 0 ? 1 : -1, c = "var(--c" + (a === 0 ? "a" : "b") + ")", s = "";
+      hitEl.className = "dl-hit" + (big ? " big" : ""); hitEl.style.setProperty("--c", c); hitEl.style.setProperty("--dir", dir);
+      for (var i = 0; i < (K.lite ? 0 : big ? 12 : 7); i++) {
+        var ang = (dir > 0 ? 0 : 180) + (Math.random() * 150 - 75), far = (big ? 95 : 60) + Math.random() * 45;
+        s += '<i style="--a:' + ang.toFixed(0) + "deg;--r:" + far.toFixed(0) + 'px"></i>';
+      }
+      hitEl.innerHTML = "<u></u><s></s>" + s;
+      figs[d].appendChild(hitEl); setTimeout(function () { hitEl.remove(); }, 620);
+      var p = big ? (last ? 13 : 9) : 4;
+      anim(stageEl, [0, 1, -.8, .55, -.3, 0].map(function (k) { return { transform: "translate(" + (k * p * dir).toFixed(1) + "px," + (-k * p * .55).toFixed(1) + "px)" }; }), big ? 380 : 220);
+      var flash = null;
+      if (big) {
+        var fl = el.querySelector(".dl-flash");
+        fl.style.background = "radial-gradient(circle at " + (d === 0 ? "28% 66%" : "74% 48%") + ", " + c + ", transparent 62%)";
+        flash = anim(fl, [{ opacity: last ? .6 : .4 }, { opacity: 0 }], last ? 260 : 180);
+      }
+      if (big && !K.lite && el.getAnimations) {
+        var still = el.getAnimations({ subtree: true }).filter(function (x) { return x !== flash && x.playState === "running"; });
+        still.forEach(function (x) { x.pause(); });
+        setTimeout(function () { still.forEach(function (x) { try { x.play(); } catch (e) {} }); }, last ? 95 : 60);
+      }
     }
     return new Promise(function (resolve) {
       var done = false, timers = [];
@@ -705,7 +774,7 @@ function playCue(key){
           blow(k);
         }, at + k * step));
       });
-      timers.push(setTimeout(end, at + hits.length * step + 650));
+      timers.push(setTimeout(end, at + hits.length * step + 950));
     });
   };
 })(window.K);

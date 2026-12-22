@@ -482,7 +482,7 @@
           var rw = d.reward;
           K.invalidate("profile/creatures/", "profile/equipment/");
           K.reward({
-            title: rw.name + " باز شد!", icon: "chest", coins: rw.coins, dna: rw.dna, diamonds: rw.diamonds,
+            title: rw.name + " باز شد!", icon: "chest", img: c.img ? K.sized(c.img, "m") : "", coins: rw.coins, dna: rw.dna, diamonds: rw.diamonds,
             text: rw.creature ? "یه هیولای " + K.rarLabel(rw.rarity) + " آزاد شد." : rw.item ? "یه تجهیزات " + K.rarLabel(rw.rarity) + " گرفتی." : "",
             creatures: rw.creature ? [rw.creature] : [], items: rw.item ? [rw.item] : []
           }).then(function () {

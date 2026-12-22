@@ -597,6 +597,11 @@
     return '<button class="so-switch' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-act="notify" data-key="' + K.esc(key) + '"' + (disabled ? " disabled" : "") + "><i></i></button>";
   }
 
+  function fxNote() {
+    var m = K.fxMode();
+    return m === "full" ? "همه‌ی افکت‌ها روشنه؛ روی گوشی ضعیف شاید کند بشه." : m === "lite" ? "فقط افکت‌های لازم؛ روون‌تر و کم‌مصرف‌تر."
+      : K.lite ? "خودکار: برای این گوشی حالت سبک انتخاب شده." : "خودکار: اگه گوشیت کند بشه، خودش سبک می‌شه.";
+  }
   K.screen("so_settings", {
     title: "تنظیمات", tab: "more",
     render: function (root, params, ctx) {
@@ -609,9 +614,16 @@
             '" role="switch" aria-checked="' + (K.soundOn() ? "true" : "false") + '" data-act="sound"><i></i></button></div></div>' : "") +
           (K.tour ? '<div class="h2">' + K.ic("info") + 'آموزش</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("info") +
             '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
-          '<div class="h2">عملکرد بازی</div><div class="panel list"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
+          '<div class="h2">عملکرد بازی</div><div class="panel pad so-fx"><b>افکت‌ها و انیمیشن‌ها</b><small id="so-fx-n">' + fxNote() + '</small><div class="so-seg">' +
+            [["auto", "خودکار"], ["full", "کامل"], ["lite", "سبک"]].map(function (m) { return '<button data-act="fx" data-fx="' + m[0] + '" class="' + (K.fxMode() === m[0] ? "on" : "") + '">' + m[1] + "</button>"; }).join("") + "</div></div>" +
+          '<div class="panel list mt"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
           '<button role="switch" aria-label="نمایش عملکرد" data-act="perf" aria-checked="' + K.perfOn() + '" class="so-switch' + (K.perfOn() ? ' on' : '') + '"><i></i></button></div></div>' +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
+        K.on(root, "fx", function (el) {
+          K.haptic(); K.setFxMode(el.dataset.fx);
+          root.querySelectorAll("[data-fx]").forEach(function (b) { b.classList.toggle("on", b === el); });
+          root.querySelector("#so-fx-n").textContent = fxNote();
+        });
         K.on(root, "perf", function (el) {
           K.setPerf(!K.perfOn());
           el.classList.toggle("on", K.perfOn());

@@ -934,8 +934,8 @@
   // ═════════════════════════ the creature screen: upgrade paths ═════════════════════════
   /* One tappable tile per way of making THIS creature stronger. `d` (creature/panel/) arrives a moment
      after the screen: until then the tiles show what they are, afterwards what they would do now. */
-  function path(act, icon, color, title, sub, lock) {
-    return '<button class="cr-path' + (lock ? " dim" : "") + '" data-act="' + act + '" style="--pc:' + color + '"><span class="ico-box">' + K.ic(icon) + '</span><span class="grow"><b>' + title + "</b><small>" + sub + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
+  function path(act, icon, color, title, sub, lock, ready) {
+    return '<button class="cr-path' + (lock ? " dim" : "") + (ready ? " ready" : "") + '" data-act="' + act + '" style="--pc:' + color + '"><span class="ico-box">' + K.ic(icon) + '</span><span class="grow"><b>' + title + "</b><small>" + sub + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
   }
   function openSkins(c, ctx) {
     K.api.get("creature/skins/?id=" + Number(c.id)).then(function (d) {
@@ -1034,16 +1034,16 @@
     h += c.active ? "" : c.busy ? offBtn("block", K.ic("check") + "فعال کن", "این هیولا الان مشغوله — اول آزادش کن تا بتونی فعالش کنی.")
                                 : '<button class="btn primary block" data-act="cr-active">' + K.ic("check") + "انتخاب به عنوان هیولای فعال</button>";
     h += '<div class="cr-paths">' +
-      path("cr-feed", "food", "var(--xp)", "تغذیه", !cr ? "با غذا سطحش رو بالا ببر" : cr.maxed ? "به سقف سطح رسیده" : caps ? K.n(caps) + " غذا آماده داری" : "غذایی نداری", cr && (cr.maxed || !caps)) +
+      path("cr-feed", "food", "var(--xp)", "تغذیه", !cr ? "با غذا سطحش رو بالا ببر" : cr.maxed ? "به سقف سطح رسیده" : caps ? K.n(caps) + " غذا آماده داری" : "غذایی نداری", cr && (cr.maxed || !caps), cr && !cr.maxed && caps) +
       path("cr-parts", "up", "var(--gold)", "اندام‌ها", !d ? "بال، زره، نیش و زهر" : d.parts.map(function (p) { return '<span class="cr-pl" style="color:' + (PART_COLOR[p.part] || "inherit") + '">' + K.ic(PART_ICON[p.part] || "up") + '<i class="num">' + Number(p.level) + "</i></span>"; }).join(""), false) +
-      path("cr-gear", "chest", "var(--accent)", "تجهیزات", K.n((c.gear || []).length) + " از " + K.n(slots) + " جایگاه پره", false) +
+      path("cr-gear", "chest", "var(--accent)", "تجهیزات", K.n((c.gear || []).length) + " از " + K.n(slots) + " جایگاه پره", false, (c.gear || []).length < slots) +
       path("cr-devour", "jaws", "var(--bad)", "بلعیدن", cr && cr.maxed ? "به سقف سطح رسیده" : "XP از هیولاهای اضافه", cr && cr.maxed) +
       "</div>";
-    h += '<button class="btn ghost sm block" data-act="cr-rename">' + K.ic("pencil") + "تغییر نام" + (d ? (d.rename.cost ? '<span class="cost t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="cost t-good">رایگان</span>') : "") + "</button>";
-    h += '<button class="btn block mt" data-act="combat-book">مهارت‌ها و ترکیب نبرد</button>';
-    if (d && d.has_skins) {
-      h += '<button class="btn primary block mt" data-act="cr-skins">کمد اسکین‌ها</button>';
-    }
+    // what does not raise its power directly: one quiet row of three
+    function more(act, icon, title, sub, cls) { return '<button class="cr-m ' + (cls || "") + '" data-act="' + act + '">' + K.ic(icon) + "<b>" + title + "</b><small>" + sub + "</small></button>"; }
+    h += '<div class="cr-more">' + (d && d.has_skins ? more("cr-skins", "spark", "کمد اسکین", "ظاهر تازه", "skin") : "") +
+      more("combat-book", "swords", "مهارت‌ها", "ترکیب نبرد") +
+      more("cr-rename", "pencil", "تغییر نام", !d ? "اسم دلخواه" : d.rename.cost ? '<span class="t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="t-good">رایگان</span>') + "</div>";
     return h;
   }
 

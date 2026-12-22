@@ -1,0 +1,70 @@
+/* 97_live.js: the flying picture, the living lobby kaiju, the chest scene and the light mode */
+.k-fly { position: fixed; z-index: 40; overflow: hidden; pointer-events: none; will-change: transform, clip-path; background: #05070c; }
+.k-fly img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wrap > .enter.e-fly { animation: flyIn .22s ease-out both; }
+@keyframes flyIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── the kaiju breathes; its element drifts around it ── */
+@media (prefers-reduced-motion: no-preference) {
+  .lb-pic { transform-origin: 50% 92%; animation: lbBreathe 3.8s ease-in-out infinite; will-change: transform; }
+}
+@keyframes lbBreathe { 0%, 100% { transform: none; } 50% { transform: scale(1.012, 1.026); } }
+.lb-bg { inset: -10px !important; }
+.lb-motes { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.lb-motes i { position: absolute; bottom: 24%; left: 50%; width: 6px; height: 6px; border-radius: 50%; opacity: 0; background: var(--elc);
+  box-shadow: 0 0 8px var(--elc); animation: moteRise 4.2s ease-out infinite; }
+.lb-motes i:nth-child(1) { left: 22%; } .lb-motes i:nth-child(2) { left: 72%; animation-delay: -.7s; } .lb-motes i:nth-child(3) { left: 38%; animation-delay: -1.4s; }
+.lb-motes i:nth-child(4) { left: 58%; animation-delay: -2.1s; } .lb-motes i:nth-child(5) { left: 30%; animation-delay: -2.8s; } .lb-motes i:nth-child(6) { left: 66%; animation-delay: -3.4s; }
+.lb-motes i:nth-child(7) { left: 48%; animation-delay: -3.9s; } .lb-motes i:nth-child(even) { width: 4px; height: 4px; }
+@keyframes moteRise { 0% { opacity: 0; transform: translate(0, 10px) scale(.5); } 18% { opacity: .95; } 60% { transform: translate(10px, -90px) scale(1); } 100% { opacity: 0; transform: translate(-6px, -170px) scale(.4); } }
+.m-water i { background: transparent; border: 1.5px solid #a8dcff; width: 9px; height: 9px; box-shadow: none; animation-duration: 5.2s; }
+.m-water i:nth-child(even) { width: 6px; height: 6px; }
+.m-earth i { border-radius: 2px; box-shadow: none; background: #d3a878; animation-name: moteDust; animation-duration: 5.6s; }
+@keyframes moteDust { 0% { opacity: 0; transform: translate(-26px, 0) rotate(0); } 25% { opacity: .85; } 100% { opacity: 0; transform: translate(34px, -46px) rotate(220deg); } }
+.m-electric i { width: 2px !important; height: 20px !important; border-radius: 1px; background: #fff3a6; animation-name: moteZap; animation-duration: 2.8s; }
+.m-electric i:nth-child(odd) { rotate: 24deg; } .m-electric i:nth-child(even) { rotate: -32deg; }
+@keyframes moteZap { 0%, 82%, 88%, 94%, 100% { opacity: 0; } 85%, 91% { opacity: 1; } 0%, 90% { transform: translateY(-70px); } 91%, 100% { transform: translate(14px, -110px); } }
+.m-crystal i { width: 9px !important; height: 9px !important; border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); background: #dffcff; animation-name: moteTwinkle; animation-duration: 3.4s; }
+@keyframes moteTwinkle { 0%, 100% { opacity: 0; transform: translateY(-60px) scale(.2) rotate(0); } 50% { opacity: 1; transform: translateY(-84px) scale(1.15) rotate(45deg); } }
+.m-plasma i { animation-name: moteOrbit; animation-duration: 3.6s; }
+@keyframes moteOrbit { 0% { opacity: 0; transform: translate(-54px, -20px) scale(.4); } 30% { opacity: 1; } 50% { transform: translate(0, -110px) scale(1); } 100% { opacity: 0; transform: translate(54px, -20px) scale(.4); } }
+
+/* ── the chest scene before the loot sheet (05_fx.js K.reward) ── */
+.cx { --rc: #9fb0cc; position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; overflow: hidden; background: rgba(4,6,12,.93); opacity: 0; transition: opacity .18s; }
+.cx.on { opacity: 1; } .cx.off { opacity: 0; }
+.cx.rare { --rc: var(--rare); } .cx.epic { --rc: var(--epic); } .cx.legendary { --rc: var(--legendary); } .cx.mythic { --rc: var(--mythic); }
+.cx.titan { --rc: var(--titan); } .cx.cosmic { --rc: var(--cosmic); }
+.cx-in { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+.cx-glow { position: absolute; inset: -70%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 62%, transparent), transparent 62%); opacity: .25; transform: scale(.5); transition: transform var(--t) ease-in, opacity var(--t) ease-in; }
+.cx.on .cx-glow { opacity: 1; transform: scale(1); }
+.cx-rays { position: absolute; inset: -90%; border-radius: 50%; opacity: 0; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, transparent) 0 8deg, transparent 8deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 12%, transparent 66%); mask: radial-gradient(circle, #000 12%, transparent 66%); }
+.cx.legendary .cx-rays, .cx.mythic .cx-rays, .cx.titan .cx-rays, .cx.cosmic .cx-rays { animation: cxRays var(--t) ease-in both; }
+@keyframes cxRays { from { opacity: 0; transform: rotate(0) scale(.5); } to { opacity: .85; transform: rotate(40deg) scale(1); } }
+.cx-box { position: relative; width: 150px; height: 150px; display: grid; place-items: center; color: var(--rc); border-radius: 30px; overflow: hidden; box-shadow: 0 0 0 3px var(--rc), 0 18px 40px rgba(0,0,0,.6); background: #0d1424; animation: cxShake var(--t) linear both; }
+.cx-box svg { width: 84px; height: 84px; } .cx-box img { width: 100%; height: 100%; object-fit: cover; }
+@keyframes cxShake { 0% { transform: scale(.7); } 12% { transform: none; } 24% { transform: rotate(-3deg); } 34% { transform: rotate(3deg); } 44% { transform: rotate(-5deg) scale(1.03); } 54% { transform: rotate(5deg) scale(1.03); }
+  64% { transform: rotate(-7deg) scale(1.06); } 74% { transform: rotate(7deg) scale(1.08); } 84% { transform: rotate(-9deg) scale(1.12); } 92% { transform: rotate(8deg) scale(1.16); } 100% { transform: scale(1.24); } }
+.cx-flash { position: absolute; inset: 0; background: radial-gradient(circle, #fff, color-mix(in srgb, var(--rc) 80%, #fff) 30%, transparent 75%); opacity: 0; }
+.cx.pop .cx-flash { animation: cxFlash .34s ease-out both; } .cx.pop .cx-box { animation: cxGone .24s ease-in both; }
+@keyframes cxFlash { 0% { opacity: 0; transform: scale(.3); } 35% { opacity: 1; } 100% { opacity: 0; transform: scale(2); } }
+@keyframes cxGone { to { transform: scale(1.7); opacity: 0; } }
+.cx-in > b { position: absolute; width: 8px; height: 8px; border-radius: 2px; background: var(--rc); opacity: 0; }
+/* the sheet keeps the light of the best thing inside */
+.loot[data-top] { --rc: #9fb0cc; } .loot[data-top="rare"] { --rc: var(--rare); } .loot[data-top="epic"] { --rc: var(--epic); } .loot[data-top="legendary"] { --rc: var(--legendary); }
+.loot[data-top="mythic"] { --rc: var(--mythic); } .loot[data-top="titan"] { --rc: var(--titan); } .loot[data-top="cosmic"] { --rc: var(--cosmic); }
+.loot[data-top] .burst { color: var(--rc); border-color: var(--rc); background: radial-gradient(circle, color-mix(in srgb, var(--rc) 38%, transparent), transparent 72%); }
+
+/* ── behind a sheet or a full-screen scene nothing has to move ── */
+body.sheet-open #view > * *, body.sheet-open #view > * *::before, body.sheet-open #view > * *::after,
+body.covered #view > * *, body.covered #view > * *::before, body.covered #view > * *::after { animation-play-state: paused !important; }
+
+/* ═══ light effects («سبک», or automatic on a phone that drops frames) ═══
+   Colours, pictures and one-shot animations stay; endless loops, wide glows and drop shadows go. */
+.lite .lb-pic, .lite .lb-sheen::before, .lite .lb-ped::before, .lite .lb-ped::after, .lite .lb-fight::after, .lite .skfx i, .lite .skfx b, .lite .rs-rays, .lite .dl-ring, .lite .dl-motes i,
+.lite .of-bubble, .lite .of-buy, .lite .of-art::before, .lite .shs-card.hot::before, .lite .gp.top::before, .lite .mk-top *, .lite .tile *, .lite .tile::before, .lite .tile::after { animation: none !important; }
+.lite .lb-motes, .lite .season-fx, .lite .lb-sheen::before, .lite .dl-motes, .lite .cx-rays { display: none !important; }
+.lite .tile, .lite .panel, .lite .war-card, .lite .hx-card, .lite .hx-hcard, .lite .lb-card, .lite .lb-goal, .lite .btn { box-shadow: none; }
+.lite .tile { outline: 1.5px solid var(--rc, var(--line)); outline-offset: -1.5px; } .lite .tile.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
+.lite #view svg { filter: none !important; }
+.lite .rs-confetti i:nth-child(n+11) { display: none; }

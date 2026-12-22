@@ -31,19 +31,21 @@
 .lb-lg img { width: 38px; height: 38px; border-radius: 11px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
 .lb-ava:active, .lb-lg:active { transform: scale(1.12); }
 
-.lb-tl { position: absolute; top: 0; inset-inline-end: 0; z-index: 3; }
-.lb-mid.has-pass .lb-tl { top: 66px; }
+.lb-tl { position: absolute; top: 0; inset-inline-end: calc(var(--rail) + 6px); z-index: 3; }
+.lb-mid.has-pass .lb-tl { top: 50px; }
 
 /* ── the stage: tiles | pass + kaiju | tiles ── */
-.lb-stage { flex: 1 1 0; display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; align-items: stretch; min-height: 0; }
+/* the kaiju has the whole width of the stage; the tiles stand over its faded edges (owner 2026-12-22) */
+.lobby { --rail: 56px; }
+.lb-stage { flex: 1 1 0; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail); gap: 0; align-items: stretch; min-height: 0; }
+.lb-mid { grid-column: 1 / -1; grid-row: 1; } .lb-side { grid-row: 1; z-index: 3; grid-column: 1; } .lb-side ~ .lb-side { grid-column: 3; }
+.lb-mid > .lb-pass, .lb-mid > .lb-strip { margin-inline: calc(var(--rail) + 8px); }
+.lb-hero > .lb-plate { max-width: calc(100% - 2 * var(--rail) - 12px); } .lb-hero > .lb-st { max-width: calc(100% - 2 * var(--rail)); }
 .lb-card, .lb-bottom { flex: none; }
-.lb-side { display: flex; flex-direction: column; align-items: center; gap: 9px; align-self: start; padding: 10px 0; border-radius: 34px;
-  background: linear-gradient(180deg, rgba(18,24,42,.84), rgba(8,11,20,.84)); border: 1px solid rgba(255,255,255,.12);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 24px rgba(0,0,0,.45); }
-.lb-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 60px; }
-.lb-tile + .lb-tile::before { content: ""; position: absolute; top: -5px; width: 28px; height: 1px; background: rgba(255,255,255,.1); }
+.lb-side { display: flex; flex-direction: column; align-items: center; gap: 10px; align-self: start; padding: 2px 0; }
+.lb-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: var(--rail); }
 /* hex picture in a gold frame */
-.lb-art { position: relative; display: block; width: 50px; height: auto; aspect-ratio: 10 / 11; padding: 2.5px; background: linear-gradient(160deg, #fff0b8, #e2a42a 45%, #7a4d08);
+.lb-art { position: relative; display: block; width: 46px; height: auto; aspect-ratio: 10 / 11; padding: 2.5px; background: linear-gradient(160deg, #fff0b8, #e2a42a 45%, #7a4d08);
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); transition: transform .12s var(--ease); }
 .lb-art img { width: 100%; height: 100%; object-fit: cover; display: block; background: #141b2b; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .lb-tile small { max-width: 100%; font-size: 10.5px; font-weight: 700; line-height: 1.2; color: #dbe2f2; text-shadow: 0 1px 3px #000; }
@@ -56,15 +58,15 @@
 .lb-dot.live { min-width: 14px; width: 14px; height: 14px; padding: 0; top: -2px; inset-inline-start: 2px; background: #3ddc84; box-shadow: 0 0 0 2px #0b0f1a, 0 0 8px #3ddc84; }
 
 .lb-mid { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
-.lb-pass { position: relative; display: block; height: 58px; border-radius: 16px; overflow: hidden; background: #1b1440;
+.lb-pass { position: relative; display: block; height: 42px; border-radius: 13px; overflow: hidden; background: #1b1440;
   box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 6px 16px rgba(0,0,0,.35); transition: transform .12s var(--ease); }
 .lb-pass > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.lb-pass::after { content: ""; position: absolute; inset: 0; background: rgba(12,9,34,.55); }
+.lb-pass::after { content: ""; position: absolute; inset: 0; background: rgba(12,9,34,.68); }
 .lb-pass > * { position: relative; z-index: 1; }
-.lb-pass-t { display: block; padding-top: 6px; text-align: center; font-family: var(--display); font-size: 16px; line-height: 1.2; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
+.lb-pass-t { display: block; padding-top: 3px; text-align: center; font-family: var(--display); font-size: 12.5px; line-height: 1.2; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
 .lb-pass .lb-dot { position: absolute; top: 4px; inset-inline-start: 6px; }
-.lb-pass-row { display: flex; align-items: center; gap: 4px; padding: 3px 7px 0; }
-.lb-lv { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 900;
+.lb-pass-row { display: flex; align-items: center; gap: 4px; padding: 1px 6px 0; }
+.lb-lv { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 900;
   color: #3a2600; background: #ffc531; border: 2px solid #7a5200; }
 .lb-lv.next { color: #2a3142; background: #b9c1d6; border-color: #556; }
 .lb-pass-bar { position: relative; flex: 1; height: 12px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.55); }
@@ -72,7 +74,7 @@
 .lb-pass-bar > span { position: absolute; inset: 0; text-align: center; font-size: 10.5px; font-weight: 800; line-height: 12px; direction: ltr; color: #fff; text-shadow: 0 1px 2px #000; }
 .lb-pass:active { transform: scale(.97); }
 
-.lb-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: center; }
+.lb-strip { position: relative; z-index: 4; margin-bottom: -24px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; justify-content: center; }
 .lb-strip::-webkit-scrollbar { display: none; }
 .lb-live { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
   color: var(--c); background: rgba(8,11,18,.78); border: 1px solid var(--c); }
@@ -85,16 +87,16 @@
    whale — keep their whole body; only the outer edges fade, never the body (owner 2026-12-04: the
    old 64% window with an oval fade hid half of the big kaiju). The caption strip (86%+) stays out. */
 .lb-pic { position: relative; z-index: 2; flex: none; display: block; width: var(--pic, min(100%, 236px)); height: calc(var(--pic, 236px) * .8); overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%), radial-gradient(ellipse 64% 70% at 50% 48%, #000 74%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%), radial-gradient(ellipse 62% 66% at 50% 48%, #000 70%, transparent 100%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 91%, transparent 100%), radial-gradient(ellipse 64% 70% at 50% 48%, #000 74%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 12%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%), radial-gradient(ellipse 62% 66% at 50% 48%, #000 70%, transparent 100%);
   mask-composite: intersect; }
 .lb-pic img { position: absolute; left: 50%; top: -1.2%; width: 125%; max-width: none; height: auto; transform: translateX(-50%); }
 /* the small hex plate under its feet */
 .lb-ped { position: relative; z-index: 1; display: block; width: calc(var(--pic, 236px) * .66); aspect-ratio: 180 / 46; margin-top: calc(var(--pic, 236px) * -.11); pointer-events: none; }
 .lb-ped svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* the name: Nastaliq on a dark plaque with a gold frame and two gems (fitName centres the ink) */
-.lb-plate { position: relative; z-index: 3; display: block; max-width: 100%; height: 46px; margin-top: 2px; padding: 0 4px; border-radius: 13px;
+.lb-plate { position: relative; z-index: 3; display: block; max-width: 100%; height: 46px; margin-top: -7px; padding: 0 4px; border-radius: 13px;
   background: linear-gradient(180deg, rgba(28,20,36,.95), rgba(10,8,14,.95)); border: 1.5px solid #e2a42a;
   box-shadow: 0 0 14px rgba(226,164,42,.3), inset 0 0 12px rgba(226,164,42,.15); }
 .lb-plate::before, .lb-plate::after { content: ""; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
@@ -105,37 +107,43 @@
 .lb-kn { display: block; height: calc(100% + 20px); margin: -10px 0; padding: 10px 12px; white-space: nowrap; font-family: "KNastaliq", var(--display); font-weight: 700; font-size: 22px; line-height: 43px;
   background: linear-gradient(180deg, #fff6c9, #ffd257 45%, #d08a12); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1.5px 0 rgba(60,20,0,.85)); }
-.lb-st { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; }
+.lb-st { position: relative; z-index: 3; display: flex; justify-content: center; align-items: center; gap: 5px; margin-top: 5px; }
+.lb-st > * { flex: none; padding-inline: 7px !important; }
 .lb-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 800;
   background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.1); }
 .lb-chip svg { width: 14px; height: 14px; color: var(--accent); } .lb-chip .stars { font-size: 12px; }
 .lb-hero:active .lb-pic { filter: brightness(1.12); }
 
 /* ── bottom: goal, info line, modes, the fight button ── */
-.lb-bottom { display: flex; flex-direction: column; gap: 8px; }
-.lb-goal { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 18px; text-align: start;
+/* «دریافت همه» stands beside the mode tabs, not in a row of its own: that height is the kaiju's */
+.lb-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+.lb-bottom > * { grid-column: 1 / -1; }
+.lb-bottom > .lb-info { grid-column: 2; grid-row: 2; min-height: 0; padding: 0; } .lb-bottom > .lb-info:first-child { grid-row: 1; }
+.lb-bottom > .lb-info + .lb-modes { grid-column: 1; grid-row: 2; } .lb-bottom > .lb-info:first-child + .lb-modes { grid-row: 1; }
+.lb-info .lb-collect { height: 100%; min-height: 32px; border-radius: 12px; }
+.lb-goal { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 12px; border-radius: 16px; text-align: start;
   background: rgba(16,21,34,.9); border: 1px solid rgba(255,255,255,.08); transition: transform .12s var(--ease); }
 .lb-goal small { display: block; font-size: 11px; font-weight: 800; color: #ffc531; }
-.lb-goal > .grow > b { display: block; margin-top: 3px; font-size: 15px; font-weight: 800; line-height: 1.3; }
-.lb-g-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.lb-goal > .grow > b { display: block; margin-top: 1px; font-size: 14.5px; font-weight: 800; line-height: 1.3; }
+.lb-g-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .lb-g-bar { position: relative; flex: 1; height: 7px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.1); }
 .lb-g-bar > i { position: absolute; inset: 0 0 0 auto; border-radius: 4px; background: linear-gradient(270deg, #ffc531, #ff9f1a); }
 .lb-g-n { flex: none; font-size: 11.5px; font-weight: 700; color: #8d98b3; direction: ltr; }
 .lb-rw { flex: none; font-size: 12px; font-weight: 800; color: #ffc531; padding: 3px 7px; border-radius: 8px; background: rgba(255,197,49,.12); }
 .lb-rw.gem { color: #7cc4ff; background: rgba(47,140,255,.14); } .lb-rw.dna { color: #7fe3b0; background: rgba(61,220,132,.12); }
-.lb-g-go { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #3a2600; background: #ffc531; box-shadow: 0 0 0 4px rgba(255,197,49,.16); }
+.lb-g-go { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #3a2600; background: #ffc531; box-shadow: 0 0 0 4px rgba(255,197,49,.16); }
 .lb-g-go svg { width: 21px; height: 21px; }
 .lb-goal.done { border-color: rgba(61,220,132,.5); background: linear-gradient(90deg, rgba(61,220,132,.16), rgba(16,21,34,.92) 70%); }
 .lb-goal.done small { color: #3ddc84; } .lb-goal.done .lb-g-go { background: #3ddc84; color: #06281a; box-shadow: 0 0 0 4px rgba(61,220,132,.18); }
 .lb-goal:active { transform: scale(.98); }
 
 .lb-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; padding: 0 4px; }
-.lb-on { font-size: 12px; font-weight: 600; color: #8d98b3; min-width: 0; }
+.lb-on { flex: none; font-size: 11px; font-weight: 600; color: #9fb0c9; }
 /* one-line labels inside buttons: block, so K.fit can measure and «…» can apply */
 .lb-mode .cut, .lb-live .cut, .lb-collect .cut { display: block; min-width: 0; }
 .lb-mode, .lb-live, .lb-collect { min-width: 0; } .lb-strip { max-width: 100%; }
 .lb-live { flex: 0 1 auto; } .lb-ft b, .lb-ft small { display: block; max-width: 100%; } .lb-on b { color: #dbe2f2; font-weight: 800; }
-.lb-on i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; margin-inline-end: 6px; vertical-align: 1px; box-shadow: 0 0 6px #3ddc84; }
+.lb-on i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3ddc84; margin-inline-end: 4px; vertical-align: 1px; box-shadow: 0 0 6px #3ddc84; }
 .lb-collect { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
   color: #3a2600; background: linear-gradient(180deg, #ffd257, #ffb020); box-shadow: 0 2px 0 #9a6200; transition: transform .12s var(--ease); }
 .lb-collect svg { width: 15px; height: 15px; stroke-width: 2.2; }
@@ -174,8 +182,7 @@
 @media (prefers-reduced-motion: reduce) { .lb-fight::after { animation: none; } }
 
 @media (max-width: 380px) {
-  .lb-stage { grid-template-columns: 58px minmax(0, 1fr) 58px; gap: 6px; }
-  .lb-tile { width: 56px; } .lb-art { width: 46px; } .lb-tile small { font-size: 10px; }
+  .lobby { --rail: 54px; } .lb-art { width: 44px; } .lb-tile small { font-size: 10px; }
   .lb-lg-t { max-width: 76px; } .lb-xp { max-width: 140px; }
 }
 /* Fit levels (10_home.js fit()): the lobby is exactly as tall as the screen between the top bar
@@ -183,9 +190,8 @@
    level below makes everything a bit smaller. fit-n comes with fit-1 … fit-(n-1). */
 .lobby.fit-1 { gap: 7px; }
 .fit-1 .lb-card { padding: 6px 10px; } .fit-1 .lb-ava { width: 42px; height: 42px; }
-.fit-1 .lb-stage { grid-template-columns: 54px minmax(0, 1fr) 54px; } .fit-1 .lb-side { gap: 6px; }
-.fit-1 .lb-art { width: 44px; } .fit-1 .lb-tile { width: 54px; gap: 2px; } .fit-1 .lb-tile small { font-size: 10px; } .fit-1 .lb-side { padding: 8px 0; }
-.fit-1 .lb-pass { height: 52px; } .fit-1 .lb-pass-t { padding-top: 4px; font-size: 15px; } .fit-1 .lb-mid.has-pass .lb-tl { top: 58px; }
+.lobby.fit-1 { --rail: 52px; } .fit-1 .lb-side { gap: 7px; } .fit-1 .lb-art { width: 42px; } .fit-1 .lb-tile small { font-size: 10px; }
+.fit-1 .lb-pass { height: 40px; } .fit-1 .lb-mid.has-pass .lb-tl { top: 47px; }
 .fit-1 .lb-plate { height: 42px; } .fit-1 .lb-kn { font-size: 20px; line-height: 39px; } .fit-1 .lb-chip { height: 22px; }
 .fit-1 .lb-goal { padding: 7px 10px; } .fit-1 .lb-goal > .grow > b { font-size: 14px; } .fit-1 .lb-g-row { margin-top: 5px; } .fit-1 .lb-g-go { width: 38px; height: 38px; }
 .fit-1 .lb-modes { padding: 3px; } .fit-1 .lb-mode { height: 30px; }
@@ -193,25 +199,15 @@
 
 .lobby.fit-2 { gap: 5px; padding-top: 6px; padding-bottom: 12px; }
 .fit-2 .lb-xp { margin-top: 4px; }
-.fit-2 .lb-art { width: 40px; } .fit-2 .lb-tile { width: 56px; } .fit-2 .lb-side { gap: 5px; }
-.fit-2 .lb-stage { grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 4px; }
-.fit-2 .lb-collect { height: 25px; }
-.fit-2 .lb-pass { height: 48px; } .fit-2 .lb-mid { gap: 6px; } .fit-2 .lb-mid.has-pass .lb-tl { top: 54px; }
+.fit-2 .lb-art { width: 38px; } .fit-2 .lb-side { gap: 5px; }
+.fit-2 .lb-mid { gap: 5px; }
 .fit-2 .lb-plate { height: 38px; } .fit-2 .lb-kn { font-size: 18px; line-height: 35px; } .fit-2 .lb-st { margin-top: 2px; flex-wrap: nowrap; gap: 4px; }
 .fit-2 .lb-st > * { flex: none; height: 22px; padding: 0 6px; font-size: 11px; } .fit-2 .lb-st svg { width: 12px; height: 12px; } .fit-2 .lb-chip .stars { font-size: 10px; }
-.fit-2 .lb-on { display: none; }
-/* tight screens: «دریافت همه» moves beside the mode tabs (its own row would cost the kaiju ~30px;
-   it used to sit on the goal card's edge and covered its title) */
-.fit-2 .lb-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 5px; }
-.fit-2 .lb-bottom > * { grid-column: 1 / -1; }
-.fit-2 .lb-bottom > .lb-info { grid-column: 2; grid-row: 2; min-height: 0; padding: 0; }
-.fit-2 .lb-bottom > .lb-info + .lb-modes { grid-column: 1; grid-row: 2; }
-.fit-2 .lb-info .lb-collect { height: 100%; min-height: 30px; border-radius: 12px; }
+.fit-2 .lb-bottom { gap: 5px; } .fit-2 .lb-info .lb-collect { min-height: 30px; }
 .fit-2 .lb-goal { padding: 6px 10px; } .fit-2 .lb-goal small { font-size: 10.5px; } .fit-2 .lb-goal > .grow > b { margin-top: 1px; } .fit-2 .lb-g-go { width: 34px; height: 34px; }
 .fit-2 .lb-fight { height: 54px; margin: 8px 0 4px; padding-inline-start: 74px; } .fit-2 .lb-ft > b { font-size: 21px; } .fit-2 .lb-fight small { font-size: 11px; } .fit-2 .lb-med { width: 64px; height: 64px; margin-top: -33px; } .fit-2 .lb-med svg { width: 30px; height: 30px; } .fit-2 .lb-fchip { height: 26px; font-size: 12.5px; }
 
-.fit-3 .lb-tile small { display: none; } .fit-3 .lb-art { width: 38px; } .fit-3 .lb-side { padding: 7px 0; } .fit-3 .lb-plate { height: 36px; } .fit-3 .lb-kn { font-size: 17px; line-height: 33px; } .fit-3 .lb-side { gap: 7px; }
-.fit-3 .lb-pass { height: 44px; } .fit-3 .lb-pass-t { font-size: 14px; padding-top: 3px; } .fit-3 .lb-mid.has-pass .lb-tl { top: 50px; }
+.fit-3 .lb-tile small { display: none; } .fit-3 .lb-art { width: 38px; } .fit-3 .lb-plate { height: 36px; } .fit-3 .lb-kn { font-size: 17px; line-height: 33px; } .fit-3 .lb-side { gap: 7px; }
 .fit-3 .lb-ava { width: 38px; height: 38px; } .fit-3 .lb-nm { font-size: 14px; } .fit-3 .lb-lg img { width: 32px; height: 32px; }
 .fit-3 .lb-collect { font-size: 0; gap: 3px; padding: 0 8px; } .fit-3 .lb-collect svg { width: 17px; height: 17px; }   /* icon + count only */
 .fit-3 .lb-g-row { margin-top: 3px; } .fit-3 .lb-goal > .grow > b { font-size: 13.5px; }
@@ -390,16 +386,12 @@
 .lb-fchip { background:#050b19dc; border-color:#ffda8b; }
 .lb-fight:active { filter:brightness(1.35); }
 @media (prefers-reduced-motion:no-preference) {
- .ped-orbit { animation:ped-flow 4s linear infinite; }
- .lb-ped::after { animation:ped-rise 2.7s ease-out infinite; }
  .lb-ped::before,.lb-fight::after { animation:lb-pulse 3s ease-in-out infinite; }
  .lb-ped::before { opacity:.45; }
  .lb-sheen::before { animation:war-flare 4.8s ease-in-out infinite; }
  .lb-fight:active .lb-med { transform:scale(.91); }
  .lb-med { transition:transform .14s; }
 }
-@keyframes ped-flow { to { stroke-dashoffset:-68; } }
-@keyframes ped-rise { 20% { opacity:1; } to { opacity:0; transform:translateY(-42px); } }
 @keyframes war-flare { 0%,56% { transform:translateX(-98.824%); } 92%,100% { transform:translateX(28.235%); } }
 
 .lb-fchip { gap:3px; padding:0 9px; min-width:48px; justify-content:center; border:1px solid #ffdc8959; border-radius:10px; box-shadow:inset 0 1px 3px #0006; }

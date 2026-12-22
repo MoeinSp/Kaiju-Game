@@ -201,16 +201,29 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 .dl-f.up .dl-ring { animation-duration: 1.4s; }
 .dl-f.up .dl-glow { background: radial-gradient(circle, rgba(255, 197, 49, .55) 0%, color-mix(in srgb, var(--c) 40%, transparent) 40%, transparent 70%); }
 
-.dl-clash { --x: 0%; position: absolute; left: 50%; bottom: 42%; z-index: 3; width: 80px; height: 80px; margin: 0 0 0 -40px; border-radius: 50%; opacity: 0; pointer-events: none;
-  background: radial-gradient(circle, #fff 0%, #ffe9a8 22%, rgba(255, 197, 49, .5) 42%, transparent 70%); }
-.dl-clash.go { animation: dl-clash .32s ease-out; }
+/* contact (K.duel impact): ring + slash + sparks, in the attacker's colour */
+.dl-hit { position: absolute; left: 50%; top: 46%; z-index: 4; width: 0; height: 0; pointer-events: none; }
+.dl-hit u { position: absolute; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(circle, #fff 0 14%, color-mix(in srgb, var(--c) 70%, #fff) 26%, transparent 46%, transparent 58%, var(--c) 63%, transparent 69%); animation: dlRing .42s ease-out both; }
+.dl-hit s { position: absolute; width: 190px; height: 12px; margin: -6px -95px; border-radius: 50%; background: linear-gradient(90deg, transparent, var(--c) 20%, #fff 50%, var(--c) 80%, transparent); rotate: calc(var(--dir) * -34deg); animation: dlSlash .34s ease-out both; }
+.dl-hit i { position: absolute; width: 12px; height: 4px; margin: -2px -6px; border-radius: 2px; background: color-mix(in srgb, var(--c) 55%, #fff); rotate: var(--a); animation: dlSpark .5s cubic-bezier(.1,.7,.3,1) both; }
+.dl-hit.big u { width: 210px; height: 210px; margin: -105px; animation-duration: .55s; } .dl-hit.big s { width: 290px; height: 18px; margin: -9px -145px; }
+.dl-hit.big i { width: 18px; height: 5px; }
+@keyframes dlRing { from { opacity: 1; transform: scale(.2); } 60% { opacity: .9; } to { opacity: 0; transform: scale(1.35); } }
+@keyframes dlSlash { from { opacity: 0; transform: scaleX(.1); } 30% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.15, .1); } }
+@keyframes dlSpark { from { opacity: 1; transform: translateX(14px); } to { opacity: 0; transform: translateX(var(--r)) scaleX(.4); } }
+.dl-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: normal; }
+/* the health just lost stays as a pale trail for a moment */
+.dl-hp::before { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.75); transform-origin: 0 50%; transform: scaleX(var(--hp)); transition: transform .5s ease-in .28s; }
+.dl-card.foe .dl-hp::before { transform-origin: 100% 50%; }
+.dl-f { transition: scale .3s ease-out; } .dl.final .dl-f.up { scale: 1.07; z-index: 3; }
+.dl-f.down .dl-pic { rotate: calc(var(--fall, 1) * 14deg); translate: 0 16%; transition: rotate .45s cubic-bezier(.4,0,.9,.6), translate .45s cubic-bezier(.4,0,.9,.6); } .dl-f.me.down { --fall: -1; }
 .dl-dmg { position: absolute; left: 50%; top: 4%; z-index: 2; font-style: normal; font-size: 22px; font-weight: 900; color: #fff; white-space: nowrap; direction: ltr;
   text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 8px rgba(0, 0, 0, .7); transform: translateX(-50%); animation: dlDmg .9s ease-out forwards; pointer-events: none; }
-.dl-dmg.crit { font-size: 27px; color: #ffc531; text-shadow: 0 2px 0 #9a6200, 0 0 8px rgba(0, 0, 0, .7); }
+.dl-dmg small { display: block; font-size: 14px; line-height: 1; text-align: center; }
+.dl-dmg.crit { font-size: 32px; line-height: 1.05; color: #ffc531; text-shadow: 0 2px 0 #9a6200, 0 0 8px rgba(0, 0, 0, .7); }
 .dl-skip { position: absolute; left: 0; right: 0; bottom: calc(14px + var(--safe-bottom, 0px)); text-align: center; font-size: 11.5px; color: #8a93b5; direction: rtl; }
 @keyframes dl-spin { to { transform: rotate(360deg); } }
 @keyframes dl-mote { 0% { opacity: 0; transform: translateY(0) scale(.6); } 25% { opacity: .9; } 100% { opacity: 0; transform: translateY(-120px) scale(1); } }
-@keyframes dl-clash { 0% { opacity: 0; transform: translateX(var(--x)) scale(.3); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--x)) scale(1.6); } }
 @keyframes dl-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 @media (max-height: 620px) { .dl-f.me { width: 54%; } .dl-f.foe { width: 48%; } .dl-ava { width: 42px; height: 42px; } }
 @media (min-aspect-ratio: 4/5) { .dl-f.me { left: 10%; width: 36%; } .dl-f.foe { right: 10%; width: 32%; } }

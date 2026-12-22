@@ -33,7 +33,7 @@
 
   /* the player's card: avatar (the active kaiju) with the lab level, name + VIP, the XP bar with
      its numbers, and the league with the cups */
-  function card(me) {
+  function card(me, d) {
     var lp = me.lab_progress || {}, ratio = Math.max(0, Math.min(1, lp.ratio || 0));
     var league = me.league || {}, cups = me.res && me.res.cup != null ? me.res.cup : (K.res && K.res.cup);
     var ava = me.active && me.active.img ? K.sized(me.active.home_art || me.active.img, "s") : "";
@@ -41,7 +41,8 @@
     return '<div class="lb-card">' +
       '<button class="lb-ava" data-act="profile"' + (ava ? ' style="background-image:url(' + ava + ')"' : "") + '><b class="num">' + me.lab_level + "</b></button>" +
       '<button class="lb-who" data-act="profile"><span class="lb-nm"><span class="cut">' + K.esc(me.lab_name) + "</span>" +
-        (me.subscription ? '<i class="lb-vip">VIP</i>' : "") + "</span>" +
+        (me.subscription ? '<i class="lb-vip">VIP</i>' : "") +
+        (d && d.players > 0 ? '<span class="lb-on" title="بازیکن‌های این ساعت"><i></i><b class="num">' + K.n(d.players) + "</b> فعال</span>" : "") + "</span>" +
         '<span class="lb-xp"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i><span class="num">' +
           (lp.span ? K.short(lp.into || 0) + " / " + K.short(lp.span) : Math.round(ratio * 100) + "%") + "</span></span></button>" +
       '<button class="lb-lg" data-act="go" data-go="' + (tileGo("league") || tileGo("leaderboard") || "") + '">' +
@@ -86,7 +87,7 @@
   function stage(a) {
     if (!a) return '<div class="lb-hero empty"><span class="muted">هنوز هیولای فعال نداری</span></div>';
     return '<button class="lb-hero ' + a.rarity + '" data-act="creature" data-id="' + a.id + '" style="--elc:var(--' + a.element + ')">' +
-      '<span class="lb-pic' + (a.home_art ? " lb-skin" : "") + '"><img src="' + K.sized(a.home_art || a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + (a.home_art ? K.skinFx(a.home_skin || "") + (K.isExclusive(a.home_skin) ? K.serialTag(a.serial) : "") : "") + "</span>" +
+      '<span class="lb-pic' + (a.home_art ? " lb-skin" : "") + '"><img src="' + K.sized(a.home_art || a.img, "l") + '" alt="" decoding="async">' + K.shadowFx(a) + (a.home_art ? K.skinFx(a.home_skin || "") + (K.isExclusive(a.home_skin) ? K.serialTag(a.serial) : "") : "") + "</span>" + (K.motes ? K.motes(a.element) : "") +
       '<span class="lb-ped">' + PED + "</span>" +
       '<span class="lb-plate"><b class="lb-kn">' + K.esc(a.name) + "</b></span>" +
       '<span class="lb-st">' + K.elTag(a.element) + '<span class="lb-chip">' + K.stars(a.star) + '</span><span class="lb-chip">' + K.ic("power") + '<b class="num">' + K.n(a.power) + "</b></span></span></button>";
@@ -134,11 +135,10 @@
       '<span class="lb-g-go">' + ARROW + "</span></button>";
   }
 
-  /* the players line, with «دریافت همه» beside it whenever something is waiting */
+  /* «دریافت همه», beside the mode tabs whenever something is waiting */
   function infoRow(d) {
-    var on = d.players > 0 ? '<span class="lb-on cut"><i></i><b class="num">' + K.n(d.players) + "</b> نفر این ساعت بازی کردن</span>" : "<span></span>";
     var col = d.collectable > 0 ? '<button class="lb-collect" data-act="collect">' + K.ic("gift") + '<span class="cut">دریافت همه</span><b class="num">' + K.n(d.collectable) + "</b></button>" : "";
-    return on || col ? '<div class="lb-info">' + on + col + "</div>" : "";
+    return col ? '<div class="lb-info">' + col + "</div>" : "";
   }
 
   /* «نبرد»: a neon glass bar with a big medal on its start edge; colour, icon and the small number
@@ -195,7 +195,7 @@
     right = only(right); left = only(left);
     return '<div class="lobby' + (guided ? " guided" : "") + '">' +
       '<div class="lb-bg" style="background-image:url(' + K.asset("img/bg_home.jpg") + ')">' + (K.seasonFx ? K.seasonFx() : "") + "</div>" +
-      card(me) +
+      card(me, d) +
       '<div class="lb-stage"><div class="lb-side">' + right.join("") + '</div><div class="lb-mid' + (d.pass ? " has-pass" : "") + '">' + (guided ? "" : passStrip(d.pass) + liveStrip(d)) + stage(me.active) +
       // the «پیشنهاد ویژه» bubble (08_offers.js) floats at the corner of the stage
       '<div class="lb-tl">' + (K.offers && K.unlocked("shop") ? K.offers.bubble() : "") + "</div></div>" +
@@ -403,7 +403,7 @@
     var font = function (sz) { ctx.font = "700 " + sz + "px " + cs.fontFamily; return ctx.measureText(txt); };
     var m = font(size), pad = parseFloat(getComputedStyle(plate).paddingLeft) * 2 + parseFloat(cs.paddingLeft) * 2 + 4;
     var ink = function (mm) { return Math.max(mm.width, (mm.actualBoundingBoxLeft || 0) + (mm.actualBoundingBoxRight || 0)); };
-    var room = col.clientWidth - pad;
+    var room = col.clientWidth - pad - 2 * (parseFloat(getComputedStyle(col).getPropertyValue("--rail")) || 0) - 12;   // the side tiles stand over the stage
     if (room > 40 && ink(m) > room) { size = Math.max(11, Math.floor(size * room / ink(m))); el.style.fontSize = size + "px"; m = font(size); }
     if (m.fontBoundingBoxAscent == null || m.actualBoundingBoxAscent == null) return;
     var inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, tall = plate.clientHeight - 3;   // the whole stroke inside the gold frame
@@ -427,14 +427,14 @@
     var gap = parseFloat(getComputedStyle(mid).rowGap) || 0, used = 0, n = 0;
     [].forEach.call(mid.children, function (c) {
       if (c.classList.contains("lb-tl")) return;
-      n++; if (c !== hero) used += c.offsetHeight;
+      n++; if (c !== hero) used += c.offsetHeight + (parseFloat(getComputedStyle(c).marginBottom) || 0);   // the live chips lie over the picture's faded top
     });
     used += gap * Math.max(0, n - 1);
     [].forEach.call(hero.children, function (c) {
-      if (c === pic || c.classList.contains("lb-glow")) return;
+      if (c === pic || c.classList.contains("lb-glow") || c.classList.contains("lb-motes")) return;
       var cs = getComputedStyle(c); used += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
     });
-    var size = Math.floor(Math.min((avail - used - 2) / PIC_AR, mid.clientWidth, 280));
+    var size = Math.floor(Math.min((avail - used - 2) / PIC_AR, mid.clientWidth, 340));
     lb.style.setProperty("--pic", Math.max(size, 72) + "px");
     return ok && size >= minPic;
   }
@@ -479,6 +479,7 @@
         var html = lobby(me0, daily);
         if (html === shown) return;
         shown = html; root.innerHTML = html; fit(root); fitNameWhenReady(root); painted();
+        if (K.liveStage) K.liveStage(ctx.alive);   // 97_live.js: depth by the phone's tilt
         if (K.overflowCheck) K.overflowCheck(root, "home");   // the screen shows its skeleton until this first draw
         // The root may stay detached until the soft reload has decoded its images.
         if (!root.isConnected) ctx.afterMount = function () { fit(root); };
