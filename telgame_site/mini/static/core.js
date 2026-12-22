@@ -48,6 +48,7 @@
 
 window.K = (function () {
   "use strict";
+  var KQ = window.__KQ;   // the quality level, decided in shell.html before the first paint
   var K = {};
 
   // ───────────────────────── icons ─────────────────────────
@@ -220,7 +221,7 @@ window.K = (function () {
   var memo = {}, pending = {}, reuseUntil = 0, freshUntil = 0, SKIP_MS = 3000, STALE_MS = 30 * 60 * 1000, MEMO_MAX = 300000;
   K.reuseRecent = function () { reuseUntil = Date.now() + 500; };
   // Bound the optional navigation cache independently of the player's working inventory.
-  K.constrained = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  K.constrained = KQ.level === "low" || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
   function trimMemo() {
     var keys = Object.keys(memo), budget = K.constrained ? 450000 : 1500000;
     var now = Date.now();
@@ -294,7 +295,7 @@ window.K = (function () {
     return fetch(url, opts).then(function (r) {
       if (started != null && K.noteLatency) K.noteLatency(performance.now() - started);
       noteDate(r.headers.get("Date"));
-      return r.json().then(function (j) { clearTimeout(timer); return { r: r, j: j || {} }; }, function () {
+      return r.text().then(function (t) { var j = JSON.parse(KQ.pics(t)); clearTimeout(timer); return { r: r, j: j || {} }; }, function () {
         if (timedOut || r.ok) fail();            // a 200 whose JSON did not arrive whole is a network failure
         clearTimeout(timer); return { r: r, j: {} };   // an error page from the web server (502 …): not JSON
       });
@@ -916,7 +917,10 @@ window.K = (function () {
 
   /* URL of a file in static/ with its version, so it is cached for good: K.asset("img/bg_home.jpg") */
   var KV = window.__KV || {};
-  K.asset = function (rel) { return "/app/s/" + rel + (KV[rel] ? "?v=" + KV[rel] : ""); };
+  K.asset = function (rel) {   // (the duel sheets are icon atlases: a small copy would blur every icon)
+    var small = KQ.tag && KV[rel] && /\.jpg$/.test(rel) && rel.indexOf("img/duel-") !== 0;
+    return "/app/s/" + rel + (KV[rel] ? "?v=" + KV[rel] : "") + (small ? "&q=" + KQ.tag : "");
+  };
   /* A picture that failed to load on a bad connection is tried once more; a second failure
      hides the browser's broken-image mark (the dark placeholder stays). */
   document.addEventListener("error", function (ev) {
@@ -1137,6 +1141,7 @@ window.K = (function () {
   /* Profile (`K.me`): lab name/level, league, hall_level, active creature … Refreshed on demand.
      `K.meta` (label tables) is written into the page by the server. */
   K.me = null; K.meta = window.__KMETA || null;
+  if (KQ.tag && K.meta) K.meta = JSON.parse(KQ.pics(JSON.stringify(K.meta)));
   var meAt = 0, meStale = false, meFlight = null, meFlightSeq = -1, meReq = 0;
   function applyMe(me) {
     K.me = me; if (me.meta) K.meta = me.meta;
@@ -1256,7 +1261,7 @@ window.K = (function () {
       tabsEl.style.setProperty("--tab-art", 'url("' + strip.src + '")');
       tabsEl.classList.add("gem-tabs");
     };
-    strip.src = K.asset("img/nav_gems.png");
+    if (KQ.level !== "low") strip.src = K.asset("img/nav_gems.png");
     tabsEl.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-tab]"); if (!b) return;
       if (stack.length === 1 && current().shown && current().name === b.dataset.tab && !meStale && Date.now() - meAt < 20000 && !view.classList.contains("reloading")) {
         window.scrollTo(0, 0); return;
@@ -1271,7 +1276,7 @@ window.K = (function () {
     // opened from a link to one place: ?go=… on a bot button's URL, or a t.me link's startapp=…
     var go = new URLSearchParams(location.search).get("go") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
     var base = screens.home ? "home" : "creatures";
-    if (!go) { K.tab(base); return; }
+    if (!go) { K.tab(base); if (K.onStart) K.onStart(); return; }
     // the home screen sits under the linked one («back» goes there) but is not drawn first: on a
     // slow phone its pictures and requests used to hold up the screen the link was for
     navDir = "tab"; stack = [{ name: base, params: {} }];

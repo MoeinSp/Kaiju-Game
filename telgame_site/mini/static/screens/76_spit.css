@@ -45,7 +45,7 @@
 @keyframes spSplash { from { transform:scale(.25); } to { transform:scale(1.5); opacity:0; } }
 @media (prefers-reduced-motion:reduce) {
   .sp-practice.firing .sp-shot, .sp-practice.landed .kj.b, .sp-practice.bullseye.landed .kj.b:after { animation:none; }
-  .sp-practice .sp-meter b { animation:spAim 2s steps(6) infinite alternate; }
+  .sp-practice .sp-meter b { animation:spAim 2s linear infinite alternate !important; }   /* this one IS the game: the player stops it on green (!important beats core.css) */
 }
 .sp-live { margin-top: 12px; }
 .sp-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }

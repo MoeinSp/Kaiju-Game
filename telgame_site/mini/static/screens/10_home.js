@@ -16,7 +16,7 @@
   var prefetched = false;
   function slowNet() {
     var c = navigator.connection || {};
-    return !!c.saveData || /(^|-)2g$/.test(c.effectiveType || "");
+    return K.quality.level === "low" || !!c.saveData || /(^|-)2g$/.test(c.effectiveType || "");
   }
   function idle(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 4000 }); else setTimeout(fn, 2500); }
 
@@ -414,7 +414,7 @@
   }
   function fitNameWhenReady(root) {
     var el = root.querySelector(".lb-kn");
-    if (el && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
+    if (el && K.quality.level !== "low" && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
   }
 
   var MIN_PIC = 118, PIC_AR = 0.8;   // .lb-pic is var(--pic) wide and PIC_AR × that tall

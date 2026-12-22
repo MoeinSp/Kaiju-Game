@@ -597,16 +597,30 @@
     return '<button class="so-switch' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-act="notify" data-key="' + K.esc(key) + '"' + (disabled ? " disabled" : "") + "><i></i></button>";
   }
 
-  function fxNote() {
-    var m = K.fxMode();
-    return m === "full" ? "همه‌ی افکت‌ها روشنه؛ روی گوشی ضعیف شاید کند بشه." : m === "lite" ? "فقط افکت‌های لازم؛ روون‌تر و کم‌مصرف‌تر."
-      : K.lite ? "خودکار: برای این گوشی حالت سبک انتخاب شده." : "خودکار: اگه گوشیت کند بشه، خودش سبک می‌شه.";
+  var LEVELS = {
+    low: ["Low", "خیلی سبک و سریع. بدون انیمیشن، با عکس‌های کوچیک"],
+    medium: ["Medium", "سبک. انیمیشن‌های کوتاه و عکس‌های بهتر"],
+    high: ["High", "کیفیت خوب. عکس‌های کامل و افکت‌های اصلی"],
+    ultra: ["Ultra", "کیفیت خیلی خوب. همه‌ی افکت‌ها و صحنه‌ی زنده"]
+  };
+  function levelCards() {
+    var q = K.quality;
+    return '<div class="so-q" role="radiogroup" aria-label="کیفیت بازی">' + q.levels.map(function (l) {
+      return '<button role="radio" aria-checked="' + (l === q.level) + '" data-act="quality" data-q="' + l + '" class="' + (l === q.level ? "on" : "") + '"><b><bdi>' + LEVELS[l][0] + "</bdi>" +
+        (l === q.best ? "<em>پیشنهادی</em>" : "") + "</b><small>" + LEVELS[l][1] + "</small></button>"; }).join("") + "</div>";
   }
+  // the page started again for a new quality level: back to where the player was
+  K.onStart = function () {
+    var to = ""; try { to = sessionStorage.getItem("klBack") || ""; sessionStorage.removeItem("klBack"); } catch (e) {}
+    if (to !== "so_settings") return;
+    K.go(to); K.toast("کیفیت بازی: " + LEVELS[K.quality.level][0], "ok");
+  };
   K.screen("so_settings", {
     title: "تنظیمات", tab: "more",
     render: function (root, params, ctx) {
       return K.api.get("social/settings/").then(function (d) {
-        root.innerHTML = '<div class="h2" style="margin-top:6px">' + K.ic("bell") + 'اعلان‌ها</div><div id="so-notif"></div>' +
+        root.innerHTML = '<div class="h2" style="margin-top:6px">' + K.ic("star") + 'کیفیت بازی</div><p class="note so-qn">برای گوشی تو <bdi><b>' + LEVELS[K.quality.best][0] + "</b></bdi> پیشنهاد می‌شه.</p>" + levelCards() +
+          '<div class="h2">' + K.ic("bell") + 'اعلان‌ها</div><div id="so-notif"></div>' +
           '<div class="h2">' + K.ic("flask") + 'اسم آزمایشگاه</div><div id="so-name"></div>' +
           // sound lives on this phone only (05_fx.js K.sfx), so it needs no request
           (K.setSound ? '<div class="h2">' + K.ic("bolt") + 'صدا</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("bolt") +
@@ -614,15 +628,14 @@
             '" role="switch" aria-checked="' + (K.soundOn() ? "true" : "false") + '" data-act="sound"><i></i></button></div></div>' : "") +
           (K.tour ? '<div class="h2">' + K.ic("info") + 'آموزش</div><div class="panel list"><div><span class="ic t-accent">' + K.ic("info") +
             '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
-          '<div class="h2">عملکرد بازی</div><div class="panel pad so-fx"><b>افکت‌ها و انیمیشن‌ها</b><small id="so-fx-n">' + fxNote() + '</small><div class="so-seg">' +
-            [["auto", "خودکار"], ["full", "کامل"], ["lite", "سبک"]].map(function (m) { return '<button data-act="fx" data-fx="' + m[0] + '" class="' + (K.fxMode() === m[0] ? "on" : "") + '">' + m[1] + "</button>"; }).join("") + "</div></div>" +
           '<div class="panel list mt"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
           '<button role="switch" aria-label="نمایش عملکرد" data-act="perf" aria-checked="' + K.perfOn() + '" class="so-switch' + (K.perfOn() ? ' on' : '') + '"><i></i></button></div></div>' +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
-        K.on(root, "fx", function (el) {
-          K.haptic(); K.setFxMode(el.dataset.fx);
-          root.querySelectorAll("[data-fx]").forEach(function (b) { b.classList.toggle("on", b === el); });
-          root.querySelector("#so-fx-n").textContent = fxNote();
+        K.on(root, "quality", function (el) {
+          if (el.dataset.q === K.quality.level && K.quality.own) return;
+          K.haptic();
+          root.querySelectorAll("[data-q]").forEach(function (b) { b.classList.toggle("on", b === el); });
+          K.setQuality(el.dataset.q);
         });
         K.on(root, "perf", function (el) {
           K.setPerf(!K.perfOn());
@@ -683,5 +696,5 @@
   // ───────────────────────── entry points ─────────────────────────
   K.hub("more", { id: "alliance", title: "اتحاد", sub: "اعضا، خزانه، جنگ و جدول‌ها", icon: "users", color: "var(--water)", go: "so_alliance", order: 40 });
   K.hub("more", { id: "guide", title: "راهنما", sub: "همه‌چیز درباره‌ی بازی", icon: "doc", color: "var(--good)", go: "so_guide", order: 90 });
-  K.hub("more", { id: "settings", title: "تنظیمات", sub: "اعلان‌ها و اسم آزمایشگاه", icon: "sliders", color: "var(--muted)", go: "so_settings", order: 95 });
+  K.hub("more", { id: "settings", title: "تنظیمات", sub: "کیفیت بازی، اعلان‌ها و صدا", icon: "sliders", color: "var(--muted)", go: "so_settings", order: 95 });
 })(window.K);

@@ -30,7 +30,7 @@
         if (!css && (!K.spitViews.spit || !K.spitViews.spit_match)) return failed();
         resolve();
       };
-      if (css) { tag.rel = "stylesheet"; tag.href = window.__KSPIT.css; }
+      if (css) { tag.rel = "stylesheet"; tag.href = window.__KSPIT.css; tag.addEventListener("load", function () { K.stillStyles(); }); }
       else tag.src = window.__KSPIT.js;
       document.head.appendChild(tag);
     }).catch(function (err) { delete tasks[kind]; throw err; });

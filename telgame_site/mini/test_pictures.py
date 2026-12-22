@@ -1,3 +1,4 @@
+import io
 import tempfile
 import threading
 from pathlib import Path
@@ -83,6 +84,21 @@ class PictureFormatTests(SimpleTestCase):
         resp = self.get("image/avif,image/webp")
         self.assertEqual(resp["Content-Type"], "image/avif")
         resp.close()
+
+    def test_quality_level_asks_for_smaller_copies(self):
+        """`&q=` comes from the player's quality level (shell.html); without it nothing changes."""
+        Image.new("RGB", (1200, 900), "#305080").save(self.source.with_suffix(".jpg"))
+
+        def width(rel, query):
+            resp = urls.static_file(RequestFactory().get("/app/s/" + rel + query, HTTP_ACCEPT="image/webp"), rel)
+            return Image.open(io.BytesIO(self.body(resp))).width
+        for query, want in (("", 1200), ("?q=l", 320), ("?q=m", 480), ("?s=m", 320), ("?s=m&q=l", 168), ("?s=m&q=m", 240),
+                            ("?s=s", 168), ("?s=s&q=l", 96), ("?s=s&q=m", 120), ("?q=zzz", 1200)):
+            with self.subTest(query=query):
+                self.assertEqual(width("scene.jpg", query), want)
+        self.assertEqual(width("scene.png", "?q=l"), 900)   # icon strips are cut by position: never resized
+        resp = urls._serve_thumb(RequestFactory().get("/x?s=l&q=l", HTTP_ACCEPT="image/webp"), self.source, "private")
+        self.assertEqual(Image.open(io.BytesIO(self.body(resp))).width, 320)
 
     def test_no_avif_support_falls_back_to_webp(self):
         with patch.dict(urls._CODECS, {"avif": False}):

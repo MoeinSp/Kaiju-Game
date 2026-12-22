@@ -1,5 +1,5 @@
 /* Motion that carries meaning (owner 2026-12-22), and the switch that keeps it cheap:
-   1) effect level: «خودکار / کامل / سبک». Auto turns light on weak phones and when frames really drop
+   1) the quality level, which decides how much of the rest runs at all
    2) K.flight: a tapped kaiju's picture flies to its place on the next screen, and back
    3) K.liveStage: the lobby's kaiju and the scene behind it follow the tilt of the phone
    Everything moves by transform / opacity / clip-path; nothing here changes what the game does. */
@@ -10,22 +10,51 @@
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
-  /* ── 1. effect level ── */
-  var WEEK = 7 * 864e5;
-  function slowBefore() { return Date.now() - Number(read("klSlow") || 0) < WEEK; }
-  K.fxMode = function () { var m = read("klFx"); return m === "full" || m === "lite" ? m : "auto"; };
+  /* ── 1. quality level (owner 2026-12-22): Low / Medium / High / Ultra ──
+     low    no motion, no scenery, system font, smallest pictures: as light as the app can be
+     medium one-shot motion only, smaller pictures
+     high   full pictures and effects, without the drifting layers and the tilt
+     ultra  everything
+     shell.html picks the level before the first paint; here it reaches the effects. */
+  var KQ = window.__KQ;
+  K.quality = KQ;
   function applyLevel() {
-    var m = K.fxMode(), net = navigator.connection || {};
-    K.lite = m === "lite" || (m === "auto" && (K.constrained || !!net.saveData || slowBefore()));
+    K.lite = KQ.level === "low" || KQ.level === "medium";
+    KQ.levels.forEach(function (l) { html.classList.toggle("q-" + l, l === KQ.level); });
     html.classList.toggle("lite", K.lite);
   }
-  K.setFxMode = function (m) { write("klFx", m); if (m === "auto") write("klSlow", "0"); probes = slow = 0; applyLevel(); };
   applyLevel();
-  /* Two calm samples of the lobby must both be slow (median under ~38 fps) before auto goes light,
-     so one busy second (a download, another app) does not take the effects away. */
+  /* The page starts again at the new level (pictures, fonts and effects all follow it) and comes
+     back to the settings screen. */
+  K.setQuality = function (level) {
+    write("klQ", level);
+    try { localStorage.removeItem("klFx"); sessionStorage.setItem("klBack", "so_settings"); } catch (e) {}
+    location.reload();
+  };
+  /* Low lives by the «reduce motion» rules of every stylesheet. */
+  K.stillStyles = function () {
+    if (KQ.level !== "low") return;
+    Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+      var rules; try { rules = sheet.cssRules; } catch (e) { return; }   // not ours
+      Array.prototype.forEach.call(rules || [], function (r) {
+        if (r.media && /prefers-reduced-motion/.test(r.media.mediaText)) r.media.mediaText = /reduce\s*\)/.test(r.media.mediaText) ? "all" : "not all";
+      });
+    });
+  };
+  K.stillStyles();
+  /* Two calm samples of the lobby must both be slow (median under ~38 fps) before the suggested
+     level goes one down, so one busy second (a download, another app) does not take the effects
+     away. A level the player chose is never touched. */
   var probes = 0, slow = 0, probing = false;
+  function stepDown() {
+    var at = KQ.levels.indexOf(KQ.level) - 1, old = read("klDrop") || "", part = old.split(":");
+    var n = Date.now() - Number(part[1] || 0) < 7 * 864e5 ? Number(part[0] || 0) : 0;
+    write("klDrop", (n + 1) + ":" + Date.now());
+    KQ.best = KQ.levels[at];
+    if (at > 0) { KQ.level = KQ.levels[at]; applyLevel(); }   // Low waits for the next visit: it changes the font too
+  }
   function probe(alive) {
-    if (probing || probes >= 2 || K.lite || K.fxMode() !== "auto") return;
+    if (probing || probes >= 2 || KQ.own || KQ.level === "low") return;
     probing = true;
     var last = 0, dt = [];
     requestAnimationFrame(function tick(now) {
@@ -37,7 +66,7 @@
       dt.sort(function (a, b) { return a - b; });
       if (dt[30] > 26) slow++;
       if (probes < 2) setTimeout(function () { probe(alive); }, 1500);
-      else if (slow === 2) { write("klSlow", String(Date.now())); applyLevel(); }
+      else if (slow === 2) stepDown();
     });
   }
 
@@ -171,11 +200,11 @@
   K.liveStage = function (alive) {
     tilt.stage = null;
     setTimeout(function () { if (alive()) probe(alive); }, 2500);
-    if (reduced || K.lite) return;
+    if (reduced || KQ.level !== "ultra") return;
     listen(true);
     clearInterval(watcher);
     watcher = setInterval(function () {
-      if (alive() && !K.lite) { if (document.hidden) listen(false); else listen(true); return; }
+      if (alive() && KQ.level === "ultra") { if (document.hidden) listen(false); else listen(true); return; }
       clearInterval(watcher); listen(false);
     }, 1000);
   };

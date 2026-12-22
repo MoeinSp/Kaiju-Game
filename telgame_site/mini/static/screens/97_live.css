@@ -59,7 +59,18 @@
 body.sheet-open #view > * *, body.sheet-open #view > * *::before, body.sheet-open #view > * *::after,
 body.covered #view > * *, body.covered #view > * *::before, body.covered #view > * *::after { animation-play-state: paused !important; }
 
-/* ═══ light effects («سبک», or automatic on a phone that drops frames) ═══
+/* ═══ High: full pictures, without the layers that never stop drifting ═══ */
+.q-high .lb-motes, .q-high .season-fx { display: none !important; }
+
+/* ═══ Low: as light as it gets ═══ (motion is already off: K.stillStyles)
+   No scenery behind the screens, no glow layers, no font to download. */
+.q-low *, .q-low *::before, .q-low *::after { font-family: system-ui, Roboto, "Segoe UI", Tahoma, sans-serif !important; }
+.q-low .lb-bg, .q-low .hx-bg, .q-low .hl-bg { background-image: none !important; }
+.q-low .lb-fight { --war-art: linear-gradient(#111c38, #0b1022) !important; }
+.q-low .btn.busy::after { animation: spin .7s linear infinite !important; }   /* the one sign that a tap was heard */
+.q-low body::before, .q-low body::after, .q-low #season-tint { display: none; }
+
+/* ═══ light effects (Low and Medium) ═══
    Colours, pictures and one-shot animations stay; endless loops, wide glows and drop shadows go. */
 .lite .lb-pic, .lite .lb-sheen::before, .lite .lb-ped::before, .lite .lb-ped::after, .lite .lb-fight::after, .lite .skfx i, .lite .skfx b, .lite .rs-rays, .lite .dl-ring, .lite .dl-motes i,
 .lite .of-bubble, .lite .of-buy, .lite .of-art::before, .lite .shs-card.hot::before, .lite .gp.top::before, .lite .mk-top *, .lite .tile *, .lite .tile::before, .lite .tile::after { animation: none !important; }

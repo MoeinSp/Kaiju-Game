@@ -11,7 +11,7 @@
   "use strict";
   var POLL = 2000, POLL_AFTER = 3500, AFTER_MS = 5 * 60 * 1000;
   /* a weak phone (few cores or little memory) gets the match without the endless idle motion */
-  var LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  var LITE = K.lite || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
   var HOLO = false;   // the picture-card kaiju on the field (owner turned it off 2026-12-06: the cartoon figurine instead)
   var Art = K.SpitArt, kaiju = Art.kaiju, TARGET = Art.target, gadget = Art.gadget, boxArt = Art.box, DECO = Art.deco, BLOB = Art.blob, reduced = Art.reduced, rnd = Art.rnd;
 

@@ -39,6 +39,11 @@ log = logging.getLogger(__name__)
 THUMB_SIZE = 320          # grid tiles
 THUMB_SIZE_LARGE = 720    # detail views (`&s=l`)
 THUMB_SIZE_SMALL = 168    # icon tiles (`&s=s`): the lobby's shortcut tiles are 64 px wide
+# the quality level of the app (`&q=`, shell.html): Low and Medium ask for smaller copies. 0 = a full picture
+LEVEL_SIZES = {
+    "l": {0: 320, THUMB_SIZE_LARGE: 320, THUMB_SIZE: 168, THUMB_SIZE_SMALL: 96},
+    "m": {0: 480, THUMB_SIZE_LARGE: 480, THUMB_SIZE: 240, THUMB_SIZE_SMALL: 120},
+}
 _FONTS = {"regular": "Vazirmatn-Regular.ttf", "bold": "Vazirmatn-Bold.ttf", "display": "Lalezar-Regular.ttf"}
 # the app's faces since 2026-12: Vazirmatn 33 as WOFF2 (already compressed). The URL names the
 # version, so a new font file needs a new name here and in core.css / shell.html.
@@ -274,6 +279,8 @@ def static_file(request, rel: str):
     # pictures go out as WebP when the client takes it (the 135 KB logo PNG shrinks to a fraction);
     # `?s=s` / `?s=m` ask for a small copy (an icon tile does not need the 640 px scene)
     size = {"s": THUMB_SIZE_SMALL, "m": THUMB_SIZE}.get(request.GET.get("s"), 0) if is_image else 0
+    if target.suffix.lower() in (".jpg", ".jpeg"):   # not the PNG strips: their icons are cut out by position
+        size = _picture_size(request, size)
     converted = None
     if is_image:
         converted = _modern(request, target, size)
@@ -465,8 +472,12 @@ def _thumb(source, size: int, fmt: str = "jpeg") -> Path | None:
     return out
 
 
+def _picture_size(request, size: int) -> int:
+    return LEVEL_SIZES.get(request.GET.get("q"), {}).get(size, size)
+
+
 def _serve_thumb(request, source, cache: str):
-    size = {"l": THUMB_SIZE_LARGE, "s": THUMB_SIZE_SMALL}.get(request.GET.get("s"), THUMB_SIZE)
+    size = _picture_size(request, {"l": THUMB_SIZE_LARGE, "s": THUMB_SIZE_SMALL}.get(request.GET.get("s"), THUMB_SIZE))
     thumb = None
     if source:
         thumb = _modern(request, source, size)
