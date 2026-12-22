@@ -1047,6 +1047,38 @@
     return h;
   }
 
+  // ═════════════════════════ a seat in the team ═════════════════════════
+  /* The attack team is full and the new active kaiju is not in it: ask at once who leaves for it,
+     in the attack or the defense team. One tap on a member and it is done (bot: team_place.py). */
+  function placeSheet(c, offer) {
+    var name = "«" + K.esc(c.name) + "»";
+    function side(kind, list, icon, title, sub) {
+      var low = list.slice().sort(function (x, y) { return x.power - y.power; }), weak = low[1] && low[0].power < low[1].power ? low[0].id : 0;
+      return '<div class="cr-seat-h">' + K.ic(icon) + "<b>" + title + "</b><small>" + sub + "</small></div>" +
+        list.map(function (m) {
+          return '<button class="panel cr-seat' + (m.id === weak ? " weak" : "") + '" data-kind="' + kind + '" data-out="' + m.id + '">' +
+            K.fighter(m, '<div class="cr-seat-s">' + K.elTag(m.element) + (m.id === weak ? " " + K.tag("ضعیف‌ترین", "var(--gold)") : "") + "</div>") +
+            '<span class="cr-seat-go">' + K.ic("swap") + "بره بیرون</span></button>";
+        }).join("");
+    }
+    var box = K.sheet('<div class="grab"></div><div class="pad">' +
+      '<div class="ttl">کی جاش رو بده به ' + name + "؟</div>" +
+      '<p class="lead cr-seat-l">هیولای فعالت شد، ولی تیم حمله‌ت پره و توی آرنا و سیاه‌چال فقط اعضای تیم می‌جنگن. یکی رو بزن تا بره بیرون و ' + name + " بیاد جاش.</p>" +
+      '<div class="panel cr-seat-me">' + K.fighter(c, '<div class="cr-seat-s">' + K.elTag(c.element) + "</div>") + "</div>" +
+      side("a", offer.attack, "swords", "تیم حمله", "خودت باهاش می‌جنگی") +
+      (offer.defense ? side("d", offer.defense, "shield", "تیم دفاع", "وقتی بهت حمله کنن") +
+        (offer.defense_free ? '<button class="btn block cr-seat-free" data-kind="d" data-out="0">' + K.ic("plus") + "جای خالی داره؛ بیاد توی تیم دفاع</button>" : "") : "") +
+      '<button class="btn ghost block mt" data-close>فعلاً همین‌طور بمونه</button></div>'), busy = false;
+    box.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-kind]");
+      if (!b || busy) return;
+      busy = true;
+      K.api.post("creature/team-put/", { id: c.id, kind: b.dataset.kind, out: +b.dataset.out }, b).then(function (r) {
+        K.closeSheet(); K.haptic("ok"); K.toast(r.note, "ok");
+      }).catch(noop).finally(function () { busy = false; });
+    });
+  }
+
   // ═════════════════════════ entry points ═════════════════════════
   K.creatureActions.push({
     order: 10,
@@ -1055,7 +1087,8 @@
       bindWhy(root);
       K.on(root, "cr-active", function (el) {
         K.api.post("creature/activate/", { id: c.id }, el).then(function (r) {
-          delete panels[c.id]; patchCreature(r.creature); K.haptic("ok"); K.toast(c.name + " هیولای فعالت شد.", "ok"); if (r.note) K.toast(r.note, "err"); ctx.reload();
+          delete panels[c.id]; patchCreature(r.creature); K.haptic("ok"); if (!r.offer) K.toast(c.name + " هیولای فعالت شد.", "ok"); if (r.note) K.toast(r.note, "ok"); ctx.reload();
+          if (r.offer) placeSheet(r.creature, r.offer);
         }).catch(noop);
       });
       K.on(root, "cr-feed", function () { K.go("cr_feed", { id: c.id }); });

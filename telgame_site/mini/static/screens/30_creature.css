@@ -245,3 +245,15 @@
 .cr-m:active { transform: scale(.96); }
 .cr-m > svg { width: 20px; height: 20px; color: var(--accent); } .cr-m b { font-size: 13px; line-height: 1.5; } .cr-m small { font-size: 11px; color: var(--muted); } .cr-m small svg { width: 11px; height: 11px; vertical-align: -1px; }
 .cr-m.skin { background: linear-gradient(160deg, rgba(143,107,255,.28), rgba(74,163,255,.1)); border-color: rgba(143,107,255,.55); } .cr-m.skin > svg { color: #c9b6ff; }
+
+/* who leaves the full team for the new active kaiju */
+.cr-seat-l { margin: 4px 0 12px; } .cr-seat-s { margin-top: 4px; }
+.cr-seat-me { padding: 10px 12px; border-color: var(--good); }
+.cr-seat-h { display: flex; align-items: center; gap: 7px; margin: 16px 2px 8px; } .cr-seat-h svg { width: 18px; height: 18px; color: var(--accent); }
+.cr-seat-h b { font-size: 15px; } .cr-seat-h small { color: var(--muted); font-size: 12px; }
+.cr-seat { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; margin-bottom: 8px; text-align: start; }
+.cr-seat .fighter { flex: 1; min-width: 0; } .cr-seat.weak { border-color: rgba(255,197,49,.55); }
+.cr-seat-go { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: var(--bad); } .cr-seat-go svg { width: 18px; height: 18px; }
+.cr-seat .fighter .sm, .cr-seat-me .fighter .sm { display: none; }   /* one glance per row: face, name, element, power */
+.cr-seat .fighter img.tile, .cr-seat-me .fighter img.tile { width: 46px; height: 46px; border-radius: 13px; }
+.cr-seat { padding: 7px 10px; margin-bottom: 6px; } .cr-seat-me { padding: 7px 10px; } .cr-seat-h { margin: 11px 2px 6px; } .cr-seat-s { margin-top: 2px; } .cr-seat-s .tag { padding: 1px 8px; font-size: 11px; }

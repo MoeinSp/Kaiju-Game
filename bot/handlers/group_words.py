@@ -21,7 +21,7 @@ from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes,
 
 from bot.utils import alert_text
 from bio_lab.repository import creature_name, display_name, get_active_creature, get_or_create_group, get_or_create_user, lab_display, lab_mention, lab_titled, mention
-from bot.buttons import BACK, BATTLE, BUILD, CONFIRM, NAV, PRIMARY, SHOP, btn
+from bot.buttons import BACK, BATTLE, BUILD, CONFIRM, NAV, PRIMARY, SHOP, back_btn, btn
 from bot.utils import (
     RichHtml, html_table, prepend_to_body, rich_page, run_db, safe_edit_message_text, send_screen,
 )
@@ -2442,8 +2442,18 @@ def _do_sync(tg_user, chat, action, arg):
     if action == "setactive":
         from game.creature import set_active_creature
 
+        from game.team_place import after_select
+
         chosen = set_active_creature(user, int(arg))
-        return {"kind": "setactive", "creature": chosen,
+        note, offer = after_select(user, chosen)   # group «اتک» fights with the attack team too
+        return {"kind": "setactive", "creature": chosen, "note": note, "offer": offer,
+                "card": _card_sync(tg_user, chat, "select")}
+
+    if action == "teamput":
+        from game.team_place import put
+
+        kind_, out_id, cid = arg.split(".")
+        return {"kind": "teamput", "note": put(user, int(cid), kind_, int(out_id)),
                 "card": _card_sync(tg_user, chat, "select")}
 
     if action == "hunt_next":
@@ -2539,7 +2549,11 @@ def _action_note(payload: dict) -> str:
     div = "━━━━━━━━━━━━━━━━━━━━"
     kind = payload["kind"]
     if kind == "setactive":
-        note = f"🟢 <b>{payload['creature'].name}</b> شد هیولای فعالت!"
+        note = f"🟢 <b>{creature_name(payload['creature'])}</b> شد هیولای فعالت!"
+        if payload["note"]:
+            note += f"\nℹ️ {payload['note']}"
+    elif kind == "teamput":
+        note = f"✅ {payload['note']}"
     elif kind == "autohunt":
         r = payload["result"]
         note_lines = [
@@ -3303,11 +3317,21 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
             reply_markup=InlineKeyboardMarkup(kb_rows),
         )
         return
+    if action in ("setactive", "teamput"):
+        await query.answer()
+    if payload.get("offer"):   # the attack team is full: who leaves for the new active one?
+        from bot.handlers.team_place import offer_rows, offer_text
+
+        offer, cid = payload["offer"], payload["creature"].id
+        rows = offer_rows(offer, lambda k, out: _act("teamput", int(owner_id), f"{k}.{out}.{cid}"))
+        rows.append([back_btn(_scoped("select", int(owner_id)), "فعلاً همین‌طور بمونه")])
+        await safe_edit_message_text(query, offer_text(offer), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+        return
     card_action = {"autohunt": "hunt", "hunt_go": "hunt", "hunt_next": "hunt", "henc": "hunt",
                    "collect_all": "mine",
                    "collect_gold": "mine", "collect_dna": "mine", "collect_diamond": "mine",
                    "collect_dust": "mine",
-                   "box_open": "box_genetic", "wheel_spin": "wheel", "setactive": "select"}[action]
+                   "box_open": "box_genetic", "wheel_spin": "wheel", "setactive": "select", "teamput": "select"}[action]
     # box_genetic's renderer hits Building ORM (priced_biocrate_cfg) — keep off the event loop.
     if card_action == "box_genetic":
         text, keyboard = await run_db(lambda d=payload["card"]: _render("box_genetic", d))

@@ -1011,20 +1011,24 @@ async def upgrade_set_default_callback(update: Update, context: ContextTypes.DEF
     query = update.callback_query
     creature_id = int(query.data.split(":")[1])
     try:
-        await run_db(_select_sync, update.effective_user, creature_id)
-        user, creature, equipped_items, slots = await run_db(
-            _upgrade_pick_sync, update.effective_user, creature_id
-        )
+        _user, chosen, _gear = await run_db(_select_sync, update.effective_user, creature_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer("🟢 پیش‌فرض شد!")
+    if not await _ask_team_place(query, chosen, "u"):
+        await show_upgrade_panel(update, context, creature_id, lead=_team_note_html(chosen).strip())
+
+
+async def show_upgrade_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, creature_id: int, lead: str = "") -> None:
+    query = update.callback_query
+    user, creature, equipped_items, slots = await run_db(_upgrade_pick_sync, update.effective_user, creature_id)
     step = context.user_data.get("upg_step", 1)
     from game.media import get_creature_image_path
     photo = get_creature_image_path(creature)
     await safe_edit_message_text(
         query,
-        upgrade_panel_text(user, creature, equipped_items, slots, step=step),
+        (f"{lead}\n\n" if lead else "") + upgrade_panel_text(user, creature, equipped_items, slots, step=step),
         photo=photo,
         parse_mode="HTML",
         reply_markup=upgrade_panel_keyboard(creature.id, creature.is_active, step=step, star_level=creature.star_level, creature=creature),
@@ -2663,16 +2667,43 @@ async def kaiju_rename_cancel_callback(update: Update, context: ContextTypes.DEF
 
 def _team_note_html(creature) -> str:
     note = getattr(creature, "_team_note", None)
-    return f"<blockquote>⚠️ {note}</blockquote>\n" if note else ""
+    return f"<blockquote>ℹ️ {note}</blockquote>\n" if note else ""
 
 
 def _select_sync(tg_user, creature_id):
-    from game.defense import adopt_active
+    from game.team_place import after_select
 
     user, _ = get_or_create_user(tg_user)
     creature = set_active_creature(user, creature_id)
-    creature._team_note = adopt_active(user, creature)   # the arena / dungeon fight with the attack team
+    # the arena / dungeon fight with the attack team: it joins, or the player is asked who leaves
+    creature._team_note, creature._team_offer = after_select(user, creature)
     return user, creature, get_equipped_items(creature)
+
+
+async def _ask_team_place(query, creature, origin: str) -> bool:
+    """The attack team is full without the creature just selected: show who could leave for it."""
+    if not creature._team_offer:
+        return False
+    from bot.handlers.team_place import offer_keyboard, offer_text
+    from game.media import get_creature_image_path
+
+    await safe_edit_message_text(query, offer_text(creature._team_offer), photo=get_creature_image_path(creature),
+                                 parse_mode="HTML", reply_markup=offer_keyboard(creature._team_offer, origin))
+    return True
+
+
+async def show_selected(update: Update, creature_id: int, lead: str) -> None:
+    """The active creature's card under one line of news (after it was seated in a team)."""
+    from game.media import get_creature_image_path
+
+    user, creature, equipped_items, _slots = await run_db(_upgrade_pick_sync, update.effective_user, creature_id)
+    photo_path = get_creature_image_path(creature)
+    await safe_edit_message_text(
+        update.callback_query,
+        f"{lead}\n\n" + creature_card_text(user, creature, equipped_items, compact=bool(photo_path)),
+        photo=photo_path, parse_mode="HTML",
+        reply_markup=creature_keyboard(None, _is_admin_user(update.effective_user.id)),
+    )
 
 
 async def collection_select_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2685,6 +2716,8 @@ async def collection_select_callback(update: Update, context: ContextTypes.DEFAU
         return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
     await query.answer("🟢 انتخاب شد!")
+    if await _ask_team_place(query, creature, "c"):
+        return
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)
     await safe_edit_message_text(query,
@@ -3103,6 +3136,12 @@ async def select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text(alert_text(exc, 3500))
         return
     is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
+    if creature._team_offer:
+        from bot.handlers.team_place import offer_keyboard, offer_text
+
+        await update.message.reply_text(offer_text(creature._team_offer), parse_mode="HTML",
+                                        reply_markup=offer_keyboard(creature._team_offer))
+        return
     await update.message.reply_text(
         f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + _team_note_html(creature) + creature_card_text(user, creature, equipped_items),
         parse_mode="HTML",

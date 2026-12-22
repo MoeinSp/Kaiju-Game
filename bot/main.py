@@ -480,6 +480,8 @@ def main() -> None:
     from bot.handlers import defense_team, dungeon as dungeon_handlers, merchant as merchant_handlers, serums as serum_handlers
 
     defense_team.register(application)
+    from bot.handlers import team_place as team_place_handlers
+    team_place_handlers.register(application)
     dungeon_handlers.register(application)
     serum_handlers.register(application)
     merchant_handlers.register(application)

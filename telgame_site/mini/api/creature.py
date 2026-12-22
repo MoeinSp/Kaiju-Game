@@ -244,12 +244,33 @@ def activate(request, user, data):
     """bot: `_select_sync` (collection «انتخاب» / upgrade panel «انتخاب به عنوان فعال»)."""
     from game.creature import set_active_creature
 
-    from game.defense import adopt_active
+    from game.team_place import after_select
 
     target = set_active_creature(user, need_int(data, "id", 1))
-    note = adopt_active(user, target)   # the arena / dungeon fight with the attack team
+    note, offer = after_select(user, target)   # the arena / dungeon fight with the attack team
     creature, gear = _load(user, target.id)
-    return {"creature": _creature_block(user, creature, gear), "note": note}
+    return {"creature": _creature_block(user, creature, gear), "note": note, "offer": _offer(user, offer)}
+
+
+def _offer(user, offer: dict | None) -> dict | None:
+    """The attack team is full without the new active creature: who could leave for it."""
+    if offer is None:
+        return None
+    from telgame_site.mini.core import creature_list
+
+    def side(rows):
+        return None if rows is None else creature_list(user, [c for c, _power in rows])
+
+    return {"attack": side(offer["attack"]), "defense": side(offer["defense"]), "defense_free": offer["defense_free"]}
+
+
+@endpoint("POST")
+def team_put(request, user, data):
+    """bot: `team_put_callback` — seat the creature in the place of `out` (0 = a free seat)."""
+    from game import team_place
+
+    kind = need_str(data, "kind", choices=(team_place.ATTACK, team_place.DEFENSE))
+    return {"note": team_place.put(user, need_int(data, "id", 1), kind, need_int(data, "out", 0))}
 
 
 @endpoint("POST")
@@ -876,6 +897,7 @@ def fuse(request, user, data):
 routes = [
     ("panel/", panel),            # GET  ?id=    upgrade panel of one creature
     ("activate/", activate),      # POST {id}
+    ("team-put/", team_put),      # POST {id, kind: a|d, out}   who leaves the full team for it
     ("part/", part),              # POST {id, part, count}
     ("feed/", feed_panel),        # GET  ?id=    capsules + exact previews
     ("feed/do/", feed),           # POST {id, kind: one|allt|all, tier}
