@@ -70,12 +70,12 @@
       (sold
         ? '<button class="of-buy" disabled>خریداری شده</button>'
         : '<button class="of-buy">' + price(o, true) + "</button>") +
-      (sold ? "" : '<div class="of-hint">برای خرید دوباره بزن</div>') + (auto ? K.muteRow("این پیشنهاد رو دیگه نشون نده") : "") + "</div></div>";
+      (sold ? "" : '<div class="of-hint">برای خرید دوباره بزن</div>') + (auto ? K.muteRow("تا یه هفته نشون نده") : "") + "</div></div>";
     document.body.appendChild(el);
     requestAnimationFrame(function () { el.classList.add("on"); });
     if (K.sfx) K.sfx("chest");
     setTimeout(function () { el.classList.add("late"); }, 1000);   // the close key shows after a second
-    function close() { if (!openEl) return; openEl = null; if (auto && K.muted(el)) K.later("offer" + o.id, 90); el.classList.remove("on"); setTimeout(function () { el.remove(); }, 240); }
+    function close() { if (!openEl) return; openEl = null; if (auto && K.muted(el)) K.later("offer" + o.id, K.WEEK); el.classList.remove("on"); setTimeout(function () { el.remove(); }, 240); }
     el.querySelector(".of-x").onclick = close;
     el.addEventListener("click", function (ev) { if (ev.target === el && el.classList.contains("late")) close(); });
     var buy = el.querySelector(".of-buy"), armed = 0;
@@ -107,7 +107,8 @@
       (o.discount ? '<span class="of-boff num">-' + o.discount + "%</span>" : "") + (o.endAt ? '<span class="of-btime">' + clock(o) + "</span>" : "") + "</button>";
   };
 
-  /* ── on the home screen, when an offer is on: each pack every 3 days, unless the player hid it.
+  /* ── on the home screen, when an offer is on: each pack every 3 days, or a week later when the player
+     ticked it away.
      Not before a beginner knows the shop. ── */
   K.offers.maybePopup = function () {
     if (openEl || K.sheetOpen() || !K.unlocked("shop") || document.querySelector(".rs, .coach, .hello")) return;
@@ -127,8 +128,8 @@
       '<div class="pad"><div class="ttl" style="font-size:21px">' + (gold ? "طلا کم داری" : "انرژیت تموم شد") + '</div><p class="lead" style="margin:6px 0 12px">' + K.esc(message || "") + "</p>" +
       '<button class="btn primary lg block" data-go="' + (gold ? "buy" : "energy") + '">' + K.ic(gold ? "coin" : "bolt") + (gold ? "رفتن به خرید" : "شارژ انرژی") + "</button>" +
       (o ? '<button class="of-mini mt" data-offer>' + '<img src="' + K.asset(o.art) + '" alt=""><span class="grow"><small>پیشنهاد ویژه</small><b>' + K.esc(o.title) + "</b></span>" +
-        '<span class="of-mprice">' + price(o, false) + "</span></button>" : "") + K.muteRow() + "</div></div>",
-      { onClose: function () { if (K.muted(box)) K.later("need_" + kind, K.NEVER); } });
+        '<span class="of-mprice">' + price(o, false) + "</span></button>" : "") + K.muteRow("تا یه هفته نشون نده") + "</div></div>",
+      { onClose: function () { if (K.muted(box)) K.later("need_" + kind, K.WEEK); } });
     box.addEventListener("click", function (ev) {
       var b = ev.target.closest("[data-go], [data-offer]"); if (!b) return;
       K.closeSheet();

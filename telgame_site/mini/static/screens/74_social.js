@@ -667,7 +667,7 @@
             '</span><span class="t">آموزش قدم‌به‌قدم<small>دوباره ببین هر بخش صفحه‌ی اصلی چیکار می‌کنه</small></span><button class="btn sm" data-act="tour">نمایش</button></div></div>' : "") +
           '<div class="panel list mt"><div><span class="t">نمایش عملکرد<small>فریم، زمان پاسخ درخواست و افت تقریبی فریم در ثانیه</small></span>' +
           '<button role="switch" aria-label="نمایش عملکرد" data-act="perf" aria-checked="' + K.perfOn() + '" class="so-switch' + (K.perfOn() ? ' on' : '') + '"><i></i></button></div></div>' +
-          (K.mutedNames().length ? '<div class="panel list mt"><div><span class="t">پنجره‌های مخفی‌شده<small>اونایی که زدی «دیگه نشون نده»</small></span>' +
+          (K.mutedNames().length ? '<div class="panel list mt"><div><span class="t">پنجره‌های مخفی‌شده<small>اونایی که تیک «نشون نده» زدی</small></span>' +
             '<button class="btn sm" data-act="unmute">دوباره نشون بده</button></div></div>' : "") +
           '<p class="note">بقیه‌ی تنظیمات حساب از داخل ربات در «پروفایل» در دسترسه.</p>';
         K.on(root, "unmute", function (el) {

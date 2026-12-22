@@ -242,10 +242,10 @@
   K.markSeen = markSeen;
 
   /* ── windows that open by themselves (owner 2026-12-22): each comes back every few days, and has a
-     «دیگه نشون نده» tick. K.later(name, days) puts one off (K.NEVER = for good, 0 = show it again),
+     «نشون نده» tick. K.later(name, days) puts one off (K.NEVER = for good, 0 = show it again),
      K.off(name) says whether it is put off now, K.muteRow() is the tick, K.muted(root) reads it.
      Saved on the server with the lessons, as `p_<name>__<day>`. ── */
-  K.NEVER = 90000;
+  K.NEVER = 90000; K.WEEK = 7;   // owner 2026-12-22: the tick is for good on the quality sheet, a week on offers and energy / gold
   function offDay(name) {
     var pre = "p_" + name + "__", day = 0;
     ((K.me && K.me.coach) || []).forEach(function (k) { if (k.indexOf(pre) === 0) day = +k.slice(pre.length) || 0; });
@@ -258,9 +258,9 @@
     if (K.me && K.me.coach) K.me.coach = K.me.coach.filter(function (k) { return k.indexOf(pre) !== 0; });
     markSeen(pre + (days ? Math.min(99999, epochDay() + days) : 0));
   };
-  K.mutedNames = function () {   // what the player hid for good: settings can bring it back
+  K.mutedNames = function () {   // what the player ticked away (longer than the usual 3 days): settings can bring it back
     return ((K.me && K.me.coach) || []).map(function (k) { return /^p_(\w+?)__(\d+)$/.exec(k); })
-      .filter(function (m) { return m && +m[2] - epochDay() > 60; }).map(function (m) { return m[1]; });
+      .filter(function (m) { return m && +m[2] - epochDay() > 3; }).map(function (m) { return m[1]; });
   };
   K.muteRow = function (text) {
     return '<button type="button" class="k-mute" role="checkbox" aria-checked="false" data-mute><i>' + K.ic("check") + "</i>" + K.esc(text || "دیگه نشون نده") + "</button>";
