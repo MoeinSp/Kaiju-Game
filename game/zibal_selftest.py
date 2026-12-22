@@ -411,6 +411,63 @@ def check_network_blip_no_failed():
     print("ok network blip → retry")
 
 
+def check_paid_after_cancel_or_new_order():
+    """2026-12-22: the player cancelled / ordered again while on the bank page → the money goes to the wallet."""
+    for how in ("cancel", "new_order"):
+        _wipe()
+        user = _user()
+        _enable_zibal(test=True)
+        req = _order(user, price=50_000, coins=50_000)
+        req.zibal_track_id = 51
+        req.status = "awaiting_payment"
+        req.payment_method = "zibal"
+        req.zibal_expires_at = timezone.now() + timedelta(minutes=10)
+        req.save()
+        if how == "cancel":
+            assert purchase.cancel_awaiting(user)
+        else:
+            purchase.create_pending(user, 20_000, 0, 0)
+        req.refresh_from_db()   # still there, so the payment knows whose it is
+        assert req.status == "failed"
+        assert not PurchaseRequest.objects.filter(id=req.id, status__in=purchase._OPEN_DRAFT).exists()
+        _RESPONSES[:] = [{"result": 100, "amount": 500_000, "orderId": f"GAME-{req.id}", "refNumber": "R51"}]
+        out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=51, order_id=f"GAME-{req.id}")
+        assert out["status"] == "credited", out
+        user.refresh_from_db()
+        assert user.store_credit_toman == 50_000 and user.coins == 0
+        _RESPONSES[:] = [{"result": 201, "amount": 500_000, "orderId": f"GAME-{req.id}"}]   # already verified
+        out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=51, order_id=f"GAME-{req.id}")
+        user.refresh_from_db()
+        assert user.store_credit_toman == 50_000   # once
+    # a draft that never reached the gateway is still simply deleted
+    _wipe()
+    user = _user()
+    req = _order(user)
+    assert purchase.cancel_awaiting(user)
+    assert not PurchaseRequest.objects.filter(id=req.id).exists()
+    print("ok paid after cancel / new order → wallet")
+
+
+def check_second_payment_on_paid_order():
+    """An order already paid, paid again on another track → that second payment goes to the wallet."""
+    _wipe()
+    user = _user()
+    _enable_zibal(test=True)
+    req = _order(user, price=7_000)
+    req.zibal_track_id = 70
+    req.status = "approved"
+    req.save()
+    _RESPONSES[:] = [{"result": 100, "amount": 70_000, "orderId": f"GAME-{req.id}", "refNumber": "R71"}]
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=71, order_id=f"GAME-{req.id}")
+    assert out["status"] == "credited", out
+    user.refresh_from_db()
+    assert user.store_credit_toman == 7_000
+    _CALLS.clear()
+    out = purchase.handle_zibal_callback(pid=req.id, success=1, track_id=70, order_id=f"GAME-{req.id}")
+    assert out["status"] == "approved" and _CALLS == []
+    print("ok second payment on a paid order → wallet")
+
+
 def main():
     import urllib.request as ur
 
@@ -432,6 +489,8 @@ def main():
         check_idempotent_callback()
         check_expired_no_verify()
         check_network_blip_no_failed()
+        check_paid_after_cancel_or_new_order()
+        check_second_payment_on_paid_order()
         print("\nALL ZIBAL CHECKS PASSED")
     finally:
         ur.urlopen = original

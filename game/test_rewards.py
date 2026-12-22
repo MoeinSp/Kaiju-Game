@@ -71,7 +71,7 @@ class RewardTests(TestCase):
         events.claim_daily(self.u)
         self.assertEqual(self.coins() - before, st["today_reward"].get("coins", 0))
 
-        with patch.object(battlepass, "tier_for_points", return_value=8):
+        with patch.object(battlepass, "tier_for_points", return_value=8), patch.object(battlepass, "open_tier", return_value=30):   # any day of the month
             st = battlepass.status(self.u)
             promised = sum(battlepass.free_reward(t, st["calc"]).get("coins", 0) for t in range(1, 9))
             self.assertEqual(battlepass.claim(self.u)["reward"]["coins"], promised)

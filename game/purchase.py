@@ -41,6 +41,16 @@ RES_EMOJI = {"coins": "🪙", "dna": "🧬", "diamonds": "💎"}
 _OPEN_DRAFT = ("awaiting_receipt", "awaiting_payment")
 
 
+def drop_drafts(qs) -> int:
+    """Clear unfinished orders (a new order replaces them, «لغو» cancels them). One that went to the
+    gateway is closed as «failed» instead of deleted: the player may be paying it right now, and the
+    callback needs the order to know whose money it is (it then goes to the wallet). Deleting it lost
+    a 50,000 payment on 2026-12-22."""
+    gone = qs.filter(zibal_track_id__isnull=False).exclude(status__in=("approved", "pending")).update(status="failed")
+    deleted, _ = qs.filter(zibal_track_id__isnull=True).delete()
+    return gone + deleted
+
+
 def price_for(coins: int, dna: int, diamonds: int, *, apply_sale: bool = True) -> int:
     """Toman total for a custom basket. ``apply_sale=False`` returns the pre-sale list price."""
     from game import globalsale
@@ -91,7 +101,7 @@ def create_pending(
     from game.discounts import custom_product
 
     # keep only one live draft per user — drop any older unfinished ones
-    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
+    drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT))
     return PurchaseRequest.objects.create(
         user=user, coins=coins, dna=dna, diamonds=diamonds, price_toman=price,
         gift_to=gift_to, status="awaiting_receipt", product=custom_product(coins, dna, diamonds),
@@ -115,7 +125,7 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
     from game.subscription import effective_price
 
     price, list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
-    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
+    drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT))
     return PurchaseRequest.objects.create(
         user=user,
         coins=0,
@@ -291,7 +301,7 @@ def create_pack_pending(user: User, pack_id: int, gift_to: User | None = None) -
         raise GameError("این پک دیگه در دسترس نیست.")
     sale = globalsale.active_sync()
     price = globalsale.apply(p.price_toman, sale)
-    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
+    drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT))
     return PurchaseRequest.objects.create(
         user=user, coins=p.coins, dna=p.dna, diamonds=p.diamonds, price_toman=price, gift_to=gift_to,
         status="awaiting_receipt", product=f"pack:{p.id}", sale_percent=_sale_percent(price, p.price_toman),
@@ -345,7 +355,7 @@ def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -
                             + (" (یکی هم در انتظار تأییده)." if waiting else "."))
 
     # Drop drafts for OTHER items only — same-item draft already returned above.
-    PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).exclude(shop_item=item).delete()
+    drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).exclude(shop_item=item))
 
     sale = globalsale.active_sync()
     snapshot = {"id": item.id, "title": item.title, "contents": json.loads(item.contents_json)}
@@ -373,8 +383,7 @@ def item_snapshot(req: PurchaseRequest) -> dict | None:
 def cancel_awaiting(user: User) -> bool:
     """Drop the player's open draft (awaiting receipt or awaiting gateway payment).
     Returns True if something was cancelled. Pending-under-review orders are left alone."""
-    deleted, _ = PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).delete()
-    return deleted > 0
+    return drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT)) > 0
 
 
 def attach_receipt(req_id: int, user_id: int, file_id: str) -> PurchaseRequest | None:
@@ -900,15 +909,10 @@ def handle_zibal_callback(
 
     req = PurchaseRequest.objects.filter(id=pid).first()
     if req is None:
+        log.error("zibal callback for a missing order pid=%s track=%s success=%s: verify + credit by hand", pid, track_id, success)
         return {
             "ok": False, "status": "mismatch", "req": None, "retry": False,
             "message": "سفارش پیدا نشد.",
-        }
-
-    if req.status == "approved":
-        return {
-            "ok": True, "status": "approved", "req": req, "retry": False,
-            "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
         }
 
     track_matches = (
@@ -916,6 +920,12 @@ def handle_zibal_callback(
         and req.zibal_track_id is not None
         and int(track_id) == int(req.zibal_track_id)
     )
+    # a second payment on an order that is already paid is not the same one: it goes to the wallet below
+    if req.status == "approved" and (track_matches or track_id is None or int(success) != 1):
+        return {
+            "ok": True, "status": "approved", "req": req, "retry": False,
+            "message": "پرداخت قبلاً تأیید شده و موجودی واریز شده است.",
+        }
     if not track_matches:
         log.warning(
             "zibal track mismatch pid=%s got=%s expected=%s",
@@ -944,12 +954,10 @@ def handle_zibal_callback(
             ),
         }
 
-    # Only pending (awaiting_payment) may verify; and not too long after expires_at.
+    # Only pending (awaiting_payment) may buy the order. One that was replaced or cancelled while the
+    # player sat on the bank page, or is already under review, still got real money: the wallet takes it.
     if req.status != "awaiting_payment":
-        return {
-            "ok": False, "status": "mismatch", "req": req, "retry": False,
-            "message": "این سفارش دیگر در انتظار پرداخت نیست.",
-        }
+        return _credit_orphan_zibal(req=req, track_id=int(track_id), order_id=order_id, pid=pid)
 
     now = timezone.now()
     if req.zibal_expires_at is not None and now > req.zibal_expires_at + ZIBAL_VERIFY_GRACE:

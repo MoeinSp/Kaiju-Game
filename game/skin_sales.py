@@ -94,7 +94,7 @@ def order(user: User, key: str) -> PurchaseRequest:
     draft = same.filter(status__in=purchase._OPEN_DRAFT, price_toman=PRICE - F("discount_off")).order_by("-id").first()
     if draft is not None:   # a payment may already be on its way for this very order
         return draft
-    PurchaseRequest.objects.filter(user=user, status__in=purchase._OPEN_DRAFT).delete()
+    purchase.drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=purchase._OPEN_DRAFT))
     return PurchaseRequest.objects.create(user=user, price_toman=PRICE, status="awaiting_receipt", product=f"skin:{key}",
                                           item_json=json.dumps(snap, ensure_ascii=False))
 
