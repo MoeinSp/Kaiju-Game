@@ -218,12 +218,24 @@ window.K = (function () {
   var cacheAt = {};   // when each K.api.cached answer was read
   var memo = {}, pending = {}, reuseUntil = 0, freshUntil = 0, SKIP_MS = 3000, STALE_MS = 30 * 60 * 1000, MEMO_MAX = 300000;
   K.reuseRecent = function () { reuseUntil = Date.now() + 500; };
+  // Bound the optional navigation cache independently of the player's working inventory.
+  K.constrained = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  function trimMemo() {
+    var keys = Object.keys(memo), budget = K.constrained ? 450000 : 1500000;
+    var now = Date.now();
+    keys.sort(function (a,b) { return memo[b].t - memo[a].t; });
+    keys.forEach(function (path, i) {
+      var m = memo[path];
+      if (now - m.t > STALE_MS || i >= 48 || m.s.length > budget) delete memo[path];
+      else budget -= m.s.length;
+    });
+  }
   function fetchGet(path) {
     var seq = postSeq, q = pending[path];
     if (q && q.seq === seq) return q.p;   // already on its way (a prefetch) and nothing was done since: share it
     var p = request("GET", path).then(function (j) {
       // an action that went out meanwhile may have changed this answer: it is not kept
-      try { var s = JSON.stringify(j); if (seq === postSeq && s.length < MEMO_MAX) memo[path] = { t: Date.now(), seq: seq, s: s }; } catch (e) {}
+      try { var s = JSON.stringify(j); if (seq === postSeq && s.length < MEMO_MAX) { memo[path] = { t: Date.now(), seq: seq, s: s }; trimMemo(); } } catch (e) {}
       return j;
     });
     pending[path] = { seq: seq, p: p };
@@ -249,15 +261,17 @@ window.K = (function () {
   }
   /* Ask for these GETs now, quietly, so the screens behind them open instantly later.
      A path in `cachedPaths` goes into the per-session K.api.cached store its screen reads. */
-  K.prefetch = function (paths, cachedPaths) {
+  K.prefetch = function (paths, cachedPaths, alive) {
     cachedPaths = cachedPaths || [];
     var queue = paths.filter(function (p) { return cachedPaths.indexOf(p) >= 0 ? !K.cache[p] : !memo[p]; });
     function next() {
       var p = queue.shift();
-      if (!p || document.visibilityState === "hidden") return;
+      if (!p || document.visibilityState === "hidden" || (alive && !alive())) return;
       (cachedPaths.indexOf(p) >= 0 ? K.api.cached(p) : fetchGet(p)).catch(function () {}).then(next);
     }
-    next(); next();   // two at a time
+    // Leave room for rendering on low-core phones. No change to artwork or frame rate.
+    next();
+    if (!K.constrained) next();
   };
   var GET_TIMEOUT = 15000, POST_TIMEOUT = 30000;
   /* Server clock − phone clock, in seconds (from the HTTP Date header). Countdowns to a server
@@ -275,7 +289,9 @@ window.K = (function () {
     var ctl = window.AbortController ? new AbortController() : null, timer = null, timedOut = false;
     if (ctl) { opts.signal = ctl.signal; timer = setTimeout(function () { timedOut = true; ctl.abort(); }, ms); }
     function fail() { clearTimeout(timer); var err = new Error("network"); err.network = true; err.timeout = timedOut; throw err; }
+    var started = K.noteLatency && performance.now();
     return fetch(url, opts).then(function (r) {
+      if (started != null && K.noteLatency) K.noteLatency(performance.now() - started);
       noteDate(r.headers.get("Date"));
       return r.json().then(function (j) { clearTimeout(timer); return { r: r, j: j || {} }; }, function () {
         if (timedOut || r.ok) fail();            // a 200 whose JSON did not arrive whole is a network failure
@@ -651,7 +667,9 @@ window.K = (function () {
   function moreLabel(n) { return 'نمایش بیشتر <span class="num">(' + Number(n).toLocaleString("en-US") + ")</span>"; }
   K.grid = function (list, fn, size, memo) {
     size = size || 90; var id = ++gridSeq, at = Math.min(list.length, Math.max(size, (memo && memo.at) || 0));
-    grids[id] = { list: list, fn: fn, at: at, size: size, memo: memo || null }; delete grids[id - 24];
+    if (list.length > at) grids[id] = { list: list, fn: fn, at: at, size: size, memo: memo || null };
+    // A collection filter can replace a large list repeatedly without navigating.
+    if (id > 24 && !document.getElementById("kg" + (id - 24))) delete grids[id - 24];
     if (memo) memo.at = at;
     return '<div class="grid" id="kg' + id + '">' + list.slice(0, at).map(fn).join("") + "</div>" +
       (list.length > at ? '<button class="btn ghost block mt" data-grid-more="' + id + '">' + moreLabel(list.length - at) + "</button>" : "");
@@ -661,8 +679,9 @@ window.K = (function () {
     var g = grids[b.dataset.gridMore], host = g && document.getElementById("kg" + b.dataset.gridMore); if (!host) return;
     host.insertAdjacentHTML("beforeend", g.list.slice(g.at, g.at + g.size).map(g.fn).join("")); g.at = Math.min(g.list.length, g.at + g.size);
     if (g.memo) g.memo.at = g.at;
+    if (motionObserver) host.querySelectorAll(".tile.excl").forEach(function (el) { motionObserver.observe(el); });
     // (the counter used to be written with textContent and showed raw «<span …>» markup from the second page on)
-    if (g.at >= g.list.length) b.remove(); else b.innerHTML = moreLabel(g.list.length - g.at);
+    if (g.at >= g.list.length) { delete grids[b.dataset.gridMore]; b.remove(); } else b.innerHTML = moreLabel(g.list.length - g.at);
   });
   /* Delegated clicks: K.on(root, "name", fn(el, ev)) handles <… data-act="name"> */
   K.on = function (root, act, fn) {
@@ -725,6 +744,32 @@ window.K = (function () {
 
   /* Register a screen. def: {title: "…" | fn(params), tab: "home|creatures|battle|base|more",
      skeleton: "grid|hub|detail|list" (optional loading placeholder), render(root, params, ctx)} */
+  // The navigation metadata is eager. The screen renderer is installed on first use.
+  var featureLoads = {};
+  function loadFeature(group) {
+    if (featureLoads[group]) return featureLoads[group];
+    featureLoads[group] = new Promise(function (resolve, reject) {
+      var tag = document.createElement("script");
+      tag.src = window.__KFEATURES[group];
+      tag.onload = function () { tag.remove(); resolve(); };
+      tag.onerror = function () { tag.remove(); reject(new Error("Cannot load " + group)); };
+      document.head.appendChild(tag);
+    }).catch(function (error) { delete featureLoads[group]; throw error; });
+    return featureLoads[group];
+  }
+  K.lazyScreen = function (group, name, def) {
+    def.render = function (root, params, ctx) {
+      return loadFeature(group).then(function () {
+        if (!ctx.alive()) return;
+        if (screens[name] === def) {
+          delete featureLoads[group];
+          throw new Error("Missing renderer " + name);
+        }
+        return screens[name].render(root, params, ctx);
+      });
+    };
+    K.screen(name, def);
+  };
   K.screen = function (name, def) { screens[name] = def; };
   K.hasScreen = function (name) { return !!screens[name]; };
   /* Add a tile to a hub menu ("battle" | "base" | "more"). def: {id, title, sub, icon, color, go, params, order, img, wide,
@@ -776,21 +821,36 @@ window.K = (function () {
   /* Draw the top screen of the stack. `soft` (ctx.reload / K.reload on a screen that is already
      showing): the old content stays visible, untouchable, until the new one is ready and the
      scroll position is kept — no skeleton flash and no jump to the top after every action. */
+  var motionObserver;
+  function watchMotion(root) {
+    if (!window.IntersectionObserver) return;
+    if (!motionObserver) motionObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        e.target.classList.toggle("kl-offscreen", !e.isIntersecting);
+      });
+    }, { rootMargin: K.constrained ? "40px" : "120px" });
+    motionObserver.disconnect();
+    root.querySelectorAll(".lb-hero, .lb-fight, .tile.excl, .skfx, .season-fx, .of-buy").forEach(function (el) {
+      motionObserver.observe(el);
+    });
+  }
   function paint(soft) {
     var cur = current(), def = screens[cur.name], seq = ++renderSeq;
+    if (motionObserver) motionObserver.disconnect();
     timers.forEach(function (id) { clearInterval(id); clearTimeout(id); }); timers = [];
     K.closeSheet(); hubRedraw = null;
     document.body.classList.remove("sp-on");   // the «تف‌بازی» table look belongs to its match screen only
     soft = soft === true && cur.shown === true;
     var tab = def.tab || cur.name;
-    Array.prototype.forEach.call(tabsEl.children, function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
+    Array.prototype.forEach.call(tabsEl.children, function (b) { b.classList.toggle("on", b.dataset.tab === tab); b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"); });
     var inner = stack.length > 1, acted = false;
     topbar.hidden = !inner;
     if (!soft) { topact.innerHTML = ""; if (inner) titleEl.textContent = typeof def.title === "function" ? def.title(cur.params) : (def.title || ""); }
     try { if (tg && tg.BackButton) { if (inner) tg.BackButton.show(); else tg.BackButton.hide(); } } catch (e) {}
+    if (!soft && view.firstElementChild && !document.hidden) keepMenu(view.firstElementChild);
     if (soft) view.classList.add("reloading");
-    else { view.classList.remove("reloading"); view.innerHTML = K.skeleton(def.skeleton); }
-    view.classList.remove("enter");
+    else { view.classList.remove("reloading"); if (!(K.me && hubs[cur.name])) view.innerHTML = K.skeleton(def.skeleton); }
+
     var ctx = {
       reload: function () { if (current() === cur) { reuseUntil = 0; paint(true); } },   // after an action: always the server's answer
       back: K.back,
@@ -801,10 +861,10 @@ window.K = (function () {
       alive: function () { return seq === renderSeq; }
     };
     var root = document.createElement("div");
-    K.ensure().then(function () { return def.render(root, cur.params || {}, ctx); }).then(function () {
+    K.ensure().then(function () { if (ctx.alive()) return def.render(root, cur.params || {}, ctx); }).then(function () {
       // a quiet re-draw swaps in pictures that are already decoded (no blank frame); 150 ms at most
-      if (!soft || !window.Promise || !Promise.all) return;
-      var imgs = Array.prototype.slice.call(root.querySelectorAll("img"), 0, 16).filter(function (i) { return i.decode; });
+      if (seq !== renderSeq || !soft || !window.Promise || !Promise.all) return;
+      var imgs = Array.prototype.slice.call(root.querySelectorAll('img:not([loading="lazy"])'), 0, 16).filter(function (i) { return i.decode; });
       return Promise.race([Promise.all(imgs.map(function (i) { return i.decode().catch(function () {}); })),
                            new Promise(function (ok) { setTimeout(ok, 150); })]);
     }).then(function () {
@@ -813,8 +873,14 @@ window.K = (function () {
       if (soft && !acted) topact.innerHTML = "";
       view.classList.remove("reloading");
       dressState(root, cur.name);
+      // Each screen gets a fresh node, so its entrance starts without a forced reflow.
+      if (!soft) root.classList.add("enter", "e-" + navDir);
       view.innerHTML = ""; view.appendChild(root);
-      if (!soft) { view.classList.remove("e-fwd", "e-back", "e-tab"); void view.offsetWidth; view.classList.add("enter", "e-" + navDir); }
+      if (ctx.afterMount) ctx.afterMount();
+      watchMotion(root);
+      Object.keys(grids).forEach(function (id) {
+        if (!document.getElementById("kg" + id)) delete grids[id];
+      });
       window.scrollTo(0, y);
       cur.scrollY = 0; cur.shown = true;
     }).catch(function (err) {
@@ -867,8 +933,6 @@ window.K = (function () {
                   league: "league", shop: "shop", buy: "buy", exchange: "exchange", festival: "festival", achievements: "achievements", alliance: "alliance",
                   guide: "guide", profile: "profile", recycle: "equip_exchange", gold_shop: "gold_shop", shield: "shield_shop", items: "item_shop" };
   var HUB_STATIC = { buildings: "img/bg_base.jpg", research: "img/bg_research.jpg", energy: "img/bg_energy.jpg" };
-  /* Section headings inside a hub: [first order, title, icon] — a tile belongs to the last group whose order it reaches. */
-  var HUB_GROUPS = { more: [[0, "فروشگاه و بازار", "cart"], [20, "روزانه", "target"], [30, "رویدادها", "calendar"], [40, "اتحاد و جدول‌ها", "podium"], [85, "حساب و راهنما", "user"]] };
   /* A picture URL asked at a smaller size: "s" ≈ 168 px (icons, tiles), "m" ≈ 320 px (cards).
      The server answers with a cached webp/jpeg thumbnail (urls.py static_file / _serve_thumb). */
   K.sized = function (url, s) {
@@ -936,46 +1000,49 @@ window.K = (function () {
       dot.classList.toggle("live", !n); dot.textContent = n ? (n > 99 ? "99+" : n) : "";
     });
   }
-  /* Hub layout, game style: the scene art behind a short title, the big modes (HUB_HERO) as a
-     sideways carousel of tall cards, the rest as a compact grid — or, in a hub with groups
-     («بیشتر»), as rows of app-like icons under each group title. */
   var HUB_HERO = { base: ["buildings", "research"] };
   var HUB_WIDE = { base: "market" };   // one full-width card under the big ones
   var HX_LOCK = '<svg class="hx-lock" viewBox="0 0 12 13" aria-hidden="true"><rect x="1" y="5.5" width="10" height="7" rx="2" fill="currentColor"/><path d="M3.3 5.5V4a2.7 2.7 0 0 1 5.4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  /* «نبرد» is a hall of gates («تالار دروازه‌ها»): every mode is an arched portal with its art
-     inside and a rim in its own colour. Hunt is the big gate on top; the Mugen tower is a tall
-     narrow gate with two small ones stacked beside it. A row is {ids, h} (gate height, px) or
-     {tall, stack, h}; tiles not placed here are added at the end, three to a row. */
   var HUB_HALL = { battle: [
-    { ids: ["hunt"], h: 210 },
-    { ids: ["arena", "boss", "dungeon"], h: 138 },
-    { tall: "tower", stack: ["tournament", "campaign"], h: 236 },
-    { ids: ["chests", "dispatch", "spit"], h: 104 }
+    ["", ["hunt", "arena"]],
+    ["چالش‌ها", ["dungeon", "tower", "boss", "campaign"]],
+    ["رویدادها و جوایز", ["tournament", "chests", "dispatch", "spit"]]
+  ], more: [
+    ["", ["shop", "skins"]],
+    ["جوایز روزانه", ["missions", "wheel", "achievements"]],
+    ["رویدادهای فصل", ["pass", "festival", "week"]],
+    ["خرید و تبدیل", ["boxes", "market", "exchange", "buy", "energy", "vip"]],
+    ["اتحاد و رقابت", ["alliance", "league", "leaderboard"]],
+    ["حساب و پشتیبانی", ["profile", "inbox", "settings", "guide"]]
   ] };
-  var GATE_SHAPE = { hunt: "goth", tower: "tall", boss: "point" };
+  // Only passive menu markup is reusable. The live screen, handlers and timers never enter this cache.
+  var menuNodes = new Map(), menuExpiry;
+  function keepMenu(node) {
+    var key = node.dataset.menu;
+    if (!key || !node.firstElementChild || Array.prototype.some.call(node.querySelectorAll("img"), function (img) { return img._kretry; })) return;
+    var card = node.firstElementChild;
+    if (!card.classList.contains("hubx")) return;
+    menuNodes.delete(key);
+    menuNodes.set(key, { html: node._hubHtml, card: node.removeChild(card), at: Date.now() });
+    clearTimeout(menuExpiry);
+    menuExpiry = setTimeout(function () { menuNodes.clear(); }, 60000);
+    if (menuNodes.size > (K.constrained ? 1 : 3)) menuNodes.delete(menuNodes.keys().next().value);
+  }
   K.renderHub = function (root, hub, head) {
     var me = K.me || {}, items = (hubs[hub] || []).slice().sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
-    var groups = HUB_GROUPS[hub] || [], heroIds = HUB_HERO[hub] || [], html = "";
+    var html = "";
     head = head || {};
     html += '<div class="hx-bg"' + (head.img ? ' style="background-image:url(' + K.asset("img/" + head.img) + ')"' : "") + "></div>";
     if (head.title) html += '<div class="hx-head"><b>' + head.title + "</b><span>" + (head.sub || "") + "</span></div>";
-    var map = HUB_HALL[hub];
-    if (map) { html += hallHtml(); heroIds = []; }
-    var hero = heroIds.map(function (id) { return items.filter(function (t) { return t.id === id; })[0]; }).filter(Boolean);
-    var wide = map ? null : items.filter(function (t) { return t.id === HUB_WIDE[hub]; })[0];
-    var rest = map ? [] : items.filter(function (t) { return hero.indexOf(t) < 0 && t !== wide; });
-    if (hero.length) html += '<div class="hx-hero' + (hero.length < 3 ? " duo" : "") + '">' + hero.map(function (t) { return heroHtml(t); }).join("") + "</div>";
-    if (wide) html += heroHtml(wide, true);
-    if (groups.length) {
-      var gi = -1, out = "";
-      rest.forEach(function (t) {
-        var opened = false;
-        while (gi + 1 < groups.length && (t.order || 50) >= groups[gi + 1][0]) { gi++; opened = true; }
-        if (opened) out += (out ? "</div>" : "") + '<div class="hx-gh">' + K.ic(groups[gi][2]) + "<span>" + groups[gi][1] + '</span></div><div class="hx-drawer">';
-        out += appHtml(t);
-      });
-      html += out + (out ? "</div>" : "");
-    } else if (rest.length) html += '<div class="hx-grid">' + rest.map(cardHtml).join("") + "</div>";
+    var map = HUB_HALL[hub] || [];
+    if (hub === "base") {
+      var hero = HUB_HERO.base.map(function (id) { return items.find(function (t) { return t.id === id; }); }).filter(Boolean);
+      var wide = items.find(function (t) { return t.id === HUB_WIDE.base; });
+      var rest = items.filter(function (t) { return hero.indexOf(t) < 0 && t !== wide; });
+      if (hero.length) html += '<div class="hx-hero duo">' + hero.map(function (t) { return heroHtml(t); }).join("") + "</div>";
+      if (wide) html += heroHtml(wide, true);
+      if (rest.length) html += '<div class="hx-grid">' + rest.map(cardHtml).join("") + "</div>";
+    } else html += hallHtml();
     function parts(t, size) {
       var badge = tileBadge(t, me), need = hallNeed(t, me), art = hubArt(t, size || "m");
       return {
@@ -987,35 +1054,30 @@ window.K = (function () {
         sub: need ? "از سطح " + need + " تالار مِهر" : (t.sub || "")
       };
     }
-    function gateHtml(t, h, shape) {
-      var p = parts(t, h > 150 ? "m" : "s");
-      return '<button class="pt pt-' + shape + (p.need ? " locked" : "") + (p.badge ? " hot" : "") + '"' + p.attrs.replace('style="', 'style="--h:' + h + "px;") + ">" +
-        '<span class="pt-gate"><span class="pt-rim"></span><span class="pt-in">' + p.art + '<span class="pt-fog"></span></span><span class="pt-stone"></span>' +
-        '<span class="pt-ic">' + K.ic(p.need ? "lock" : t.icon) + "</span>" + p.badge + "</span>" +
-        '<span class="pt-name">' + K.esc(t.title) + '</span><small class="pt-sub">' + K.esc(p.sub) + "</small></button>";
-    }
     function hallHtml() {
-      var byId = {}; items.forEach(function (t) { byId[t.id] = t; });
-      var placed = [], out = "";
-      function shapeOf(id) { return GATE_SHAPE[id] || "arch"; }
-      function row(ids, h) {
-        ids = ids.filter(function (id) { return byId[id]; });
-        if (!ids.length) return;
-        placed = placed.concat(ids);
-        out += '<div class="pt-row n' + ids.length + '">' + ids.map(function (id) { return gateHtml(byId[id], h, shapeOf(id)); }).join("") + "</div>";
+      var pending = items.slice(), out = "";
+      function section(title, tiles, lead) {
+        if (!tiles.length) return;
+        if (title) out += '<h3 class="war-title">' + K.esc(title) + '</h3>';
+        out += '<div class="war-grid' + (lead ? " war-lead" : hub === "more" && tiles.length % 3 === 0 ? " war-trio" : "") + '">';
+        tiles.forEach(function (t) {
+          var p = parts(t, lead ? "m" : "s");
+          out += '<button class="pt war-card' + (p.need ? ' locked' : '') + '"' + p.attrs + '>' +
+            '<span class="pt-gate">' + p.art + '</span>' + p.icon + p.badge +
+            '<strong>' + K.esc(t.title) + '</strong><small>' + K.esc(p.sub) + '</small></button>';
+        });
+        out += '</div>';
       }
-      map.forEach(function (r) {
-        if (!r.tall) return row(r.ids, r.h);
-        var stack = r.stack.filter(function (id) { return byId[id]; });
-        if (!byId[r.tall]) return row(stack, Math.round(r.h / 2));
-        placed = placed.concat([r.tall], stack);
-        var small = stack.length ? Math.round((r.h - 64 * (stack.length - 1)) / stack.length) : 0;
-        out += '<div class="pt-row pt-split">' + gateHtml(byId[r.tall], r.h, shapeOf(r.tall)) +
-          (stack.length ? '<div class="pt-stack">' + stack.map(function (id) { return gateHtml(byId[id], small, shapeOf(id)); }).join("") + "</div>" : "") + "</div>";
+      map.forEach(function (group, index) {
+        var tiles = [];
+        group[1].forEach(function (id) {
+          var i = pending.findIndex(function (t) { return t.id === id; });
+          if (i >= 0) tiles.push(pending.splice(i, 1)[0]);
+        });
+        section(group[0], tiles, index === 0);
       });
-      var extra = items.filter(function (t) { return placed.indexOf(t.id) < 0; }).map(function (t) { return t.id; });
-      for (var i = 0; i < extra.length; i += 3) row(extra.slice(i, i + 3), 104);
-      return '<div class="pt-hall">' + out + "</div>";
+      section("سایر بخش‌ها", pending, false);
+      return '<div class="pt-hall">' + out + '</div>';
     }
     function heroHtml(t, wide) {
       var p = parts(t);
@@ -1029,16 +1091,20 @@ window.K = (function () {
       return '<button class="hx-card' + (p.need ? " locked" : "") + '"' + p.attrs + ">" + p.art + (p.art ? (p.need ? HX_LOCK : "") : p.icon) + p.badge +
         "<b>" + K.esc(t.title) + "</b>" + (p.need ? "<small>" + K.esc(p.sub) + "</small>" : "") + "</button>";
     }
-    function appHtml(t) {
-      var p = parts(t, "s");
-      return '<button class="hx-app' + (p.need ? " locked" : "") + '"' + p.attrs + '><span class="hx-thumb' + (p.art ? " pic" : "") + '">' + p.art + (p.art ? (p.need ? HX_LOCK : "") : p.icon) + "</span>" + p.badge +
-        "<b>" + K.esc(t.title) + "</b></button>";
-    }
     if (!items.length) html += K.state("hourglass", "به‌زودی", "این بخش داره آماده می‌شه.");
+    if (root._hubHtml === html) { root._khub = items; return; }
+    root._hubHtml = html;
     var old = root.querySelector(".hx-hero"), keep = old ? old.scrollLeft : 0;   // a re-draw must not snap the carousel back
-    root.innerHTML = '<div class="hubx hubx-' + hub + '">' + html + "</div>";
+    root.dataset.menu = hub;
+    var saved = menuNodes.get(hub);
+    menuNodes.delete(hub);
+    if (!root.firstChild && saved && saved.html === html && Date.now() - saved.at < 60000) {
+      root.appendChild(saved.card);
+    } else {
+      root.innerHTML = '<div class="hubx hubx-' + hub + '">' + html + "</div>";
+    }
     if (keep) { var nw = root.querySelector(".hx-hero"); if (nw) nw.scrollLeft = keep; }
-    if (map && K.coach) setTimeout(function () { K.coach(root.querySelector('.pt[data-hub="dungeon"]:not(.locked) .pt-gate'), "سیاه‌چال باز شده! یه سر بزن", "map_dungeon"); }, 900);
+    if (hub === "battle" && K.coach) setTimeout(function () { K.coach(root.querySelector('.pt[data-hub="dungeon"]:not(.locked) .pt-gate'), "سیاه‌چال باز شده! یه سر بزن", "map_dungeon"); }, 900);
     var bound = !!root._khub; root._khub = items;
     if (bound) return;                       // re-drawn in place: the click handler is already there
     root.addEventListener("click", function (ev) {
@@ -1058,7 +1124,7 @@ window.K = (function () {
   function hubScreen(hub, img, title, sub) {
     K.screen(hub, { skeleton: "hub", render: function (root, params, ctx) {
       function draw() { K.renderHub(root, hub, { img: img, title: title, sub: sub }); }
-      return K.meFast(function () { if (ctx.alive()) draw(); }).then(function () { draw(); hubRedraw = function () { if (ctx.alive()) draw(); }; });
+      return K.meFast(function () { if (ctx.alive()) draw(); }).then(function () { if (!ctx.alive()) return; draw(); hubRedraw = function () { if (ctx.alive()) draw(); }; });
     } });
   }
   hubScreen("battle", "bg_battle.jpg", "نبرد", "بجنگ، غارت کن و بالا برو");
@@ -1181,10 +1247,22 @@ window.K = (function () {
     tabsEl.innerHTML = K.TABS.map(function (t) {
       return '<button data-tab="' + t[0] + '"><i class="ti">' + (TAB_SOLID[t[0]] ? '<svg viewBox="0 0 32 32" aria-hidden="true">' + TAB_SOLID[t[0]] + "</svg>" : K.ic(t[1])) + "</i><span>" + t[2] + "</span></button>";
     }).join("");
-    tabsEl.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-tab]"); if (!b) return; K.haptic(); K.tab(b.dataset.tab); });
+    // Keep inline icons if the strip fails to load.
+    var strip = new Image();
+    strip.onload = function () {
+      tabsEl.style.setProperty("--tab-art", 'url("' + strip.src + '")');
+      tabsEl.classList.add("gem-tabs");
+    };
+    strip.src = K.asset("img/nav_gems.png");
+    tabsEl.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-tab]"); if (!b) return;
+      if (stack.length === 1 && current().shown && current().name === b.dataset.tab && !meStale && Date.now() - meAt < 20000 && !view.classList.contains("reloading")) {
+        window.scrollTo(0, 0); return;
+      }
+      K.haptic(); K.tab(b.dataset.tab); });
     paintGuide();
     // back from another app / a locked phone: numbers may be old
     document.addEventListener("visibilitychange", function () {
+      if (document.hidden) { menuNodes.clear(); trimMemo(); }
       if (!document.hidden && K.me && Date.now() - meAt > 60000) K.refreshMe(true).then(K.hubRefresh).catch(function () {});
     });
     // opened from a link to one place: ?go=… on a bot button's URL, or a t.me link's startapp=…

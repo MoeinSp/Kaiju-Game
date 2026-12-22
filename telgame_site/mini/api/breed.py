@@ -275,12 +275,17 @@ def cave_panel(request, user):
 
 def _cave_waiting(user) -> int:
     """How many things in the cave wait for a tap (a finished mating, a ready egg)."""
-    return (sum(1 for j in BreedingJob.objects.filter(owner=user) if breeding.ready(j))
-            + sum(1 for e in Egg.objects.filter(owner=user) if breeding.egg_ready(e)))
+    from django.utils import timezone
+
+    now = timezone.now()
+    jobs = BreedingJob.objects.filter(owner=user, finishes_at__lte=now).order_by().values_list("pk")
+    eggs = Egg.objects.filter(owner=user, finishes_at__lte=now).order_by().values_list("pk")
+    # IDs can coincide across the two tables. Count every ready item.
+    return jobs.union(eggs, all=True).count()
 
 
 def hub_badges(user) -> dict:
-    """Hub-tile badge, merged into /app/api/profile/me/ by the core (two tiny queries)."""
+    """Hub-tile badge, merged into /app/api/profile/me/ by the core (one count query)."""
     return {"cave": _cave_waiting(user)}
 
 

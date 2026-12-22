@@ -7,11 +7,6 @@
 (function (K) {
   "use strict";
 
-  K.addIcons({
-    revenge: '<path d="M4 12a8 8 0 1 0 2.600-5.900M4 4.500v4h4M9.500 9.500l5 5M14.500 9.500l-5 5"/>',
-    hpbar: '<path d="M3.500 9h17v6h-17zM3.500 9v6M12 9v6"/>'
-  });
-
   var held = null;      // the opponent card on screen (token, seen, …)
   var seen = [];        // real opponents shown lately — «حریف بعدی» skips them
   var HU = K.hu;        // 50_hunt.js: the one hub-status request and the redraw-safe countdowns
@@ -19,11 +14,6 @@
      the arena screens correct it the moment they know better */
   function setReady(n) { HU.setHub({ ready_chests: n || 0 }); }
 
-  K.hub("battle", { id: "arena", title: "آرنا", sub: "غارت، کاپ و لیگ", icon: "swords", color: "var(--bad)", go: "ar_home", order: 2 });
-  K.hub("battle", { id: "chests", title: "جعبه‌ها", sub: "جایزه‌ی بردهای آرنا", icon: "chest", color: "var(--gold)", go: "ar_chests", order: 3, badge: function () { return HU.hubStatus().ready_chests || 0; } });
-  K.hub("more", { id: "league", title: "لیگ", sub: "پاداش آخر فصل و جایزه‌ی رتبه", icon: "medal", color: "var(--cup)", go: "ar_league", hall: 3, order: 58 });
-
-  // ───────────────────────── small builders ─────────────────────────
   function tier(key) { return String(key || "bronze").split("_")[0]; }
   function medal(key, cls) { return '<svg class="i ar-lg ar-lg-' + tier(key) + " " + (cls || "") + '" viewBox="0 0 24 24">' + K.icons.medal + "</svg>"; }
   function signed(x) { x = Number(x || 0); return '<span class="num">' + (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("en-US") + "</span>"; }

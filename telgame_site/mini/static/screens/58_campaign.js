@@ -151,8 +151,4 @@
     }
   });
 
-  K.hub("battle", {
-    id: "campaign", title: "دانجن", sub: "۵۰ مرحله · پاداش فتح",
-    icon: "map", color: "var(--accent)", go: "cp_home", order: 5, hall: HALL,
-  });
 })(window.K);

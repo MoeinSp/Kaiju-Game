@@ -5,14 +5,8 @@
 (function (K) {
   "use strict";
 
-  K.addIcons({
-    recycle: '<path d="M7 19H4.500l3-5M17 19h2.500l-3-5M12 4 9.500 8.500M12 4l2.500 4.500M7.500 14 10 9.500M16.500 14 14 9.500M9 19h6"/>',
-    tagp: '<path d="M4 4h7.500l8.500 8.500-7.500 7.500L4 11.500zM8.500 8.500h.1"/>'
-  });
-
   var RAR_BACK = ["mythic", "legendary", "epic", "rare", "common"];
   var tabs = { boxes: "gold", shop: "daily", shield: "arena", ex: "swap", exDir: "buy_dna", rec: "" };
-  var freeBoxes = null;   // known once the boxes screen was opened; before that the home summary answers
 
   function money(cur, n) {
     var d = cur === "diamonds";
@@ -78,16 +72,6 @@
   }
 
   // ───────────────────────── hub tiles ─────────────────────────
-  K.hub("more", { id: "boxes", title: "باکس‌ها", sub: "هیولا و تجهیزات شانسی", icon: "box", color: "var(--gold)", go: "sh_boxes", order: 10,
-                  badge: function () { var h = K.dy && K.dy.last && K.dy.last(); return freeBoxes != null ? freeBoxes : (h && h.free_boxes) || 0; } });
-  K.hub("more", { id: "shop", title: "فروشگاه", sub: "آفر روزانه، سپر، طلا با الماس", icon: "cart", color: "var(--good)", go: "sh_shop", order: 11 });
-  K.hub("more", { id: "exchange", title: "صرافی", sub: "طلا، دی‌ان‌ای و بازیافت", icon: "swap", color: "var(--dna)", go: "sh_exchange", order: 13, hall: 2 });
-  K.hub("more", { id: "energy", title: "شارژ انرژی", sub: "پر کردن انرژی با الماس", icon: "bolt", color: "var(--energy)", go: "sh_energy", order: 14 });
-  K.hub("more", { id: "vip", title: "اشتراک VIP", sub: "نقره‌ای و طلایی", icon: "crown", color: "var(--legendary)", go: "sh_vip", order: 15 });
-
-
-  // ───────────────────────── boxes ─────────────────────────
-  /* genetic-box side prizes (game.lootbox._side_prize) */
   var PRZ = {
     coins: ["coin", "طلا"], dna: ["dna", "دی‌ان‌ای"], dust: ["mdust", "خاکه‌ی فلز"],
     shards: ["mshard", "خرده‌ی ستاره"], ticket: ["ticket", "بلیط باکس"],
@@ -240,7 +224,7 @@
     render: function (root, params, ctx) {
       if (params.tab) { tabs.boxes = params.tab; params.tab = null; }
       var scr = live(root, ctx, "shop/boxes/", function (d) {
-        freeBoxes = d.free_boxes; if (K.dy && K.dy.touch) K.dy.touch("free_boxes", d.free_boxes);
+        K.freeBoxes = d.free_boxes; if (K.dy && K.dy.touch) K.dy.touch("free_boxes", d.free_boxes);
         var html = seg([["gold", "باکس ژنتیکی", "box"], ["diamond", "باکس هیولا", "gem", d.free_boxes || ""]], tabs.boxes, "tab");
         if (tabs.boxes === "gold") {
           html += banner(d.img_gold, "باکس ژنتیکی", "تجهیزات و هیولای شانسی با طلا و دی‌ان‌ای") +

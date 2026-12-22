@@ -17,6 +17,7 @@ import os
 import pkgutil
 import re
 import threading
+import time
 from email.utils import formatdate
 from pathlib import Path
 
@@ -108,6 +109,41 @@ def _static_versions() -> dict:
     return out
 
 
+_SPIT = {
+    "js": ["screens/75_spit_art.js", "screens/76_spit.js"],
+    "css": ["screens/75_spit_art.css", "screens/76_spit.css"],
+}
+
+
+_FEATURES = {
+    "breed": ["screens/32_breed.js"],
+    "arena": ["screens/55_arena.js"],
+    "shop": ["screens/60_shop.js"],
+    "quests": ["screens/51_tower.js", "screens/58_campaign.js"],
+}
+_DEFERRED_JS = frozenset(name for files in _FEATURES.values() for name in files)
+
+
+def _entry_files(kind):
+    names = sorted(p.relative_to(STATIC_DIR).as_posix() for p in (STATIC_DIR / "screens").glob(f"*.{kind}"))
+    return [f"core.{kind}", *(n for n in names if n not in _SPIT[kind] and n not in _DEFERRED_JS), *(["boot.js"] if kind == "js" else [])]
+
+
+# Only the public shell bytes are shared, never a request, response or player profile.
+_SHELL_TTL = 3.0
+_shell_snapshot = None
+
+
+def _shell_response(request, raw, packed):
+    compressed = _accepts(request, "gzip")
+    resp = HttpResponse(packed if compressed else raw, content_type="text/html; charset=utf-8")
+    if compressed:
+        resp["Content-Encoding"] = "gzip"
+    resp["Vary"] = "Accept-Encoding"
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
 @xframe_options_exempt  # Telegram Web / Desktop show Mini Apps inside an iframe
 @require_GET
 def shell(request):
@@ -116,10 +152,13 @@ def shell(request):
     To save round trips on a slow connection the page also carries what every player needs
     anyway: the label tables (`meta`, identical for everyone) and the versions of the static
     pictures. shell.html itself starts the profile request before the bundle has loaded."""
-    css = ["core.css"] + sorted(p.relative_to(STATIC_DIR).as_posix() for p in (STATIC_DIR / "screens").glob("*.css"))
-    js = ["core.js"] + sorted(p.relative_to(STATIC_DIR).as_posix() for p in (STATIC_DIR / "screens").glob("*.js")) + ["boot.js"]
-    html = (MINI_DIR / "shell.html").read_text(encoding="utf-8")
+    global _shell_snapshot
     host = request.get_host().split(":")[0]
+    snapshot = _shell_snapshot
+    if not settings.DEBUG and snapshot and time.monotonic() < snapshot[0]:
+        return _shell_response(request, *snapshot[1:])
+    css, js = _entry_files("css"), _entry_files("js")
+    html = (MINI_DIR / "shell.html").read_text(encoding="utf-8")
     # Separate files only on the machine itself. A phone opening the dev tunnel
     # drops halfway through ~30 scripts and the page never starts.
     if settings.DEBUG and host in {"127.0.0.1", "localhost"} and "bundle" not in request.GET:
@@ -127,20 +166,20 @@ def shell(request):
         js_html = "\n".join(f'<script src="{_versioned(j)}"></script>' for j in js)
     else:                                                 # production: two requests instead of ~35
         css_html = f'<link rel="stylesheet" href="/app/bundle.css?v={_bundle("css", css)[0]}">'
-        js_html = f'<script src="/app/bundle.js?v={_bundle("js", js)[0]}"></script>'
+        js_url = f'/app/bundle.js?v={_bundle("js", js)[0]}'
+        css_html += f'<link rel="preload" as="script" href="{js_url}">'
+        js_html = f'<script src="{js_url}"></script>'
     sdk_html = f'<script src="/app/sdk.js?v={_packed(_SDK)[0]}"></script>' if _SDK.exists() else '<script src="/app/tg.js"></script>'
-    data_html = "<script>window.__KMETA=" + _inline_json(meta()) + ";window.__KV=" + _inline_json(_static_versions()) + ";</script>"
+    chunks = {kind: f"/app/spit.{kind}?v={_bundle(kind, files, 'spit')[0]}" for kind, files in _SPIT.items()}
+    features = {key: f"/app/{key}.js?v={_bundle('js', files, key)[0]}" for key, files in _FEATURES.items()}
+    data_html = "<script>window.__KFEATURES=" + _inline_json(features) + ";window.__KSPIT=" + _inline_json(chunks) + ";window.__KMETA=" + _inline_json(meta()) + ";window.__KV=" + _inline_json(_static_versions()) + ";</script>"
     html = (html.replace("<!--CSS-->", css_html).replace("<!--JS-->", js_html)
             .replace("<!--SDK-->", sdk_html).replace("<!--DATA-->", data_html))
     body = html.encode("utf-8")
-    resp = HttpResponse(content_type="text/html; charset=utf-8")
-    if _accepts(request, "gzip"):
-        body = gzip.compress(body, 6, mtime=0)
-        resp["Content-Encoding"] = "gzip"
-    resp.content = body
-    resp["Vary"] = "Accept-Encoding"
-    resp["Cache-Control"] = "no-store"
-    return resp
+    packed = gzip.compress(body, 6, mtime=0)
+    if not settings.DEBUG:
+        _shell_snapshot = (time.monotonic() + _SHELL_TTL, body, packed)
+    return _shell_response(request, body, packed)
 
 
 _BUNDLES: dict = {}   # kind -> (stamp, version, raw, gzipped); static files only, safe to keep per worker
@@ -179,24 +218,28 @@ def _strip_comments(text: str, kind: str) -> str:
     return "\n".join(out)
 
 
-def _bundle(kind: str, files: list[str]):
+def _bundle(kind: str, files: list[str], group="main"):
     """All css (or js) files joined into one body, comments stripped; rebuilt when any file changes."""
     paths = [STATIC_DIR / rel for rel in files]
     stamp = tuple((p.name, p.stat().st_mtime_ns) for p in paths)
-    hit = _BUNDLES.get(kind)
+    hit = _BUNDLES.get((group, kind))
     if hit is None or hit[0] != stamp:
         sep = "\n;\n" if kind == "js" else "\n"
         raw = sep.join(f"/* {p.name} */\n" + _strip_comments(p.read_text(encoding="utf-8"), kind) for p in paths).encode("utf-8")
         hit = (stamp, hashlib.sha1(raw).hexdigest()[:12], raw, gzip.compress(raw, 9, mtime=0))
-        _BUNDLES[kind] = hit
+        _BUNDLES[group, kind] = hit
     return hit[1], hit[2], hit[3]
 
 
 @require_GET
-def bundle(request, kind: str):
-    names = sorted(p.relative_to(STATIC_DIR).as_posix() for p in (STATIC_DIR / "screens").glob(f"*.{kind}"))
-    files = ["core.css"] + names if kind == "css" else ["core.js"] + names + ["boot.js"]
-    version, raw, packed = _bundle(kind, files)
+def bundle(request, kind: str, group="main"):
+    if group == "main":
+        files = _entry_files(kind)
+    elif group == "spit":
+        files = _SPIT[kind]
+    else:
+        files = _FEATURES[group]
+    version, raw, packed = _bundle(kind, files, group)
     use_gzip = _accepts(request, "gzip")
     resp = HttpResponse(packed if use_gzip else raw,
                         content_type=("text/css" if kind == "css" else "application/javascript") + "; charset=utf-8")
@@ -401,6 +444,9 @@ def _api_routes():
 
 urlpatterns = [
     path("", shell),
+    *[path(f"{key}.js", bundle, {"kind": "js", "group": key}) for key in _FEATURES],
+    path("spit.css", bundle, {"kind": "css", "group": "spit"}),
+    path("spit.js", bundle, {"kind": "js", "group": "spit"}),
     path("bundle.css", bundle, {"kind": "css"}),
     path("bundle.js", bundle, {"kind": "js"}),
     path("sdk.js", sdk),
