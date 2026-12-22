@@ -27,3 +27,35 @@ class CachePruneTests(SimpleTestCase):
             self.assertFalse(media.prune_cache_soon())
             time.sleep(0.05)
             run.assert_called_once()
+
+
+class SaveCardTest(SimpleTestCase):
+    def test_a_card_is_never_seen_half_written(self):
+        """The bot and the web share the folder: the final name appears only with the whole picture."""
+        import tempfile
+        from pathlib import Path
+
+        from PIL import Image
+
+        from game import media
+
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "card.jpg"
+
+            class Slow:
+                def save(self, target, *args, **kwargs):
+                    Path(target).write_bytes(b"x" * 9000)
+                    assert not out.exists(), "half-written card under its final name"
+                    Image.new("RGB", (64, 64)).save(target, *args, **kwargs)
+            media._save_card(Slow(), out, 90)
+            with Image.open(out) as im:
+                im.load()
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["card.jpg"])
+
+            class Broken:
+                def save(self, target, *args, **kwargs):
+                    Path(target).write_bytes(b"x")
+                    raise OSError("disk full")
+            with self.assertRaises(OSError):
+                media._save_card(Broken(), Path(d) / "other.jpg", 90)
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["card.jpg"])

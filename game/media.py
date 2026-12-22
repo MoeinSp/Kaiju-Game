@@ -35,6 +35,22 @@ CACHE_MAX_BYTES = 300 * 1024 * 1024
 _last_prune = 0.0
 
 
+def _save_card(img, path: Path, quality: int) -> None:
+    """Write a drawn card under another name, then rename it. The bot and the web container share
+    CACHE_DIR: written in place, a card could be read half-finished by the other one, and the
+    Mini App showed an empty picture (2026-12-22)."""
+    import threading
+
+    tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    try:
+        img.save(tmp, "JPEG", quality=quality, progressive=True)
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        if not path.exists():   # (Windows only: another request is reading the finished card)
+            raise
+
+
 def prune_cache_soon(every: float = 1800) -> bool:
     """Run prune_cache in a background thread, at most once per `every` seconds in this process.
     The bot has a job for it; the web container draws the same cards for the Mini App but has no
@@ -466,7 +482,7 @@ def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
                 )
                 if shadow:  # «فرم سیاه»: the dark aura (game/shadow.py)
                     comp = apply_shadow_aura(comp, shadow, seed=len(slug))
-                comp.save(cache_file, "JPEG", quality=93, progressive=True)
+                _save_card(comp, cache_file, 93)
                 return str(cache_file)
             except Exception:
                 return str(stage_file)
@@ -619,7 +635,7 @@ def get_building_image_path(building_type: str, level: int = 1) -> str | None:
         try:
             base_img = Image.open(base_file).convert("RGB")
             card = composite_building_card(base_img, building_key=building_type, level=lvl, is_alliance=False)
-            card.save(cache_file, "JPEG", quality=93, progressive=True)
+            _save_card(card, cache_file, 93)
             return str(cache_file)
         except Exception:
             return str(base_file)
@@ -649,7 +665,7 @@ def get_alliance_building_image_path(perk_key: str, level: int = 1) -> str | Non
         try:
             base_img = Image.open(base_file).convert("RGB")
             card = composite_building_card(base_img, building_key=perk_key, level=lvl, is_alliance=True)
-            card.save(cache_file, "JPEG", quality=93, progressive=True)
+            _save_card(card, cache_file, 93)
             return str(cache_file)
         except Exception:
             return str(base_file)
@@ -788,7 +804,7 @@ def get_equipment_image_path(item_or_slot, rarity: str = "common") -> str | None
                 bonus_str=bonus_str,
                 power=power
             )
-            card.save(cache_file, "JPEG", quality=93, progressive=True)
+            _save_card(card, cache_file, 93)
             return str(cache_file)
         except Exception:
             return str(base_file)
@@ -956,7 +972,7 @@ def composite_lootbox_batch_image(rolls: list[dict], title: str = "باکس ژن
             draw.text((bx + badge_w // 2, by + 2), "TOP ★", font=font_badge, fill=(255, 220, 80), anchor="mt")
 
     try:
-        canvas.save(cache_file, "JPEG", quality=92, progressive=True)
+        _save_card(canvas, cache_file, 92)
         return str(cache_file)
     except Exception:
         return None
