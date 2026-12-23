@@ -1950,8 +1950,12 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     # «اسکین» / «اسکین هما» / «اسکین بردار» / «ویترین اسکین» (bot/handlers/skins_group.py)
-    from bot.handlers import skins_group
+    from bot.handlers import skin_show, skins_group
 
+    # «پز» / «اسکینش» / «نبرد اسکین» / «تالار اسکین»: shown to everybody (bot/handlers/skin_show.py)
+    show_word = skin_show.parse(norm)
+    if show_word is not None and await skin_show.handle(update, context, show_word):
+        return
     skin_word = skins_group.parse(norm)
     if skin_word is not None and await skins_group.handle(update, context, skin_word):
         return

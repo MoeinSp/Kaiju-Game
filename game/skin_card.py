@@ -31,6 +31,11 @@ def glow(key: str) -> str:
     return GLOW.get(theme, PLAIN)
 
 
+def _lab(name: str) -> str:
+    """«آزمایشگاه مهتاب», once: many players wrote the word in the name themselves."""
+    return name if name.startswith("آزمایشگاه") else f"آزمایشگاه {name}"
+
+
 def _rgb(color: str) -> tuple[int, int, int]:
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -245,7 +250,7 @@ def _save(prefix: str, parts, paint) -> str:
     """Draw once: the file's name says everything the picture shows."""
     from game.media import CACHE_DIR, _save_card
 
-    digest = hashlib.sha1(repr((4, *parts)).encode()).hexdigest()[:20]
+    digest = hashlib.sha1(repr((5, *parts)).encode()).hexdigest()[:20]
     path = CACHE_DIR / f"{prefix}{digest}.jpg"
     if not path.exists():
         _save_card(paint(), path, 90)
@@ -279,8 +284,8 @@ def render(name: str, species: str, title: str, cells: list[dict], chosen: int, 
     return _save("skin_card_", (name, species, title, cells, chosen, serial, status, good, _mtime(cell["file"])), paint)
 
 
-def render_share(name: str, species: str, title: str, key: str, *, serial: int = 0, lab: str = "", level: int = 0) -> str:
-    """The card a player sends to friends: the kaiju, its skin and whose it is."""
+def render_share(name: str, species: str, title: str, key: str, *, serial: int = 0, lab: str = "", level: int = 0, rare: str = "") -> str:
+    """The card a player sends to friends: the kaiju, its skin and whose it is. `rare`: one golden line (the group's «پز»)."""
     color = glow(key)
 
     def paint():
@@ -289,18 +294,65 @@ def render_share(name: str, species: str, title: str, key: str, *, serial: int =
         from game.media import _load_ui_font, shape_persian_text
 
         canvas = _canvas(key, color, H_SHARE, H_SHARE - 60)
-        _title(canvas, title, H_SHARE - 168, color)
+        up = 58 if rare else 0
+        _title(canvas, title, H_SHARE - 168 - up, color)
         draw = ImageDraw.Draw(canvas)
         font = lambda n: _load_ui_font(n, bold=True, persian=True)   # noqa: E731
         under = shape_persian_text(f"{name if name == species else f'{name} · {species}'} · سطح {level}")
-        draw.text((W // 2, H_SHARE - 86), under, anchor="mm", fill="#dbe4fa", font=_fit(draw, under, font, 38, W - 160), stroke_width=2, stroke_fill="#0a0d18")
+        draw.text((W // 2, H_SHARE - 86 - up), under, anchor="mm", fill="#dbe4fa", font=_fit(draw, under, font, 38, W - 160), stroke_width=2, stroke_fill="#0a0d18")
+        if rare:
+            text = shape_persian_text(rare)
+            draw.text((W // 2, H_SHARE - 80), text, anchor="mm", fill="#ffd676", font=_fit(draw, text, font, 40, W - 160), stroke_width=2, stroke_fill="#0a0d18")
         if lab:
-            _pill(draw, W - 52, 50, f"آزمایشگاه {lab}", right=True, ink="#ffffff", fill=(18, 23, 38), line=color)
+            _pill(draw, W - 52, 50, _lab(lab), right=True, ink="#ffffff", fill=(18, 23, 38), line=color)
         if serial:
             _serial(draw, serial)
         return canvas
 
-    return _save("skin_share_", (name, species, title, key, serial, lab, level, _mtime(key)), paint)
+    return _save("skin_share_", (name, species, title, key, serial, lab, level, rare, _mtime(key)), paint)
+
+
+def _bold(size: int):
+    from game.media import _load_ui_font
+
+    return _load_ui_font(size, bold=True, persian=True)
+
+
+def _band(canvas, y: int, band: int, right: bool, key: str, title: str, under: str, line: str, *, corner: str = "", dim: bool = False, gold: bool = False) -> None:
+    """One wide band: the whole picture on one side, the words on the other."""
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+    from game.media import KAIJU_DIR, shape_persian_text
+
+    color = glow(key)
+    with Image.open(KAIJU_DIR / f"{key}.jpg") as src:
+        im = src.convert("RGB")
+    art = im.resize((round(im.width * band / im.height), band), Image.Resampling.LANCZOS)
+    back = im.resize((96, 32)).filter(ImageFilter.GaussianBlur(5)).resize((W - 40, band), Image.Resampling.BICUBIC)
+    back = Image.blend(back, Image.new("RGB", back.size, (6, 8, 16)), .62)
+    soft = Image.new("L", art.size, 255)   # the inner edge melts into the band
+    soft.paste(Image.linear_gradient("L").rotate(270 if not right else 90).resize((90, band)), (art.width - 90 if not right else 0, 0))
+    back.paste(art, (back.width - art.width if right else 0, 0), soft)
+    if dim:
+        back = ImageEnhance.Brightness(ImageEnhance.Color(back).enhance(.35)).enhance(.6)
+    mask = Image.new("L", back.size)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, back.width - 1, band - 1), radius=30, fill=255)
+    canvas.paste(back, (20, y), mask)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle((20, y, W - 21, y + band - 1), radius=30, outline="#ffd676" if gold else "#4a5470" if dim else color, width=8 if gold else 4)
+    room = W - 40 - art.width - 30
+    cx, top = 20 + room // 2 + 10 if right else W - 20 - room // 2 - 10, y + (band - 330) // 2
+    name = shape_persian_text(title).translate(_missing())
+    draw.text((cx, top + 108), name, anchor="mm", fill="#ffffff", stroke_width=3, stroke_fill="#0a0d18", font=_fit(draw, name, _display, 76, room - 20, 40))
+    text = shape_persian_text(under)
+    draw.text((cx, top + 180), text, anchor="mm", fill="#aab4cc" if dim else color, stroke_width=2, stroke_fill="#0a0d18", font=_fit(draw, text, _bold, 34, room - 20))
+    text = shape_persian_text(line)
+    font = _fit(draw, text, _bold, 34, room - 60)
+    half = round(draw.textlength(text, font=font)) // 2 + 24
+    draw.rounded_rectangle((cx - half, top + 222, cx + half, top + 284), radius=31, fill="#8d93a5" if dim else "#ffd676", outline=None if dim else "#fff0bf", width=2)
+    draw.text((cx, top + 253), text, anchor="mm", fill="#3a2503" if not dim else "#11141f", font=font)
+    if corner:
+        _pill(draw, W - 44 if right else 44, y + 22, corner, right=right, ink="#3a2503", fill="#ffd676", line="#fff0bf", size=28)
 
 
 def render_week(cards: list[dict]) -> str:
@@ -310,43 +362,85 @@ def render_week(cards: list[dict]) -> str:
     height = top + len(cards) * (band + gap) + 26
 
     def paint():
-        from PIL import Image, ImageDraw, ImageFilter
-
-        from game.media import KAIJU_DIR, _load_ui_font, shape_persian_text
+        from PIL import Image
 
         canvas = Image.new("RGB", (W, height), (7, 9, 18))
-        bold = lambda n: _load_ui_font(n, bold=True, persian=True)   # noqa: E731
         for i, card in enumerate(cards):
-            y, right = top + i * (band + gap), i % 2 == 0
-            color = glow(card["key"])
-            with Image.open(KAIJU_DIR / f"{card['key']}.jpg") as src:
-                im = src.convert("RGB")
-            art = im.resize((round(im.width * band / im.height), band), Image.Resampling.LANCZOS)
-            back = im.resize((96, 32)).filter(ImageFilter.GaussianBlur(5)).resize((W - 40, band), Image.Resampling.BICUBIC)
-            back = Image.blend(back, Image.new("RGB", back.size, (6, 8, 16)), .62)
-            soft = Image.new("L", art.size, 255)   # the inner edge melts into the band
-            soft.paste(Image.linear_gradient("L").rotate(270 if not right else 90).resize((90, band)), (art.width - 90 if not right else 0, 0))
-            back.paste(art, (back.width - art.width if right else 0, 0), soft)
-            mask = Image.new("L", back.size)
-            ImageDraw.Draw(mask).rounded_rectangle((0, 0, back.width - 1, band - 1), radius=30, fill=255)
-            canvas.paste(back, (20, y), mask)
-            draw = ImageDraw.Draw(canvas)
-            draw.rounded_rectangle((20, y, W - 21, y + band - 1), radius=30, outline=color, width=4)
-            room = W - 40 - art.width - 30
-            cx = 20 + room // 2 + 10 if right else W - 20 - room // 2 - 10
-            name = shape_persian_text(card["name"]).translate(_missing())
-            draw.text((cx, y + 108), name, anchor="mm", fill="#ffffff", stroke_width=3, stroke_fill="#0a0d18", font=_fit(draw, name, _display, 76, room - 20, 40))
-            under = shape_persian_text(f"انحصاری {card['species']}")
-            draw.text((cx, y + 180), under, anchor="mm", fill=color, stroke_width=2, stroke_fill="#0a0d18", font=_fit(draw, under, bold, 34, room - 20))
-            line = shape_persian_text(card["line"])
-            font = _fit(draw, line, bold, 34, room - 60)
-            half = round(draw.textlength(line, font=font)) // 2 + 24
-            draw.rounded_rectangle((cx - half, y + 222, cx + half, y + 284), radius=31, fill="#ffd676", outline="#fff0bf", width=2)
-            draw.text((cx, y + 253), line, anchor="mm", fill="#3a2503", font=font)
+            _band(canvas, top + i * (band + gap), band, i % 2 == 0, card["key"], card["name"], f"انحصاری {card['species']}", card["line"])
         _title(canvas, "اسکین‌های این هفته", 76, "#ffcf6b")
         return canvas
 
     return _save("skin_week_", (cards, [_mtime(c["key"]) for c in cards]), paint)
+
+
+def render_duel(sides: list[dict], votes: list[int] | None = None, winner: int | None = None) -> str:
+    """«نبرد اسکین»: two looks, one above the other. `votes` = the result card (the loser goes dark).
+    `sides`: [{key, name, lab, serial}]."""
+    top, band, gap = 150, 420, 24
+
+    def paint():
+        from PIL import Image, ImageDraw
+
+        canvas = Image.new("RGB", (W, top + 2 * band + gap + 26), (7, 9, 18))
+        for i, side in enumerate(sides):
+            _band(canvas, top + i * (band + gap), band, i == 0, side["key"], side["name"], _lab(side['lab']),
+                  f"{votes[i]} رأی" if votes else "انحصاری" if skins.is_exclusive(side["key"]) else "اسکین معمولی",
+                  corner="برنده" if votes and winner == i else f"شماره {side['serial']}" if side["serial"] else "",
+                  dim=bool(votes) and winner is not None and winner != i, gold=bool(votes) and winner == i)
+        _title(canvas, "مساوی شد" if votes and winner is None else "برنده معلوم شد" if votes else "نبرد اسکین", 76, "#ffcf6b" if votes else "#ff6b8a")
+        draw, cx, cy = ImageDraw.Draw(canvas), W // 2, top + band + gap // 2
+        for r, fill in ((62, "#070912"), (54, "#ffd676"), (47, "#141a2c")):   # the stone between them
+            draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
+        draw.text((cx, cy + 1), "VS", anchor="mm", fill="#ffe9a8", font=_bold(44))
+        return canvas
+
+    return _save("skin_duel_", (sides, votes, winner, [_mtime(s["key"]) for s in sides]), paint)
+
+
+def render_hall(cells: list[dict], group: str) -> str:
+    """«تالار اسکین»: the exclusives of a group's members, framed on one wall.
+    `cells`: [{key, name, lab, serial, count}], up to six."""
+    cols = 1 if len(cells) == 1 else 2
+    w = (W - 40 - 20 * (cols - 1)) // cols
+    art_h, foot = w * 3 // 4, 132
+    lines = -(-len(cells) // cols)
+    height = 210 + lines * (art_h + foot + 20) + 10
+
+    def paint():
+        from PIL import Image, ImageDraw, ImageFilter, ImageOps
+
+        from game.media import KAIJU_DIR, shape_persian_text
+
+        canvas = Image.new("RGB", (W, height), (7, 9, 18))
+        for i, cell in enumerate(cells):
+            alone = cols == 2 and i == len(cells) - 1 and i % 2 == 0   # an odd last one hangs in the middle
+            x = (W - w) // 2 if alone or cols == 1 else W - 20 - w if i % 2 == 0 else 20
+            y, color = 210 + i // cols * (art_h + foot + 20), glow(cell["key"])
+            with Image.open(KAIJU_DIR / f"{cell['key']}.jpg") as src:
+                src.draft("RGB", (w, art_h))
+                im = ImageOps.fit(src.convert("RGB"), (w, art_h), method=Image.Resampling.LANCZOS)
+            frame = im.resize((64, 48)).filter(ImageFilter.GaussianBlur(6)).resize((w, art_h + foot), Image.Resampling.BICUBIC)
+            frame = Image.blend(frame, Image.new("RGB", frame.size, (6, 8, 16)), .68)
+            frame.paste(im, (0, 0))
+            mask = Image.new("L", frame.size)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, art_h + foot - 1), radius=28, fill=255)
+            canvas.paste(frame, (x, y), mask)
+            draw = ImageDraw.Draw(canvas)
+            draw.line((x, y + art_h, x + w - 1, y + art_h), fill=color, width=3)
+            draw.rounded_rectangle((x, y, x + w - 1, y + art_h + foot - 1), radius=28, outline=color, width=4)
+            name = shape_persian_text(cell["name"]).translate(_missing())
+            draw.text((x + w // 2, y + art_h + 44), name, anchor="mm", fill="#ffffff", stroke_width=2, stroke_fill="#0a0d18", font=_fit(draw, name, _display, 54, w - 40, 30))
+            who = shape_persian_text(cell["lab"] + (f" · {cell['count']} انحصاری" if cell["count"] > 1 else ""))
+            draw.text((x + w // 2, y + art_h + 97), who, anchor="mm", fill="#ffdc8c", font=_fit(draw, who, _bold, 30, w - 40, 18))
+            if cell["serial"]:
+                _pill(draw, x + 18, y + 18, f"شماره {cell['serial']}", ink="#3a2503", fill="#ffd676", line="#fff0bf", size=26)
+        _title(canvas, "تالار اسکین", 84, "#ffcf6b")
+        draw = ImageDraw.Draw(canvas)
+        title = shape_persian_text(" ".join(group.split())[:48])
+        draw.text((W // 2, 168), title, anchor="mm", fill="#c7d2ee", font=_fit(draw, title, _bold, 34, W - 120))
+        return canvas
+
+    return _save("skin_hall_", (cells, group, [_mtime(c["key"]) for c in cells]), paint)
 
 
 def silhouette(key: str) -> str:

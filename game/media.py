@@ -28,7 +28,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 # everything else (creature/building cards, shared by many players) stays until the
 # folder passes CACHE_MAX_BYTES, then the oldest go first. A deleted card is simply drawn
 # again the next time someone opens it.
-CACHE_ONE_OFF_PREFIXES = ("equip_card_", "loot_batch_", "tour_bracket_", "skin_card_", "skin_share_")
+CACHE_ONE_OFF_PREFIXES = ("equip_card_", "loot_batch_", "tour_bracket_", "skin_card_", "skin_share_", "skin_duel_", "skin_hall_")
 CACHE_ONE_OFF_MAX_AGE = 3 * 3600
 CACHE_MAX_BYTES = 300 * 1024 * 1024
 

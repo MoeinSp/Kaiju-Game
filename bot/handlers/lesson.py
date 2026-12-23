@@ -250,5 +250,5 @@ async def _congratulate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(step_callback, pattern=r"^step:(card|go|all)$"))
-    application.add_handler(TypeHandler(Update, _before), group=-90)
+    application.add_handler(TypeHandler(Update, _before), group=-89)   # -90 is the spit guest's: one «everything» handler per group
     application.add_handler(TypeHandler(Update, _after), group=101)

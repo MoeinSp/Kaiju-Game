@@ -535,6 +535,9 @@ def main() -> None:
     from bot.handlers import skins_group
 
     skins_group.register(application)
+    from bot.handlers import skin_show
+
+    skin_show.register(application)
     from bot.handlers import group_panels
 
     group_panels.register(application)   # locks the group panels opened by its words to their sender

@@ -1,7 +1,7 @@
 """Group skin words: one picture card of a kaiju's wardrobe, turned with buttons.
 
 «اسکین» the active kaiju · «اسکین هما» the player's best هما · «اسکین نبض نئون» that skin on the active
-kaiju · «اسکین بردار» takes it off · «ویترین اسکین» this week's exclusives. The card only wears skins the
+kaiju · «اسکین بردار» takes it off · «ویترین اسکین» this week's exclusives. (Showing off: skin_show.py.) The card only wears skins the
 player owns, and only for the person who typed the word; getting one happens in the Mini App.
 """
 from __future__ import annotations
@@ -121,7 +121,8 @@ def _card(user, creature, key: str | None = None, main_app: bool = False) -> tup
         main.append(btn("بپوش", emoji_key="btn_skin_wear", style=CONFIRM, callback_data=f"grps:w:{uid}:{cid}:{key}"))
     if current and (worn or not key):
         main.append(btn("برداشتن اسکین", emoji_key="btn_cancel", style=NAV, callback_data=f"grps:x:{uid}:{cid}"))
-    if key and item["owned"]:   # the player sends it with their own hand, into a chat they pick
+    if key and item["owned"]:   # to this group (bot/handlers/skin_show.py), or with their own hand into a chat they pick
+        main.append(btn("پز بده", emoji_key="btn_skin_brag", style=CONFIRM, callback_data=f"grps:b:{uid}:{cid}:{key}"))
         main.append(btn("بفرست برای دوستات", emoji_key="btn_skin_share", style=PRIMARY, switch_inline_query=f"اسکین {item['name']}"))
 
     turn = keys.index(key)
@@ -129,7 +130,7 @@ def _card(user, creature, key: str | None = None, main_app: bool = False) -> tup
         btn("قبلی", emoji_key="btn_prev", style=NAV, callback_data=f"grps:v:{uid}:{cid}:{keys[turn - 1] or _BASE}"),
         btn("بعدی", emoji_key="btn_next", style=NAV, callback_data=f"grps:v:{uid}:{cid}:{keys[(turn + 1) % len(keys)] or _BASE}"),
     ]]
-    rows += [main] if main else []
+    rows += [main[i:i + 2] for i in range(0, len(main), 2)]
     rows.append([btn("هیولای دیگه", emoji_key="btn_creature", style=NAV, callback_data=f"grps:p:{uid}:0"),
                  btn("ویترین هفته", emoji_key="btn_skin", style=NAV, callback_data=f"grps:s:{uid}")])
     return "\n".join(lines), InlineKeyboardMarkup(rows), photo
@@ -287,6 +288,11 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     kind, main, done = parts[1], _main_app(context.bot), None
     if _too_fast(query):
         await query.answer("یه لحظه…")
+        return
+    if kind == "b" and len(parts) == 5:
+        from bot.handlers.skin_show import brag_from_wardrobe
+
+        await query.answer(await brag_from_wardrobe(update, context, parts[4]))
         return
     try:
         if kind == "p":

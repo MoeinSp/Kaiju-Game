@@ -2501,3 +2501,30 @@ class SkillBook(models.Model):
 
     class Meta:
         unique_together = ("user", "creature")
+
+
+class SkinShow(models.Model):
+    """A skin shown off in a group («پز») or two of them side by side («نبرد اسکین»): game/skin_show.py."""
+    chat_id = models.BigIntegerField()
+    message_id = models.BigIntegerField(null=True, blank=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=32)
+    foe = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    foe_key = models.CharField(max_length=32, blank=True, default="")
+    votes = models.PositiveIntegerField(default=0)
+    foe_votes = models.PositiveIntegerField(default=0)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    closed = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["chat_id", "created"], name="skin_show_chat_idx")]
+
+
+class SkinShowVote(models.Model):
+    show = models.ForeignKey(SkinShow, on_delete=models.CASCADE)
+    voter_id = models.BigIntegerField()   # anyone in the group, player or not
+    side = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["show", "voter_id"], name="uq_skin_show_vote")]

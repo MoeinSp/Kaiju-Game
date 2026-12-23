@@ -153,6 +153,8 @@ def render(keys, won, report=None):
     """Defender left, attacker right. Keep the centre of each portrait clear."""
     from PIL import Image, ImageDraw, ImageFilter
     from game.media import _load_ui_font, shape_persian_text
+    from game.skin_card import glow as skin_light
+    from game.skins import EXCLUSIVES, is_exclusive, slug_of
 
     won = bool(won)
     width, height, mid = _W, _BASE_H, _MID
@@ -200,6 +202,8 @@ def render(keys, won, report=None):
             anchor = "rm" if index else "lm"
             identity(name or "آزمایشگاه", left, 35, 33, "#ffffff", anchor)
             identity(alliance or "بدون اتحاد", left, 78, 26, "#ffda88", anchor)
+            if keys[index] and is_exclusive(keys[index]):   # the exclusive it wears, by name: everybody in the group reads this card
+                identity(f"اسکین {EXCLUSIVES[slug_of(keys[index])]}", left, 118, 26, skin_light(keys[index]), anchor)
             column = 742 if index else 458
             label(column, 34, role, 26, "#fff3d4")
             canvas.paste(icons["power"], (column+51, 54), icons["power"])
