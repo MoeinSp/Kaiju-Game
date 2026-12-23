@@ -186,6 +186,10 @@ EQUIP_HARD_UPGRADE_MIN_TARGET = 21
 EQUIP_HARD_SHARD_COST = {21: 1, 22: 2, 23: 3, 24: 4, 25: 5, 26: 6, 27: 7, 28: 8, 29: 9, 30: 10}
 EQUIP_HARD_FAIL_CHANCE = {21: 0.10, 22: 0.15, 23: 0.20, 24: 0.25, 25: 0.30,
                           26: 0.32, 27: 0.34, 28: 0.36, 29: 0.38, 30: 0.40}
+# «محافظ کوره» (owner 2026-12-23): optional dust on one +21…+30 try — half the fail chance.
+# Dust had no use before the first titan, so it piled up.
+EQUIP_GUARD_DUST = {t: 200 * (t - 20) for t in range(21, 31)}
+EQUIP_GUARD_FAIL_MULT = 0.5
 # Ascended upgrades (titan/cosmic +1→+10): materials scale with *current* level
 # (see titan_upgrade_cost / cosmic_upgrade_cost below).
 EQUIP_COSMIC_CORE_LEVELS = frozenset({5, 10})  # target levels that also cost 1 star core

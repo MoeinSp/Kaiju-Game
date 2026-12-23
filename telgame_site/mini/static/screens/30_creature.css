@@ -167,7 +167,11 @@
 .cr-fuse > button.on { background: rgba(74,163,255,.08); }
 .cr-check { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1.5px solid var(--line-2); color: transparent; }
 .cr-check svg { width: 15px; height: 15px; }
-.cr-fuse > button.on .cr-check { background: var(--accent); border-color: var(--accent); color: #06131a; }
+.cr-guard { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 11px 12px; text-align: start; border-radius: 13px; border: 1px solid var(--line-2); background: rgba(255,255,255,.03); }
+.cr-guard b { font-size: 13px; } .cr-guard small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.7; color: var(--muted); }
+.cr-guard.on { border-color: var(--accent); background: rgba(74,163,255,.09); }
+.ws-hint { width: 100%; align-items: center; text-align: start; }
+.cr-guard.on .cr-check, .cr-fuse > button.on .cr-check { background: var(--accent); border-color: var(--accent); color: #06131a; }
 
 /* ── workshop (ws_*): mats, furnace, ascension, powers ── */
 .ws-mats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }

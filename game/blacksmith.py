@@ -69,30 +69,39 @@ def forge_preview(item: Equipment, user: User | None = None) -> dict:
             "cap": cap,
             "at_max": item.level >= cap,
             "ascended": True,
+            "guard": None,
         }
 
     cap = equipment_cap(user) if user is not None else constants.EQUIPMENT_MAX_LEVEL
     shards = constants.hard_upgrade_shard_cost(target)
     hard_fail = constants.hard_upgrade_fail_chance(target)
     base_fail = constants.forge_fail_chance(target)
+    fail = max(base_fail, hard_fail)
+    at_max = item.level >= cap
+    guard_dust = 0 if at_max else constants.EQUIP_GUARD_DUST.get(target, 0)
     return {
         "target_level": target,
         "cost": constants.equip_forge_gold(item.level, item.rarity),
         "dust": 0,
         "shards": shards,
         "cores": 0,
-        "fail_chance": max(base_fail, hard_fail),
+        "fail_chance": fail,
         "cap": cap,
-        "at_max": item.level >= cap,
+        "at_max": at_max,
         "ascended": False,
+        "guard": {
+            "dust": guard_dust, "fail_chance": fail * constants.EQUIP_GUARD_FAIL_MULT,
+        } if guard_dust else None,
     }
 
 
 @transaction.atomic
-def forge(user: User, item_id: int, *, rng: random.Random | None = None) -> dict:
+def forge(user: User, item_id: int, *, guard_target: int | None = None, rng: random.Random | None = None) -> dict:
     """Levels an item with gold (+ forge mats for hard/ascended tiers). No duplicate
     required. Past the safe floor (or on hard/ascended tiers) an attempt can fail and
-    burn the payment without a level-up."""
+    burn the payment without a level-up. `guard_target` = «محافظ کوره»: extra dust
+    on this one try, spent either way, for half the fail chance (mythic and below, +21…+30).
+    It is the level the player saw the price of, so a second tap never buys the next, dearer one."""
     from game import forge_mats
 
     rng = rng or random
@@ -118,6 +127,13 @@ def forge(user: User, item_id: int, *, rng: random.Random | None = None) -> dict
             f"این تجهیزات به سقف فعلی (+{preview['cap']}) رسیده — "
             "برای بالاتر رفتن باید ⚒ آهنگری رو ارتقا بدی."
         )
+    if guard_target is not None:
+        if guard_target != preview["target_level"]:
+            raise GameError("سطح این تجهیزات عوض شده؛ یه بار دیگه بازش کن و قیمت تازه رو ببین.")
+        if not preview["guard"]:
+            raise GameError("«محافظ کوره» فقط برای ارتقای +21 تا +30 تجهیزاته.")
+        preview["dust"] += preview["guard"]["dust"]
+        preview["fail_chance"] = preview["guard"]["fail_chance"]
     cost = preview["cost"]
     if user.coins < cost:
         raise InsufficientGoldError(

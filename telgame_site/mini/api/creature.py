@@ -674,12 +674,14 @@ def _forge_preview(user: User, item: Equipment, cap: int | None = None) -> dict:
     p = forge_preview(item, user if cap is None else None)
     if cap is not None and not p["ascended"]:   # titan/cosmic keep their own +10 ceiling
         p["cap"], p["at_max"] = cap, item.level >= cap
+        if p["at_max"]:
+            p["guard"] = None
     nxt = copy.copy(item)
     nxt.level = p["target_level"]
     return {
         "target_level": p["target_level"], "cost": p["cost"], "fail_chance": p["fail_chance"],
         "cap": p["cap"], "at_max": p["at_max"], "afford": user.coins >= p["cost"],
-        "shards": p["shards"], "dust": p["dust"], "cores": p["cores"], "ascended": p["ascended"],
+        "shards": p["shards"], "dust": p["dust"], "cores": p["cores"], "ascended": p["ascended"], "guard": p["guard"],
         "power_after": equipment_power(nxt), "bonus_after": clean(bonus_text(nxt)),
     }
 
@@ -835,11 +837,11 @@ def forge_do(request, user, data):
     _need_forge_section(user)
     it = own_equipment(user, need_int(data, "item", 1))
     level_before, power_before = it.level, equipment_power(it)
-    result = forge(user, it.id)
+    result = forge(user, it.id, guard_target=need_int(data, "guard", 1, 99) if data.get("guard") else None)
     out = _fresh_item_view(user, it.id)
     out["done"] = {
         "art": forge_art(it, it.rarity),
-        "kind": "forge", "success": result["success"], "cost": result["cost"], "fail_chance": result["fail_chance"],
+        "kind": "forge", "success": result["success"], "cost": result["cost"], "dust": result["dust"], "fail_chance": result["fail_chance"],
         "level_before": level_before, "level_after": result["item"].level,
         "power_before": power_before, "power_after": equipment_power(result["item"]),
     }

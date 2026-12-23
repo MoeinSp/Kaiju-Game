@@ -577,6 +577,12 @@ def _forge_home_sync(tg_user):
     return user, _slot_counts(_forgeable_qs(user)), forge_mats.snapshot(user)
 
 
+def _dust_hint(mats: dict) -> str:
+    """One line for whoever sits on dust: what it can become today."""
+    n = mats["dust_ready"]
+    return f"💡 با خاکه‌ت همین الان می‌تونی <code>{n}</code> خرده بگیری.\n" if n else ""
+
+
 def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeyboardMarkup]:
     # mats comes from _forge_home_sync: this runs in the async handler, so no ORM here
     text = (
@@ -590,6 +596,7 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
         f"{get_emoji('star_shard')} خرده: <code>{mats['star_shards']:,}</code>\n"
         f"{get_emoji('star_core')} هسته: <code>{mats['star_cores']:,}</code> · "
         f"{get_emoji('cosmic_fragment')} تکه کیهان: <code>{mats['cosmic_fragments']:,}</code>\n"
+        f"{_dust_hint(mats)}"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "یک دسته را انتخاب کنید:"
     )
@@ -609,7 +616,8 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
     ])
     rows.append([
         btn("قدرت‌ها", emoji_key="btn_perk", style=PRIMARY, callback_data="perk:home"),
-        btn("تبدیل مواد", emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
+        btn(f"تبدیل مواد ({mats['dust_ready']})" if mats["dust_ready"] else "تبدیل مواد",
+            emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
     ])
     rows.append([btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")])
     rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
@@ -681,17 +689,23 @@ async def forge_cat_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 def _forge_detail_sync(tg_user, item_id):
+    from game import forge_mats
+
     user, _ = get_or_create_user(tg_user)
     try:
         item = Equipment.objects.get(id=item_id, owner=user)
     except Equipment.DoesNotExist:
         raise GameError("این تجهیزات پیدا نشد.")
-    return user, item, forge_preview(item, user)
+    return user, item, forge_preview(item, user), forge_mats.snapshot(user)
 
 
-def _forge_detail_text(user, item, preview) -> str:
-    fail_pct = round(preview["fail_chance"] * 100)
-    risk = "بدون ریسک ✅" if fail_pct == 0 else f"شانس شکست: <code>{fail_pct}٪</code> ⚠️"
+def _pct(x: float) -> str:
+    return f"{round(x * 100, 1):g}"
+
+
+def _forge_detail_text(user, item, preview, mats) -> str:
+    fail_pct = _pct(preview["fail_chance"])
+    risk = "بدون ریسک ✅" if fail_pct == "0" else f"شانس شکست: <code>{fail_pct}٪</code> ⚠️"
     mat_bits = []
     if preview.get("shards"):
         mat_bits.append(f"{get_emoji('star_shard')} خرده: <code>{preview['shards']}</code>")
@@ -705,6 +719,12 @@ def _forge_detail_text(user, item, preview) -> str:
         if preview.get("ascended") or preview.get("shards")
         else "در صورت شکست، طلا خرج می‌شه ولی سطح بالا نمی‌ره.\nراه بی‌ریسک، ارتقا با نمونه‌ی تکراری از «🎒 تجهیزات» است."
     )
+    guard = preview.get("guard")
+    guard_line = (
+        f"\n🛡 <b>محافظ کوره</b>: شکست <code>{_pct(guard['fail_chance'])}٪</code> به جای <code>{fail_pct}٪</code>\n"
+        f"{get_emoji('metal_dust')} قیمت محافظ: <code>{guard['dust']:,}</code> خاکه (داری <code>{mats['metal_dust']:,}</code>)\n"
+        "محافظ فقط برای همین یه تلاشه و خاکه‌ش در هر صورت خرج می‌شه.\n"
+    ) if guard else ""
     return (
         f"⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
@@ -713,15 +733,19 @@ def _forge_detail_text(user, item, preview) -> str:
         f"🎯 ارتقا به سطح: <code>+{preview['target_level']}</code>\n"
         f"💰 هزینه: <code>{preview['cost']:,} طلا</code>{mats_line}\n"
         f"💼 طلای شما: <code>{user.coins:,}</code>\n"
-        f"🎲 وضعیت ریسک: {risk}\n\n"
+        f"🎲 وضعیت ریسک: {risk}\n"
+        f"{guard_line}\n"
         f"<blockquote>{tip}</blockquote>"
     )
 
 
-def _forge_detail_keyboard(item_id: int) -> InlineKeyboardMarkup:
+def _forge_detail_keyboard(item_id: int, preview: dict) -> InlineKeyboardMarkup:
+    guard = preview.get("guard")
     return InlineKeyboardMarkup(
         [
             [btn("ارتقا با طلا", emoji_key="btn_forge", style=BUILD, callback_data=f"forge_do:{item_id}")],
+            *([[btn(f"ارتقا با محافظ ({guard['dust']:,} خاکه)", emoji_key="shield", style=CONFIRM,
+                    callback_data=f"forge_guard:{item_id}:{preview['target_level']}")]] if guard else []),
             [btn("ترکیب هم‌نوع", emoji_key="btn_fusion", style=NAV, callback_data=f"efuse_start:{item_id}")],
             [back_btn("menu:blacksmith", "بازگشت به آهنگری")],
         ]
@@ -899,31 +923,35 @@ async def forge_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
     try:
-        user, item, preview = await run_db(_forge_detail_sync, update.effective_user, item_id)
+        user, item, preview, mats = await run_db(_forge_detail_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer()
     await safe_edit_message_text(
         query,
-        _forge_detail_text(user, item, preview),
+        _forge_detail_text(user, item, preview, mats),
         parse_mode="HTML",
-        reply_markup=_forge_detail_keyboard(item_id),
+        reply_markup=_forge_detail_keyboard(item_id, preview),
     )
 
 
-def _forge_do_sync(tg_user, item_id):
+def _forge_do_sync(tg_user, item_id, guard_target=None):
+    from game import forge_mats
+
     user, _ = get_or_create_user(tg_user)
-    result = forge(user, item_id)
+    result = forge(user, item_id, guard_target=guard_target)
     user.refresh_from_db()
-    return user, result, forge_preview(result["item"], user)
+    return user, result, forge_preview(result["item"], user), forge_mats.snapshot(user)
 
 
 async def forge_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    item_id = int(query.data.split(":")[1])
+    kind, item_id, *rest = query.data.split(":")
+    item_id = int(item_id)
+    guard_target = int(rest[0]) if kind == "forge_guard" else None
     try:
-        user, result, preview = await run_db(_forge_do_sync, update.effective_user, item_id)
+        user, result, preview, mats = await run_db(_forge_do_sync, update.effective_user, item_id, guard_target)
     except GameError as exc:
         from bot.handlers.shop import show_gold_error
 
@@ -938,13 +966,15 @@ async def forge_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await query.answer("✨ موفق!")
     else:
         header = f"💥 <b>ارتقا شکست خورد!</b>\nهزینه سوخته: <code>{result['cost']:,} طلا</code>"
+        if result["dust"]:
+            header += f" و <code>{result['dust']:,} خاکه</code>"
         await query.answer("💥 شکست خورد.")
 
     await safe_edit_message_text(
         query,
-        f"{header}\n\n" + _forge_detail_text(user, item, preview),
+        f"{header}\n\n" + _forge_detail_text(user, item, preview, mats),
         parse_mode="HTML",
-        reply_markup=_forge_detail_keyboard(item.id),
+        reply_markup=_forge_detail_keyboard(item.id, preview),
     )
 
 
@@ -1079,10 +1109,13 @@ def _melt_craft_render(mats: dict) -> tuple[str, InlineKeyboardMarkup]:
         f"{get_emoji('star_core')} هسته: <code>{mats['star_cores']:,}</code>",
         f"{get_emoji('cosmic_fragment')} تکه کیهان: <code>{mats['cosmic_fragments']:,}</code>",
         _RCY_DIV,
-        f"۵۰۰ خاکه → ۱ خرده (امروز: <code>{mats['dust_converts_left']}</code> باقی)",
-        f"۲۵ خرده → ۱ هسته (این هفته: <code>{mats['shard_converts_left']}</code> باقی)",
+        f"{constants.EQUIP_DUST_PER_SHARD} خاکه = 1 خرده (امروز: <code>{mats['dust_converts_left']}</code> باقی)",
+        f"{constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (این هفته: <code>{mats['shard_converts_left']}</code> باقی)",
     ])
+    ready = mats["dust_ready"]
     rows = [
+        *([[btn(f"تبدیل همه ({ready} خرده)", emoji_key="btn_confirm", style=CONFIRM, callback_data="melt:c2a")]]
+          if ready > 1 else []),
         [btn("خاکه → خرده", emoji_key="btn_forge", style=BUILD, callback_data="melt:c2s")],
         [btn("خرده → هسته", emoji_key="btn_forge", style=BUILD, callback_data="melt:s2c")],
         [back_btn("melt:menu", "بازگشت")],
@@ -1102,8 +1135,8 @@ def _melt_convert_sync(tg_user, kind):
     from game import forge_mats
 
     user, _ = get_or_create_user(tg_user)
-    if kind == "c2s":
-        return forge_mats.convert_dust_to_shard(user)
+    if kind in ("c2s", "c2a"):   # c2a = everything today's cap and the dust allow
+        return forge_mats.convert_dust_to_shard(user, constants.EQUIP_DUST_TO_SHARD_DAILY if kind == "c2a" else 1)
     return forge_mats.convert_shard_to_core(user)
 
 
@@ -1118,9 +1151,9 @@ async def melt_convert_callback(update: Update, context: ContextTypes.DEFAULT_TY
     await query.answer("✅ تبدیل شد!")
     text, kb = _melt_craft_render(res["mats"])
     note = (
-        f"✅ {res['times']}× تبدیل شد."
-        if kind == "c2s"
-        else f"✅ {res['times']}× هسته ساخته شد."
+        f"✅ {res['dust']:,} خاکه تبدیل شد به {res['shards']} خرده‌ی ستاره."
+        if kind != "s2c"
+        else f"✅ {res['cores']} هسته ساخته شد."
     )
     await safe_edit_message_text(query, note + "\n\n" + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1742,7 +1775,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(melt_ask_callback, pattern=r"^melt:ask:[a-z]+$"))
     application.add_handler(CallbackQueryHandler(melt_do_callback, pattern=r"^melt:do:[a-z]+$"))
     application.add_handler(CallbackQueryHandler(melt_craft_callback, pattern=r"^melt:craft$"))
-    application.add_handler(CallbackQueryHandler(melt_convert_callback, pattern=r"^melt:c2s$|^melt:s2c$"))
+    application.add_handler(CallbackQueryHandler(melt_convert_callback, pattern=r"^melt:(c2s|c2a|s2c)$"))
     application.add_handler(CallbackQueryHandler(asc_home_callback, pattern=r"^asc:home$"))
     application.add_handler(CallbackQueryHandler(asc_pick_callback, pattern=r"^asc:pick:(titan|cosmic)$"))
     application.add_handler(CallbackQueryHandler(asc_base_callback, pattern=r"^asc:base:(titan|cosmic):\d+$"))
@@ -1761,7 +1794,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(perk_mergedo_callback, pattern=r"^perk:mergedo:\d+:\d+:[a-z_]+$"))
     application.add_handler(CallbackQueryHandler(forge_pick_callback, pattern=r"^forge_pick:"))
     application.add_handler(CallbackQueryHandler(forge_cat_callback, pattern=r"^forge_cat:"))
-    application.add_handler(CallbackQueryHandler(forge_do_callback, pattern=r"^forge_do:"))
+    application.add_handler(CallbackQueryHandler(forge_do_callback, pattern=r"^forge_do:|^forge_guard:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(efuse_start_callback, pattern=r"^efuse_start:\d+$"))
     application.add_handler(CallbackQueryHandler(efuse_toggle_callback, pattern=r"^efuse_tog:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(efuse_select_all_callback, pattern=r"^efuse_(all|none):\d+$"))

@@ -29,6 +29,8 @@ def snapshot(user: User) -> dict:
         "star_cores": row.star_cores,
         "cosmic_fragments": row.cosmic_fragments,
         "dust_converts_left": _dust_left(row),
+        # shards this dust can become right now (today's cap included)
+        "dust_ready": min(_dust_left(row), row.metal_dust // constants.EQUIP_DUST_PER_SHARD),
         "shard_converts_left": _shard_left(row),
         "mythic_melts_left": mythic_melts_left(row),
     }

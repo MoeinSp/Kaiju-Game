@@ -229,10 +229,8 @@ def _credit_production(user: User, resource_field: str, amount: int) -> None:
         return
     if resource_field == "metal_dust":
         from game import forge_mats
-        from game.ledger import record_mat_gain
 
-        forge_mats.add(user, metal_dust=amount, source="collect")
-        record_mat_gain(user, "collect", metal_dust=amount)
+        forge_mats.add(user, metal_dust=amount, source="collect")  # writes the ledger too
         return
     setattr(user, resource_field, getattr(user, resource_field) + amount)
     user.save(update_fields=[resource_field])

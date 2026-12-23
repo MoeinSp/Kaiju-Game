@@ -422,7 +422,7 @@
 
   // ═════════════════════════ blacksmith: the list ═════════════════════════
   function risk(chance) {
-    return chance > 0 ? '<span class="tag" style="color:var(--warn)">' + K.ic("warn") + "شانس شکست " + K.pct(chance) + "</span>"
+    return chance > 0 ? '<span class="tag" style="color:var(--warn)">' + K.ic("warn") + 'شانس شکست <span class="num">' + Math.round(chance * 1000) / 10 + "%</span></span>"
                       : '<span class="tag" style="color:var(--good)">' + K.ic("shieldcheck") + "بدون ریسک</span>";
   }
   function smithHead(s) {
@@ -448,7 +448,7 @@
         }
         function draw() {
           var counts = d.counts || {}, list = d.items.filter(function (it) { return !forgeSlot || it.slot === forgeSlot; });
-          var html = smithHead(d) + matsStrip(d.mats) + wsTiles() +
+          var html = smithHead(d) + matsStrip(d.mats) + dustHint(d.mats) + wsTiles() +
             '<div class="callout mt">' + K.ic("info") + "<span>با <b>طلا</b> سطح تجهیزات رو بالا ببر. از یه سطحی به بعد ممکنه شکست بخوره: طلا (و از +21 خرده) خرج می‌شه ولی سطح بالا نمی‌ره. توی صفحه‌ی هر تجهیزات «نمونه‌ی مشابه» و «ترکیب هم‌نوع» هم هست.</span></div>" +
             '<div class="row mt"><button class="chip ' + (forgeSlot ? "" : "on") + '" data-act="fslot" data-slot="">همه <span class="num">(' + fmt(d.total) + ")</span></button>" +
             Object.keys(K.meta.slots).map(function (k) { return '<button class="chip ' + (forgeSlot === k ? "on" : "") + '" data-act="fslot" data-slot="' + k + '">' + K.ic(K.SLOT_ICON[k] || "chest") + K.esc(K.slotLabel(k)) + ' <span class="num">(' + fmt(counts[k] || 0) + ")</span></button>"; }).join("") + "</div>" +
@@ -476,8 +476,15 @@
     title: "آهنگری", tab: "creatures",
     render: function (root, params, ctx) {
       return K.api.get("creature/item/?id=" + Number(params.id)).then(function (d) {
-        var sel = {}, last = null, fuseR = "", fuseShown = LIST_PAGE;
+        var sel = {}, last = null, guard = false, fuseR = "", fuseShown = LIST_PAGE;
         function selected() { return Object.keys(sel).map(Number); }
+        function guarded() { return guard && !!d.forge.guard; }
+        function pct1(x) { return '<span class="num">' + Math.round(x * 1000) / 10 + "%</span>"; }
+        // «محافظ کوره»: dust on this one try for half the fail chance
+        function guardRow() {
+          var g = d.forge.guard; if (!g) return "";
+          return '<button class="cr-guard' + (guard ? " on" : "") + '" data-act="guard" aria-pressed="' + guard + '"><span class="cr-check">' + K.ic("check") + '</span><span class="grow"><b>محافظ کوره</b><small>شانس شکست از ' + pct1(d.forge.fail_chance) + " می‌شه " + pct1(g.fail_chance) + '. فقط همین تلاش؛ در هر صورت خرج می‌شه.</small></span><span class="ws-need ' + ((d.smith.mats.metal_dust || 0) >= g.dust ? "ok" : "no") + '">' + K.ic("mdust") + "<b>" + K.n(g.dust) + "</b></span></button>";
+        }
         function forgeWhy() {
           var f = d.forge, s = d.smith;
           if (s.locked) return s.locked;
@@ -485,6 +492,7 @@
           if (f.lock) return f.lock;
           if (f.at_max && f.ascended) return "این تجهیزات به آخرین سطحش (+" + f.cap + ") رسیده." + (d.ascend ? " قدم بعدی: تکامل." : "");
           if (f.at_max) return s.cap >= s.max ? "این تجهیزات به آخرین سطح (+" + s.max + ") رسیده." + (d.ascend ? " قدم بعدی: تکامل به تایتان." : "") : "به سقف فعلی (+" + s.cap + ") رسیده — برای بالاتر باید ساختمون آهنگری رو ارتقا بدی.";
+          if (guarded() && f.guard.dust > (s.mats.metal_dust || 0)) return "خاکه کم داری — محافظ کوره " + fmt(f.guard.dust) + " خاکه می‌خواد. بدون محافظ هم می‌تونی ارتقا بدی.";
           if (!f.afford) return "طلا کم داری — این آهنگری " + fmt(f.cost) + " طلا می‌خواد.";
           if ((f.short || []).length) return "مواد کوره کم داری: " + f.short.map(function (k) { return MAT[k][1] + " " + fmt(f[k]); }).join("، ") + " لازمه. از «ذوب در کوره» و «تبدیل مواد» جمعش کن.";
           return "";
@@ -493,7 +501,7 @@
           if (!last) return "";
           return last.success
             ? '<div class="cr-stamp ok">' + '<span class="cr-stamp-ic">' + K.ic("hammer") + "</span><div><b>ارتقای موفق! " + lv(last.level_after) + "</b><small>قدرت " + ba(K.n(last.power_before), K.n(last.power_after)) + "</small></div></div>"
-            : '<div class="cr-stamp bad">' + '<span class="cr-stamp-ic">' + K.ic("close") + "</span><div><b>شکست خورد</b><small>" + K.n(last.cost) + " طلا سوخت و سطح بالا نرفت.</small></div></div>";
+            : '<div class="cr-stamp bad">' + '<span class="cr-stamp-ic">' + K.ic("close") + "</span><div><b>شکست خورد</b><small>" + K.n(last.cost) + " طلا" + (last.dust ? " و " + K.n(last.dust) + " خاکه" : "") + " سوخت و سطح بالا نرفت.</small></div></div>";
         }
         function draw() {
           var it = d.item, f = d.forge, s = d.smith, why = forgeWhy(), open = s.built && !f.at_max, html;
@@ -510,12 +518,12 @@
               '<div class="panel kv"><div><span>قدرت تجهیزات</span><span>' + ba(K.n(it.power), K.n(f.power_after)) + "</span></div>" +
               '<div><span>اثر الان</span><span class="sm">' + K.esc(it.bonus) + "</span></div>" +
               '<div><span>اثر بعد از ارتقا</span><span class="sm t-good">' + K.esc(f.bonus_after) + "</span></div>" +
-              "<div><span>ریسک</span><span>" + risk(f.fail_chance) + "</span></div>" +
+              "<div><span>ریسک</span><span>" + risk(guarded() ? f.guard.fail_chance : f.fail_chance) + "</span></div>" +
               '<div><span>هزینه</span><span class="' + (f.afford ? "t-coin" : "t-bad") + '">' + K.ic("coin") + " " + K.n(f.cost) + "</span></div>" +
               ["shards", "dust", "cores"].filter(function (k) { return f[k]; }).map(function (k) {
                 var have = s.mats[MAT[k][2]] || 0;
                 return '<div><span>' + MAT[k][1] + '</span><span class="ws-need ' + (have >= f[k] ? "ok" : "no") + '">' + K.ic(MAT[k][0]) + " " + K.n(f[k]) + ' <small class="muted">(داری ' + K.short(have) + ")</small></span></div>";
-              }).join("") + "</div>";
+              }).join("") + "</div>" + guardRow();
           }
           if (why) html += '<div class="callout warn mt">' + K.ic("lock") + "<span>" + K.esc(why) + "</span></div>";
           if (open) {
@@ -572,8 +580,9 @@
         bindWs(root);
         K.on(root, "frar", function (el) { K.haptic(); fuseR = el.dataset.r; fuseShown = LIST_PAGE; draw(); });
         K.on(root, "more", function () { fuseShown += LIST_PAGE; draw(); });
+        K.on(root, "guard", function () { K.haptic(); guard = !guard; last = null; draw(); });
         K.on(root, "forge", function (el) {
-          K.api.post("creature/forge/do/", { item: d.item.id }, el).then(async function (r) {
+          K.api.post("creature/forge/do/", { item: d.item.id, guard: guarded() ? d.forge.target_level : 0 }, el).then(async function (r) {
             var before = d.item;
             refresh(r); last = r.done;
             if (ctx.alive() && ["titan","cosmic"].includes(before.rarity)) {
@@ -650,6 +659,9 @@
     return '<div class="ws-mats">' + [["dust", m.metal_dust], ["shards", m.star_shards], ["cores", m.star_cores], ["fragments", m.cosmic_fragments]].map(function (x) {
       return '<span class="ws-mat m-' + x[0] + '">' + K.ic(MAT[x[0]][0]) + "<b class=\"num\">" + K.short(x[1] || 0) + "</b><small>" + MAT[x[0]][3] + "</small></span>";
     }).join("") + "</div>";
+  }
+  function dustHint(m) {
+    return (m || {}).dust_ready ? '<button class="callout ws-hint mt" data-act="ws-conv">' + K.ic("mshard") + '<span class="grow">با خاکه‌ت همین الان می‌تونی <b class="num">' + K.n(m.dust_ready) + "</b> خرده بگیری.</span>" + K.ic("chevron") + "</button>" : "";
   }
   function wsTiles() {
     return '<div class="ws-tiles">' + [["ws-melt", "furnace", "ذوب در کوره", "تجهیزات اضافه ← مواد"], ["ws-conv", "mshard", "تبدیل مواد", "خاکه ← خرده ← هسته"],
