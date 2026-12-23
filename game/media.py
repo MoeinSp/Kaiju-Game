@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
@@ -225,6 +226,7 @@ def get_creature_stage(level: int) -> int:
         return 1
 
 
+@lru_cache(maxsize=48)   # a card asks for the same few sizes many times; don't reopen the file each time
 def _load_ui_font(size: int, bold: bool = False, persian: bool = False):
     candidates = []
     if persian:

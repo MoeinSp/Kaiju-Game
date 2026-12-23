@@ -44,6 +44,41 @@ class GroupCardTests(SimpleTestCase):
             render(("yashmtan_star5", "zebarjad_star5"), False, dict(report, gold=0, dna=0))
             self.assertEqual(sum(call.args[2] == "0" for call in text.call_args_list), 4)
 
+    def test_kept_layers_do_not_leak_between_cards(self):
+        """Portraits and glows are reused, so a card must look the same however many came before it."""
+        from bot.group_card import render
+
+        keys = ("yashmtan_star5", "zebarjad_star5")
+        report = {"players": (("مدافع", None, 1000), ("مهاجم", "اتحاد", 2000)), "gold": 10, "dna": 5}
+        first = {won: render(keys, won, report) for won in (True, False)}
+        render(keys[::-1], True, dict(report, gold=999_999))
+        render(keys, False)
+        for won in (True, False):
+            self.assertEqual(render(keys, won, report), first[won])
+        self.assertNotEqual(first[True], first[False])
+
+    def test_a_replaced_picture_is_picked_up(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from PIL import Image
+        from bot.group_card import _portrait
+
+        with TemporaryDirectory() as folder, patch("game.media.KAIJU_DIR", Path(folder)):
+            path = Path(folder) / "one.jpg"
+            Image.new("RGB", (640, 480), "blue").save(path)
+            self.assertGreater(_portrait("one").getpixel((300, 200))[2], 200)
+            Image.new("RGB", (640, 480), "red").save(path)
+            os.utime(path, ns=(1, 1))
+            self.assertGreater(_portrait("one").getpixel((300, 200))[0], 200)
+
+    def test_warm_up_never_raises(self):
+        from bot import group_card
+
+        group_card.warm(None, object())
+        group_card._warm(("no_such_picture", None))
+
     async def test_buttons_keep_original_photo_and_report(self):
         ctx = SimpleNamespace(user_data={})
         q = SimpleNamespace(message=SimpleNamespace(chat_id=-5, message_id=1),

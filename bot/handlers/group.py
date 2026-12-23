@@ -28,6 +28,7 @@ from bio_lab.repository import (
     mention,
     touch_membership,
 )
+from bot import group_card
 from bot.buttons import BATTLE, BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn, details_btn
 from bot.handlers.group_words import group_footer_keyboard
 from bot.utils import html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text
@@ -1546,6 +1547,7 @@ def _pvp_preview_sync(attacker_tg, target_tg):
 
     _SHOWN_DEFENDER.pop((attacker.id, target.id), None)   # a new card: its first look, no «عوض شد»
     _defender_note(attacker.id, target.id, t_creature)
+    group_card.warm(t_creature, a_creature)
     return (
         lab_mention(attacker), _group_attack_power(attacker, a_creature), a_creature.element,
         lab_mention(target), _creature_power(t_creature), t_creature.element,
@@ -1802,6 +1804,7 @@ def _pvp_preview_by_ids_sync(attacker_id, target_id):
     from game.arena import group_shield_remaining_seconds
     from game.energy import get_max_energy, sync_energy
 
+    group_card.warm(t_creature, a_creature)
     return (
         lab_mention(attacker), _group_attack_power(attacker, a_creature), a_creature.element,
         lab_mention(target), _creature_power(t_creature), t_creature.element,

@@ -3,6 +3,9 @@ import asyncio
 import html
 import logging
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from io import BytesIO
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
@@ -24,57 +27,141 @@ def fighter_key(creature):
     return None
 
 
-def render(keys, won, report=None):
-    """Defender left, attacker right. Keep the centre of each portrait clear."""
+# ── the layers every card shares ─────────────────────────────────────────────
+# A card used to take 0.3-0.5 s on the server, nearly all of it work that is the same every time:
+# blurring the lightning, building the shadows, opening and shrinking the two portraits. Those are
+# kept now, so a fight only draws its own names and numbers. Cached images are never drawn on.
+_W, _MID, _BASE_H, _REPORT_H = 1200, 600, 480, 608
+_SCENE_W = 654
+
+
+@lru_cache(maxsize=32)   # ~1 MB each
+def _scene(path, _mtime):
+    """One portrait at card size. `_mtime` drops the copy when the picture file is replaced."""
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as src:
+        return ImageOps.fit(src.convert("RGB"), (_SCENE_W, _BASE_H), method=Image.Resampling.LANCZOS)
+
+
+def _portrait(key):
+    from game.media import KAIJU_DIR
+
+    path = KAIJU_DIR / (key + ".jpg")
+    return _scene(str(path), path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=1)
+def _join_mask():
+    """The right portrait fades in over the left one."""
+    from PIL import Image
+
+    mask = Image.new("L", (_SCENE_W, _BASE_H), 255)
+    mask.paste(Image.linear_gradient("L").rotate(90).resize((108, _BASE_H)), (0, 0))
+    return mask
+
+
+@lru_cache(maxsize=1)
+def _edge_mask():
+    from PIL import Image
+
+    edge = Image.new("L", (1, _BASE_H))
+    edge.putdata([min(255, y*8, (_BASE_H-1-y)*8) for y in range(_BASE_H)])
+    return edge.resize((_W, _BASE_H))
+
+
+@lru_cache(maxsize=4)   # won / lost × with / without the report
+def _light(won, with_report):
+    """(the shadows and the glowing bolt as one overlay, the bolt's points, the sparks)."""
     import random
-    from PIL import Image, ImageDraw, ImageOps, ImageFilter
-    from game.media import ASSETS_DIR, KAIJU_DIR, _load_ui_font, shape_persian_text
+    from PIL import Image, ImageDraw, ImageFilter
 
-    width, height, mid = 1200, 480, 600
-    canvas = Image.new("RGB", (width, height))
-    fade = Image.linear_gradient("L").rotate(90).resize((108, height))
-    for index, key in enumerate(keys):
-        with Image.open(KAIJU_DIR / (key + ".jpg")) as src:
-            scene = ImageOps.fit(src.convert("RGB"), (654, height), method=Image.Resampling.LANCZOS)
-        if index:
-            mask = Image.new("L", scene.size, 255)
-            mask.paste(fade, (0, 0))
-            canvas.paste(scene, (546, 0), mask)
-        else:
-            canvas.paste(scene)
-
-    if report:
-        # Extend the scenery rather than cropping the kaiju to make room for the HUD.
-        base = canvas
-        height = 608
-        canvas = base.resize((width, height)).filter(ImageFilter.GaussianBlur(12))
-        edge = Image.new("L", (1, base.height))
-        edge.putdata([min(255, y*8, (base.height-1-y)*8) for y in range(base.height)])
-        canvas.paste(base, (0, 64), edge.resize(base.size))
+    height = _REPORT_H if with_report else _BASE_H
     # Feather only the label areas. The two illustrations meet without a gutter.
     shadow = Image.new("L", (1, height))
-    shadow.putdata([round(205 * max(0, 1-y/110)**1.5 + 238 * max(0, (y-333)/146)**1.6)
-                    for y in range(height)])
-    if report:
+    if with_report:
         shadow.putdata([round(223 * min(1, max(0, (152-y)/95)) +
                               235 * min(1, max(0, (y-404)/136))) for y in range(height)])
-    canvas.paste((4, 7, 18), (0, 0, width, height), shadow.resize(canvas.size))
+    else:
+        shadow.putdata([round(205 * max(0, 1-y/110)**1.5 + 238 * max(0, (y-333)/146)**1.6)
+                        for y in range(height)])
+    overlay = Image.new("RGBA", (_W, height), (4, 7, 18, 0))
+    overlay.putalpha(shadow.resize((_W, height)))
     accent = "#68ffdb" if won else "#ff586e"
     rng = random.Random(31)
-    light = Image.new("RGBA", canvas.size)
+    light = Image.new("RGBA", (_W, height))
     fx = ImageDraw.Draw(light)
-    seam = [(mid + round(22 - y*.09) + rng.randint(-9, 9), y) for y in range(0, height+14, 14)]
+    seam = [(_MID + round(22 - y*.09) + rng.randint(-9, 9), y) for y in range(0, height+14, 14)]
     fx.line(seam, fill=accent, width=17)
     for x, y in seam[::2]:
         fx.line([(x, y), (x+20, y-18), (x+12, y-17), (x+43, y-51)], fill=accent, width=3)
     for radius in (24, 6):
-        glow = light.filter(ImageFilter.GaussianBlur(radius))
-        canvas.paste(glow, mask=glow.getchannel("A"))
+        overlay = Image.alpha_composite(overlay, light.filter(ImageFilter.GaussianBlur(radius)))
+    sparks = []
+    for _ in range(85):
+        x, y = _MID + rng.randint(-76, 76), rng.randrange(height)
+        sparks.append(((x, y, x+2, y-rng.randint(1, 7)), rng.choice([accent, "#ffe6b4"])))
+    return overlay.convert("RGB"), overlay.getchannel("A"), seam, sparks
+
+
+@lru_cache(maxsize=8)
+def _icon(key):
+    from PIL import Image
+    from game.media import ASSETS_DIR
+
+    with Image.open(ASSETS_DIR / "report_icons" / (key + ".png")) as src:
+        return src.convert("RGBA").resize((44, 44), Image.Resampling.LANCZOS)
+
+
+_warmer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="group-card")
+
+
+def _warm(keys):
+    try:
+        for key in keys:
+            if key:
+                _portrait(key)
+        for won in (True, False):
+            _light(won, True)
+    except Exception:  # noqa: BLE001 — only a head start; the card itself reports a real problem
+        log.debug("group card warm-up failed", exc_info=True)
+
+
+def warm(*creatures):
+    """Get the portraits ready while the player is still reading the «حمله» card. Never waits."""
+    try:
+        keys = [fighter_key(c) for c in creatures if c is not None]
+        _warmer.submit(_warm, keys)
+    except Exception:  # noqa: BLE001
+        log.debug("group card warm-up skipped", exc_info=True)
+
+
+def render(keys, won, report=None):
+    """Defender left, attacker right. Keep the centre of each portrait clear."""
+    from PIL import Image, ImageDraw, ImageFilter
+    from game.media import _load_ui_font, shape_persian_text
+
+    won = bool(won)
+    width, height, mid = _W, _BASE_H, _MID
+    canvas = Image.new("RGB", (width, height))
+    canvas.paste(_portrait(keys[0]))
+    canvas.paste(_portrait(keys[1]), (546, 0), _join_mask())
+
+    if report:
+        # Extend the scenery rather than cropping the kaiju to make room for the HUD.
+        # Blurred at a quarter of the size: the same soft strip for a fraction of the work.
+        base = canvas
+        height = _REPORT_H
+        canvas = (base.resize((width//4, height//4), Image.Resampling.BOX)
+                  .filter(ImageFilter.GaussianBlur(3)).resize((width, height), Image.Resampling.BILINEAR))
+        canvas.paste(base, (0, 64), _edge_mask())
+    glow, glow_mask, seam, sparks = _light(won, bool(report))
+    canvas.paste(glow, (0, 0), glow_mask)
+    accent = "#68ffdb" if won else "#ff586e"
     draw = ImageDraw.Draw(canvas)
     draw.line(seam, fill="#fff8d9", width=3)
-    for _ in range(85):
-        x, y = mid + rng.randint(-76, 76), rng.randrange(height)
-        draw.line((x,y,x+2,y-rng.randint(1,7)), fill=rng.choice([accent, "#ffe6b4"]), width=1)
+    for points, color in sparks:
+        draw.line(points, fill=color, width=1)
 
     def label(x, y, text, size, color):
         draw.text((x, y), shape_persian_text(text), anchor="mm", fill=color,
@@ -89,10 +176,7 @@ def render(keys, won, report=None):
                   stroke_width=2, stroke_fill="#080c19")
 
     if report:
-        icons = {}
-        for key in ("gold", "dna", "power"):
-            with Image.open(ASSETS_DIR / "report_icons" / (key + ".png")) as src:
-                icons[key] = src.convert("RGBA").resize((44, 44), Image.Resampling.LANCZOS)
+        icons = {key: _icon(key) for key in ("gold", "dna", "power")}
     for index, x in enumerate((290, 910)):
         winner = bool(index) == bool(won)
         tint = "#6bffce" if winner else "#ff7789"
@@ -177,11 +261,15 @@ async def publish(query, context, owner, summary, detail, keys):
     if not keys or not all(keys[:2]):
         return False
     try:
+        started = time.perf_counter()
         jpg = await asyncio.to_thread(render, keys[:2], keys[2], *keys[3:4])
+        drawn = time.perf_counter()
         record = {"sum":pages(summary), "detail":pages(detail) if detail else []}
         caption, keyboard = page_view(record,owner,"sum",0)
         await query.edit_message_media(
             media=InputMediaPhoto(media=jpg,caption=caption,parse_mode="HTML"),reply_markup=keyboard)
+        log.info("group card: drawn in %d ms, sent in %d ms",
+                 (drawn - started) * 1000, (time.perf_counter() - drawn) * 1000)
     except Exception:
         log.warning("Group card unavailable, keeping the text report",exc_info=True)
         return False
