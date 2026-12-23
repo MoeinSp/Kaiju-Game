@@ -1,6 +1,6 @@
 from django.test import TestCase
 from bio_lab.models import User, Creature, SkinUnlock, SkinAlbum
-from game.skins import active, change, wardrobe, GameError
+from game.skins import active, change, species, wardrobe, GameError
 from game.media import get_creature_image_path
 from telgame_site.mini.core import creature_img
 
@@ -178,8 +178,8 @@ class SkinTests(TestCase):
             state = wardrobe(self.u, self.c)
             self.assertEqual(len(state["items"]), 7)
             self.assertEqual(state["species"], name)
-            for item in state["items"]:
-                k = item["key"]
+            for k, item in zip(CATALOGS[species(self.c)], state["items"], strict=True):
+                self.assertEqual(item["key"], "hidden" if item.get("hidden") else k)   # a secret one keeps even its key
                 self.assertNotIn(k, keys)
                 self.assertLessEqual(len(k), 32)
                 keys.add(k)

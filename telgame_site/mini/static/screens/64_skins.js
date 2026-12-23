@@ -1,6 +1,6 @@
 /* «گالری اسکین‌ها»: the capsule an active player earns, the exclusives sold for money (three more every
-   week) and the player's own collection. Back end: api/skins.py. Paying opens the store's sheet
-   (K.paySheet); the wardrobe of one kaiju stays on its own page (30_creature.js). */
+   week) and the player's sticker album. Back end: api/skins.py. Every picture opens «اتاق پرو»
+   (63_skinroom.js), where a skin is bought, put on and sent to friends. */
 (function (K) {
   "use strict";
   K.addIcons({
@@ -11,8 +11,6 @@
   var TONE = { shadow: "shadow", cyber: "cyber", undead: "undead", divine: "divine", cosmic: "cosmic" };
   function noop() {}
   function toman(n) { return K.n(n) + " <small>تومان</small>"; }
-  function days(sec) { var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600); return d ? K.n(d) + " روز و " + K.n(h) + " ساعت" : K.n(Math.max(1, h)) + " ساعت"; }
-  function stage(key, img, extra) { return '<div class="sk-stage' + (extra || "") + '" style="--g:' + K.skinGlow(key) + '"><img src="' + img + '&s=l" alt="">' + K.skinFx(key, 14) + "</div>"; }
 
   function capsule(d) {
     var c = d.capsule, full = c.ready > 0, dots = "";
@@ -27,45 +25,75 @@
         return '<div class="sk-odd ' + TONE[o.theme] + (o.done ? " done" : "") + '" style="--g:' + K.skinGlow("x_" + o.theme) + '"><span class="dot"></span><div class="grow"><b>' + K.esc(o.name) + "</b><small>" + (o.done ? K.ic("check") + " " : "") + K.esc(o.way) + '</small></div><b class="num">' + o.pct + "%</b></div>";
       }).join("") + "</details>";
   }
-  function price(x) { return toman(x.price); }
-  function card(x, i) {
-    return '<button class="sk-card' + (x.owned ? " owned" : "") + '" data-act="show" data-i="' + i + '" style="--g:' + K.skinGlow(x.key) + '"><img loading="lazy" src="' + x.img + '&s=m" alt=""><span class="shade"></span>' +
-      (x.owned ? K.serialTag(x.serial) : x.fresh ? '<span class="sk-new">تازه</span>' : "") + '<span class="body"><b>' + K.esc(x.name) + "</b><small>" + K.esc(x.species) + "</small><em>" + (x.owned ? "مال توئه" : price(x)) + "</em></span></button>";
+  function cut(name) { return '<b class="sk-nm">' + K.esc(name) + "</b>"; }
+
+  /* the window: this week's exclusives, one whole picture at a time */
+  function poster(x) {
+    return '<button class="sk-post' + (x.owned ? " owned" : "") + '" data-act="room" data-key="' + x.key + '" style="--g:' + K.skinGlow(x.key) + '"><span class="pic"><img decoding="async" src="' + K.sized(x.img, "l") + '" alt="">' + K.skinFx(x.key, 12) +
+      (x.owned ? K.serialTag(x.serial) : '<span class="sk-new">تازه</span>') + "</span>" + cut(x.name) + "<small>انحصاری " + K.esc(x.species) + (x.sold ? " · " + K.n(x.sold) + " نفر دارنش" : "") + "</small><em>" + (x.owned ? "مال توئه" : toman(x.price)) + "</em></button>";
+  }
+  function soonHtml(d) {
+    var s = d.sale;
+    if (!d.soon.length) return "";
+    return '<button class="panel sk-soon" data-act="soon"><span class="sk-shapes">' + d.soon.map(function (u) { return '<i><img alt="" loading="lazy" src="' + K.esc(u) + '"><b>؟</b></i>'; }).join("") + '</span><span class="t"><b>هفته‌ی بعد کی میاد؟</b><small>سه‌تای تازه تا</small><time class="sk-clock num" dir="ltr">' + clock(s.next_at - K.now()) + "</time></span></button>";
+  }
+  function clock(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    function two(n) { return (n < 10 ? "0" : "") + n; }
+    return [[Math.floor(sec / 86400), "روز"], [Math.floor(sec % 86400 / 3600), "ساعت"], [Math.floor(sec % 3600 / 60), "دقیقه"], [sec % 60, "ثانیه"]].reverse().map(function (p) { return "<span><b>" + two(p[0]) + "</b><small>" + p[1] + "</small></span>"; }).reverse().join("");
+  }
+  function card(x) {
+    return '<button class="sk-card' + (x.owned ? " owned" : "") + '" data-act="room" data-key="' + x.key + '" style="--g:' + K.skinGlow(x.key) + '"><span class="pic"><img loading="lazy" decoding="async" src="' + K.sized(x.img, "m") + '" alt="">' + (x.owned ? K.serialTag(x.serial) : "") + "</span>" +
+      cut(x.name) + "<small>" + K.esc(x.species) + "</small><em>" + (x.owned ? "مال توئه" : x.open ? toman(x.price) : "فروشی نیست") + "</em></button>";
+  }
+
+  /* the album: a page per kaiju, a sticker per skin; the missing ones are grey places to fill */
+  function page(r) {
+    var full = r.owned === r.total;
+    return '<div class="panel sk-page' + (full ? " full" : "") + '"><button class="hd" data-act="room" data-id="' + r.id + '"><img loading="lazy" decoding="async" src="' + K.sized(r.img, "s") + '" alt=""><span class="t"><b>' + K.esc(r.species) + "</b><small>" +
+      (full ? "صفحه کامل شد" : r.level >= r.need ? K.n(r.total - r.owned) + " برچسب مونده" : "معمولی‌ها از سطح " + K.n(r.need) + " · الان " + K.n(r.level)) + '</small></span><span class="v num" dir="ltr">' + K.frac(r.owned, r.total) + '</span></button><div class="sk-stick">' +
+      r.items.map(function (x) {
+        return x.key ? '<button class="' + (x.own ? "own" : "") + (x.key === r.current ? " worn" : "") + '" data-act="room" data-id="' + r.id + '" data-key="' + x.key + '" style="--g:' + K.skinGlow(x.key) + '" aria-label="' + K.esc(r.species) + '"><img loading="lazy" decoding="async" alt="" src="' + K.sized(x.img, "s") + '"></button>'
+          : '<button class="q" data-act="room" data-id="' + r.id + '" aria-label="به‌زودی">؟</button>';
+      }).join("") + "</div></div>";
+  }
+  function album(d) {
+    var own = 0, all = 0; d.collection.forEach(function (r) { own += r.owned; all += r.total; });
+    var pct = all ? own / all : 0;
+    return '<div class="h2">' + K.ic("claw") + 'آلبوم من</div><div class="panel pad sk-sum"><b class="num">' + (own && pct < .01 ? "1" : Math.floor(pct * 100)) + '%</b><div class="grow"><span>' + K.n(own) + " از " + K.n(all) + " برچسب هیولاهایی که داری</span>" + K.bar(pct, "gold", "thick") + "</div></div>" + d.collection.map(page).join("");
   }
 
   K.screen("sk_hall", {
     title: "گالری اسکین‌ها", tab: "more",
     render: function (root, params, ctx) {
-      var d = null;
+      var d = null, until = 0, timer = 0;
       function draw() {
-        var s = d.sale, h = capsule(d);
-        h += '<div class="h2">' + K.ic("mask") + "انحصاری‌ها</div>";
-        if (d.exclusives.length) {
-          h += '<div class="sk-shelf">' + d.exclusives.map(card).join("") + "</div>";
-          if (s.on) h += '<p class="note">' + K.n(s.count) + " از " + K.n(s.total) + " عرضه شده" + (s.next_in != null ? " · 3 تای بعدی تا " + days(s.next_in) + " دیگه" : "") + ".</p>";
-        } else h += K.state("mask", "به‌زودی باز می‌شه", "هر هیولا یه اسکین انحصاری داره؛ هر هفته 3 تا عرضه می‌شه.");
-        h += '<div class="h2">' + K.ic("claw") + 'کلکسیون من</div><div class="panel list sk-col">' + d.collection.map(function (r) {
-          return '<button data-act="closet" data-id="' + r.id + '"><img loading="lazy" src="' + r.img + '&s=s" alt=""><span class="t">' + K.esc(r.species) + "<small>" +
-            (r.level >= r.need ? "آماده‌ی پوشیدن" : "پوشیدن از سطح " + K.n(r.need) + " · الان " + K.n(r.level)) + '</small></span><span class="v num">' + r.owned + " / " + r.total + "</span></button>";
-        }).join("") + "</div>";
-        root.innerHTML = h;
+        var s = d.sale, h = "", fresh = d.exclusives.filter(function (x) { return x.fresh; }), old = d.exclusives.filter(function (x) { return !x.fresh; });
+        if (fresh.length) h += '<div class="sk-win"><div class="sk-win-t">ویترین این هفته</div><div class="sk-posts">' + fresh.map(poster).join("") + '</div><div class="sk-dots">' + fresh.map(function (x, i) { return "<i" + (i ? "" : ' class="on"') + "></i>"; }).join("") + "</div></div>";
+        else if (!old.length) h += K.state("mask", "ویترین به‌زودی باز می‌شه", "هر هیولا یه اسکین انحصاری داره؛ هر هفته 3 تا رو می‌شه.");
+        h += soonHtml(d) + capsule(d);
+        if (old.length) h += '<div class="h2">' + K.ic("mask") + 'انحصاری‌های قبلی</div><div class="sk-shelf">' + old.map(card).join("") + "</div>";
+        if (s.on) h += '<p class="note">' + K.n(s.count) + " از " + K.n(s.total) + " انحصاری عرضه شده؛ هر کدوم بیاد، می‌مونه.</p>";
+        root.innerHTML = h + album(d);
+        var row = root.querySelector(".sk-posts");
+        if (row) row.addEventListener("scroll", function () {
+          var mid = row.getBoundingClientRect(), best = 0, gap = 1e9; mid = mid.left + mid.width / 2;
+          [].forEach.call(row.children, function (el, i) { var r = el.getBoundingClientRect(), g = Math.abs(r.left + r.width / 2 - mid); if (g < gap) { gap = g; best = i; } });
+          root.querySelectorAll(".sk-dots i").forEach(function (el, i) { el.classList.toggle("on", i === best); });
+        }, { passive: true });
+        until = s.next_at || 0;
+        clearInterval(timer);
+        if (until && d.soon.length) timer = setInterval(function () {
+          var el = root.querySelector(".sk-clock");
+          if (!ctx.alive() || !el) { clearInterval(timer); return; }
+          if (document.hidden) return;
+          el.innerHTML = clock(until - K.now());
+          if (K.now() > until + 2) { clearInterval(timer); K.invalidate("skins/"); ctx.reload(); }
+        }, 1000);
       }
       function set(n) { d = n; if (ctx.alive()) draw(); }
       function changed() { K.invalidate("profile/creatures/"); K.refreshMe(true).catch(noop); }
 
-      function pendingSales(key) {
-        var user = K.tg && K.tg.initDataUnsafe && K.tg.initDataUnsafe.user;
-        if (!user) return;
-        try {
-          var id = "kaiju:pending-skins:" + user.id;
-          var pending = JSON.parse(localStorage.getItem(id) || "[]");
-          if (key && pending.indexOf(key) < 0) pending.push(key);
-          var confirmed = d.exclusives.filter(function(x){return x.owned && pending.indexOf(x.key) >= 0;});
-          confirmed.forEach(function(x){pending.splice(pending.indexOf(x.key),1);});
-          localStorage.setItem(id,JSON.stringify(pending));
-          if (confirmed.length) K.revealDrops(confirmed);
-        } catch (ignore) {}
-      }
       var opening = false;
       function openCapsule(el) {
         if (opening) return;
@@ -96,31 +124,12 @@
         }).catch(noop).finally(function () { opening = false; });
       }
 
-      function show(i) {
-        var x = d.exclusives[i];
-        var box = K.sheet('<div class="grab"></div><div class="sk-show" style="--g:' + K.skinGlow(x.key) + '">' + stage(x.key, x.img, " big") + '<div class="pad"><div class="flex between"><div><h3>' + K.esc(x.name) + '</h3><small class="muted">انحصاری ' + K.esc(x.species) + "</small></div>" +
-          (x.owned && x.serial ? '<span class="sk-no big">شماره <b class="num">' + x.serial + "</b></span>" : "") + "</div>" +
-          '<ul class="sk-perks"><li>' + K.ic("spark") + "جلوه‌ی مخصوص خودش توی خونه و دوئل</li><li>" + K.ic("swords") + "ورود ویژه به میدون نبرد</li><li>" + K.ic("users") + "توی پیام‌های گروه هم دیده می‌شه</li><li>" + K.ic("star") + "قاب انحصاری با شماره‌ی خودت</li></ul>" +
-          '<p class="xs muted">فقط ظاهره و قدرت نمی‌ده. از هر سطحی می‌شه پوشیدش و برای همیشه مال خودته؛ قابل انتقال نیست.' + (x.sold ? " تا حالا " + K.n(x.sold) + " نفر دارنش." : "") + "</p>" +
-          (x.owned ? (x.kaiju ? '<button class="btn ' + (x.worn ? "" : "primary") + ' block lg" data-do="wear">' + (x.worn ? "درآوردن" : "پوشیدن") + "</button>" : '<p class="callout">' + K.ic("info") + "<span>هنوز " + K.esc(x.species) + " نداری؛ هر وقت گرفتیش این اسکین منتظرته.</span></p>")
-            : (x.kaiju ? "" : '<p class="callout warn">' + K.ic("warn") + "<span>الان " + K.esc(x.species) + " نداری. می‌تونی بخری و وقتی گرفتیش بپوشونیش.</span></p>") +
-              (d.sale.ready && x.open ? '<button class="btn primary block lg" data-do="buy">خرید · ' + price(x) + "</button>" : '<button class="btn block lg" disabled>فروش الان بسته‌ست</button>')) + "</div></div>");
-        K.sfx("mirror");
-        function pay(body, el) { K.api.post("skins/buy/", body, el).then(function (p) { pendingSales(body.key); if (K.paySheet) K.paySheet(p); }).catch(noop); }
-        box.addEventListener("click", function (ev) {
-          var el = ev.target.closest("[data-do]"); if (!el) return;
-          var act = el.dataset.do;
-          if (act === "buy") pay({ key: x.key }, el);
-          else if (act === "wear") K.api.post("skins/wear/", { id: x.kaiju, key: x.worn ? "" : x.key }, el).then(function (n) { K.closeSheet(); changed(); set(n); K.toast(x.worn ? "درآوردی" : "تنش کردی", "ok"); }).catch(noop);
-        });
-      }
       return K.api.get("skins/").then(function (n) {
-        d = n; draw();
-        pendingSales();
+        d = n; draw(); K.skinsArrived(d.exclusives);
         K.on(root, "open", openCapsule);
-        K.on(root, "show", function (el) { show(+el.dataset.i); });
-        K.on(root, "closet", function (el) { K.closetFor = +el.dataset.id; K.go("creature", { id: K.closetFor }); });
-        if (params.key) { var i = d.exclusives.findIndex(function (x) { return x.key === params.key; }); params.key = null; if (i >= 0) show(i); }
+        K.on(root, "room", function (el) { K.go("sk_room", { id: +el.dataset.id || 0, key: el.dataset.key || "" }); });
+        K.on(root, "soon", function () { K.toast("اسم و عکسشون تا روز عرضه رازه.", "ok"); });
+        if (params.key) { var key = params.key; params.key = null; K.go("sk_room", { key: key }); }
       });
     }
   });

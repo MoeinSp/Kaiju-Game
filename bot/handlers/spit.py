@@ -683,6 +683,11 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.inline_query
     if query is None or query.from_user is None or query.from_user.is_bot:
         return
+    from bot.handlers import skins_group
+
+    if skins_group.is_inline(query.query or ""):   # «بفرست برای دوستات» of the skin card
+        await skins_group.on_inline(update, context)
+        return
     results = await run_db(_inline_results_sync, query.from_user)
     try:
         await query.answer(

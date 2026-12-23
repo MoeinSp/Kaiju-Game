@@ -45,3 +45,18 @@ def send_html(
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
         log.warning("tg_notify.send_html failed chat=%s: %s", chat_id, exc)
         return False
+
+
+def call(method: str, body: dict, timeout: float = 8):
+    """Any Bot API method, for a view that needs the answer. Returns `result`, or None on any failure."""
+    from config import BOT_TOKEN
+
+    req = urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        return out.get("result") if out.get("ok") else None
+    except (OSError, ValueError) as exc:   # URLError and HTTPError are OSErrors; never log the address, it holds the token
+        log.warning("tg_notify.%s failed: %s", method, type(exc).__name__ if not hasattr(exc, "code") else f"HTTP {exc.code}")
+        return None

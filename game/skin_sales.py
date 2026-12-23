@@ -55,6 +55,12 @@ def state() -> dict:
             "fresh": fresh, "next_in": left}
 
 
+def coming(st: dict | None = None) -> list[str]:
+    """Next week's exclusives. A secret: only their dark shapes (game/skin_card.silhouette) may leave the server."""
+    st = st or state()
+    return [key_of(s) for s in ORDER[len(st["released"]):][:PER_WEEK]] if st["on"] else []
+
+
 def set_open(on: bool) -> dict:
     """The owner's switch. The first opening starts the weekly release; closing keeps the calendar."""
     row, _ = BotConfig.objects.get_or_create(id=1)

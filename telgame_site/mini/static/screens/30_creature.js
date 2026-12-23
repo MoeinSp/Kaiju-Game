@@ -949,91 +949,7 @@
   function path(act, icon, color, title, sub, lock, ready) {
     return '<button class="cr-path' + (lock ? " dim" : "") + (ready ? " ready" : "") + '" data-act="' + act + '" style="--pc:' + color + '"><span class="ico-box">' + K.ic(icon) + '</span><span class="grow"><b>' + title + "</b><small>" + sub + '</small></span><span class="chev">' + K.ic("chevron") + "</span></button>";
   }
-  function openSkins(c, ctx) {
-    K.api.get("creature/skins/?id=" + Number(c.id)).then(function (d) {
-      var index = Math.max(0, d.items.findIndex(function (x) { return x.key === d.current; }));
-      var box = K.sheet('<div class="grab"></div><div class="pad cr-sheet" data-closet></div>');
-      var root = box.querySelector("[data-closet]");
-      function button(act, label, style) {
-        return '<button class="btn block mt ' + (style || "ghost") + '" data-skin="' + act + '">' + label + '</button>';
-      }
-      function freeLocked(x) { return !x.exclusive && !x.price && !x.owned && !d.free.ready; }
-      function freeNeeds() {
-        return '<div class="panel pad mt cr-free"><b>' + K.ic("lock") + ' قفله: اسکین رایگان مال هیولای کامله</b>' +
-          '<p class="xs muted">وقتی این هیولا 5 ستاره و سطح آخرش بشه و نیش، بال‌ها، زره و غدد سمیش هم به سقف برسن، این اسکین رو رایگان می‌گیری و برای همیشه مال خودت می‌مونه.</p>' +
-          d.free.rows.map(function (r) {
-            var ok = r.have >= r.need;
-            return '<div class="cr-free-row' + (ok ? " ok" : "") + '"><span>' + K.ic(ok ? "check" : "lock") + K.esc(r.name) + '</span><bdi class="num" dir="ltr">' + K.frac(r.have, r.need) + "</bdi></div>";
-          }).join("") + "</div>";
-      }
-      function draw() {
-        var item = d.items[index];
-        root.innerHTML = '<div class="flex between" style="padding-inline-start:46px"><b>کمد ' + K.esc(d.species) + ' · ' +
-          K.n(d.items.filter(function (i) { return i.owned; }).length) + ' از ' + K.n(d.items.length) + '</b><span>' + K.ic("diamond") + ' ' + K.n(d.balance) + '</span></div>' +
-          '<div style="display:grid;grid-template-columns:repeat(' + d.items.length + ',1fr);gap:5px;margin:12px 0">' +
-          d.items.map(function (x, i) {
-            return '<button aria-label="' + K.esc(x.name) + '" data-skin="pick" data-index="' + i +
-              '" style="position:relative;padding:0;border-radius:10px;overflow:hidden;border:2px solid ' +
-              (i === index ? '#f5cb70' : x.exclusive ? '#d778ff' : '#354461') + '">' + (x.hidden ? '<span class="cr-soon">' + K.ic("lock") + "</span>" : '<img style="display:block;width:100%;aspect-ratio:1;object-fit:cover" src="' +
-              K.esc(x.img) + '">') + (x.owned ? '<span style="position:absolute;bottom:0;right:0;background:#102234;color:#73ffcc">✓</span>' : freeLocked(x) ? '<span class="cr-tlock">' + K.ic("lock") + "</span>" : '') + '</button>';
-          }).join('') + '</div>' +
-          '<div class="sk-stage" style="--g:' + K.skinGlow(item.key) + '">' + (item.hidden ? '<span class="cr-soon big">' + K.ic("lock") + "<b>به‌زودی</b><small>هر هفته 3 اسکین انحصاری تازه عرضه می‌شه</small></span>" : '<img alt="' + K.esc(item.name) + '" src="' + K.esc(item.img) + '">' + K.skinFx(item.key)) + (item.owned ? K.serialTag(item.serial) : "") + '</div>' +
-          '<div class="flex between"><button class="btn ghost" data-skin="prev">قبلی</button><b>' + item.name +
-          '</b><button class="btn ghost" data-skin="next">بعدی</button></div>' +
-          (item.exclusive ? '<div style="text-align:center;color:#e8aeff;margin-top:8px">✦ انحصاری ' + K.esc(d.species) + ' ✦</div>' : '') +
-          '<p class="muted xs">فقط ظاهر عوض می‌شه. ' + (item.exclusive ? "انحصاری‌ها از هر سطحی پوشیده می‌شن." : "پوشیدن از سطح " + K.n(d.minimum) + ".") + '</p>' +
-          (item.exclusive && !item.owned ? (item.sale && item.sale.open ? button("hall", "دیدن توی گالری · " + K.n(item.sale.price) + " تومان", "primary") : '<p class="muted">' + (item.hidden ? "این اسکین انحصاری هنوز عرضه نشده؛ وقتی نوبتش شد همین‌جا رو می‌شه." : "این اسکین فعلاً برای فروش نیست.") + "</p>") :
-            freeLocked(item) ? freeNeeds() : !d.unlocked && !item.exclusive ? "" : item.key === d.current ? '<b class="t-good">✓ فعال</b>' :
-            button("apply", item.owned ? "پوشیدن" : item.price ? "خرید و پوشیدن · " + K.ic("diamond") + " " + K.n(item.price) : "دریافت رایگان", "primary")) +
-          (d.unlocked && item.price && !item.owned && d.shards >= item.craft ? button("make", "ساخت با " + K.n(item.craft) + " تکه") : "") +
-          (d.current ? button("reset", "بازگشت به ظاهر اصلی") : "") + '<div data-confirm></div>' +
-          '<div class="panel pad mt"><div class="flex between"><b>' + K.ic("skin_shard") + ' تکه‌های اسکین</b><span>' + K.n(d.shards) + (item.craft && !item.owned ? ' / ' + K.n(item.craft) : '') + '</span></div>' +
-          (item.craft && !item.owned ? K.bar(Math.min(1,d.shards/item.craft), "gold", "thick") +
-          (d.shards < item.craft ? '<p class="xs muted">' + K.n(item.craft-d.shards) + ' تکه تا ساخت · ' + K.n(Math.ceil((item.craft-d.shards)/d.daily)) + ' صندوق روزانه</p>' : '') : '') +
-          (d.chest_open ? (d.available ? (d.fights >= d.fights_need ? button("chest", K.ic("gift") + " صندوق روزانه · " + K.n(d.daily) + " تکه") :
-            '<p class="sm">' + K.ic("gift") + ' صندوق روزانه · ' + K.n(d.daily) + ' تکه</p>' + K.bar(d.fights / d.fights_need, "", "thick") + '<p class="xs muted">امروز ' + K.n(d.fights) + ' از ' + K.n(d.fights_need) + ' شکار یا نبرد آرنا</p>') : '<p>صندوق بعدی فردا باز می‌شه.</p>') : '<p class="xs muted">صندوق روزانه از سطح ' + K.n(d.chest_level) + ' باز می‌شه.</p>') +
-          (d.rewarded ? '<p>' + K.ic("trophy") + ' جایزهٔ مجموعه دریافت شد</p>' : d.complete && d.unlocked ? button("reward","دریافت جایزه · " + K.ic("diamond") + " " + K.n(d.reward),"primary") :
-          '<p class="xs muted">جایزهٔ تکمیل مجموعه · ' + K.n(d.reward) + ' الماس</p>') + '</div>';
-      }
-      function send(action, el) {
-        var item = d.items[index];
-        K.api.post("creature/skin/", {id:c.id, key:item.key, price:item.price, cost:item.craft, action:action}, el).then(function (state) {
-          if (action === "chest" || action === "reward") {
-            d = state;
-            draw();
-            K.toast(action === "chest" ? K.n(d.daily) + " تکه گرفتی" : "جایزهٔ مجموعه رو گرفتی", "ok");
-            return;
-          }
-          K.closeSheet();
-          delete panels[c.id];
-          if (K.me && K.me.active && K.me.active.id === c.id) K.refreshMe(true).catch(noop);
-          K.invalidate("profile/creatures/", "profile/equipment/", "creature/skins/", "creature/panel/");
-          if (!item.owned && (action === "buy" || action === "craft")) {
-            K.revealDrops([Object.assign({species:d.species}, item)]);
-          } else K.toast("ظاهر ذخیره شد", "ok");
-          ctx.reload();
-        }).catch(noop);
-      }
-      root.onclick = function (e) {
-        var el = e.target.closest("[data-skin]");
-        if (!el) return;
-        var a = el.dataset.skin, item = d.items[index], area = root.querySelector("[data-confirm]");
-        if (a === "pick") { index = Number(el.dataset.index); draw(); return; }
-        if (a === "hall") { K.closeSheet(); K.go("sk_hall", { key: item.key }); return; }
-        if (a === "make") area.innerHTML = button("craft", "تأیید ساخت و پوشیدن · " + K.n(item.craft) + " تکه", "primary");
-        else if (["chest","reward","craft"].includes(a)) send(a, el);
-        else if (a === "prev" || a === "next") {
-          index = (index + (a === "prev" ? -1 : 1) + d.items.length) % d.items.length;
-          draw();
-        } else if (a === "reset" || a === "buy") send(a, el);
-        else if (a === "apply" && (item.owned || !item.price)) send(item.owned ? "equip" : "buy", el);
-        else if (a === "apply") area.innerHTML = button("buy", "تأیید خرید " + item.name + " · " + K.ic("diamond") + " " + K.n(item.price), "primary");
-        if (area.childNodes.length) area.scrollIntoView({block:"nearest"});
-      };
-      draw();
-    }).catch(noop);
-  }
-
+  K.forgetPanel = function (id) { delete panels[id]; };   // its numbers or look changed on another screen
   function pathsHtml(c, d) {
     var cr = d && d.creature, h = "", caps = 0, slots = Object.keys((K.meta && K.meta.slots) || {}).length || 4;
     if (d) d.capsules.forEach(function (x) { caps += x.count; });
@@ -1053,7 +969,7 @@
       "</div>";
     // what does not raise its power directly: one quiet row of three
     function more(act, icon, title, sub, cls) { return '<button class="cr-m ' + (cls || "") + '" data-act="' + act + '">' + K.ic(icon) + "<b>" + title + "</b><small>" + sub + "</small></button>"; }
-    h += '<div class="cr-more">' + (d && d.has_skins ? more("cr-skins", "spark", "کمد اسکین", "ظاهر تازه", "skin") : "") +
+    h += '<div class="cr-more">' + (d && d.has_skins ? more("cr-skins", "spark", "اتاق پرو", "اسکین‌ها", "skin") : "") +
       more("combat-book", "swords", "مهارت‌ها", "ترکیب نبرد") +
       more("cr-rename", "pencil", "تغییر نام", !d ? "اسم دلخواه" : d.rename.cost ? '<span class="t-diamond">' + K.ic("diamond") + K.n(d.rename.cost) + "</span>" : '<span class="t-good">رایگان</span>') + "</div>";
     return h;
@@ -1108,8 +1024,7 @@
       K.on(root, "cr-gear", function () { K.go("cr_gear", { id: c.id }); });
       K.on(root, "cr-devour", function () { K.go("cr_devour", { id: c.id }); });
       K.on(root,"combat-book",()=>K.openAcademy(c.id));
-      K.on(root, "cr-skins", function () { openSkins(c, ctx); });
-      if (K.closetFor === c.id) { K.closetFor = 0; openSkins(c, ctx); }   // opened from «گالری اسکین‌ها»
+      K.on(root, "cr-skins", function () { K.go("sk_room", { id: c.id }); });   // 63_skinroom.js
       K.on(root, "cr-rename", function () { renameSheet(c, ctx); });
       if (!panelOf(c.id)) loadPanel(c.id).then(function (d) {
         var host = root.querySelector('[data-cr-hub="' + c.id + '"]');

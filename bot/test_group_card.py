@@ -68,10 +68,10 @@ class GroupCardTests(SimpleTestCase):
         with TemporaryDirectory() as folder, patch("game.media.KAIJU_DIR", Path(folder)):
             path = Path(folder) / "one.jpg"
             Image.new("RGB", (640, 480), "blue").save(path)
-            self.assertGreater(_portrait("one").getpixel((300, 200))[2], 200)
+            self.assertGreater(_portrait("one", False).getpixel((300, 200))[2], 200)
             Image.new("RGB", (640, 480), "red").save(path)
             os.utime(path, ns=(1, 1))
-            self.assertGreater(_portrait("one").getpixel((300, 200))[0], 200)
+            self.assertGreater(_portrait("one", False).getpixel((300, 200))[0], 200)
 
     def test_warm_up_never_raises(self):
         from bot import group_card

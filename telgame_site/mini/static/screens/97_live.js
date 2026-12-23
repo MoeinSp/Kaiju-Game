@@ -150,8 +150,7 @@
       var node = document.createElement("div"), pic = document.createElement("img");
       node.className = "k-fly"; pic.src = a.src; pic.alt = ""; node.appendChild(pic);
       node.style.cssText = "left:" + big.x + "px;top:" + big.y + "px;width:" + big.w + "px;height:" + big.h + "px";
-      pic.style.objectPosition = "50% 16%";
-      function pose(r) {
+            function pose(r) {
         var s = Math.max(.05, r.art / big.art), ix = Math.max(0, (big.w - r.w / s) / 2), iy = Math.max(0, (big.h - r.h / s) / 2);
         return { transform: "translate(" + (r.x + r.w / 2 - big.x - big.w / 2) + "px," + (r.y + r.h / 2 - big.y - big.h / 2) + "px) scale(" + s + ")",
                  clipPath: "inset(" + iy + "px " + ix + "px round " + (r.radius / s) + "px)" };

@@ -63,7 +63,7 @@
       var canvas=ov.querySelector("canvas"),g=canvas.getContext("2d");
       if(!g)return resolve();
       var art=[a,b,child].map(function(c){
-        var img=new Image();img.src=K.sized(c.img,"m");return img;
+        var img=new Image();img.src=K.sized(c.img,K.lite||c!==child?"m":"l");return img;
       });
       var w,h,size;
       function resize(){
@@ -119,7 +119,8 @@
         for(var i=0;i<N*N;i++){
           var u=(i%N)/N,v=Math.floor(i/N)/N;
           var noise=.04*Math.sin(u*19+v*16)+.025*Math.cos(u*43-v*29)+.012*Math.sin(u*113+v*90)+Math.random()*.025;
-          edge[i]=clamp(Math.min(u,1-u,v,1-v)*10)*clamp((.51-Math.pow(Math.abs(u-.5),1.6)-Math.pow(Math.abs(v-.5),1.7)+noise)*8);
+          // only the rim melts away: wings and horns reach the corners of the picture
+          edge[i]=clamp(Math.min(u,1-u,v,1-v)*22)*clamp((.72-Math.pow(Math.abs(u-.5),1.6)-Math.pow(Math.abs(v-.5),1.7)+noise)*8);
           field[i]=index===2 ? Math.hypot(u-.5,v-.43)*1.22+noise : .55*(1-v)+.23*Math.abs(u-.5)+noise*2;
           if(index<2&&edge[i]>.4&&Math.random()<.018+n*.004){
             var color=colors[index];
@@ -213,7 +214,7 @@
           var sign=d.k?1:-1,z=clamp((u-d.when*.55)/.54);
           if(!z||z===1)return;
           var spin=z*tau*1.17+d.seed*1.7;
-          var x0=sign*(.245-d.u*.85),y0=d.v*.75;
+          var x0=sign*(.2-d.u*.62),y0=d.v*.55+sign*.11;
           var r=Math.sin(z*Math.PI)*(.1+d.seed*.19);
           var x=size*(x0*(1-z)+sign*Math.sin(spin)*r);
           var y=size*(y0*(1-z)+sign*Math.cos(spin)*r);
@@ -307,11 +308,11 @@
           }
           for(var k=0;k<2;k++){
             var sign=k?1:-1,enter=clamp((t-k*175)/440);
-            var x=sign*size*(.246+.1*Math.sin(u*Math.PI)-.17*pull+.7*Math.pow(1-enter,3));
-            var y=sign*size*(.034+.17*Math.sin(u*tau)+.04*tension*Math.sin(t*.005))*(1-pull);
+            var x=sign*size*(.19+.05*Math.sin(u*Math.PI)-.12*pull+.7*Math.pow(1-enter,3));   // both parents whole, side by side
+            var y=sign*size*(.13+.1*Math.sin(u*tau)+.04*tension*Math.sin(t*.005))*(1-pull);
             glow(x,y,size*.56,colors[k],.38*enter);
             g.globalCompositeOperation="source-over";
-            if(layers[k])layers[k](x,y,size*(.82+.08*u),-sign*(.14+u*.36),u*.87-.12,enter);
+            if(layers[k])layers[k](x,y,size*(.6+.08*u),-sign*(.05+u*.36),u*.87-.12,enter);
             g.globalCompositeOperation="lighter";
           }
           streams(t,u);
@@ -347,7 +348,7 @@
             g.lineTo(targetX*v*1.1,targetY*v*1.1);g.stroke();
           });
           g.globalCompositeOperation="source-over";
-          if(layers[2])layers[2](0,0,size*(1.25-.46*Math.exp(-dt/280)+shock*.21),0,.43+bloom,bloom*.45+.55);
+          if(layers[2])layers[2](0,0,Math.min(w*.98,size*1.25)*(1-.37*Math.exp(-dt/280)+shock*.05),0,.43+bloom,bloom*.45+.55);
           g.globalCompositeOperation="lighter";
           var spread=clamp(dt/1150),ease=1-Math.pow(1-spread,3);
           for(var j=0;j<n*23;j++){

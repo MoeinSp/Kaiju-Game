@@ -362,7 +362,7 @@ def creature_img(creature) -> str:
     from game.skins import active
     skin = active(creature)
     ver += skin + ("v2" if skin.endswith("_exclusive") else "")
-    return f"/app/img/c/{creature.id}.jpg?k={_sig('c', creature.id)}&v={ver}"
+    return f"/app/img/c/{creature.id}.jpg?k={_sig('c', creature.id)}&v={ver}b"   # b: the bare picture, whole
 
 
 def equipment_img(item) -> str:
@@ -415,6 +415,15 @@ def asset_img(rel_path: str | None) -> str | None:
     return url
 
 
+def skin_share_img(user, creature, key: str) -> str:
+    """The picture of an owned skin for a message the player sends (urls.skin_share draws it when it is
+    asked for). The address is public and signed; `v` changes with what is written on the card."""
+    import hashlib
+
+    v = hashlib.sha1(f"{creature.custom_name}|{creature.level}|{user.lab_name}".encode()).hexdigest()[:8]
+    return f"/app/img/k/{creature.id}/{key}.jpg?k={_sig('k', f'{creature.id}:{key}')}&v={v}"
+
+
 def species_img(name: str, element: str = "fire", rarity: str = "common", star: int = 1, level: int = 1) -> str | None:
     """Art for a creature that doesn't exist as a row (a wild hunt target, a bot's creature,
     an egg's parent): same picture the bot would show for that species/rarity/star."""
@@ -423,7 +432,7 @@ def species_img(name: str, element: str = "fire", rarity: str = "common", star: 
     from game.media import get_creature_image_path
 
     return asset_img(get_creature_image_path(
-        SimpleNamespace(name=name, element=element, rarity=rarity, star_level=star, level=level, species=name)
+        SimpleNamespace(name=name, element=element, rarity=rarity, star_level=star, level=level, species=name), bare=True
     ))
 
 

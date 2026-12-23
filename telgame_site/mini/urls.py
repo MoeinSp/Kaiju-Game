@@ -506,7 +506,7 @@ def object_image(request, kind: str, obj_id: int):
     obj = (Creature if kind == "c" else Equipment).objects.filter(id=obj_id).first()
     if obj is None:
         raise Http404
-    source = get_creature_image_path(obj, mini_skin=True) if kind == "c" else get_equipment_image_path(obj)
+    source = get_creature_image_path(obj, mini_skin=True, bare=True) if kind == "c" else get_equipment_image_path(obj)
     prune_cache_soon()   # this process has no job queue to do it
     # The art changes when the creature grows / the item is upgraded. URLs made by core.py
     # carry `v` (stage, star, rarity / level) and change with it → the browser may keep them
@@ -522,6 +522,30 @@ def asset_image(request, rel: str):
     if ".." in rel or not hmac.compare_digest(request.GET.get("k", ""), _sig("a", rel)):
         raise Http404
     return _serve_thumb(request, ASSETS_DIR / rel, IMMUTABLE if request.GET.get("v") else "public, max-age=86400")
+
+
+@require_GET
+def skin_share(request, creature_id: int, key: str):
+    """The card of a skin its owner sends to a chat (core.skin_share_img signs the address). Telegram's
+    own servers fetch it: always a JPEG, whole for the message and small (`s=m`) for the list."""
+    from bio_lab.models import SkinUnlock
+    from bio_lab.repository import creature_name, lab_plain
+    from game import skin_card, skins
+    from game.media import prune_cache_soon
+
+    if not hmac.compare_digest(request.GET.get("k", ""), _sig("k", f"{creature_id}:{key}")):
+        raise Http404
+    c = Creature.objects.select_related("owner").filter(id=creature_id).first()
+    row = SkinUnlock.objects.filter(user_id=c.owner_id, key=key).first() if c else None
+    slug = skins.species(c) if c else None
+    if row is None or key not in skins.CATALOGS.get(slug, {}):
+        raise Http404
+    card = skin_card.render_share(creature_name(c, mark=False), skins.NAMES[slug], skins.CATALOGS[slug][key][0], key,
+                                  serial=row.serial or 0, lab=lab_plain(c.owner), level=c.level)
+    prune_cache_soon()
+    resp = FileResponse(open(_thumb(card, THUMB_SIZE, "jpeg") or card if request.GET.get("s") == "m" else card, "rb"), content_type="image/jpeg")
+    resp["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 # ── routes ────────────────────────────────────────────────────────────────────
@@ -546,6 +570,7 @@ urlpatterns = [
     path("font/<str:weight>.ttf", font),
     path("font/<str:name>.woff2", font_woff2),
     path("img/a/<path:rel>", asset_image),
+    path("img/k/<int:creature_id>/<slug:key>.jpg", skin_share),
     path("img/<str:kind>/<int:obj_id>.jpg", object_image),
     *_api_routes(),
 ]

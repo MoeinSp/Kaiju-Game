@@ -33,22 +33,35 @@ def fighter_key(creature):
 # kept now, so a fight only draws its own names and numbers. Cached images are never drawn on.
 _W, _MID, _BASE_H, _REPORT_H = 1200, 600, 480, 608
 _SCENE_W = 654
+_SEAM = 40       # the two scenes blend over this much, the kaiju themselves stay clear of it
 
 
 @lru_cache(maxsize=32)   # ~1 MB each
-def _scene(path, _mtime):
-    """One portrait at card size. `_mtime` drops the copy when the picture file is replaced."""
-    from PIL import Image, ImageOps
+def _scene(path, right, _mtime):
+    """One portrait at card size with the WHOLE kaiju in it (owner, 2026-12-23: wings and horns were cut
+    by the crop and by the join); the scene goes on around it as a soft copy of itself. `right` = it
+    stands in the right half. `_mtime` drops the copy when the picture file is replaced."""
+    from PIL import Image, ImageFilter
 
     with Image.open(path) as src:
-        return ImageOps.fit(src.convert("RGB"), (_SCENE_W, _BASE_H), method=Image.Resampling.LANCZOS)
+        im = src.convert("RGB")
+    room = _MID - _SEAM // 2
+    k = min(room / im.width, _BASE_H / im.height)
+    w, h = round(im.width * k), round(im.height * k)
+    out = im.resize((_SCENE_W // 6, _BASE_H // 6), Image.Resampling.BOX).filter(ImageFilter.GaussianBlur(4)).resize((_SCENE_W, _BASE_H), Image.Resampling.BICUBIC)
+    soft = Image.new("L", (w, h), 0)
+    soft.paste(255, (22, 14 if h < _BASE_H else 0, w - 22, h - 14 if h < _BASE_H else h))
+    soft = soft.filter(ImageFilter.GaussianBlur(9))
+    x = (room - w) // 2 + (_SCENE_W - room if right else 0)
+    out.paste(im.resize((w, h), Image.Resampling.LANCZOS), (x, (_BASE_H - h) // 2), soft)
+    return out
 
 
-def _portrait(key):
+def _portrait(key, right):
     from game.media import KAIJU_DIR
 
     path = KAIJU_DIR / (key + ".jpg")
-    return _scene(str(path), path.stat().st_mtime_ns)
+    return _scene(str(path), right, path.stat().st_mtime_ns)
 
 
 @lru_cache(maxsize=1)
@@ -118,9 +131,9 @@ _warmer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="group-card")
 
 def _warm(keys):
     try:
-        for key in keys:
+        for right, key in enumerate(keys):
             if key:
-                _portrait(key)
+                _portrait(key, bool(right))
         for won in (True, False):
             _light(won, True)
     except Exception:  # noqa: BLE001 — only a head start; the card itself reports a real problem
@@ -144,8 +157,8 @@ def render(keys, won, report=None):
     won = bool(won)
     width, height, mid = _W, _BASE_H, _MID
     canvas = Image.new("RGB", (width, height))
-    canvas.paste(_portrait(keys[0]))
-    canvas.paste(_portrait(keys[1]), (546, 0), _join_mask())
+    canvas.paste(_portrait(keys[0], False))
+    canvas.paste(_portrait(keys[1], True), (546, 0), _join_mask())
 
     if report:
         # Extend the scenery rather than cropping the kaiju to make room for the HUD.

@@ -1,6 +1,6 @@
 /* 97_live.js: the flying picture, the living lobby kaiju, the chest scene and the light mode */
 .k-fly { position: fixed; z-index: 40; overflow: hidden; pointer-events: none; will-change: transform, clip-path; background: #05070c; }
-.k-fly img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.k-fly img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
 .wrap > .enter.e-fly { animation: flyIn .22s ease-out both; }
 @keyframes flyIn { from { opacity: 0; } to { opacity: 1; } }
 

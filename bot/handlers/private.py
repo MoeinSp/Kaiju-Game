@@ -1991,6 +1991,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             context.user_data.pop("pending_spit", None)
             if param and await spit_link(update, context, param):
                 return
+        elif arg == "skins" or arg.startswith("skins_"):   # the skin card's «اتاق پرو» (bot/handlers/skins_group.py)
+            from bot.handlers.skins_group import start_link as skins_link
+
+            if await skins_link(update, arg):
+                return
         elif arg == "tut" or arg.startswith("tut_"):   # «آموزش‌ها» (a channel post's link: bot/handlers/tutorials.py)
             from bot.handlers.tutorials import start_link as tutorial_link
 

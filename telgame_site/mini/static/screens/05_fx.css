@@ -18,10 +18,10 @@
 
 .rs-box { position: relative; width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; text-align: center; transform: scale(.85); transition: transform .35s cubic-bezier(.2,1.4,.4,1); }
 .rs.on .rs-box { transform: none; }
-.rs-pic { width: 112px; height: 112px; border-radius: 50%; overflow: hidden; margin-bottom: -14px; position: relative; z-index: 0;
+.rs-pic { width: 176px; height: 132px; border-radius: 22px; overflow: hidden; margin-bottom: -14px; position: relative; z-index: 0;
   border: 3px solid #ffc53d; box-shadow: 0 0 0 4px #0b0f18, 0 0 34px rgba(255,197,61,.55); }
 .rs.lose .rs-pic { border-color: #7a8399; box-shadow: 0 0 0 4px #0b0f18; filter: grayscale(.6) brightness(.8); }
-.rs-pic img { width: 100%; height: 100%; object-fit: cover; }
+.rs-pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .rs-banner { position: relative; z-index: 1; padding: 10px 44px 12px; animation: rsDrop .5s cubic-bezier(.2,1.5,.4,1) .08s both;
   background: linear-gradient(180deg, #ffd45c, #e89a12 60%, #b86a00); border-radius: 14px; border: 2px solid #fff0b8;
   box-shadow: 0 6px 0 #7a4300, 0 14px 30px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.55);
@@ -154,7 +154,7 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 .dl-card.foe { --c: var(--cb); flex-direction: row-reverse; }
 .dl-ava { position: relative; flex: none; width: 50px; height: 50px; border-radius: 14px; border: 2.5px solid var(--c); background: #131a28;
   box-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent); }
-.dl-ava img { width: 100%; height: 100%; border-radius: 11px; object-fit: cover; object-position: 50% 30%; }
+.dl-ava img { width: 100%; height: 100%; border-radius: 11px; object-fit: cover; object-position: 50% 0; }
 .dl-ava .el { position: absolute; bottom: -6px; right: -6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #0a0e19; border: 2px solid var(--c); color: var(--c); }
 .dl-card.foe .dl-ava .el { right: auto; left: -6px; }
 .dl-ava .el svg { width: 12px; height: 12px; }
@@ -178,17 +178,18 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 
 .dl-stage { position: relative; flex: 1; }
 /* a diagonal face-off: mine in front (bigger, lower left), the foe a step behind on the right */
-.dl-f { --c: var(--ca); position: absolute; aspect-ratio: 1; display: grid; place-items: center; }
-.dl-f.me { left: -4%; bottom: 14%; width: 64%; z-index: 2; }
-.dl-f.foe { --c: var(--cb); right: -3%; bottom: 38%; width: 56%; }
+.dl-f { --c: var(--ca); position: absolute; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+.dl-f.me { left: 1%; bottom: 16%; width: 66%; z-index: 2; }
+.dl-f.foe { --c: var(--cb); right: 1%; bottom: 47%; width: 58%; }
 .dl-glow { position: absolute; inset: -6%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, transparent) 0%, transparent 68%); }
-.dl-ring { position: absolute; inset: 2%; border-radius: 50%; will-change: transform; animation: dl-spin 3.2s linear infinite;
+.dl-ring { position: absolute; left: 8%; top: -6%; width: 84%; aspect-ratio: 1; border-radius: 50%; will-change: transform; animation: dl-spin 3.2s linear infinite;
   background: conic-gradient(from 0deg, transparent 0 8%, var(--c) 18%, transparent 30% 52%, color-mix(in srgb, var(--c) 70%, #fff) 64%, transparent 76%);
   -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%, #000 70%, transparent 72%); mask: radial-gradient(circle, transparent 62%, #000 64%, #000 70%, transparent 72%); }
 .dl-f.foe .dl-ring { animation-direction: reverse; }
-.dl-pic { position: relative; width: 84%; aspect-ratio: 1; border-radius: 50%; overflow: visible; }
-.dl-pic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 35%; transition: opacity .3s;
-  -webkit-mask: radial-gradient(circle, #000 60%, transparent 71%); mask: radial-gradient(circle, #000 60%, transparent 71%); }
+.dl-pic { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 22px; overflow: visible; }
+.dl-pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transition: opacity .3s;   /* the whole kaiju, only its rim is soft */
+  -webkit-mask-image: linear-gradient(transparent, #000 7%, #000 90%, transparent), linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(transparent, #000 7%, #000 90%, transparent), linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-composite: intersect; }
 .dl-f.foe .dl-pic img { transform: scaleX(-1); }   /* face the other side */
 .dl-pic::after { content: ""; position: absolute; inset: 8%; border-radius: 50%; background: #ff3b5c; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .dl-f.hit .dl-pic::after { opacity: .42; transition: none; }

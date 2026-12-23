@@ -94,6 +94,23 @@ def chest_level(c):
     return min(CHEST_LEVEL, unlock_level(c))
 
 
+def slug_of(key):
+    """The species a skin belongs to, or ""."""
+    return next((slug for slug, catalog in CATALOGS.items() if key in catalog), "")
+
+
+def best_of_each(user) -> dict:
+    """{slug: the player's best kaiju of that species}, the active one first."""
+    out = {}
+    for c in Creature.objects.filter(owner=user).order_by("-is_active", "-star_level", "-level", "id").iterator(500):
+        slug = species(c)
+        if slug and slug not in out:
+            out[slug] = c
+            if len(out) == len(CATALOGS):
+                break
+    return out
+
+
 def is_exclusive(key):
     return key.endswith("_exclusive")
 
@@ -126,17 +143,33 @@ def active(c):
     return ""
 
 
-def _public_exclusives():
-    """Exclusives anyone may look at: those on sale so far and the running pass's three."""
-    from game import battlepass, skin_sales
+def pass_exclusives():
+    """The three the running monthly pass gives (none for the old seasons)."""
+    from game import battlepass
 
     season = battlepass.season_key()
-    return {*skin_sales.state()["released"], *(battlepass.season_skins(season) if battlepass.is_timed(season) else ())}
+    return set(battlepass.season_skins(season)) if battlepass.is_timed(season) else set()
 
 
-def wardrobe(user, c):
+def public_exclusives():
+    """Exclusives anyone may look at: those on sale so far and the running pass's three."""
+    from game import skin_sales
+
+    return {*skin_sales.state()["released"], *pass_exclusives()}
+
+
+def public(key, owned=()) -> bool:
+    """May this player see the skin? Exclusives stay a surprise until their week."""
+    return not is_exclusive(key) or key in owned or key in public_exclusives()
+
+
+def wardrobe(user, c, slug=""):
+    """Everything the fitting room shows. `c` may be None (a species the player does not have yet: its
+    exclusive can be looked at and bought), then `slug` names it."""
+    from bio_lab.repository import creature_name
     from telgame_site.mini.core import asset_img
-    slug = species(c)
+    from game import skin_card
+    slug = species(c) or slug
     if not slug:
         raise GameError("برای این هیولا اسکینی پیدا نشد.")
     catalog = CATALOGS[slug]
@@ -145,18 +178,21 @@ def wardrobe(user, c):
     serials = dict(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", "serial"))
     owned = set(serials)
     album = SkinAlbum.objects.filter(user=user).first() or SkinAlbum()
-    public, sale = _public_exclusives(), skin_sales.state()
+    shown, sale, monthly = public_exclusives(), skin_sales.state(), pass_exclusives()
+    copies = SkinUnlock.objects.filter(key=skin_sales.key_of(slug), serial__isnull=False).count()
+    level = c.level if c else 0
 
     def item(k, name, price):
-        if is_exclusive(k) and k not in owned and k not in public:   # a surprise until its week: no name, no picture
-            return dict(key=k, name="به‌زودی", price=0, craft=0, owned=False, exclusive=True, serial=0, sale=None, img=None, hidden=True)
-        return dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0,
-                    sale=skin_sales.offer(k, sale) if is_exclusive(k) and k not in owned else None,
+        if is_exclusive(k) and k not in owned and k not in shown:   # a surprise until its week: no name, key or picture
+            return dict(key="hidden", name="به‌زودی", price=0, craft=0, owned=False, exclusive=True, serial=0, sale=None, img=None, hidden=True)
+        return dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0, sold=copies if is_exclusive(k) else 0,
+                    sale=skin_sales.offer(k, sale) if is_exclusive(k) and k not in owned else None, monthly=k in monthly,
                     img=asset_img(f"kaijus/{k}.jpg"))
 
-    return dict(species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=c.level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
+    return dict(id=c.id if c else 0, slug=slug, name=creature_name(c, mark=False) if c else NAMES[slug], level=level, base=asset_img(skin_card.base_path(slug, c)),
+                species=NAMES[slug], minimum=unlock_level(c), chest_level=chest_level(c), chest_open=level >= chest_level(c), shards=album.shards, daily=DAILY, reward=REWARD,
                 available=album.chest_day != timezone.localdate(), fights=fights, fights_need=skin_capsule.DAY_FIGHTS, rewarded=claimed(album, slug),
-                complete=owned.issuperset(base_keys(catalog)), current=active(c), unlocked=c.level >= unlock_level(c), balance=user.diamonds, free=free_state(c),
+                complete=owned.issuperset(base_keys(catalog)), current=active(c) if c else "", unlocked=level >= unlock_level(c), balance=user.diamonds, free=free_state(c) if c else {"ready": False, "rows": []},
                 items=[item(k, name, price) for k, (name, price) in catalog.items()])
 
 

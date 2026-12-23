@@ -312,7 +312,7 @@
         info.color = "var(--" + birth.rarity + ")";
       }
       var art = new Image();
-      art.src = K.sized(a.img,"m");
+      art.src = K.sized(a.img,K.lite ? "m" : "l");
       return K.crackEgg({first:true, birth:birth, cue:cue, color:info.color, word:birth ? birth.word : skin?"درخشان":EL_WORD[a.element] || "طلایی", wordCls:"b",
         intro:birth ? "از توی لونه صدا میاد… 3 ضربه بزن" : (skin?"اسکین":"کایجو")+" "+info.index+" از "+info.total+" · 3 ضربه بزن", batch:list.length>1
       }).then(function (reveal) {
@@ -417,7 +417,7 @@
     if (el && K.quality.level !== "low" && document.fonts && document.fonts.load) document.fonts.load("700 22px KNastaliq", el.textContent).then(function () { fitName(root); }, function () {});
   }
 
-  var MIN_PIC = 118, PIC_AR = 0.8;   // .lb-pic is var(--pic) wide and PIC_AR × that tall
+  var MIN_PIC = 118, PIC_AR = 0.75;   // .lb-pic is var(--pic) wide and PIC_AR × that tall
   function fitPic(lb, minPic) {
     var stage = lb.querySelector(".lb-stage"); if (!stage) return true;
     var avail = stage.clientHeight, ok = true;

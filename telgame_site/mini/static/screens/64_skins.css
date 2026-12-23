@@ -11,16 +11,38 @@
 .sk-odd { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-top: 1px solid var(--line); } .sk-odd small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; } .sk-odd svg { width: 13px; height: 13px; color: var(--good); vertical-align: -2px; }
 .sk-odd .dot { width: 13px; height: 13px; flex: none; border-radius: 50%; background: var(--g); box-shadow: 0 0 12px var(--g); } .sk-odd.done b { color: var(--good); }
 
+/* the window: this week's three, a whole picture each */
+.sk-win { position: relative; margin: 2px -14px 14px; padding: 12px 0 10px; background: radial-gradient(80% 70% at 50% 30%, rgba(255,200,87,.17), transparent 75%); }
+.sk-win-t { text-align: center; font: 27px/1.4 "KDisplay"; color: #ffe9a6; text-shadow: 0 0 18px rgba(255,190,70,.7), 0 2px 4px #000; }
+.sk-posts { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 10px 7% 12px; } .sk-posts::-webkit-scrollbar { display: none; }
+.sk-post { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; display: block; padding: 0 0 14px; border-radius: 24px; text-align: center; color: #fff; background: linear-gradient(color-mix(in srgb, var(--g) 20%, #0b1020), #0a0e1b 80%); box-shadow: 0 0 0 2px var(--g), 0 0 34px color-mix(in srgb, var(--g) 38%, transparent); }
+.sk-post .pic, .sk-card .pic { position: relative; isolation: isolate; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 22px 22px 0 0; }
+.sk-post .pic img, .sk-card .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sk-post .skfx { overflow: hidden; } .sk-post .skfx.back { z-index: 2; mix-blend-mode: screen; opacity: .5; } .sk-post .skfx.back .halo { display: none; }
+.sk-nm { display: block; font-family: "KDisplay"; font-weight: 400; color: #fff; } .sk-post .sk-nm { margin-top: 8px; font-size: 29px; line-height: 1.4; text-shadow: 0 0 16px var(--g); } .sk-post small { font-size: 13px; color: #cdd6ea; } .sk-post em small, .sk-card em small { margin-inline-start: 3px; font-size: .8em; color: inherit; }
+.sk-post em { display: table; margin: 10px auto 0; padding: 7px 24px; border-radius: 99px; font-style: normal; font-size: 16px; font-weight: 800; color: #3a2503; background: linear-gradient(#ffe9a6, #e9ad3c); box-shadow: 0 5px 16px rgba(233,173,60,.35); } .sk-post.owned em { color: #06130c; background: #46e39a; box-shadow: none; }
+.sk-dots { display: flex; justify-content: center; gap: 7px; } .sk-dots i { width: 7px; height: 7px; border-radius: 9px; background: rgba(255,255,255,.25); transition: width .2s; } .sk-dots .on { width: 22px; background: #ffd676; }
+
+/* next week: three shapes without a name */
+.sk-soon { display: block; width: 100%; margin-bottom: 12px; padding: 0 0 12px; overflow: hidden; text-align: center; border-color: rgba(143,107,255,.4); }
+.sk-shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; } .sk-shapes i { position: relative; aspect-ratio: 1; overflow: hidden; background: #05060c; } .sk-shapes img { width: 100%; height: 100%; object-fit: cover; }
+.sk-shapes b { position: absolute; inset: 0; display: grid; place-items: center; font: 54px "KDisplay"; color: #fff; opacity: .9; text-shadow: 0 0 22px #8f6bff, 0 2px 6px #000; }
+.sk-soon .t { display: block; margin-top: 10px; } .sk-soon .t > b { font-size: 16px; } .sk-soon .t > small { display: block; color: var(--muted); margin: 2px 0 7px; }
+.sk-clock { display: flex; justify-content: center; gap: 8px; } .sk-clock span { width: 54px; padding: 6px 0 4px; border-radius: 12px; background: rgba(143,107,255,.16); border: 1px solid rgba(143,107,255,.35); } .sk-clock b { display: block; font-size: 20px; line-height: 1.2; color: #fff; } .sk-clock small { font-size: 10.5px; color: #bfaeff; }
+
 .sk-shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.sk-card { position: relative; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; text-align: right; isolation: isolate; background: #05070c; box-shadow: 0 0 0 2px color-mix(in srgb, var(--g) 70%, transparent), 0 8px 24px color-mix(in srgb, var(--g) 22%, transparent); transition: transform .12s; }
-.sk-card:active { transform: scale(.97); } .sk-card img { width: 100%; height: 100%; object-fit: cover; }
-.sk-card .shade { position: absolute; inset: 0; background: linear-gradient(transparent 42%, rgba(5,7,12,.95)); }
-.sk-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.4) 50%, transparent 60%); transform: translateX(-120%); animation: sk-shine 5s ease-in-out infinite; }
-@keyframes sk-shine { 0%, 62% { transform: translateX(-120%); } 90%, 100% { transform: translateX(120%); } }
-.sk-card .body { position: absolute; inset: auto 11px 10px 11px; display: flex; flex-direction: column; } .sk-card .body b { font-size: 15px; text-shadow: 0 1px 6px #000; } .sk-card .body small { font-size: 12px; color: #cdd6ea; }
-.sk-card em { margin-top: 5px; font-style: normal; font-size: 13px; font-weight: 700; color: #ffe39a; } .sk-card em s, .sk-show s { font-size: .8em; opacity: .6; } .sk-card.owned em { color: var(--good); }
-.sk-new { position: absolute; top: 9px; inset-inline-start: 9px; padding: 1px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: #e0294f; }
-.sk-col img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; } .sk-col button { width: 100%; text-align: right; }
+.sk-card { display: block; padding: 0 0 10px; border-radius: 18px; overflow: hidden; text-align: center; color: #fff; background: linear-gradient(color-mix(in srgb, var(--g) 16%, #0b1020), #0a0e1b 85%); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--g) 75%, transparent); transition: transform .12s; }
+.sk-card:active, .sk-post:active { transform: scale(.98); } .sk-card .pic { border-radius: 0; } .sk-card .sk-nm { margin-top: 6px; font-size: 19px; line-height: 1.4; } .sk-card > small { display: block; font-size: 12px; color: #cdd6ea; }
+.sk-card em { display: block; margin-top: 3px; font-style: normal; font-size: 13px; font-weight: 700; color: #ffe39a; } .sk-card.owned em { color: var(--good); }
+.sk-new { position: absolute; z-index: 4; top: 9px; inset-inline-start: 9px; padding: 1px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; background: #e0294f; }
+
+/* the album */
+.sk-sum { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .sk-sum > b { font: 38px/1 "KDisplay"; color: #ffe39a; } .sk-sum .grow > span { display: block; margin-bottom: 7px; font-size: 13px; color: var(--muted); }
+.sk-page { padding: 10px 11px 12px; margin-bottom: 10px; content-visibility: auto; contain-intrinsic-size: auto 122px; } .sk-page.full { border-color: var(--gold); box-shadow: 0 0 20px rgba(255,200,87,.25); }
+.sk-page .hd { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; text-align: start; } .sk-page .hd img { width: 56px; height: 42px; border-radius: 10px; object-fit: cover; object-position: 50% 0; } .sk-page .t { flex: 1; min-width: 0; } .sk-page .t b { display: block; font-size: 15px; } .sk-page .t small { font-size: 12px; color: var(--muted); } .sk-page .v { font-weight: 800; color: #ffe39a; }
+.sk-stick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; } .sk-stick button { position: relative; aspect-ratio: 1; padding: 0; border-radius: 11px; overflow: hidden; background: #0d1220; border: 1.5px dashed #3a4562; }
+.sk-stick img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; filter: grayscale(1) brightness(.5); } .sk-stick .own { border: 2px solid #fff; box-shadow: 0 0 12px var(--g); transform: rotate(-2.5deg); } .sk-stick .own:nth-child(even) { transform: rotate(2.5deg); } .sk-stick .own img { filter: none; }
+.sk-stick .worn { border-color: #46e39a; } .sk-stick .q { font: 20px "KDisplay"; color: #8f6bff; }
 
 .sk-stage { position: relative; isolation: isolate; aspect-ratio: 4 / 3; margin: 0 auto; }
 .sk-stage img { width: 100%; height: 100%; object-fit: cover; border-radius: 20px; box-shadow: 0 0 0 2px var(--g), 0 0 34px color-mix(in srgb, var(--g) 45%, transparent); }
@@ -28,11 +50,7 @@
 /* the picture fills this frame: the scene (beams, moon, black hole) is added over it as light, not hidden behind */
 .sk-stage .skfx.back { z-index: 2; mix-blend-mode: screen; opacity: .7; } .sk-stage .skfx.cosmic.back { opacity: .45; } .sk-stage .skfx.back .halo { display: none; }
 .sk-show .sk-stage { margin: 0 12px; } .sk-show h3, .sk-reveal h3 { margin: 12px 0 0; font-size: 22px; font-family: "KDisplay"; }
-.sk-no.big { position: static; font-size: 14px; padding: 3px 14px; }
-.sk-perks { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 7px; font-size: 13.5px; } .sk-perks li { display: flex; align-items: center; gap: 9px; } .sk-perks svg { width: 18px; height: 18px; color: var(--g); flex: none; }
 .sk-reveal { position: relative; text-align: center; padding: 6px 14px 0; overflow: hidden; } .sk-reveal .sk-stage { max-width: 330px; animation: sk-born .8s cubic-bezier(.2,1.300,.3,1) both; }
 @keyframes sk-born { from { transform: scale(.3) rotate(-8deg); opacity: 0; } }
 .sk-burst { position: absolute; inset: 0; display: grid; place-items: center; } .sk-burst span { width: 420px; height: 420px; border-radius: 50%; background: repeating-conic-gradient(color-mix(in srgb, var(--g) 34%, transparent) 0 9deg, transparent 9deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000, transparent); mask-image: radial-gradient(closest-side, #000, transparent); animation: sk-spin 16s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .sk-card::after, .sk-cap.full .sk-pod, .sk-burst span, .sk-reveal .sk-stage, .sk-pod span { animation: none; } }
-/* an odd number of cards (three new ones a week): the first is a wide poster, so no hole is left */
-.sk-shelf .sk-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; aspect-ratio: 3 / 2; } .sk-shelf .sk-card:first-child:nth-last-child(odd) .body b { font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .sk-cap.full .sk-pod, .sk-burst span, .sk-reveal .sk-stage, .sk-pod span { animation: none; } }

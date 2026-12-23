@@ -184,7 +184,7 @@
     for(let i=0;i<N*N;i++){
       const u=(i%N)/N,v=Math.floor(i/N)/N;
       const edge=Math.min(u,1-u,v,1-v);
-      feather.data[i*4+3]=255*smooth(clamp(edge*(6+.7*Math.sin(16*u)+.6*Math.cos(23*v))));
+      feather.data[i*4+3]=255*smooth(clamp(edge*(17+.7*Math.sin(16*u)+.6*Math.cos(23*v))));
     }
     sc.putImageData(feather,0,0);
     const pixels=m.createImageData(N,N),field=new Float32Array(N*N);
@@ -193,7 +193,7 @@
     for(let i=0;i<field.length;i++)field[i]=front((i%N)/N,Math.floor(i/N)/N)+Math.random()*.025;
     let hits=0,at=0,from=0,z=0,done=false,ended=false,blast=false,frame,timer,w,h,S;
     function resize(){
-      w=stage.clientWidth;h=stage.clientHeight;S=Math.min(w*1.14,h*1.06,760);
+      w=stage.clientWidth;h=stage.clientHeight;S=Math.min(w*.98,h*1.3,760);   // the whole picture (4:3) inside the screen
       const ratio=Math.min(2,devicePixelRatio||1);
       canvas.width=w*ratio;canvas.height=h*ratio;c.setTransform(ratio,0,0,ratio,w*ratio/2,h*ratio/2);
     }
@@ -243,7 +243,7 @@
       c.clearRect(-w/2,-h/2,w,h);c.save();
       const push=(strike*hits+shock*4)*tier;
       c.translate(push*Math.sin(t*.094),push*.65*Math.cos(t*.074));
-      const size=S*(1+shock*.18+(quiet?0:.012*Math.sin(t/490))-.024*strike);
+      const size=S*(1+shock*.05+(quiet?0:.012*Math.sin(t/490))-.024*strike);
       if(z<1){c.globalAlpha=1-smooth(clamp((z-.72)/.28));renderArt(old,1,size);}
       c.globalAlpha=1;
       if(z>0)renderArt(next,z,size);

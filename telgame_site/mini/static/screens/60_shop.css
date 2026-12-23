@@ -28,7 +28,7 @@
 .shb-ttl { margin: 0 0 12px; font-size: 19px; }
 .shb-big { position: relative; max-width: 330px; margin: 0 auto; border-radius: 20px; overflow: hidden; background: #05070c; box-shadow: 0 0 0 2px var(--rc, var(--line)), 0 12px 44px color-mix(in srgb, var(--rc, #000) 38%, transparent); animation: shb-flip .55s cubic-bezier(.2,1.2,.3,1) both; }
 .shb-big.common { --rc: var(--common); } .shb-big.rare { --rc: var(--rare); } .shb-big.epic { --rc: var(--epic); } .shb-big.legendary { --rc: var(--legendary); } .shb-big.mythic { --rc: var(--mythic); }
-.shb-big img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
+.shb-big img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0; }
 .shb-big::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 52%, rgba(8,11,18,.95)); }
 .shb-big .cap { position: absolute; inset: auto 14px 12px 14px; z-index: 1; text-align: right; }
 .shb-big .ttl { font-size: 21px; font-weight: 700; line-height: 1.3; text-shadow: 0 2px 12px #000; }

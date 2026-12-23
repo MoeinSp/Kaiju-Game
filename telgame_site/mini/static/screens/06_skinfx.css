@@ -65,13 +65,13 @@
 .tile.excl .sk-no { top: auto; bottom: 58px; }
 
 /* ── entrance ── */
-.sk-enter { position: absolute; inset: 0; z-index: 6; overflow: hidden; border-radius: inherit; display: grid; place-items: end center; background: #05070c; animation: sk-in 1.100s ease-in-out both; }
+.sk-enter { position: absolute; inset: 0; z-index: 6; overflow: hidden; border-radius: inherit; display: grid; place-items: end center; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--g) 45%, #05070c), #05070c 72%); animation: sk-in 1.100s ease-in-out both; }
 .sk-enter.own { animation-duration: 1.900s; }
-.sk-enter img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: sk-zoom 2s ease-out both; }
+.sk-enter img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: sk-zoom 2s ease-out both; }
 .sk-enter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(5,7,12,.9)); box-shadow: inset 0 0 0 3px var(--g), inset 0 0 50px var(--g); border-radius: inherit; }
 .sk-enter div { position: relative; z-index: 2; padding: 0 12px 14px; display: flex; align-items: center; gap: 10px; }
 .sk-enter b { font-size: 21px; color: #fff; text-shadow: 0 0 14px var(--g), 0 2px 6px #000; } .sk-enter .sk-no { position: static; } .sk-enter .sk-no b { font-size: inherit; color: inherit; text-shadow: none; }
 @keyframes sk-in { 0% { clip-path: inset(0 100% 0 0); } 22%, 78% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
-@keyframes sk-zoom { from { transform: scale(1.35); } to { transform: scale(1); } }
+@keyframes sk-zoom { from { transform: scale(1.18); } to { transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) { .skfx i { opacity: .7; } .skfx i, .skfx b, .tile.excl, .sk-enter, .sk-enter img { animation: none !important; } .skfx .glitch, .skfx .scan { display: none; } }

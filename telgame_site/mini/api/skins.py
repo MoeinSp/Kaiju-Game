@@ -1,26 +1,16 @@
 """«گالری اسکین‌ها»: the capsule (game/skin_capsule.py), the exclusives on sale (game/skin_sales.py)
 and the player's collection."""
+import time
+
 from django.db import transaction
 
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
-from game import skin_capsule, skin_sales, skins
+from game import skin_capsule, skin_card, skin_sales, skins
 from telgame_site.mini.core import GameError, asset_img, creature_img, endpoint, need_int, need_str
 
 
 def _art(key):
     return asset_img(f"kaijus/{key}.jpg")
-
-
-def _best(user) -> dict[str, Creature]:
-    """The player's best kaiju of every species."""
-    out: dict[str, Creature] = {}
-    for c in Creature.objects.filter(owner=user).order_by("-is_active", "-star_level", "-level", "id").iterator(500):
-        slug = skins.species(c)
-        if slug and slug not in out:
-            out[slug] = c
-            if len(out) == len(skins.CATALOGS):
-                break
-    return out
 
 
 def _exclusive(key, st, mine, best, sold) -> dict:
@@ -35,21 +25,26 @@ def _state(user) -> dict:
     from game import botconfig
 
     botconfig.refresh_cache()
-    st, best, sold = skin_sales.state(), _best(user), skin_sales.sold()
+    st, best, sold = skin_sales.state(), skins.best_of_each(user), skin_sales.sold()
     mine = dict(SkinUnlock.objects.filter(user=user).values_list("key", "serial"))
     keys = st["released"] + [k for k in mine if skins.is_exclusive(k) and k not in st["released"]]
     album = SkinAlbum.objects.filter(user=user).first()
-    collection = []
+    # the album: a page for every kaiju the player has, a sticker for every skin
+    collection, shown = [], skins.public_exclusives()
     for slug, c in best.items():
         catalog = skins.CATALOGS[slug]
         collection.append({"id": c.id, "species": skins.NAMES[slug], "level": c.level, "need": skins.unlock_level(c),
                            "img": creature_img(c), "owned": sum(k in mine for k in catalog), "total": len(catalog),
-                           "current": skins.active(c)})
+                           "current": skins.active(c), "items": [
+                               {"key": k, "own": k in mine, "img": _art(k)} if k in mine or k in shown or not skins.is_exclusive(k) else {"key": "", "own": False}
+                               for k in catalog]})
     collection.sort(key=lambda r: (-r["owned"], r["level"] < r["need"], -r["level"]))
+    soon = [asset_img(skin_card.silhouette(k)) for k in skin_sales.coming(st)]
     return {"capsule": skin_capsule.progress(user), "odds": skin_capsule.odds(user), "shards": album.shards if album else 0,
-            "sale": {"on": st["on"], "next_in": st["next_in"], "count": len(st["released"]), "total": len(skin_sales.ORDER),
+            # a fixed moment, not «seconds left»: the same answer twice stays the same answer
+            "sale": {"on": st["on"], "next_at": None if st["next_in"] is None else round((time.time() + st["next_in"]) / 60) * 60, "next_in": st["next_in"], "count": len(st["released"]), "total": len(skin_sales.ORDER),
                      "ready": bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()},
-            "exclusives": [_exclusive(k, st, mine, best, sold) for k in keys], "collection": collection}
+            "exclusives": [_exclusive(k, st, mine, best, sold) for k in keys], "collection": collection, "soon": soon}
 
 
 @endpoint()
@@ -57,12 +52,46 @@ def gallery(request, user):
     return _state(user)
 
 
+@endpoint()
+def room(request, user):
+    """«اتاق پرو»: the wardrobe of one kaiju (`id`), or of the player's best one of the species a skin
+    (`key`) belongs to. Without such a kaiju the skins can still be looked at."""
+    key, cid = request.GET.get("key") or "", request.GET.get("id") or ""
+    if cid.isdecimal() and int(cid):
+        c = Creature.objects.filter(pk=int(cid), owner=user).first()
+        if c is None:
+            raise GameError("این هیولا مال تو نیست.")
+        return skins.wardrobe(user, c)
+    slug = skins.slug_of(key)
+    if not slug:
+        raise GameError("این اسکین پیدا نشد.")
+    return skins.wardrobe(user, skins.best_of_each(user).get(slug), slug)
+
+
+@endpoint("POST")
+def share(request, user, data):
+    """A message with this skin's card, prepared at Telegram: the app then lets the PLAYER pick a chat
+    and send it (WebApp.shareMessage). `id` None = the app falls back to the bot's inline search."""
+    from bot.handlers.skins_group import share_result
+    from game import tg_notify
+
+    key = need_str(data, "key")
+    row = SkinUnlock.objects.filter(user=user, key=key).first()
+    c = Creature.objects.filter(pk=need_int(data, "id", 1), owner=user).first()
+    if row is None or c is None or key not in skins.CATALOGS.get(skins.species(c), {}):
+        raise GameError("فقط اسکینی رو می‌تونی بفرستی که مال خودته.")
+    result = share_result(user, c, key, row.serial or 0, False)
+    made = result and tg_notify.call("savePreparedInlineMessage", {
+        "user_id": user.id, "result": result.to_dict(), "allow_user_chats": True, "allow_group_chats": True, "allow_channel_chats": True})
+    return {"id": made.get("id") if made else None, "query": f"اسکین {skins.CATALOGS[skins.species(c)][key][0]}"}
+
+
 @endpoint("POST")
 @transaction.atomic
 def capsule(request, user, data):
     count = need_int(data, "count", 1, 2) if "count" in data else 1
     rewards, shards = [], 0
-    best = _best(user)
+    best = skins.best_of_each(user)
     for _ in range(count):
         got = skin_capsule.open_capsule(user)
         shards += got.get("shards", 0)
@@ -106,4 +135,4 @@ def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("capsule/", capsule), ("wear/", wear), ("buy/", buy)]
+routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("buy/", buy)]

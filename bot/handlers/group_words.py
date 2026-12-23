@@ -1949,12 +1949,11 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         _schedule_cleanup(context, message.chat_id, [message.message_id], "building")
         return
 
-    # «اسکین» / «اسکین بردار» — wear or take off a skin the player already owns
+    # «اسکین» / «اسکین هما» / «اسکین بردار» / «ویترین اسکین» (bot/handlers/skins_group.py)
     from bot.handlers import skins_group
 
     skin_word = skins_group.parse(norm)
-    if skin_word is not None:
-        await skins_group.handle(update, context, skin_word)
+    if skin_word is not None and await skins_group.handle(update, context, skin_word):
         return
 
     # «سرم» / «ساخت سرم غول ۲» / «تکمیل سرم» / «حذف سرم» — the sender's serum lab, right here

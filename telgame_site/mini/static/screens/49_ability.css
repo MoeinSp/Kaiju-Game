@@ -4,10 +4,10 @@
 .ab-stage header b{font-size:18px;color:#ffe1a3}
 .ab-stage span,.ab-stage small{color:#bfcee6;font-size:12px}
 .ab-scene{position:relative;isolation:isolate;overflow:hidden;border-radius:14px;aspect-ratio:45/28;background:linear-gradient(0deg,#060e23 0%,transparent 33%),var(--ab-art) center center/cover}
-.ab-scene figure{--sig:#52eaff;position:absolute;top:21%;width:35%;margin:0;text-align:center;filter:drop-shadow(0 0 7px #0009)}
-.ab-scene .ab-me{left:59.6%;isolation:isolate}.ab-scene .ab-me .skfx{inset:0 0 auto;aspect-ratio:1}.ab-scene .ab-me .skfx .grid,.ab-scene .ab-me .skfx .beam{display:none}.ab-scene .ab-me{left:59.6%}.ab-scene .ab-foe{left:5.4%;--sig:#ff995f}
-.ab-scene figure img,.ab-scene strong{display:block;width:100%;aspect-ratio:1;object-fit:cover;box-sizing:border-box;border-radius:50%;border:3px solid var(--sig);outline:1px solid #ffe6aa;outline-offset:3px;box-shadow:0 0 20px var(--sig);background:#12192b}
-.ab-scene figcaption{margin:13% auto 0;color:#fff4db;text-shadow:0 2px 3px #000,0 1px 5px #000;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-scene figure{--sig:#52eaff;position:absolute;top:19%;width:43%;margin:0;text-align:center;filter:drop-shadow(0 0 7px #0009)}
+.ab-scene .ab-me{left:54%;isolation:isolate}.ab-scene .ab-me .skfx{inset:0 0 auto;aspect-ratio:4/3}.ab-scene .ab-me .skfx .grid,.ab-scene .ab-me .skfx .beam{display:none}.ab-scene .ab-foe{left:3%;--sig:#ff995f}
+.ab-scene figure img,.ab-scene strong{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 0;box-sizing:border-box;border-radius:14px;border:3px solid var(--sig);outline:1px solid #ffe6aa;outline-offset:3px;box-shadow:0 0 20px var(--sig);background:#12192b}
+.ab-scene figcaption{margin:7% auto 0;color:#fff4db;text-shadow:0 2px 3px #000,0 1px 5px #000;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ab-scene canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .ab-scene>i{position:absolute;inset:0;margin:auto;display:grid;place-items:center;width:35px;height:35px;color:#ffdc91;background:#131c31;border:1px solid #e4bb6d;border-radius:50%;font:bold italic 16px Georgia}
 .ab-intent{background:linear-gradient(95deg,#29304d,#522e36);color:#ffd69c;padding:10px;border:1px solid #765144;border-radius:10px}

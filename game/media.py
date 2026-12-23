@@ -28,7 +28,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 # everything else (creature/building cards, shared by many players) stays until the
 # folder passes CACHE_MAX_BYTES, then the oldest go first. A deleted card is simply drawn
 # again the next time someone opens it.
-CACHE_ONE_OFF_PREFIXES = ("equip_card_", "loot_batch_", "tour_bracket_")
+CACHE_ONE_OFF_PREFIXES = ("equip_card_", "loot_batch_", "tour_bracket_", "skin_card_", "skin_share_")
 CACHE_ONE_OFF_MAX_AGE = 3 * 3600
 CACHE_MAX_BYTES = 300 * 1024 * 1024
 
@@ -426,8 +426,10 @@ def apply_shadow_aura(img: Image.Image, level: int, seed: int = 0) -> Image.Imag
     return base
 
 
-def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
-    """Returns the local image file path for a creature based on species, stage, and rarity."""
+def get_creature_image_path(creature, *, mini_skin=False, bare=False) -> str | None:
+    """Returns the local image file path for a creature based on species, stage, and rarity.
+    `bare` = the picture itself, without the English name strip drawn on it for the chats: the Mini App
+    writes names on its own, and cropping the strip away used to cut the kaiju too (2026-12-23)."""
     if creature is None:
         return None
 
@@ -457,7 +459,7 @@ def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
         if skin:
             aura += f"_{skin}_lv{level}" + ("_v2" if skin.endswith("_exclusive") else "")
         cache_file = CACHE_DIR / f"creature_{slug}_s{stage}_{rarity}_star{star_level}{aura}.jpg"
-        if cache_file.exists() and cache_file.stat().st_size > 5000:
+        if not bare and cache_file.exists() and cache_file.stat().st_size > 5000:
             return str(cache_file)
 
         stage_file = KAIJU_DIR / f"{slug}_star{star_level}.jpg"
@@ -468,6 +470,17 @@ def get_creature_image_path(creature, *, mini_skin=False) -> str | None:
 
         if skin:
             stage_file = KAIJU_DIR / f"{skin}.jpg"
+        if bare and stage_file.exists():
+            if not shadow:
+                return str(stage_file)
+            dark = CACHE_DIR / f"creature_bare_{stage_file.stem}_shadow{shadow}.jpg"
+            if not (dark.exists() and dark.stat().st_size > 5000):
+                try:
+                    with Image.open(stage_file) as src:
+                        _save_card(apply_shadow_aura(src.convert("RGB"), shadow, seed=len(slug)), dark, 93)
+                except Exception:
+                    return str(stage_file)
+            return str(dark)
         if stage_file.exists():
             try:
                 base_img = Image.open(stage_file).convert("RGB")

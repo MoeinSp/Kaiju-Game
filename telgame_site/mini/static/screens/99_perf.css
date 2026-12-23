@@ -73,12 +73,13 @@ nav.tabs button.on svg, nav.tabs button.on .ti svg, .lb-c-ic, .shs-coins, .rs-st
 /* screens now open from the kept answer at once: a short slide-in reads as instant */
 .wrap > .enter.e-fwd { animation-duration: .16s; } .wrap > .enter.e-back { animation-duration: .15s; } .wrap > .enter.e-tab { animation-duration: .14s; }
 
-/* Only square collection cards. Reserve their full geometry even when skipped offscreen. */
+/* Collection cards (equipment square, kaiju 5:6). Reserve their full geometry even when skipped offscreen. */
 @supports (content-visibility: auto) and (aspect-ratio: 1 / 1) {
   .grid[id^="kg"] > .tile[data-creature], .grid[id^="kg"] > .tile[data-equip] {
     aspect-ratio: 1 / 1;
     content-visibility: auto;
   }
+  .grid[id^="kg"] > .tile[data-creature] { aspect-ratio: 5 / 6; }
 }
 
 /* Only decorative loops, never gameplay clocks or one-shot sequences. */
