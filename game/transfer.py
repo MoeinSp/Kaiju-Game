@@ -2,7 +2,8 @@
 
 Rules (see constants.py):
 * the RECEIVER pays diamonds, scaled by what they're getting;
-* creatures and gear: no cooldown for the sender, a short one (2-12 h by rarity) for the receiver;
+* creatures and gear: no cooldown for the sender; a kaiju receiver waits 1 day per star,
+  gear receiver waits 2-12 h by rarity;
 * the receiver must have progressed far enough (building levels) to hold it, which
   is the real gate against a fresh fake account instantly hoarding rare items.
 Gold transfers stay in game/… «انتقال طلا» — this module is only creatures/gear.
@@ -204,7 +205,6 @@ def preview_creature_transfer(sender: User, receiver: User, creature_id: int) ->
     _check_transfers_enabled(receiver)
     check_no_diamond_debt(sender, receiver)
     _check_account_maturity_gate(sender)
-    _check_cooldown(sender, "kaiju_transfer_ready_at", "فرستنده")
     _check_cooldown(receiver, "kaiju_transfer_ready_at", "گیرنده")
     creature = Creature.objects.filter(id=creature_id, owner=sender).first()
     if creature is None:
@@ -249,7 +249,6 @@ def preview_equip_transfer(sender: User, receiver: User, equip_id: int) -> dict:
     _check_transfers_enabled(receiver)
     check_no_diamond_debt(sender, receiver)
     _check_account_maturity_gate(sender)
-    _check_cooldown(sender, "equip_transfer_ready_at", "فرستنده")
     _check_cooldown(receiver, "equip_transfer_ready_at", "گیرنده")
     item = Equipment.objects.filter(id=equip_id, owner=sender).first()
     if item is None:
@@ -297,7 +296,6 @@ def transfer_creature(sender: User, receiver: User, creature_id: int, price: int
     _check_transfers_enabled(receiver)
     check_no_diamond_debt(sender, receiver)
     _check_account_maturity_gate(sender)
-    _check_cooldown(sender, "kaiju_transfer_ready_at", "فرستنده")
     _check_cooldown(receiver, "kaiju_transfer_ready_at", "گیرنده")
 
     # Lock the creature row too (owner-filtered): with the sender row already locked
@@ -376,12 +374,10 @@ def transfer_creature(sender: User, receiver: User, creature_id: int, price: int
     creature.is_active = False
     creature.save()  # full save — the reset touched level, xp, base stats and parts
 
-    # the cooldown for the sender is 1-star base hours, receiver scales by 2^(star-1)
     sender_cd = constants.transfer_sender_cooldown_hours(creature.rarity)
     receiver_cd = constants.transfer_receiver_cooldown_hours(creature.rarity, creature.star_level)
-    _set_cooldown([sender], "kaiju_transfer_ready_at", sender_cd)
     _set_cooldown([receiver], "kaiju_transfer_ready_at", receiver_cd)
-    sender.save(update_fields=["kaiju_transfer_ready_at", "bank_gold"])
+    sender.save(update_fields=["bank_gold"])
     receiver.save(update_fields=["diamonds", "coins", "kaiju_transfer_ready_at"])
     return {"creature": creature, "cost": cost, "price": price, "sender_cd": sender_cd, "receiver_cd": receiver_cd}
 
@@ -401,7 +397,6 @@ def transfer_equipment(sender: User, receiver: User, equip_id: int, price: int =
     _check_transfers_enabled(receiver)
     check_no_diamond_debt(sender, receiver)
     _check_account_maturity_gate(sender)
-    _check_cooldown(sender, "equip_transfer_ready_at", "فرستنده")
     _check_cooldown(receiver, "equip_transfer_ready_at", "گیرنده")
 
     # lock the item row (owner-filtered) so the same piece can't be transferred twice
@@ -442,11 +437,9 @@ def transfer_equipment(sender: User, receiver: User, equip_id: int, price: int =
     item.equipped_on = None  # can't stay equipped on the sender's creature
     item.save(update_fields=["owner", "equipped_on"])
 
-    # same rule as kaiju: no sender cooldown, the receiver waits 2-12 h by rarity
     sender_cd = constants.transfer_sender_cooldown_hours(item.rarity)
     receiver_cd = constants.transfer_receiver_cooldown_hours(item.rarity)
-    _set_cooldown([sender], "equip_transfer_ready_at", sender_cd)
     _set_cooldown([receiver], "equip_transfer_ready_at", receiver_cd)
-    sender.save(update_fields=["equip_transfer_ready_at", "bank_gold"])
+    sender.save(update_fields=["bank_gold"])
     receiver.save(update_fields=["diamonds", "coins", "equip_transfer_ready_at"])
     return {"item": item, "cost": cost, "price": price, "sender_cd": sender_cd, "receiver_cd": receiver_cd}

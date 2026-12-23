@@ -908,14 +908,13 @@ DUEL_WAGER_MAX = 500
 # account can't instantly stockpile high-star creatures.
 TRANSFER_COOLDOWN_HOURS = 24  # fallback only — creatures AND gear use the by-rarity table below
 
-# Transfer cooldown for kaiju (2026-10-14) and gear (2026-10-15, same rule) — the SENDER has
-# none, and the RECEIVER gets a short flat lock by rarity — no longer ×2 per star (a mythic
-# 5★ used to lock the receiver for 384 h ≈ 16 days on top of a 1,600-diamond fee). The
-# diamond fee, the receiver's building requirements and the sender's arena-win gate are what
-# stop alt-account farming; the cooldown only keeps one account from being refilled nonstop.
+# Transfer cooldown: the SENDER has none (kaiju or gear). The RECEIVER of a kaiju waits
+# one day per star (1★ = 24 h … 5★ = 120 h). Gear has no stars, so its receiver still
+# waits a short lock by rarity.
 TRANSFER_COOLDOWN_HOURS_BY_RARITY = {
     "common": 2, "rare": 4, "epic": 6, "legendary": 8, "mythic": 12,
 }
+KAIJU_RECEIVER_COOLDOWN_HOURS_PER_STAR = 24
 
 
 def transfer_sender_cooldown_hours(rarity: str) -> int:
@@ -923,8 +922,11 @@ def transfer_sender_cooldown_hours(rarity: str) -> int:
     return 0
 
 
-def transfer_receiver_cooldown_hours(rarity: str, star_level: int = 1) -> int:
-    """Transfer cooldown (kaiju or gear) for the receiver: flat by rarity (2-12 h); star/level don't matter."""
+def transfer_receiver_cooldown_hours(rarity: str, star_level: int | None = None) -> int:
+    """Receiver lock. A kaiju passes its star (1 day per star); gear omits star and uses rarity."""
+    if star_level is not None:
+        star = max(1, min(int(star_level or 1), STAR_MAX))
+        return KAIJU_RECEIVER_COOLDOWN_HOURS_PER_STAR * star
     return TRANSFER_COOLDOWN_HOURS_BY_RARITY.get(rarity, 12)
 
 
@@ -938,7 +940,7 @@ def transfer_cooldown_hours(rarity: str, star_level: int) -> int:
 # so a higher-star kaiju costs proportionally more diamonds to hand over.
 CREATURE_TRANSFER_STAR_COST = {1: 100, 2: 200, 3: 400, 4: 800, 5: 1600}
 CREATURE_TRANSFER_RARITY_MULT = {
-    "common": 0.12, "rare": 0.25, "epic": 0.45, "legendary": 0.7, "mythic": 1.0,
+    "common": 0.12, "rare": 0.25, "epic": 0.45, "legendary": 0.7, "mythic": 1.5,
 }
 # equipment is much cheaper — a flat per-rarity price. Cut to one-third (was
 # 15/35/70/130/250) — equipment transfer diamond fee reduced by ~66%.
