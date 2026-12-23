@@ -1,8 +1,10 @@
 """The luck wheels.
 
 «گردونه‌ی روزانه»: one free spin per Tehran day for everybody. «گردونه‌ی طلایی»: a second one for gold
-subscribers, with richer slices. Gold and DNA come from the reward engine (game/rewards.py: the
-strongest kaiju's power). Both have twelve slices whose amounts and odds the player sees before spinning.
+subscribers, with richer slices. Gold and diamonds are written at the real power cap and scaled with
+the strongest kaiju; DNA still comes from the reward engine. Both have twelve slices whose amounts
+and odds the player sees before spinning. A maxed daily spin averages about 500k gold and 10 diamonds;
+the 3M gold and 100 diamond slices stay rare.
 
 Every STREAK_DAYS-th day in a row the daily wheel is «چرخش بزرگ»: the small slices (big=False) are off.
 """
@@ -63,49 +65,89 @@ WHEELS = {"daily": "wheel_spin", "gold": "wheel_gold"}   # wheel → its DailyAc
 NAMES = {"daily": "گردونه‌ی روزانه", "gold": "گردونه‌ی طلایی"}
 
 
-def _slices(which: str, calc: Calc) -> list[dict]:
-    """The twelve slices in the order they sit on the wheel. Weights sum to 100. Gold and دی‌ان‌ای are
-    shares of the engine's prize for this wheel (game/rewards.py), so one number there moves them all."""
-    key = f"wheel_{which}"
+def prize_power(user: User) -> int:
+    """Strongest kaiju, floored like the other daily prizes and capped at the real game ceiling."""
+    from game.rewards import FLOOR
 
-    def coins(share: float, weight: int, **kw) -> dict:
-        return {"kind": "coins", "amount": calc.gold(key, share), "weight": weight, **kw}
+    power = Calc.for_user(user).power
+    return max(FLOOR, min(power, constants.real_kaiju_power_cap()))
+
+
+def prize_calc(user: User) -> Calc:
+    return Calc(prize_power(user))
+
+
+def prize_scale(power: int) -> float:
+    return prize_power_value(power) / constants.real_kaiju_power_cap()
+
+
+def prize_power_value(power: int) -> int:
+    from game.rewards import FLOOR
+
+    return max(FLOOR, min(int(power or 0), constants.real_kaiju_power_cap()))
+
+
+def _scaled_gold(calc: Calc, key: str, amount_at_cap: int, power: int) -> int:
+    from game.rewards import RULES, nice
+
+    rate = calc.rate(key) / RULES[key].gold
+    return nice(amount_at_cap * prize_scale(power) * rate)
+
+
+def _scaled_diamonds(amount_at_cap: int, power: int) -> int:
+    return max(1, round(amount_at_cap * prize_scale(power)))
+
+
+def _slices(which: str, calc: Calc) -> list[dict]:
+    """Twelve slices, weights summing to 100. Gold and diamonds are written at the real
+    power cap and scaled down with the player's power. DNA and dust still follow the
+    reward engine. A maxed daily spin averages about 500k gold and 10 diamonds; the
+    3M gold and 100 diamond slices stay rare."""
+    key = f"wheel_{which}"
+    power = calc.power
+
+    def coins(amount_at_cap: int, weight: int, **kw) -> dict:
+        return {"kind": "coins", "amount": _scaled_gold(calc, key, amount_at_cap, power), "weight": weight, **kw}
 
     def dna(share: float, weight: int, **kw) -> dict:
         return {"kind": "dna", "amount": calc.dna(key, share), "weight": weight, **kw}
 
-    def jackpot(coin_share: float, dna_share: float, diamonds: int, weight: int) -> dict:
-        return {"kind": "jackpot", "coins": calc.gold(key, coin_share), "dna": calc.dna(key, dna_share),
-                "diamonds": diamonds, "speedup": 60, "weight": weight, "big": True}
+    def diamonds(amount_at_cap: int, weight: int, **kw) -> dict:
+        return {"kind": "diamonds", "amount": _scaled_diamonds(amount_at_cap, power), "weight": weight, **kw}
+
+    def jackpot(gold_at_cap: int, dna_share: float, diamond_at_cap: int, weight: int) -> dict:
+        return {"kind": "jackpot", "coins": _scaled_gold(calc, key, gold_at_cap, power),
+                "dna": calc.dna(key, dna_share), "diamonds": _scaled_diamonds(diamond_at_cap, power),
+                "speedup": 60, "weight": weight, "big": True}
 
     if which == "gold":
         return [
-            coins(1, 13),
-            {"kind": "creature", "tier": "gold", "weight": 8, "big": True},
-            dna(1, 12),
-            {"kind": "diamonds", "amount": 60, "weight": 3, "big": True},
-            {"kind": "dust", "amount": calc.mats(600), "weight": 10},
-            coins(3.4, 12, big=True),
-            {"kind": "speedup", "amount": 60, "count": 3, "weight": 7},
+            coins(1_200_000, 30),
+            {"kind": "creature", "tier": "gold", "weight": 7, "big": True},
+            dna(1, 10),
+            diamonds(100, 6, big=True),
+            {"kind": "dust", "amount": calc.mats(600), "weight": 11},
+            coins(4_000_000, 3, big=True),
+            {"kind": "speedup", "amount": 60, "count": 3, "weight": 6},
             {"kind": "equipment", "tier": "gold", "weight": 6, "big": True},
-            {"kind": "diamonds", "amount": 20, "weight": 10},
-            {"kind": "skin_shards", "amount": 10, "weight": 7},
-            dna(2.5, 6, big=True),
-            jackpot(4.5, 3.1, 100, 6),
+            diamonds(150, 2, big=True),
+            {"kind": "skin_shards", "amount": 10, "weight": 8},
+            dna(2.5, 8, big=True),
+            jackpot(5_000_000, 3.1, 150, 3),
         ]
     return [
-        coins(1, 22),
+        coins(650_000, 24),
         {"kind": "creature", "tier": "daily", "weight": 7, "big": True},
-        dna(1, 15),
-        {"kind": "diamonds", "amount": 50, "weight": 3, "big": True},
+        dna(1, 13),
+        diamonds(100, 6, big=True),
         {"kind": "dust", "amount": calc.mats(250), "weight": 9},
-        coins(12.5, 4, big=True),
-        {"kind": "speedup", "amount": 60, "count": 1, "weight": 6},
+        coins(3_000_000, 2, big=True),
+        {"kind": "speedup", "amount": 60, "count": 1, "weight": 8},
         {"kind": "equipment", "tier": "daily", "weight": 5, "big": True},
-        {"kind": "diamonds", "amount": 10, "weight": 10},
-        coins(2.75, 10, big=True),
-        dna(4, 6, big=True),
-        jackpot(15, 6, 80, 3),
+        diamonds(100, 2, big=True),
+        coins(1_600_000, 14, big=True),
+        dna(4, 8, big=True),
+        jackpot(3_000_000, 6, 100, 2),
     ]
 
 
@@ -175,7 +217,7 @@ def view(user: User) -> dict:
     """Both wheels for a screen: {"daily": {...}, "gold": {...}}."""
     from game.subscription import get_subscription_tier
 
-    calc = Calc.for_user(user)
+    calc = prize_calc(user)
     row = streak(user)
     can = available(user)
     # the days filled on the way to the big spin; the seventh day itself still counts as seven after it
@@ -204,7 +246,7 @@ def spin(user: User, which: str = "daily") -> dict:
     consume_daily(user, WHEELS[which])
     lock_row(user)
 
-    calc = Calc.for_user(user)
+    calc = prize_calc(user)
     power, cup = calc.power, user.cup or 0
     rows = slices_for(which, calc, big)
     index = random.choices(range(len(rows)), weights=[p["weight"] for p in rows], k=1)[0]

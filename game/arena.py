@@ -508,9 +508,10 @@ def find_opponent(attacker: User, exclude_ids=None) -> dict:
 def expected_loot(opponent: dict, attacker_level: int = 1) -> int:
     """Gold from one raid.
 
-    * REAL opponent → exactly <b>10%</b> of their gold (floored at ARENA_LOOT_MIN).
-      Farming the same rich player is already prevented by the post-raid shield +
-      the ±500 cup matchmaking, so no per-hit cap is applied.
+    * REAL opponent → 10% of their gold, then the attacker's cup-scaled trim
+      (see constants.arena_real_loot). Farming the same rich player is already
+      prevented by the post-raid shield + the ±500 cup matchmaking, so no
+      per-hit cap is applied.
     * BOT opponent → a cup-scaled amount (grows with the raider's cup), the reward
       for climbing when no real target is in range.
     """
@@ -642,9 +643,10 @@ def _attack_locked(attacker: User, opponent: dict, award_cup: bool = True, reven
     league = constants.league_for_cup(attacker.cup)
     if won:
         if defender_user is not None:
-            # REAL defender -> Exactly 10% of defender's actual current gold and دی‌ان‌ای
-            loot = max(0, defender_user.coins // 10)
-            dna_win = max(0, defender_user.dna_fragments // 10)
+            # REAL defender -> 10% of current gold and دی‌ان‌ای, then the cup-scaled trim
+            loot, dna_win = constants.arena_real_loot(
+                attacker.cup, defender_user.coins, defender_user.dna_fragments,
+            )
 
             taken_from_defender = loot
             taken_dna_from_defender = dna_win

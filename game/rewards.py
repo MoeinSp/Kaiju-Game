@@ -8,6 +8,7 @@ guardian's salary use the kaiju that does the job.
 * gold / دی‌ان‌ای  follow the power fully (Calc.gold, Calc.dna, Calc.roll_gold, Calc.roll_dna)
 * dust / shards   follow it softly (Calc.mats)
 * diamonds, skin shards, alchemy seals, cards and energy are the same for everybody
+  (wheel diamonds are the exception: they scale with power up to the real kaiju cap)
 
 The base is PIVOT: at that power every prize pays what it paid before the engine (2026-12-21). A
 player under FLOOR is paid as if they had FLOOR, so a newcomer's prizes don't fall to nothing.
@@ -43,8 +44,8 @@ class Rule(NamedTuple):
 
 RULES: dict[str, Rule] = {
     "login": Rule("هر روز", "ورود روزانه", 32, 104, "میانگین یک روز از 30 روز"),
-    "wheel_daily": Rule("هر روز", "گردونه‌ی روزانه", 22, 3.1, "برش 22 درصدی طلا؛ بقیه‌ی برش‌ها به همین نسبت"),
-    "wheel_gold": Rule("هر روز", "گردونه‌ی طلایی", 122, 20, "برش 13 درصدی طلا؛ بقیه‌ی برش‌ها به همین نسبت"),
+    "wheel_daily": Rule("هر روز", "گردونه‌ی روزانه", 22, 3.1, "طلای گردونه جدا با قدرت تا سقف واقعی بازی مقیاس می‌شه؛ میانگین قدرت مکس حدود ۵۰۰ هزار"),
+    "wheel_gold": Rule("هر روز", "گردونه‌ی طلایی", 122, 20, "ضریب طلای گردونه‌ی طلایی؛ خود مبلغ‌ها روی گردونه نوشته شدن"),
     "fortune": Rule("هر روز", "فال هیولا", 17, 29, "میانگین طلا؛ فال طلایی 6 برابر"),
     "mission": Rule("هر روز", "مأموریت‌ها", 0.6, 0.6, "واحد هر مأموریت؛ جایزه‌ش چند تا از این واحده", floor=False),
     "event": Rule("هر روز", "جایزه‌ی روزانه‌ی رویداد", 3, 3, "روزهای اول هفته؛ وسط هفته 1.5 برابر"),
@@ -166,6 +167,33 @@ class Calc:
         return nice(amount * (max(FLOOR, self.power) / PIVOT) ** MATS_EXPONENT) if amount else 0
 
 
+def _wheel_average(which: str, power: int) -> tuple[int, int]:
+    """Average gold and DNA of one spin at this power, on the default rates."""
+    from game import wheel
+
+    calc = Calc(wheel.prize_power_value(power))
+    calc._all, calc._rates = 1.0, {}
+    rows = wheel._slices(which, calc)
+    gold = sum(p["weight"] * (p["coins"] if p["kind"] == "jackpot" else p["amount"] if p["kind"] == "coins" else 0) for p in rows) / 100
+    dna = sum(p["weight"] * (p["dna"] if p["kind"] == "jackpot" else p["amount"] if p["kind"] == "dna" else 0) for p in rows) / 100
+    return round(gold), round(dna)
+
+
+def _wheel_cells(key: str) -> list[dict]:
+    """Panel preview for a wheel: the spin's average, not one hunt of the old rate."""
+    which = "daily" if key == "wheel_daily" else "gold"
+    rule = RULES[key]
+    cells = []
+    for power in SAMPLE_POWERS:
+        gold, dna = _wheel_average(which, power)
+        cells.append({
+            "gold": gold, "dna": dna,
+            "per_gold": round(gold / rule.gold, 3),
+            "per_dna": round(dna / rule.gold, 4),
+        })
+    return cells
+
+
 def table() -> list[dict]:
     """The panel's page: every rule, its number and what it pays at SAMPLE_POWERS."""
     calcs = [Calc(p) for p in SAMPLE_POWERS]
@@ -176,7 +204,9 @@ def table() -> list[dict]:
             "key": key, "group": rule.group, "title": rule.title, "note": rule.note, "default": rule.gold,
             "rate": rates.get(key, rule.gold), "changed": key in rates,
             # gold / dna: what it pays now; per_*: what ONE hunt of rate pays, for the live preview
-            "cells": [{"gold": c.gold(key), "dna": c.dna(key), "per_gold": round(c._units[rule.floor][0], 3),
-                       "per_dna": round(c._units[rule.floor][1] * rule.dna / rule.gold, 4)} for c in calcs],
+            "cells": _wheel_cells(key) if key in ("wheel_daily", "wheel_gold") else [
+                {"gold": c.gold(key), "dna": c.dna(key), "per_gold": round(c._units[rule.floor][0], 3),
+                 "per_dna": round(c._units[rule.floor][1] * rule.dna / rule.gold, 4)} for c in calcs
+            ],
         })
     return rows

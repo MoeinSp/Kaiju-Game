@@ -381,7 +381,7 @@
         '<div class="ar-lab">' + K.ic("user") + '<span class="cut">' + K.esc(o.label) + "</span></div>" +
         '<div class="center" style="padding:0 12px 12px">' + adv.html + "</div></div>" +
         '<div class="panel pad mt">' + (taken ? '<div class="flex between"><span class="muted">' + K.ic("revenge") + " ازت برده بود</span><span>" + taken + "</span></div>" : "") +
-        '<div class="sm muted" style="margin-top:' + (taken ? 6 : 0) + 'px">اگه ببری ۱۰٪ طلا و دی‌ان‌ای الانش رو می‌گیری.</div>' + swing(c.cup_win, c.cup_loss) + "</div>" +
+        '<div class="sm muted" style="margin-top:' + (taken ? 6 : 0) + 'px">اگه ببری تا ۱۰٪ طلا و دی‌ان‌ای الانش رو می‌گیری؛ با کاپ بالاتر کمی کمتر.</div>' + swing(c.cup_win, c.cup_loss) + "</div>" +
         (c.opp_shield > 0 ? '<div class="callout warn mt">' + K.ic("shield") + "<div>این بازیکن الان حفاظ آرنا داره (" + K.esc(K.dur(c.opp_shield)) + "). تا تموم نشه نمی‌شه بهش حمله کرد.</div></div>" : "") +
         weakNote(c) + shieldNote(c) + (c.opp_shield > 0 ? "" : K.serumRow(c.serum)) +
         '<div class="mt">' + (c.opp_shield > 0 ? '<button class="btn lg block" disabled>' + K.ic("shield") + "حفاظ آرنا داره</button>" : attackBtn("revenge", "شروع انتقام", c)) + "</div>" +

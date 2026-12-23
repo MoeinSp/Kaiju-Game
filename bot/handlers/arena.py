@@ -224,10 +224,10 @@ def _find_sync(tg_user, exclude_ids=None):
     if opponent.get("is_fake"):
         loot, dna_win = constants.arena_loot_roll(user.cup)
     else:
-        # Exactly 10% of defender's real gold & دی‌ان‌ای
         target_user = opponent["user"]
-        loot = max(0, target_user.coins // 10)
-        dna_win = max(0, target_user.dna_fragments // 10)
+        loot, dna_win = constants.arena_real_loot(
+            user.cup, target_user.coins, target_user.dna_fragments,
+        )
 
     from game.energy import sync_energy
 
@@ -803,7 +803,6 @@ def _reconstruct_pending_sync(tg_user, ref):
     from bio_lab.models import User as UserModel
 
     user, _ = get_or_create_user(tg_user)
-    loot_gold, loot_dna = constants.arena_loot_roll(user.cup)
     if ref and ref != "f" and ref.lstrip("-").isdigit():
         target = UserModel.objects.filter(id=int(ref)).first()
         if target is None:
@@ -825,6 +824,7 @@ def _reconstruct_pending_sync(tg_user, ref):
         tc, tc_power = pick_defender(target, mine, active_power(user))
         if tc is None:
             raise OpponentUnavailableError("این حریف دیگه موجود فعالی نداره، یکی دیگه پیدا کن.")
+        loot_gold, loot_dna = constants.arena_real_loot(user.cup, target.coins, target.dna_fragments)
         return {
             "is_fake": False, "user_id": target.id, "label": lab_display(target),
             "creature_name": creature_name(tc), "defender_creature_id": tc.id,
@@ -836,6 +836,12 @@ def _reconstruct_pending_sync(tg_user, ref):
     opp = find_opponent(user)
     if opp is None:
         return None
+    if opp.get("is_fake"):
+        loot_gold, loot_dna = constants.arena_loot_roll(user.cup)
+    else:
+        loot_gold, loot_dna = constants.arena_real_loot(
+            user.cup, opp["user"].coins, opp["user"].dna_fragments,
+        )
     return {
         "is_fake": opp["is_fake"],
         "user_id": None if opp["is_fake"] else opp["user"].id,

@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bio_lab.models import BotConfig, Creature, DailyActionLog, ForgeMaterials, PassProgress, SkinAlbum, SkinUnlock, User
-from game import battlepass, skin_sales, wheel
+from game import battlepass, constants, skin_sales, wheel
 from game.creature import GameError
 from game.daily import today_str
 from game.rewards import Calc
@@ -70,6 +70,27 @@ class WheelTests(TestCase):
         self.assertTrue(prize["big_spin"] and prize["big"])
         v = wheel.view(self.u)["daily"]
         self.assertEqual((v["streak"], v["big"], v["available"]), (7, False, False))
+
+    def test_maxed_daily_wheel_averages_about_half_a_million_gold_and_ten_diamonds(self):
+        cap = constants.real_kaiju_power_cap()
+        self.assertGreater(cap, constants.PREMIUM_MAX_POWER)
+        with patch("game.wheel.Calc.for_user", return_value=Calc(cap + 5_000)):
+            self.assertEqual(wheel.prize_calc(self.u).power, cap)
+        rows = wheel._slices("daily", Calc(cap))
+        self.assertEqual(sum(p["weight"] for p in rows), 100)
+        gold = sum(p["weight"] * (p.get("coins") or (p["amount"] if p["kind"] == "coins" else 0)) for p in rows) / 100
+        diamonds = sum(
+            p["weight"] * (p["diamonds"] if p["kind"] == "jackpot" else p["amount"] if p["kind"] == "diamonds" else 0)
+            for p in rows
+        ) / 100
+        self.assertAlmostEqual(gold, 500_000, delta=15_000)
+        self.assertAlmostEqual(diamonds, 10, delta=0.6)
+        self.assertTrue(any(p["kind"] == "coins" and p["amount"] >= 3_000_000 and p["weight"] <= 2 for p in rows))
+        diamond_hits = [p for p in rows if p["kind"] in ("diamonds", "jackpot")]
+        self.assertTrue(diamond_hits and all((p.get("diamonds") or p.get("amount")) >= 100 for p in diamond_hits))
+        self.assertLessEqual(sum(p["weight"] for p in diamond_hits), 12)
+        half = wheel._slices("daily", Calc(cap // 2))
+        self.assertLess(half[0]["amount"], rows[0]["amount"])
 
     def test_missed_day_restarts(self):
         self.spun(2, 3, 4, 5, 6, 7)

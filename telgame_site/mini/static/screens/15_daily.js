@@ -465,7 +465,7 @@
               var k = KIND[s.kind];
               return '<div class="dy-odd"><span style="color:' + k[1] + '">' + K.ic(k[0]) + '</span><span class="t">' + K.esc(s.label) + '</span><b class="num">' + s.pct + "%</b></div>";
             }).join("") + "</div>" +
-            '<p class="note">مقدار طلا و دی‌ان‌ای برای خودت حساب شده: هر چی هیولای فعالت قوی‌تر و کاپت بیشتر، جایزه بزرگ‌تر.</p>';
+            '<p class="note">طلا، دی‌ان‌ای و الماس با قدرت قوی‌ترین هیولات حساب می‌شه، تا سقف واقعی قدرت بازی. جایزه‌های خیلی بزرگ کم‌پیداترن.</p>';
           wrap = root.querySelector(".dy-wheel"); disc = root.querySelector(".dy-wheel-disc"); foot = root.querySelector("#dy-wfoot");
           drawFoot(); orientLabels(root, 0);
         }

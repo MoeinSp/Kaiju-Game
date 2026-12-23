@@ -286,6 +286,16 @@ def gear_cap_bonus(equipped_items) -> int:
     return total
 
 
+def real_kaiju_power_cap() -> int:
+    """Highest power a player kaiju can actually show: crystal/plasma ceiling, black form 5,
+    four cosmic pieces, and the perk power cap on top. Wheel prizes scale up to THIS, not
+    the older MAX_KAIJU_POWER anchor used by hunts and mines."""
+    raw = (PREMIUM_MAX_POWER
+           + SHADOW_POWER_PER_LEVEL * SHADOW_MAX_LEVEL
+           + 4 * EQUIP_GEAR_CAP_BONUS["cosmic"])
+    return round(raw * 1.20)  # game.perks.PERK_POWER_PCT_CAP
+
+
 def power_cap(creature, equipped_items=None) -> int:
     """This creature's power ceiling: its element's base cap, raised by its black-form level and
     by worn titan / cosmic gear (pass `equipped_items`; without it the gear part is 0).
@@ -454,9 +464,11 @@ RAID_ATTACK_ENERGY_COST = 1
 GUARDIAN_CHALLENGE_ENERGY_COST = 1
 HUNT_ENERGY_COST = 1
 # a group «اتک» on a player loots this share of the loser's gold (capped), instead
-# of a flat reward
+# of a flat reward. The gold cap is the ATTACKER's main-hall level × 50,000
+# (hall 1 → 50k … hall 6 → 300k). DNA keeps the old 1/20 ratio of that gold cap.
 GROUP_ATTACK_LOOT_PERCENT = 0.10
-GROUP_ATTACK_LOOT_CAP = 100_000  # gold taken from one group «اتک», on top of the 10% wallet slice
+GROUP_ATTACK_LOOT_PER_HALL = 50_000
+GROUP_ATTACK_LOOT_CAP = 100_000  # hall-2 equivalent; live cap is group_attack_loot_caps()
 GROUP_ATTACK_DNA_CAP = 5_000
 # flat rest between group PvP «اتک»s (attacker-scoped; raid-boss hits use RAID_COOLDOWN_SECONDS)
 GROUP_PVP_COOLDOWN_SECONDS = 300
@@ -2013,6 +2025,10 @@ ARENA_LOOT_BONUS = 1.045
 # Bot-only cut on top of the cup band: 0% at cup 0 → 30% at ARENA_LOOT_CUP_REF+.
 # Low cups barely notice; high-cup bot farms lose the full 30%.
 ARENA_BOT_LOOT_CUT_AT_REF = 0.30
+# Extra cup-scaled trim on ALL arena loot (bot roll and the real 10% wallet slice):
+# ~0% at cup 0, ~5% at mid cup (2000), 10% at ARENA_LOOT_CUP_REF+. New players keep
+# almost the old payout; max-cup farms lose a tenth.
+ARENA_LOOT_CUP_CUT_AT_REF = 0.10
 
 
 def arena_bot_loot_mult(cup: int) -> float:
@@ -2021,13 +2037,38 @@ def arena_bot_loot_mult(cup: int) -> float:
     return 1.0 - ARENA_BOT_LOOT_CUT_AT_REF * frac
 
 
+def arena_cup_loot_mult(cup: int) -> float:
+    """1.0 at cup 0 → 0.90 at ARENA_LOOT_CUP_REF+. Linear, so cup 2000 is 0.95."""
+    frac = max(0.0, min(1.0, max(0, int(cup)) / ARENA_LOOT_CUP_REF))
+    return 1.0 - ARENA_LOOT_CUP_CUT_AT_REF * frac
+
+
+def arena_scale_loot(amount: int, cup: int) -> int:
+    return max(0, round(int(amount) * arena_cup_loot_mult(cup)))
+
+
+def arena_real_loot(attacker_cup: int, coins: int, dna: int) -> tuple[int, int]:
+    """10% of a real defender's gold and DNA, then the attacker's cup-scaled trim."""
+    gold = arena_scale_loot(max(0, int(coins) // 10), attacker_cup)
+    dna_amt = arena_scale_loot(max(0, int(dna) // 10), attacker_cup)
+    return gold, dna_amt
+
+
+def group_attack_loot_caps(hall_level: int) -> tuple[int, int]:
+    """(gold cap, DNA cap) for one winning group «اتک», keyed to the attacker's main hall."""
+    hall = max(1, min(int(hall_level or 1), building_max_level("main_hall")))
+    gold = hall * GROUP_ATTACK_LOOT_PER_HALL
+    dna = gold * GROUP_ATTACK_DNA_CAP // GROUP_ATTACK_LOOT_CAP
+    return gold, dna
+
+
 def arena_loot_roll(cup: int) -> tuple[int, int]:
     """Random (gold, dna) for one BOT arena win, scaled by the player's cup. Returns a
     freshly-rolled pair every call — roll once per attack and reuse the result for both
     the preview and the payout so they always match. Real-player loot is still 10% of
-    their wallet (not this roll). Cup-scaled cut softens high-cup bot farms."""
+    their wallet (not this roll), then the same cup trim via arena_real_loot()."""
     frac = max(0.0, min(1.0, max(0, int(cup)) / ARENA_LOOT_CUP_REF))
-    cut = arena_bot_loot_mult(cup)
+    cut = arena_bot_loot_mult(cup) * arena_cup_loot_mult(cup)
     lo = round((ARENA_LOOT_GOLD_AT_ZERO[0] + (ARENA_LOOT_GOLD_AT_REF[0] - ARENA_LOOT_GOLD_AT_ZERO[0]) * frac) * ARENA_LOOT_BONUS * cut)
     hi = round((ARENA_LOOT_GOLD_AT_ZERO[1] + (ARENA_LOOT_GOLD_AT_REF[1] - ARENA_LOOT_GOLD_AT_ZERO[1]) * frac) * ARENA_LOOT_BONUS * cut)
     if hi < lo:

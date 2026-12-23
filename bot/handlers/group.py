@@ -2052,8 +2052,11 @@ def _pvp_attack_sync(chat, attacker_tg, target_id):
     if attacker_won:
         from game.bank import apply_group_loot, lootable_gold
 
-        loot = min(lootable_gold(target) // 10, constants.GROUP_ATTACK_LOOT_CAP)
-        dna_win = min(max(0, target.dna_fragments // 10), constants.GROUP_ATTACK_DNA_CAP)
+        from game.buildings import main_hall_level
+
+        gold_cap, dna_cap = constants.group_attack_loot_caps(main_hall_level(attacker))
+        loot = min(lootable_gold(target) // 10, gold_cap)
+        dna_win = min(max(0, target.dna_fragments // 10), dna_cap)
 
         apply_group_loot(target, loot)
         target.dna_fragments -= dna_win

@@ -310,8 +310,7 @@ def _find(user, seen: list[int], note: str = "") -> dict:
         seen = seen[-1:]
     else:
         target = opponent["user"]
-        loot = max(0, target.coins // 10)          # what attack() takes: 10% of gold and دی‌ان‌ای
-        dna = max(0, target.dna_fragments // 10)
+        loot, dna = constants.arena_real_loot(user.cup, target.coins, target.dna_fragments)
         user_id = target.id
         seen = ([i for i in seen if i != target.id] + [target.id])[-RECENT_MAX:]
         # the «تیم دفاع» pick find_opponent made (its power already has the research)
@@ -721,7 +720,8 @@ def _revenge_tx(user, log_id: int):
         "loot_pool": target.coins,
     }
     from telgame_site.mini.abilities import offer
-    card = {"loot_gold": target.coins // 10, "loot_dna": target.dna_fragments // 10}
+    card_gold, card_dna = constants.arena_real_loot(user.cup, target.coins, target.dna_fragments)
+    card = {"loot_gold": card_gold, "loot_dna": card_dna}
     level = mine.level
     cup_before = user.cup
     result = A.attack(user, opponent, revenge=True)
