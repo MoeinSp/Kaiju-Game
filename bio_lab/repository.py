@@ -237,6 +237,36 @@ def resolve_user(identifier: str) -> User | None:
     )
 
 
+_NAME_LETTERS = str.maketrans("يىكۀة٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "ییکهه01234567890123456789")
+
+
+def _name_key(name: str) -> str:
+    """How a lab name is compared: no half-spaces or marks, one kind of ی and ک, small letters."""
+    return " ".join((name or "").translate(_QUERY_INVISIBLE).translate(_NAME_LETTERS).casefold().split())
+
+
+def find_by_lab_name(query: str, limit: int = 8, exclude_user_id: int | None = None) -> tuple[list[User], int]:
+    """Players whose lab name holds `query`: the exact name first, then names that start with it, then the
+    rest (shorter first). Returns (at most `limit` players, how many there are). An exact name alone is the
+    whole answer: names are unique. Compared here and not in SQL, because players type a name without its
+    half-spaces or with the Arabic ی/ک and it must still be found."""
+    want = _name_key(query)
+    if not want:
+        return [], 0
+    found = []
+    names = User.objects.filter(is_banned=False).exclude(lab_name=None).exclude(id=exclude_user_id)
+    for uid, name in names.values_list("id", "lab_name"):
+        key = _name_key(name)
+        if want in key:
+            found.append((key != want, not key.startswith(want), len(key), key, uid))
+    found.sort()
+    exact = [row for row in found if not row[0]]
+    found = exact or found
+    ids = [row[-1] for row in found[:limit]]
+    users = User.objects.in_bulk(ids)
+    return [users[i] for i in ids if i in users], len(found)
+
+
 def lab_name_taken(name: str, exclude_user_id: int | None = None) -> bool:
     """Whether another player already uses this lab name (case-insensitive). Used
     to keep lab names unique so they work as a moderation identifier."""

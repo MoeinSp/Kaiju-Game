@@ -844,6 +844,7 @@ def _gift_method_text(pending: dict) -> str:
         f"📦 {label}\n\n"
         "• <b>آیدی عددی</b> — عدد تلگرام (مثلاً <code>123456789</code>)\n"
         "• <b>آیدی اکانت</b> — یوزرنیم با یا بدون @\n"
+        "• <b>اسم آزمایشگاه</b> — کامل یا فقط یه تیکه ازش\n"
         "• <b>هم‌اتحادی</b> — از اعضای اتحادت\n\n"
         "<i>بعدش اسم آزمایشگاه رو می‌بینی و با منشن می‌تونی پروفایلش رو باز کنی.</i>"
     )
@@ -853,6 +854,7 @@ def _gift_method_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [btn("آیدی عددی", emoji_key="btn_profile", style=PRIMARY, callback_data="gift_m:id")],
         [btn("آیدی اکانت (@username)", emoji_key="btn_profile", style=PRIMARY, callback_data="gift_m:user")],
+        [btn("اسم آزمایشگاه", emoji_key="btn_search", style=PRIMARY, callback_data="gift_m:name")],
         [btn("انتخاب هم‌اتحادی", emoji_key="btn_alliance", style=CONFIRM, callback_data="gift_m:ally")],
         [btn("◀️ مرحله قبل", style=NAV, callback_data="gift_who_back")],
     ])
@@ -879,6 +881,22 @@ def _gift_lookup_sync(buyer_tg, raw: str, mode: str):
         "mention": lab_mention(target),
         "lab": lab_plain(target),
     }
+
+
+def _gift_name_sync(buyer_tg, raw: str) -> dict:
+    """{"target": …} when the name leaves no doubt, else {"rows": [(id, name)], "total": n}."""
+    from bio_lab.repository import find_by_lab_name, lab_mention, lab_plain
+
+    text = (raw or "").strip()
+    if len(text) < 2:
+        raise GameError("حداقل 2 حرف از اسم آزمایشگاه رو بفرست.")
+    buyer, _ = get_or_create_user(buyer_tg)
+    users, total = find_by_lab_name(text, exclude_user_id=buyer.id)
+    if not users:
+        raise GameError("آزمایشگاهی با این اسم پیدا نشد. اسم یا یه تیکه‌ی دیگه ازش رو بفرست.")
+    if total == 1:
+        return {"target": {"target_id": users[0].id, "mention": lab_mention(users[0]), "lab": lab_plain(users[0])}}
+    return {"rows": [(u.id, u.lab_name) for u in users], "total": total}
 
 
 def _gift_target_sync(buyer_tg, target_id: int):
@@ -1023,7 +1041,7 @@ async def gift_method_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.answer("سفارش منقضی شده.", show_alert=True)
         return
     mode = query.data.split(":")[1]
-    if mode not in ("id", "user", "ally"):
+    if mode not in ("id", "user", "name", "ally"):
         await query.answer("درخواست نامعتبر.", show_alert=True)
         return
     if mode == "ally":
@@ -1046,11 +1064,11 @@ async def gift_method_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
 
-    prompt = (
-        "آیدی عددی تلگرام گیرنده رو بفرست (فقط عدد):"
-        if mode == "id"
-        else "یوزرنیم گیرنده رو بفرست (با یا بدون @):"
-    )
+    prompt = {
+        "id": "آیدی عددی تلگرام گیرنده رو بفرست (فقط عدد):",
+        "user": "یوزرنیم گیرنده رو بفرست (با یا بدون @):",
+        "name": "اسم آزمایشگاه گیرنده رو بفرست.\nلازم نیست کامل باشه، یه تیکه ازش هم کافیه:",
+    }[mode]
     context.user_data[AWAITING_PLAYER_KEY] = {"action": "purchase_gift_lookup", "mode": mode}
     await query.answer()
     await safe_edit_message_text(
@@ -1076,6 +1094,7 @@ async def gift_ally_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
+    context.user_data.pop(AWAITING_PLAYER_KEY, None)   # chosen from the name list: the next text is not a name any more
     await query.answer()
     await safe_edit_message_text(
         query, _gift_confirm_text(pending, target), parse_mode="HTML",
@@ -1108,7 +1127,11 @@ async def handle_purchase_gift_text(
         await message.reply_text("سفارش منقضی شده — دوباره از منوی خرید شروع کن.")
         return True
     try:
-        target = await run_db(_gift_lookup_sync, update.effective_user, text, mode)
+        if mode == "name":
+            found = await run_db(_gift_name_sync, update.effective_user, text)
+            target = found.get("target")
+        else:
+            target = await run_db(_gift_lookup_sync, update.effective_user, text, mode)
     except GameError as exc:
         context.user_data[_AW] = awaiting
         await message.reply_text(
@@ -1116,6 +1139,19 @@ async def handle_purchase_gift_text(
             reply_markup=InlineKeyboardMarkup([
                 [btn("لغو", emoji_key="btn_cancel", style=DANGER, callback_data="gift_other")],
             ]),
+        )
+        return True
+    if target is None:   # several labs: the player taps one, or sends a longer piece of the name
+        context.user_data[_AW] = awaiting
+        rows, total = found["rows"], found["total"]
+        more = f"\n<i>{len(rows)} تای اول از {total} تا. اگه توشون نیست، اسم رو کامل‌تر بفرست.</i>" if total > len(rows) else ""
+        await message.reply_text(
+            f"{get_emoji('gift')} <b>کدوم آزمایشگاه؟</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            f"<b>{total}</b> آزمایشگاه با این اسم پیدا شد. گیرنده رو انتخاب کن:{more}",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(
+                [[btn(name, emoji_key="btn_lab", style=PRIMARY, callback_data=f"gift_ally:{uid}")] for uid, name in rows]
+                + [[btn("◀️ روش دیگه", style=NAV, callback_data="gift_other")]]),
         )
         return True
     await message.reply_text(
@@ -1912,7 +1948,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(gift_self_callback, pattern=r"^gift_self$"))
     application.add_handler(CallbackQueryHandler(gift_other_callback, pattern=r"^gift_other$"))
     application.add_handler(CallbackQueryHandler(gift_who_back_callback, pattern=r"^gift_who_back$"))
-    application.add_handler(CallbackQueryHandler(gift_method_callback, pattern=r"^gift_m:(id|user|ally)$"))
+    application.add_handler(CallbackQueryHandler(gift_method_callback, pattern=r"^gift_m:(id|user|name|ally)$"))
     application.add_handler(CallbackQueryHandler(gift_ally_callback, pattern=r"^gift_ally:\d+$"))
     application.add_handler(CallbackQueryHandler(gift_ok_callback, pattern=r"^gift_ok:\d+$"))
     application.add_handler(CallbackQueryHandler(buy_zibal_callback, pattern=r"^buy_zibal:\d+$"))
