@@ -403,52 +403,141 @@ def render_duel(sides: list[dict], votes: list[int] | None = None, winner: int |
     return _save("skin_duel_", (sides, votes, winner, [_mtime(s["key"]) for s in sides]), paint)
 
 
-def render_wheel(st: dict, hit: int = -1) -> str:
-    """«احضار»: the whole kaiju and the eight places round it (`st`: skin_wheel.state), as in the Mini App.
-    `hit`: the place that just came out."""
+def _summon(name: str, width: int):
+    """A picture of «احضار انحصاری» (design/summon_wheel.html), shared with the Mini App."""
+    from PIL import Image
+
+    from game.media import BASE_DIR
+
+    with Image.open(BASE_DIR / f"telgame_site/mini/static/img/summon_{name}.webp") as src:
+        im = src.convert("RGBA")
+    return im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS)
+
+
+def draw_summon_wheel(size: int, arts: list[str], won: set[int], turn: float = 0, lamps: int = 0):
+    """The golden wheel (RGBA, `size` square), turned by `turn` degrees; `lamps` 0/1: which lamps are lit."""
     import math
 
-    size, r, cy = W, 418, 140 + W // 2
-    color = glow(st["key"])
-    cells = [(c["i"], c["amount"], c["unit"], c["skin"], c["won"]) for c in st["cells"]]
+    from PIL import Image, ImageDraw, ImageFilter
+
+    at = lambda r, deg: (size / 2 + size * r * math.sin(math.radians(deg)), size / 2 - size * r * math.cos(math.radians(deg)))   # noqa: E731
+    disc = _summon("disc", size)
+    if won:
+        dark = Image.new("RGBA", disc.size)
+        pen = ImageDraw.Draw(dark)
+        for i in won:
+            pen.polygon([at(.15, i * 45 - 22), *[at(.436, i * 45 + d) for d in range(-22, 23)], at(.15, i * 45 + 22)], fill=(20, 6, 12, 205))
+        disc.alpha_composite(dark)
+    for i, name in enumerate(arts):
+        im = _summon(name, round(size * (.205 if i == 0 else .18)))
+        if i in won:
+            im.putalpha(im.getchannel("A").point(lambda v: v // 4))
+        im = im.rotate(-45 * i, Image.Resampling.BICUBIC, expand=True)
+        x, y = at(.316, i * 45)
+        disc.alpha_composite(im, (round(x - im.width / 2), round(y - im.height / 2)))
+    if turn:
+        disc = disc.rotate(-turn, Image.Resampling.BICUBIC)
+    disc.alpha_composite(_summon("rim", size))
+    glow_layer = Image.new("RGBA", disc.size)
+    pen, dots = ImageDraw.Draw(glow_layer), []
+    for i in range(24):
+        if i % 2 == lamps:
+            x, y = at(.462, i * 15)
+            dots.append((x, y))
+            pen.ellipse((x - size * .02, y - size * .02, x + size * .02, y + size * .02), fill=(255, 190, 50, 255))
+    disc.alpha_composite(glow_layer.filter(ImageFilter.GaussianBlur(size * .009)))
+    pen = ImageDraw.Draw(disc)
+    for x, y in dots:
+        pen.ellipse((x - size * .0105, y - size * .0105, x + size * .0105, y + size * .0105), fill="#fff6c8")
+    pen.ellipse((*(size * .355,) * 2, *(size * .645,) * 2), fill="#f6bf45", outline="#fff0b8", width=max(2, size // 160))
+    pen.ellipse((*(size * .375,) * 2, *(size * .625,) * 2), fill="#ffd968")
+    pin = _summon("pin", round(size * .13))
+    full = Image.new("RGBA", (size, size + round(size * .05)))
+    full.alpha_composite(disc, (0, round(size * .05)))
+    full.alpha_composite(pin, ((size - pin.width) // 2, 0))
+    return full
+
+
+def _rays(width: int, height: int, cx: int, cy: int):
+    """The golden light behind a prize."""
+    import math
+
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+    base = Image.new("RGB", (width // 4, height // 4), "#4a0620")
+    light = Image.radial_gradient("L").resize((round(height * .38),) * 2).point(lambda v: max(0, 255 - round(v * 1.4)))
+    spot = Image.new("L", base.size)
+    spot.paste(light, (cx // 4 - light.width // 2, cy // 4 - light.height // 2))
+    base = Image.composite(Image.new("RGB", base.size, "#f0a01e"), base, spot.point(lambda v: round(v * .9))).resize((width, height), Image.Resampling.BICUBIC)
+    beams = Image.new("L", (width, height))
+    pen = ImageDraw.Draw(beams)
+    for deg in range(0, 360, 24):
+        pen.polygon([(cx, cy), *[(cx + 2 * height * math.sin(math.radians(deg + d)), cy - 2 * height * math.cos(math.radians(deg + d))) for d in (0, 9)]], fill=150)
+    beams = ImageChops.multiply(beams.filter(ImageFilter.GaussianBlur(2)), spot.resize((width, height), Image.Resampling.BICUBIC).point(lambda v: 60 + v * 3 // 4))
+    base.paste(Image.new("RGB", base.size, "#fff0b4"), (0, 0), beams)
+    return base
+
+
+def _gold_text(canvas, text: str, y: int, size: int) -> None:
+    from PIL import Image, ImageDraw
+
+    from game.media import shape_persian_text
+
+    text = shape_persian_text(text).translate(_missing())
+    draw = ImageDraw.Draw(canvas)
+    font = _fit(draw, text, _display, size, W - 120, 40)
+    draw.text((W // 2, y + 5), text, anchor="mm", fill="#2c0c02", font=font, stroke_width=6, stroke_fill="#2c0c02")
+    mask = Image.new("L", canvas.size)
+    ImageDraw.Draw(mask).text((W // 2, y), text, anchor="mm", fill=255, font=font)
+    shade = Image.linear_gradient("L").resize((canvas.width, size + 20))
+    gold = Image.new("RGB", canvas.size, "#ffd968")
+    gold.paste(Image.composite(Image.new("RGB", shade.size, "#e39c1c"), Image.new("RGB", shade.size, "#fff6cf"), shade), (0, y - size // 2 - 10))
+    canvas.paste(gold, (0, 0), mask)
+
+
+def render_wheel(st: dict) -> str:
+    """«احضار» in the bot: the whole kaiju and the golden wheel under it, as in the Mini App (`st`: skin_wheel.state)."""
+    arts, won = [c["art"] for c in st["cells"]], {c["i"] for c in st["cells"] if c["won"] and not c["skin"]}
 
     def paint():
-        from PIL import Image, ImageDraw, ImageFilter
+        from PIL import Image, ImageDraw
 
-        from game.media import KAIJU_DIR, shape_persian_text
+        from game.media import KAIJU_DIR
 
+        size, w = 760, 660
+        canvas = _rays(W, 1420, W // 2, 1010)
         with Image.open(KAIJU_DIR / f"{st['key']}.jpg") as src:
             im = src.convert("RGB")
-        height = 140 + size + 10
-        back = im.resize((72, 54)).filter(ImageFilter.GaussianBlur(4)).resize((round(height * 4 / 3), height), Image.Resampling.BICUBIC).crop(((round(height * 4 / 3) - W) // 2, 0, (round(height * 4 / 3) - W) // 2 + W, height))
-        canvas = Image.blend(back, Image.new("RGB", back.size, (6, 8, 16)), .68)
-        draw, cx = ImageDraw.Draw(canvas), W // 2
-        points = [(cx + r * math.sin(i * math.pi / 4), cy - r * math.cos(i * math.pi / 4)) for i in range(8)]
-        for i in range(8):   # the star that ties the places together
-            draw.line((*points[i], *points[(i + 3) % 8]), fill=tuple(v // 3 for v in _rgb(color)), width=3)
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color, width=4)
-        w = 540
-        art = im.resize((w, round(im.height * w / im.width)), Image.Resampling.LANCZOS)
-        mask = Image.new("L", art.size)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width - 1, art.height - 1), radius=34, fill=255)
-        at = (cx - w // 2, cy - art.height // 2)
-        canvas.paste(art, at, mask)
-        draw.rounded_rectangle((*at, at[0] + w - 1, at[1] + art.height - 1), radius=34, outline=color, width=5)
-        for (i, amount, unit, top, won), (x, y) in zip(cells, points):
-            half = 116 if top else 104
-            if i == hit:
-                draw.ellipse((x - half - 14, y - half - 14, x + half + 14, y + half + 14), fill="#ffd676")
-            draw.ellipse((x - half, y - half, x + half, y + half), fill="#ffd676" if top else "#0d1120" if won else "#1b2440",
-                         outline="#fff0bf" if top else "#3a4258" if won else color, width=5)
-            ink = "#3a2503" if top else "#6b748a" if won else "#ffffff"
-            text = shape_persian_text(amount)
-            draw.text((x, y - 24), text, anchor="mm", fill=ink, font=_bold(58))
-            text = shape_persian_text("گرفتی" if won and not top else unit)
-            draw.text((x, y + 34), text, anchor="mm", fill=ink if top or won else "#dbe4fa", font=_fit(draw, text, _bold, 36, half * 2 - 26, 18))
-        _title(canvas, st["name"], 76, color)
+        im = im.resize((w, round(im.height * w / im.width)), Image.Resampling.LANCZOS)
+        mask = Image.new("L", im.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.width - 1, im.height - 1), radius=36, fill=255)
+        left = (W - w) // 2
+        ImageDraw.Draw(canvas).rounded_rectangle((left - 9, 21, left + w + 8, 30 + im.height + 8), radius=44, fill="#ffd76a", outline="#6b3d04", width=2)
+        canvas.paste(im, (left, 30), mask)
+        _gold_text(canvas, st["name"], 30 + im.height + 58, 78)
+        wheel = draw_summon_wheel(size, arts, won)
+        canvas.paste(wheel, ((W - size) // 2, 1420 - wheel.height - 14), wheel)
+        middle = 1420 - 14 - size // 2
+        for text, dy, n in ((str(min(st["n"] + 1, st["of"])), -18, 84), (f"از {st['of']}", 46, 38)):
+            from game.media import shape_persian_text
+
+            ImageDraw.Draw(canvas).text((W // 2, middle + dy), shape_persian_text(text), anchor="mm", fill="#481f02", font=_bold(n))
         return canvas
 
-    return _save("skin_wheel_", (st["key"], st["name"], cells, hit, _mtime(st["key"])), paint)
+    return _save("skin_wheel_", (st["key"], st["name"], arts, sorted(won), st["n"], _mtime(st["key"])), paint)
+
+
+def render_prize(art: str, text: str) -> str:
+    """What came out of the wheel: its picture in golden light."""
+    def paint():
+        canvas = _rays(W, 1000, W // 2, 440)
+        im = _summon(art, 520)
+        canvas.paste(im, ((W - 520) // 2, 180), im)
+        _gold_text(canvas, "از گردونه دراومد!", 96, 60)
+        _gold_text(canvas, text, 830, 104)
+        return canvas
+
+    return _save("skin_prize_", (art, text), paint)
 
 
 def render_hall(cells: list[dict], group: str) -> str:

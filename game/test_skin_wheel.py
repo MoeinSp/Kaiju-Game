@@ -44,7 +44,6 @@ class WheelTests(TestCase):
         for n, cell in enumerate(order):
             got = w.spin(self.u, KEY, n, Fixed(cell))
             self.assertEqual((got["cell"], got["price"], got["skin"]), (cell, w.PRICES[n], False))
-        self.assertEqual(w.state(self.u, KEY)["cells"][0]["pct"], 100)
         self.assertTrue(w.state(self.u, KEY)["sure"])
         got = w.spin(self.u, KEY, 7)   # real luck: nothing else is left
         self.assertEqual((got["skin"], got["serial"], self.wallet()), (True, 1, 0))
@@ -71,11 +70,9 @@ class WheelTests(TestCase):
                     first += n == 0
                     break
                 left.remove(cell)
-        self.assertAlmostEqual(first / 200, w.chance(0), delta=.6)     # what the screen says is what happens
-        self.assertAlmostEqual(spent / 20_000, 409_000, delta=6_000)
-        self.assertEqual([w.nice(w.chance(n)) for n in range(8)], [5.4, 6.2, 7.4, 9.1, 11.8, 16.7, 28.6, 100])
-        st = w.state(self.u, KEY)
-        self.assertAlmostEqual(sum(c["pct"] for c in st["cells"]), 100, delta=1)
+        self.assertAlmostEqual(first / 200, w.chance(0), delta=.6)
+        self.assertAlmostEqual(spent / 20_000, 584_000, delta=8_000)
+        self.assertEqual([round(w.chance(n), 1) for n in range(8)], [5.4, 6.2, 7.4, 9.1, 11.8, 16.7, 28.6, 100])
 
     def test_no_money_no_spin_and_an_old_screen_pays_nothing(self):
         self.wallet(38_999)
@@ -111,7 +108,7 @@ class WheelTests(TestCase):
             w.spin(self.u, "simurgh_exclusive", 0)
 
     def test_filling_the_wallet_once_and_what_is_left_stays(self):
-        self.assertEqual([(c["spins"], c["amount"]) for c in w.state(self.u, KEY)["charges"]], [(1, 39_000), (3, 147_000), (8, 592_000)])
+        self.assertEqual([(c["spins"], c["amount"]) for c in w.state(self.u, KEY)["charges"]], [(1, 39_000), (3, 177_000), (8, 872_000)])
         req = w.charge(self.u, KEY, 3)
         self.assertEqual(w.charge(self.u, KEY, 3).pk, req.pk)
         self.assertFalse(discounts.covers([], req.product))
@@ -120,16 +117,16 @@ class WheelTests(TestCase):
             purchase.pay_with_store_credit(req.pk, self.u.pk)
         self.wallet(0)
         out = self.approve(req)
-        self.assertEqual((self.wallet(), out["wheel"]), (147_000, KEY))
-        self.assertIn("147,000", " ".join(out["notes"]))
+        self.assertEqual((self.wallet(), out["wheel"]), (177_000, KEY))
+        self.assertIn("177,000", " ".join(out["notes"]))
         self.assertIn("شارژ کیف پول", out["summary"])
         with self.assertRaises(GameError):
             purchase.approve(req.pk)
         w.spin(self.u, KEY, 0, Fixed(w.SKIN))
-        self.assertEqual(self.wallet(), 108_000)
+        self.assertEqual(self.wallet(), 138_000)
         self.assertEqual(w.state(self.u, KEY)["charges"], [])
         # the rest is worth its Tomans for the next one
-        self.assertEqual(w.state(self.u, "simurgh_exclusive")["charges"], [{"spins": 3, "amount": 39_000}, {"spins": 8, "amount": 484_000}])
+        self.assertEqual(w.state(self.u, "simurgh_exclusive")["charges"], [{"spins": 3, "amount": 39_000}, {"spins": 8, "amount": 734_000}])
 
     def test_money_is_counted_once(self):
         with patch("game.referral.on_purchase_approved") as commission:
@@ -137,23 +134,28 @@ class WheelTests(TestCase):
             w.spin(self.u, KEY, 0, Fixed(1))
             self.wallet(500_000)
             purchase.pay_with_store_credit(skin_sales.order(self.u, "simurgh_exclusive").pk, self.u.pk)
-        self.assertEqual([c.args[1] for c in commission.call_args_list], [592_000])
-        self.assertEqual(admin_stats.money(7)["today"]["toman"] if "today" in admin_stats.money(7) else 592_000, 592_000)
+        self.assertEqual([c.args[1] for c in commission.call_args_list], [872_000])
+        self.assertEqual(admin_stats.money(7)["today"]["toman"] if "today" in admin_stats.money(7) else 872_000, 872_000)
         self.assertEqual(PurchaseRequest.objects.filter(purchase.REAL_SALES, status="approved").count(), 1)
         self.assertEqual(sorted(StoreCreditLedger.objects.values_list("reason", flat=True)), ["purchase_spend", "skin_wheel", "topup"])
         self.assertEqual(w.report(), {"n": 1, "done": 0, "paid": 39_000, "players": 1})
 
     def test_bot_screens(self):
         text, kb, photo = bot_wheel._circle(self.u, KEY)
-        for c in w.state(self.u, KEY)["cells"]:   # every prize is written out with its chance
+        for c in w.state(self.u, KEY)["cells"][1:]:   # every prize is written out, no odds (owner)
             self.assertIn(c["text"], text)
+        self.assertNotIn("%", text)
         self.assertNotIn("skw:s", str(kb))
-        self.wallet(592_000)
+        self.wallet(sum(w.PRICES))
         self.assertIn("skw:s:homa:0", str(bot_wheel._circle(self.u, KEY)[1]))
-        text, kb, photo = bot_wheel._spin(self.u, KEY, None)   # on and on until the skin
+        text, kb, _photo = bot_wheel._result(self.u, KEY, [w.spin(self.u, KEY, 0, Fixed(1))])
+        self.assertIn("300 الماس", text)
+        self.assertIn("skw:s:homa:1", str(kb))
+        text, kb, _photo = bot_wheel._result(self.u, KEY, bot_wheel._spin(self.u, KEY, None))   # on and on until the skin
         self.assertIn("احضار شد", text)
         self.assertTrue(SkinUnlock.objects.filter(user=self.u, key=KEY, serial=1).exists())
-        self.assertEqual(self.wallet(), 592_000 - SkinWheel.objects.get().paid)
+        self.assertEqual(self.wallet(), sum(w.PRICES) - SkinWheel.objects.get().paid)
+        self.assertTrue(bot_wheel.SPIN.is_file())
         import re
 
         self.assertLess(len(re.sub("<[^>]+>", "", text)), 1_000)   # a photo's caption

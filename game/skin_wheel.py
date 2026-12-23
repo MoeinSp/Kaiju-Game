@@ -5,8 +5,9 @@ one place; what came out is gone, so nothing comes twice, the skin gets likelier
 eighth spin IS the skin. The circle is kept for good: a player may stop and go on another day.
 
 Every spin is paid from the wallet (game/store_credit.py). The player fills it once, for one spin or
-the whole way; what a lucky early skin leaves over stays in the wallet for the next one. All prizes,
-odds and prices are shown before the first Toman. Side prizes give no power that can't be earned.
+the whole way; what a lucky early skin leaves over stays in the wallet for the next one. All prizes
+and prices are shown before the first Toman, and that the skin is certain by the eighth; the odds are
+not written anywhere (owner, 2026-12-23). Side prizes give no power that can't be earned.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from bio_lab.repository import lock_row
 from game import skin_sales, skins
 from game.creature import GameError
 
-PRICES = (39_000, 49_000, 59_000, 69_000, 79_000, 89_000, 99_000, 109_000)
+PRICES = (39_000, 59_000, 79_000, 99_000, 119_000, 139_000, 159_000, 179_000)   # the owner's (2026-12-23)
 SKIN_WEIGHT = 0.4        # every side prize weighs 1
 SKIN = 0                 # the skin's place in the circle (the top)
 ALL_OWNED = 120          # shards for the regular skin of a player who has all of this kaiju's
@@ -37,6 +38,8 @@ CELLS = (
     ("bolt", "5", "ساعت سرعت", "5 کارت سرعت 1 ساعته", {"type": "speedup", "minutes": 60, "count": 5}),
 )
 REGULAR = 4
+# pictures of the places: static/img/summon_<name>.webp, drawn by design/summon_wheel.html
+ART = ("skin", "diamond3", "shard1", "chest", "regular", "diamond1", "shard2", "speed")
 # the regular skin: one the player lacks, easier styles likelier (the capsule's own weights)
 
 
@@ -44,11 +47,6 @@ def chance(n: int) -> float:
     """The skin's chance, in percent, on the spin after `n` spins."""
     left = len(PRICES) - 1 - n
     return 100 * SKIN_WEIGHT / (SKIN_WEIGHT + left)
-
-
-def nice(pct: float) -> int | float:
-    """One decimal, so the numbers on the circle add up to 100."""
-    return round(pct) if round(pct, 1) == round(pct) else round(pct, 1)
 
 
 def _missing(user: User, key: str) -> dict[str, float]:
@@ -77,21 +75,19 @@ def state(user: User, key: str) -> dict:
     n, regular = len(won), _missing(user, key)
     balance = store_credit.balance(User.objects.only("store_credit_toman").get(pk=user.pk))
     going = not owned and n < len(PRICES)
-    pct = chance(n) if going else 0
-    other = (100 - pct) / (len(PRICES) - 1 - n) if going and n < len(PRICES) - 1 else 0
     gone = {w[0] for w in won}
     cells = []
     for i, (icon, amount, unit, text, _gift) in enumerate(CELLS):
         if i == REGULAR and not regular and i not in gone:
             icon, amount, unit, text = "skin_shard", str(ALL_OWNED), "تکه اسکین", f"{ALL_OWNED} تکه‌ی اسکین (همه‌ی معمولی‌های این هیولا رو داری)"
-        cells.append({"i": i, "icon": icon, "amount": amount, "unit": unit, "text": text, "skin": i == SKIN,
-                      "won": owned if i == SKIN else i in gone, "pct": 0 if i in gone or not going else nice(pct if i == SKIN else other)})
+        cells.append({"i": i, "art": "shard2" if i == REGULAR and icon != "spark" else ART[i], "icon": icon, "amount": amount, "unit": unit, "text": text, "skin": i == SKIN,
+                      "won": owned if i == SKIN else i in gone})
     ways = {s: max(0, sum(PRICES[n:n + s]) - balance) for s in (1, 3, len(PRICES) - n) if 0 < s <= len(PRICES) - n} if going else {}
     return {
         "key": key, "slug": slug, "name": skins.EXCLUSIVES[slug], "species": skins.NAMES[slug], "owned": owned, "going": going,
         "n": n, "of": len(PRICES), "price": PRICES[n] if going else 0, "rest": sum(PRICES[n:]) if going else 0, "balance": balance,
         "cells": cells, "won": [w[2] for w in won], "sure": going and n == len(PRICES) - 1,
-        "steps": [{"n": i + 1, "price": p, "pct": nice(chance(i)), "done": i < n} for i, p in enumerate(PRICES)],
+        "steps": [{"n": i + 1, "price": p, "done": i < n} for i, p in enumerate(PRICES)],
         "charges": [{"spins": s, "amount": a} for s, a in sorted(ways.items()) if a > 0], "direct": skin_sales.PRICE,
     }
 

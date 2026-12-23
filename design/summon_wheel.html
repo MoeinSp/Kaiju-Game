@@ -1,0 +1,57 @@
+<!doctype html><!-- The art of «احضار انحصاری»: open with ?part=rim|disc|pin|<icon>; rendered to assets/images/summon/*.webp (transparent). -->
+<meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block;width:100vw;height:100vh}</style><body><script>
+const P = new URLSearchParams(location.search).get("part"), R = Math.PI / 180;
+const at = (r, a) => [(500 + r * Math.sin(a * R)).toFixed(2), (500 - r * Math.cos(a * R)).toFixed(2)];
+const sector = (r0, r1, a, b) => `M${at(r0, a)}L${at(r1, a)}A${r1} ${r1} 0 0 1 ${at(r1, b)}L${at(r0, b)}A${r0} ${r0} 0 0 0 ${at(r0, a)}Z`;
+const lin = (id, stops, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}"/>`).join("")}</linearGradient>`;
+const rad = (id, r, stops) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="500" cy="500" r="${r}">${stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}" ${s[2] !== undefined ? `stop-opacity="${s[2]}"` : ""}/>`).join("")}</radialGradient>`;
+const GOLD = [[0, "#fffbe0"], [.16, "#ffe28a"], [.36, "#e7a526"], [.5, "#8a5206"], [.62, "#d9951c"], [.82, "#ffe9a0"], [1, "#a8690c"]];
+const defs = `<defs>${lin("gold", GOLD, .55, 1)}${lin("goldR", [...GOLD].map(s => [1 - s[0], s[1]]).reverse(), .55, 1)}
+  ${rad("sG", 440, [[.36, "#fff3c0"], [.62, "#ffcf55"], [.86, "#e39a1c"], [1, "#8f5507"]])}${rad("sR", 440, [[.36, "#ff6d86"], [.6, "#d11745"], [.86, "#8e0a2e"], [1, "#3f0315"]])}
+  ${rad("sS", 440, [[.36, "#ffffff"], [.6, "#fff6cf"], [.85, "#ffdc72"], [1, "#d99a1b"]])}
+  <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#1a0208" flood-opacity=".65"/></filter>
+  <filter id="gl"><feGaussianBlur stdDeviation="9"/></filter></defs>`;
+let out = "", box = "0 0 1000 1000";
+if (P === "disc") {
+  for (let i = 0; i < 8; i++) {
+    const a = i * 45 - 22.5, b = a + 45, kind = i === 0 ? "sS" : i % 2 ? "sR" : "sG";
+    out += `<path d="${sector(150, 436, a, b)}" fill="url(#${kind})"/>`;
+    if (i === 0) for (let k = 0; k < 9; k++) out += `<path d="${sector(150, 436, a + 1 + k * 5, a + 3.300 + k * 5)}" fill="#fff" opacity=".55"/>`;
+    // a gold inlay that follows the sector, and a drop at its foot
+    out += `<path d="${sector(196, 418, a + 3.300, b - 3.300)}" fill="none" stroke="${i % 2 ? "#ffd36a" : "#a5600a"}" stroke-width="3.500" opacity=".75"/>`;
+    const c = at(212, i * 45); out += `<circle cx="${c[0]}" cy="${c[1]}" r="8" fill="${i % 2 ? "#ffd36a" : "#b3123b"}" stroke="#fff3c0" stroke-width="2"/>`;
+  }
+  out += `<circle cx="500" cy="500" r="436" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="22"/>`;
+  for (let i = 0; i < 8; i++) {
+    const a = i * 45 + 22.5, p = at(150, a), q = at(436, a), s = at(424, a);
+    out += `<path d="M${p}L${q}" stroke="#6b3d04" stroke-width="15"/><path d="M${p}L${q}" stroke="url(#gold)" stroke-width="10"/><path d="M${p}L${q}" stroke="#fff6cf" stroke-width="2.500"/>` +
+      `<circle cx="${s[0]}" cy="${s[1]}" r="13" fill="url(#gold)" stroke="#5c3403" stroke-width="3"/><circle cx="${s[0] - 3}" cy="${s[1] - 4}" r="4" fill="#fff"/>`;
+  }
+} else if (P === "rim") {
+  const ring = (r, w, f, o = 1) => `<circle cx="500" cy="500" r="${r}" fill="none" stroke="${f}" stroke-width="${w}" opacity="${o}"/>`;
+  out += `<g filter="url(#sh)">` + ring(462, 64, "#4a2902") + ring(462, 58, "url(#gold)") + `</g>` + ring(487, 5, "#fff3c0", .9) + ring(462, 34, "#8d0831") + ring(462, 34, "url(#goldR)", .1) + ring(479, 3, "#ffe9a0") + ring(445, 3, "#ffe9a0") + ring(434, 4, "#fff3c0", .85);
+  for (let i = 0; i < 24; i++) { const c = at(462, i * 15); out += `<circle cx="${c[0]}" cy="${c[1]}" r="13.500" fill="url(#gold)" stroke="#4a2902" stroke-width="2"/><circle cx="${c[0]}" cy="${c[1]}" r="9" fill="#6d4308"/>`; }
+  out += `<g filter="url(#sh)">` + ring(166, 34, "url(#goldR)") + `</g>` + ring(182, 4, "#fff3c0") + ring(150, 5, "#5c3403") + ring(166, 8, "#7c0d2f") + ring(166, 3, "#ffd36a");
+} else if (P === "pin") {
+  box = "0 0 200 240";
+  out = `<g filter="url(#sh)"><path d="M100 226C84 176 30 132 30 82a70 62 0 0 1 140 0c0 50-54 94-70 144z" fill="url(#gold)" stroke="#5c3403" stroke-width="5"/></g><path d="M100 196C90 158 46 122 46 84a54 47 0 0 1 108 0c0 38-44 74-54 112z" fill="url(#goldR)"/>
+    <circle cx="100" cy="82" r="35" fill="#5d0720" stroke="#fff3c0" stroke-width="4"/><circle cx="100" cy="82" r="29" fill="#e01b4d"/><path d="M80 78a22 20 0 0 1 32-15" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".9"/><path d="M118 98a24 22 0 0 1-22 8" fill="none" stroke="#ff8fa8" stroke-width="6" stroke-linecap="round"/>`;
+} else {
+  box = "0 0 256 256";
+  const D = "#2b0713";
+  const gem = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-62-46H62L98-4 0 96-98-4z" fill="#1a78e0" stroke="${D}" stroke-width="12" stroke-linejoin="round"/><path d="M-62-46-98-4h54z" fill="#7fd8ff"/><path d="M-62-46-44-4 0-46z" fill="#d8f6ff"/><path d="M0-46-44-4h88z" fill="#8ee2ff"/><path d="M0-46 44-4 62-46z" fill="#c2efff"/><path d="M62-46 98-4H44z" fill="#4db6ff"/><path d="M-98-4h54L0 96z" fill="#3da8ff"/><path d="M-44-4h88L0 96z" fill="#66c9ff"/><path d="M44-4h54L0 96z" fill="#1762c4"/><path d="M-50-38h34" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>`;
+  const shard = (x, y, s, r) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0-100 42-44 32 78 0 102-34 74-42-40z" fill="#e0219a" stroke="${D}" stroke-width="12" stroke-linejoin="round"/><path d="M0-100-42-40-34 74-6-30z" fill="#ff9be0"/><path d="M0-100-6-30 42-44z" fill="#ffd9f4"/><path d="M-6-30 42-44 32 78 0 102z" fill="#d6248f"/><path d="M-6-30-34 74 0 102z" fill="#ff5fc4"/><path d="M-27-28l-4 50" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>`;
+  const star = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0-20 5-5 20 0 5 5 0 20-5 5-20 0-5-5z" fill="#fff"/>`;
+  out = `<g filter="url(#sh)">` + ({
+    skin: `<path d="M36 196 20 84l56 44 52-84 52 84 56-44-16 112z" fill="url(#gold)" stroke="${D}" stroke-width="11" stroke-linejoin="round"/><path d="M52 180 42 118l38 30 48-76 48 76 38-30-10 62z" fill="#ffd95e"/><path d="M128 72l48 76 38-30-10 62h-76z" fill="#e79a18"/><rect x="34" y="186" width="188" height="36" rx="12" fill="url(#gold)" stroke="${D}" stroke-width="10"/><circle cx="20" cy="80" r="14" fill="#ff4d78" stroke="${D}" stroke-width="8"/><circle cx="236" cy="80" r="14" fill="#ff4d78" stroke="${D}" stroke-width="8"/><circle cx="128" cy="40" r="17" fill="#5ad1ff" stroke="${D}" stroke-width="8"/><path d="M128 118l24 28-24 30-24-30z" fill="#c1134a" stroke="#fff3c0" stroke-width="5"/><path d="M128 124v44l-16-22z" fill="#ff6d92"/><circle cx="78" cy="204" r="8" fill="#5ad1ff"/><circle cx="128" cy="204" r="8" fill="#ff4d78"/><circle cx="178" cy="204" r="8" fill="#5ad1ff"/>${star(62, 148, .9)}`,
+    diamond3: gem(76, 160, .62) + gem(182, 160, .62) + gem(128, 96, .82) + star(196, 48, 1.200) + star(48, 78, .8),
+    diamond1: gem(128, 118, 1) + star(206, 44, 1.200),
+    shard1: shard(128, 128, 1, 18) + star(198, 60, 1.100),
+    shard2: shard(76, 146, .74, -22) + shard(184, 146, .74, 24) + shard(128, 122, .98, 2) + star(206, 48, 1.100) + star(42, 66, .8),
+    chest: `<path d="M34 118c0-54 34-78 94-78s94 24 94 78z" fill="#7b35d8" stroke="${D}" stroke-width="11"/><path d="M48 108c2-38 30-54 80-54v54z" fill="#b57bff"/><rect x="30" y="112" width="196" height="104" rx="14" fill="#5a1fb0" stroke="${D}" stroke-width="11"/><path d="M42 124h86v80H48q-6 0-6-6z" fill="#7d3fe0"/><path d="M58 50h26v164H58zM172 50h26v164h-26z" fill="url(#gold)" stroke="${D}" stroke-width="5"/><rect x="26" y="106" width="204" height="24" rx="9" fill="url(#gold)" stroke="${D}" stroke-width="7"/><rect x="98" y="94" width="60" height="72" rx="14" fill="url(#gold)" stroke="${D}" stroke-width="8"/><path d="M128 110l17 20-17 22-17-22z" fill="#ff3f73" stroke="#fff3c0" stroke-width="3"/>${star(206, 44, 1.300)}${star(44, 58, .8)}`,
+    regular: `<path d="M34 62c30 14 58 14 94-6 36 20 64 20 94 6 8 84-26 148-94 168C60 210 26 146 34 62z" fill="#6b3df0" stroke="${D}" stroke-width="11" stroke-linejoin="round"/><path d="M46 78c26 8 52 6 82-10v148C78 196 46 146 46 78z" fill="#a98bff"/><path d="M62 118q30-26 54 6-30 22-54-6zM194 118q-30-26-54 6 30 22 54-6z" fill="#fff" stroke="${D}" stroke-width="6"/><path d="M88 168q40 26 80 0-14 34-40 34t-40-34z" fill="${D}"/><path d="M128 78l12 16-12 16-12-16z" fill="#ffd36a"/>${star(208, 46, 1.200)}`,
+    speed: `<rect x="106" y="14" width="44" height="32" rx="9" fill="url(#gold)" stroke="${D}" stroke-width="8"/><path d="M196 52l22 22" stroke="${D}" stroke-width="30" stroke-linecap="round"/><path d="M196 52l22 22" stroke="#ffd36a" stroke-width="16" stroke-linecap="round"/><circle cx="128" cy="138" r="94" fill="url(#gold)" stroke="${D}" stroke-width="11"/><circle cx="128" cy="138" r="70" fill="#0e4f7d" stroke="#fff3c0" stroke-width="5"/><path d="M128 68a70 70 0 0 1 0 140z" fill="#1aa6d8"/><path d="M142 78 92 148h32l-12 52 54-76h-34z" fill="#fff08a" stroke="${D}" stroke-width="8" stroke-linejoin="round"/>${star(58, 62, 1)}`,
+  })[P] + `</g>`;
+}
+document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${defs}${out}</svg>`;
+</script>

@@ -292,7 +292,7 @@ def static_file(request, rel: str):
         if converted is not None:
             resp = FileResponse(open(converted, "rb"), content_type=_IMAGE_TYPE[converted.suffix])
         else:
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            ctype = _IMAGE_TYPE.get(target.suffix) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if target.suffix in (".js", ".css", ".svg"):
                 ctype += "; charset=utf-8"
             resp = FileResponse(open(target, "rb"), content_type=ctype)
