@@ -61,3 +61,4 @@
 .sk-going { display: flex; align-items: center; gap: 11px; width: 100%; margin-bottom: 12px; padding: 9px 11px; text-align: start; border-color: rgba(255,200,87,.5); } .sk-going img { width: 62px; height: 46px; border-radius: 11px; object-fit: cover; } .sk-going .t { flex: 1; } .sk-going b { display: block; } .sk-going small { color: var(--muted); }
 .ev-skrow.solo { grid-template-columns: minmax(0, 1fr); } .ev-skrow.solo .sk-card .body b, .ev-skrow.solo .sk-card .body small { display: block; } .ev-skrow.solo .sk-card .body b { font-size: 17px; } .ev-skrow.solo .sk-card .body small { font-size: 12.5px; } .ev-skrow.solo .sk-card { max-width: 330px; width: 100%; margin: 0 auto; }
 @media (prefers-reduced-motion: reduce) { .sw-halo, .sw-hero::after, .sw-hub, .sw-lamps i { animation: none; } } .lite .sw-halo, .lite .sw-hero::after, .lite .sw-hub, .lite .sw-win .rays, .lite .sw-win .pic img { animation: none; }
+.sw-box { margin-bottom: 14px; }

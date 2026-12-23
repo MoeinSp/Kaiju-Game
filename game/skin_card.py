@@ -404,7 +404,7 @@ def render_duel(sides: list[dict], votes: list[int] | None = None, winner: int |
 
 
 def _summon(name: str, width: int):
-    """A picture of «احضار انحصاری» (design/summon_wheel.html), shared with the Mini App."""
+    """A picture of «گردونه‌ی اسکین» (design/summon_wheel.html), shared with the Mini App."""
     from PIL import Image
 
     from game.media import BASE_DIR
@@ -414,11 +414,11 @@ def _summon(name: str, width: int):
     return im.resize((width, round(im.height * width / im.width)), Image.Resampling.LANCZOS)
 
 
-def draw_summon_wheel(size: int, arts: list[str], won: set[int], turn: float = 0, lamps: int = 0):
-    """The golden wheel (RGBA, `size` square), turned by `turn` degrees; `lamps` 0/1: which lamps are lit."""
+def _wheel_disc(size: int, arts: list[str], won: set[int]):
+    """What turns: the coloured disc with its eight pictures, the taken ones dark."""
     import math
 
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import Image, ImageDraw
 
     at = lambda r, deg: (size / 2 + size * r * math.sin(math.radians(deg)), size / 2 - size * r * math.cos(math.radians(deg)))   # noqa: E731
     disc = _summon("disc", size)
@@ -435,27 +435,109 @@ def draw_summon_wheel(size: int, arts: list[str], won: set[int], turn: float = 0
         im = im.rotate(-45 * i, Image.Resampling.BICUBIC, expand=True)
         x, y = at(.316, i * 45)
         disc.alpha_composite(im, (round(x - im.width / 2), round(y - im.height / 2)))
-    if turn:
-        disc = disc.rotate(-turn, Image.Resampling.BICUBIC)
-    disc.alpha_composite(_summon("rim", size))
-    glow_layer = Image.new("RGBA", disc.size)
+    return disc
+
+
+def _wheel_frame(size: int, lamps: int):
+    """What stands still over it: rim, lamps, the golden middle (`lamps` 0/1: which ones are lit)."""
+    import math
+
+    from PIL import Image, ImageDraw, ImageFilter
+
+    top = _summon("rim", size)
+    glow_layer = Image.new("RGBA", top.size)
     pen, dots = ImageDraw.Draw(glow_layer), []
     for i in range(24):
         if i % 2 == lamps:
-            x, y = at(.462, i * 15)
+            x, y = size / 2 + size * .462 * math.sin(math.radians(i * 15)), size / 2 - size * .462 * math.cos(math.radians(i * 15))
             dots.append((x, y))
             pen.ellipse((x - size * .02, y - size * .02, x + size * .02, y + size * .02), fill=(255, 190, 50, 255))
-    disc.alpha_composite(glow_layer.filter(ImageFilter.GaussianBlur(size * .009)))
-    pen = ImageDraw.Draw(disc)
+    top.alpha_composite(glow_layer.filter(ImageFilter.GaussianBlur(size * .009)))
+    pen = ImageDraw.Draw(top)
     for x, y in dots:
         pen.ellipse((x - size * .0105, y - size * .0105, x + size * .0105, y + size * .0105), fill="#fff6c8")
     pen.ellipse((*(size * .355,) * 2, *(size * .645,) * 2), fill="#f6bf45", outline="#fff0b8", width=max(2, size // 160))
     pen.ellipse((*(size * .375,) * 2, *(size * .625,) * 2), fill="#ffd968")
+    return top
+
+
+def draw_summon_wheel(size: int, arts: list[str], won: set[int]):
+    """The golden wheel standing still (RGBA, `size` wide)."""
+    from PIL import Image
+
+    disc = _wheel_disc(size, arts, won)
+    disc.alpha_composite(_wheel_frame(size, 0))
     pin = _summon("pin", round(size * .13))
     full = Image.new("RGBA", (size, size + round(size * .05)))
     full.alpha_composite(disc, (0, round(size * .05)))
     full.alpha_composite(pin, ((size - pin.width) // 2, 0))
     return full
+
+
+SPIN_SECONDS, HOLD_SECONDS = 2.6, 4.0   # turning, then standing on the prize (the chat plays a video in a loop)
+
+
+def render_spin(arts: list[str], won: set[int], cell: int, name: str) -> str | None:
+    """The video of ONE spin: this player's own wheel (what they took is dark) turning until the pointer
+    stands on what really came out → path, or None where no encoder is installed."""
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        return None
+    import os
+    import subprocess
+
+    from PIL import Image
+
+    from game.media import CACHE_DIR, shape_persian_text
+
+    digest = hashlib.sha1(repr((1, arts, sorted(won), cell, name)).encode()).hexdigest()[:20]
+    path = CACHE_DIR / f"skin_spin_{digest}.mp4"
+    if path.exists():
+        return str(path)
+    size, wheel, fps = 540, 480, 25
+    left, top = (size - wheel) // 2, 26
+    height = top + wheel + 74
+    back = _rays(1080, height * 2, 540, (top + wheel // 2) * 2).resize((size, height), Image.Resampling.LANCZOS)
+    disc, frames = _wheel_disc(wheel, arts, won), [_wheel_frame(wheel, k) for k in (0, 1)]
+    pin = _summon("pin", round(wheel * .13))
+    end = 360 * 4 + (-45 * cell) % 360 + (cell * 7 + len(won) * 5) % 21 - 10   # a wheel never stops dead centre
+    turning = round(SPIN_SECONDS * fps)
+
+    def scene(turn: float, lamps: int, title: bool = False):
+        im = back.copy()
+        face = disc.rotate(-turn, Image.Resampling.BILINEAR)
+        face.alpha_composite(frames[lamps])
+        im.paste(face, (left, top), face)
+        im.paste(pin, ((size - pin.width) // 2, top - round(wheel * .05)), pin)
+        if title:
+            from PIL import ImageDraw
+
+            pen, text = ImageDraw.Draw(im), shape_persian_text(name)
+            pen.text((size // 2, height - 38), text, anchor="mm", fill="#ffe9a8", stroke_width=3, stroke_fill="#3a1204", font=_fit(pen, text, _bold, 40, size - 50))
+        return im.tobytes()
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    draft = path.with_suffix(f".{os.getpid()}.{digest[:6]}.part.mp4")
+    run = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size}x{height}",
+                            "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-threads", "1", "-crf", "28", "-pix_fmt", "yuv420p",
+                            "-movflags", "+faststart", "-an", str(draft)], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        for i in range(turning):
+            run.stdin.write(scene(end * (1 - (1 - i / (turning - 1)) ** 2.6), i // 3 % 2))
+        still = [scene(end, k, True) for k in (0, 1)]
+        for i in range(round(HOLD_SECONDS * fps)):
+            run.stdin.write(still[i // 5 % 2])
+        run.stdin.close()
+        if run.wait(20):
+            return None
+        draft.replace(path)
+    except (OSError, subprocess.TimeoutExpired):
+        run.kill()
+        return None
+    finally:
+        draft.unlink(missing_ok=True)
+    return str(path)
 
 
 def _rays(width: int, height: int, cx: int, cy: int):
@@ -496,7 +578,7 @@ def _gold_text(canvas, text: str, y: int, size: int) -> None:
 
 
 def render_wheel(st: dict) -> str:
-    """«احضار» in the bot: the whole kaiju and the golden wheel under it, as in the Mini App (`st`: skin_wheel.state)."""
+    """«گردونه‌ی اسکین» in the bot: the whole kaiju and the golden wheel under it, as in the Mini App (`st`: skin_wheel.state)."""
     arts, won = [c["art"] for c in st["cells"]], {c["i"] for c in st["cells"] if c["won"] and not c["skin"]}
 
     def paint():

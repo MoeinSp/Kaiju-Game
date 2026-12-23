@@ -142,6 +142,22 @@ def wheel_spin(request, user, data):
 
 
 @endpoint("POST")
+def wheel_open(request, user, data):
+    """Open the chests this wheel gave, right there."""
+    import html
+
+    from game import worldboss
+    from telgame_site.mini.core import clean, creature_dict
+
+    key = need_str(data, "key")
+    got = skin_wheel.open_chests(user, key)
+    return {"count": len(got), "coins": sum(r["coins"] for r in got), "dna": sum(r["dna"] for r in got), "diamonds": sum(r["diamonds"] for r in got),
+            "lines": [html.unescape(clean(worldboss._chest_line(r))) for r in got],
+            "creatures": [creature_dict(r["creature"]) for r in got if r.get("creature") is not None],
+            "state": _wheel(User.objects.get(pk=user.pk), key)}
+
+
+@endpoint("POST")
 def wheel_charge(request, user, data):
     """Fill the wallet for the next spins → the store's pay sheet."""
     from game import botconfig, purchase
@@ -161,4 +177,4 @@ def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge)]
+routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge), ("wheel/open/", wheel_open)]

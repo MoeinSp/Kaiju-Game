@@ -839,6 +839,16 @@ def paid_zibal(request, user, data):
     return {"url": result["url"], "id": result["req_id"], "track_id": result["track_id"]}
 
 
+@endpoint()
+def paid_status(request, user):
+    """Has the money of this order arrived? The app asks while the player is at the bank's page."""
+    from bio_lab.models import PurchaseRequest
+
+    raw = request.GET.get("id") or ""
+    status = PurchaseRequest.objects.filter(id=int(raw), user=user).values_list("status", flat=True).first() if raw.isdecimal() and len(raw) < 12 else None
+    return {"status": status or "gone", "paid": status == "approved"}
+
+
 @endpoint("POST")
 def paid_credit(request, user, data):
     """Pay the open order fully from store credit (only when balance covers price)."""
@@ -922,6 +932,7 @@ routes = [
     ("paid/order/", paid_order),    # POST place an order → card to pay (+ the bot DMs it)
     ("paid/card/", paid_card),      # GET  the card again for the open order
     ("paid/zibal/", paid_zibal),    # POST start Zibal gateway → {url}
+    ("paid/status/", paid_status),  # GET  ?id= has this order been paid?
     ("paid/credit/", paid_credit),  # POST pay with store credit → {ok}
     ("paid/code/", paid_code),      # POST {id, code} discount code on the open order ("" = take it off)
     ("paid/cancel/", paid_cancel),  # POST cancel awaiting-receipt / awaiting-payment draft

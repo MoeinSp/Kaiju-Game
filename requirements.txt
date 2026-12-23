@@ -15,4 +15,5 @@ arabic-reshaper>=3.0.0
 python-bidi>=0.4.2
 # Zibal merchant encryption (Fernet) in game.zibal
 cryptography>=42.0
-
+# ffmpeg binary: the video of a skin-wheel spin (game/skin_card.render_spin); without it the prize just comes at once
+imageio-ffmpeg>=0.5

@@ -29,7 +29,45 @@
 
   /* Pay sheet: gateway first (default), card-to-card second.
      Store credit only appears when balance > 0 (and pay-with-credit when it covers price). */
-  function paySheet(p, onCancel) {
+  /* The bank's page opens outside the app (on some phones only after a second tap), so the app says what
+     to do and keeps looking until the money is here. onPaid (or onCancel) then refreshes the screen. */
+  function waitPay(p, url, onCancel, onPaid) {
+    var asking = false, t0 = Date.now();
+    function step(n, html) { return '<div class="st-step"><span class="st-no">' + n + '</span><div class="grow">' + html + "</div></div>"; }
+    var box = K.sheet('<div class="grab"></div><div class="pad st-pay st-wait"><i class="st-spin" aria-hidden="true"></i><div class="ttl">منتظر پرداختت هستیم</div>' +
+      '<p class="muted sm">' + K.esc(p.summary) + " · " + toman(p.price) + "</p>" +
+      step(1, "صفحه‌ی بانک باز نشد؟ دکمه‌ی پایین رو بزن.") + step(2, "پرداخت کن و <b>برگرد همین‌جا</b>؛ خودش به‌روز می‌شه.") +
+      (p.bot ? step(3, "نتیجه توی چت ربات هم میاد؛ از اونجا هم می‌تونی ادامه بدی.") : "") +
+      '<button class="btn primary block lg mt" data-openpay>' + K.ic("gem") + "باز کردن صفحه‌ی پرداخت</button>" +
+      '<button class="btn block mt" data-paid>' + K.ic("check") + "پرداخت کردم</button>" +
+      '<div class="btns mt">' + (p.bot ? '<button class="btn ghost" data-bot>' + K.ic("send") + "ادامه از ربات</button>" : "") + '<button class="btn ghost" data-back>روش‌های دیگه</button></div></div>');
+    function here() { return box.isConnected && K.sheetOpen(); }
+    function stop() { clearInterval(timer); document.removeEventListener("visibilitychange", look); }
+    function look(ev, tapped) {
+      if (!here() || Date.now() - t0 > 20 * 60000) { stop(); return; }
+      if (asking || document.hidden) return;
+      asking = true; K.invalidate("shop/paid/status/");
+      K.api.get("shop/paid/status/?id=" + p.id).then(function (r) {
+        asking = false; if (!here()) return;
+        if (r.paid) { stop(); K.closeSheet(); K.haptic("ok"); K.toast("پرداختت رسید", "ok"); K.refreshMe(true).catch(function () {}); if (onPaid || onCancel) (onPaid || onCancel)(); }
+        else if (tapped) K.toast("هنوز نرسیده؛ اگه پرداخت کردی، چند ثانیه دیگه خودش میاد.", "ok");
+      }, function () { asking = false; });
+    }
+    var timer = setInterval(look, 4000);
+    document.addEventListener("visibilitychange", look);
+    box.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-openpay]")) openPay(url);
+      else if (ev.target.closest("[data-paid]")) look(null, true);
+      else if (ev.target.closest("[data-bot]")) openBot(p.bot);
+      else if (ev.target.closest("[data-back]")) { stop(); paySheet(p, onCancel, onPaid); }
+    });
+  }
+  function openPay(url) {
+    try { if (K.tg && K.tg.openLink) { K.tg.openLink(url); return; } } catch (e) {}
+    window.open(url, "_blank");
+  }
+
+  function paySheet(p, onCancel, onPaid) {
     if (!p || (!p.card && !p.zibal && !p.can_pay_credit)) {
       K.toast((p && p.error) || "پرداخت آماده نیست — دوباره امتحان کن", "bad");
       return;
@@ -80,7 +118,7 @@
       K.api.post("shop/paid/code/", { id: p.id, code: code }, box.querySelector("[data-codeform] button") || box).then(function (n) {
         delete box.dataset.busy;
         K.haptic("ok"); K.toast(n.code ? "کد تخفیف اعمال شد" : "کد برداشته شد", "ok");
-        K.closeSheet(); paySheet(n, onCancel);
+        K.closeSheet(); paySheet(n, onCancel, onPaid);
       }, function () { delete box.dataset.busy; });
     }
     var form = box.querySelector("[data-codeform]");
@@ -112,7 +150,7 @@
           if (!r || !r.ok) { K.toast("پرداخت از کیف پول نشد", "bad"); return; }
           K.closeSheet();
           K.toast("از کیف پول پرداخت شد", "ok");
-          if (onCancel) onCancel();
+          if (onPaid || onCancel) (onPaid || onCancel)();
         }, function () { cr.disabled = false; });
         return;
       }
@@ -123,10 +161,8 @@
         K.api.post("shop/paid/zibal/", { id: p.id }, box).then(function (r) {
           zb.disabled = false;
           if (!r || !r.url) { K.toast("لینک درگاه نیومد", "bad"); return; }
-          try {
-            if (K.tg && K.tg.openLink) { K.tg.openLink(r.url); return; }
-          } catch (e) {}
-          window.open(r.url, "_blank");
+          openPay(r.url);
+          waitPay(p, r.url, onCancel, onPaid);
         }, function () { zb.disabled = false; });
         return;
       }

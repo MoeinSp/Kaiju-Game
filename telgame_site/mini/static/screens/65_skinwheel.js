@@ -1,4 +1,4 @@
-/* «احضار انحصاری» (sk_wheel {key}): a golden wheel of eight pictures under the kaiju, their names in the strip
+/* «گردونه‌ی اسکین» (sk_wheel {key}): a golden wheel of eight pictures under the kaiju, their names in the strip
    below it. A spin takes one of them away for good and the eighth is the skin. Art: design/summon_wheel.html. Paid from the wallet, which is filled once for as many spins
    as the player likes. Rules, prizes and odds: game/skin_wheel.py. Back end: api/skins.py wheel/. */
 (function (K) {
@@ -19,7 +19,7 @@
   }
 
   /* what came out bursts from the wheel: the picture flies up, gold rays, falling coins, the number counts.
-     o: {art, big, small, note, jackpot, next} → true when the player asks for the next spin */
+     o: {art, big, small, note, jackpot, next, open} → true when the player asks for the next spin, "open" for the chests in it */
   function burst(o) {
     var still = calm(), bits = "", i;
     if (!still) for (i = 0; i < (K.lite ? 14 : 40); i++) {
@@ -29,8 +29,8 @@
     var num = /^\d+$/.test(o.big), el = document.createElement("div");
     el.className = "sw-win" + (o.jackpot ? " jack" : "") + (still ? " still" : "");
     el.setAttribute("role", "dialog");
-    el.innerHTML = '<div class="rays"></div><div class="flash"></div><div class="bits">' + bits + '</div><div class="in"><small class="hey">' + (o.jackpot ? "احضار شد!" : "از گردونه دراومد!") + '</small><span class="pic"><img alt="" src="' + art(o.art) + '"></span><b class="big">' + (num ? "<em class=\"num\">" + (still ? o.big : "0") + "</em> " : "") + K.esc(num ? o.small : o.big) + "</b>" +
-      (o.note ? "<p>" + K.esc(o.note) + "</p>" : "") + (o.auto ? "" : '<div class="go">' + (o.next ? '<button class="btn gold block lg" data-next>' + o.next + "</button>" : "") + '<button class="btn block" data-ok>باشه</button></div>') + "</div>";
+    el.innerHTML = '<div class="rays"></div><div class="flash"></div><div class="bits">' + bits + '</div><div class="in"><small class="hey">' + (o.jackpot ? "مال تو شد!" : "از گردونه دراومد!") + '</small><span class="pic"><img alt="" src="' + art(o.art) + '"></span><b class="big">' + (num ? "<em class=\"num\">" + (still ? o.big : "0") + "</em> " : "") + K.esc(num ? o.small : o.big) + "</b>" +
+      (o.note ? "<p>" + K.esc(o.note) + "</p>" : "") + (o.auto ? "" : '<div class="go">' + (o.open ? '<button class="btn gold block lg" data-open>' + K.ic("chest") + o.open + "</button>" : "") + (o.next ? '<button class="btn ' + (o.open ? "" : "gold ") + 'block lg" data-next>' + o.next + "</button>" : "") + '<button class="btn block" data-ok>باشه</button></div>') + "</div>";
     document.body.appendChild(el);
     K.haptic("ok"); K.sfx(o.jackpot ? "win" : "chest"); K.sfx("coin", .45);
     if (num && !still) setTimeout(function () {
@@ -39,14 +39,14 @@
     }, 520);
     return new Promise(function (done) {
       var shut = false;
-      function close(next) { if (shut) return; shut = true; el.classList.add("off"); setTimeout(function () { el.remove(); }, 240); done(!!next); }
+      function close(next) { if (shut) return; shut = true; el.classList.add("off"); setTimeout(function () { el.remove(); }, 240); done(next || false); }
       if (o.auto) { setTimeout(close, still ? 700 : o.auto); return; }
-      el.addEventListener("click", function (ev) { if (ev.target.closest("[data-next]")) close(true); else if (ev.target.closest("[data-ok]")) close(); });
+      el.addEventListener("click", function (ev) { if (ev.target.closest("[data-open]")) close("open"); else if (ev.target.closest("[data-next]")) close(true); else if (ev.target.closest("[data-ok]")) close(); });
     });
   }
 
   K.screen("sk_wheel", {
-    title: "احضار انحصاری", tab: "more",
+    title: "گردونه‌ی اسکین", tab: "more",
     render: function (root, params, ctx) {
       var d, busy = false, watch = 0, rot = 0;
       function url() { return "skins/wheel/?key=" + encodeURIComponent(params.key || ""); }
@@ -66,10 +66,11 @@
           return '<span class="' + (c.skin ? "top" : "") + (c.won && !c.skin ? " won" : "") + '"><img alt="" src="' + art(c.art) + '"><b>' + K.esc(c.skin ? "خود اسکین «" + d.name + "»" : c.text) + "</b>" + (c.won ? "<em>" + (c.skin ? "مال توئه" : "گرفتی") + "</em>" : "") + "</span>";
         }).join("") + "</div></div>";
       }
+      function box() { return d.chests ? '<button class="btn gold block sw-box" data-act="chests">' + K.ic("chest") + "باز کردن " + K.n(d.chests) + " جعبه‌ی امگا</button>" : ""; }
       function info() {
-        if (d.owned) return '<div class="callout good">' + K.ic("check") + "<span>«" + K.esc(d.name) + "» مال توئه" + (d.serial ? "؛ شماره " + K.n(d.serial) : "") + ".</span></div>";
+        if (d.owned) return box() + '<div class="callout good">' + K.ic("check") + "<span>«" + K.esc(d.name) + "» مال توئه" + (d.serial ? "؛ شماره " + K.n(d.serial) : "") + ".</span></div>";
         var can = d.balance >= d.price;
-        return '<div class="sw-pips">' + d.steps.map(function (s) { return '<i class="' + (s.done ? "on" : s.n === d.n + 1 ? "now" : "") + '">' + (s.done ? K.ic("check") : s.n) + "</i>"; }).join("") + "</div>" +
+        return box() + '<div class="sw-pips">' + d.steps.map(function (s) { return '<i class="' + (s.done ? "on" : s.n === d.n + 1 ? "now" : "") + '">' + (s.done ? K.ic("check") : s.n) + "</i>"; }).join("") + "</div>" +
           '<p class="sw-sure">' + K.ic("crown") + "<span>" + (d.sure ? "این چرخش قطعاً خود اسکینه!" : "حداکثر با " + K.n(d.of - d.n) + " چرخش، خود اسکین قطعاً مال توئه.") + "</span></p>" +
           '<button class="sw-purse" data-act="fill">' + K.ic("purse") + "<span><small>کیف پول</small><b>" + toman(d.balance) + "</b></span><em>" + (d.charges.length ? "شارژ" : "کافیه") + "</em></button>" +
           (can && d.balance >= d.rest && !d.sure ? '<button class="btn gold block" data-act="all">پشت سر هم، تا خود اسکین</button>' : "");
@@ -78,7 +79,7 @@
         return '<details class="panel sw-steps"><summary>' + K.ic("coin") + "<b>قیمت هر چرخش</b></summary>" + '<div class="hd"><span>چرخش</span><span>قیمت</span></div>' + d.steps.map(function (s) {
             return '<div class="' + (s.done ? "won" : s.n === d.n + 1 && d.going ? "now" : "") + '"><span class="num">' + s.n + "</span><span>" + toman(s.price) + "</span></div>";
           }).join("") + "</details>" +
-          '<p class="note">هر جایزه فقط یه بار درمیاد و از گردونه حذف می‌شه تا برسه به خود اسکین. کل 8 چرخش با هم ' + K.n(d.steps.reduce(function (a, s) { return a + s.price; }, 0)) + " تومانه؛ هر وقت خواستی وایسا، گردونه‌ت همین‌جا منتظرت می‌مونه. موجودی کیف پول فقط توی فروشگاه بازی خرج می‌شه و نقد نمی‌شه.</p>";
+          '<p class="note">هر جایزه فقط یه بار درمیاد و از گردونه حذف می‌شه تا برسه به خود اسکین. هر وقت خواستی وایسا؛ گردونه‌ت همین‌جا منتظرت می‌مونه. موجودی کیف پول فقط توی فروشگاه بازی خرج می‌شه و نقد نمی‌شه.</p>';
       }
       function draw() {
         root.classList.add("sw"); root.style.setProperty("--g", K.skinGlow(d.key));
@@ -123,7 +124,7 @@
           return K.revealDrops([{ key: d.key, name: d.name, species: d.species, img: d.img, serial: r.serial, owned: true }]);
         }).then(function () { return false; });
         if (r.regular) return burst({ art: "regular", big: "اسکین «" + r.regular.name + "»", small: "", auto: 1700 }).then(function () { return K.revealDrops([r.regular]); }).then(function () { return false; });
-        return burst({ art: c.art, big: c.amount, small: r.text.replace(/^\d+\s*/, ""), note: n.sure ? "چرخش بعدی قطعاً خود اسکینه!" : "حداکثر " + (n.of - n.n) + " چرخش دیگه تا خود اسکین", next: n.going && n.balance >= n.price ? (n.sure ? "گرفتن خود اسکین" : "چرخش بعدی") + " · " + toman(n.price) : "" });
+        return burst({ art: c.art, big: c.amount, small: r.text.replace(/^\d+\s*/, ""), note: n.sure ? "چرخش بعدی قطعاً خود اسکینه!" : "حداکثر " + (n.of - n.n) + " چرخش دیگه تا خود اسکین", next: n.going && n.balance >= n.price ? (n.sure ? "گرفتن خود اسکین" : "چرخش بعدی") + " · " + toman(n.price) : "", open: r.cell === 3 && n.chests ? "باز کردن " + n.chests + " جعبه" : "" });
       }
       function spin(fast) {
         return run(K.api.post("skins/wheel/spin/", { key: d.key, n: d.n }), fast).then(function (r) { after(); return r; });
@@ -131,7 +132,15 @@
       function once() {
         if (busy) return; busy = true; root.classList.add("busy");
         spin(false).then(function (r) { return show(r).then(function (again) { set(r.state); return again; }); }).catch(function () { reload(); return false; })
-          .then(function (again) { busy = false; root.classList.remove("busy"); if (again === true && ctx.alive()) once(); });
+          .then(function (again) { busy = false; root.classList.remove("busy"); if (!ctx.alive()) return; if (again === true) once(); else if (again === "open") chests(); });
+      }
+      /* the chests this wheel gave are opened on the spot */
+      function chests(el) {
+        if (busy) return;
+        K.api.post("skins/wheel/open/", { key: d.key }, el).then(function (o) {
+          after(); set(o.state);
+          return K.reward({ title: o.count + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, creatures: o.creatures, text: o.lines.join(" · "), button: "برگشت به گردونه" });
+        }).catch(noop);
       }
       function pop(r) {
         var c = d.cells[r.cell], el = document.createElement("div");
@@ -166,8 +175,9 @@
       /* paid at the gateway or by receipt, the money arrives later: look at the wallet until it does */
       function expect() {
         var had = d.balance, until = Date.now() + 15 * 60000;
-        clearInterval(watch);
-        watch = setInterval(function () {
+        clearInterval(watch); watch = setInterval(look, 5000);
+        return look;
+        function look() {
           if (!ctx.alive() || Date.now() > until) { clearInterval(watch); return; }
           if (document.hidden || busy) return;
           K.invalidate(url());
@@ -175,7 +185,7 @@
             if (n.balance <= had || !ctx.alive() || busy) return;
             clearInterval(watch); K.closeSheet(); set(n); K.haptic("ok"); K.toast("کیف پولت شارژ شد؛ بچرخون!", "ok");
           }, noop);
-        }, 5000);
+        }
       }
       function fill() {
         if (busy) return;
@@ -189,13 +199,13 @@
           }).join("") + (d.balance ? '<p class="muted xs">' + K.n(d.balance) + " تومانی که توی کیف پولته از این مبلغ‌ها کم شده.</p>" : "") + "</div>");
         box.addEventListener("click", function (ev) {
           var b = ev.target.closest("[data-n]"); if (!b) return;
-          K.api.post("skins/wheel/charge/", { key: d.key, spins: Number(b.dataset.n) }, b).then(function (p) { K.closeSheet(); K.paySheet(p, reload); expect(); }).catch(noop);
+          K.api.post("skins/wheel/charge/", { key: d.key, spins: Number(b.dataset.n) }, b).then(function (p) { K.closeSheet(); K.paySheet(p, reload, expect()); }).catch(noop);
         });
       }
 
       return K.api.get(url()).then(function (n) {
         d = n; draw();
-        K.on(root, "spin", once); K.on(root, "all", all); K.on(root, "fill", fill);
+        K.on(root, "spin", once); K.on(root, "all", all); K.on(root, "fill", fill); K.on(root, "chests", chests);
         K.on(root, "look", function () { if (!busy) K.go("sk_room", { key: d.key }); });
       });
     }

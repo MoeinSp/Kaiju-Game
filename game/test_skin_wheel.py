@@ -1,4 +1,4 @@
-"""«احضار انحصاری» (game/skin_wheel.py), its wallet, and the bot's screens of it."""
+"""«گردونه‌ی اسکین» (game/skin_wheel.py), its wallet, and the bot's screens of it."""
 import json
 import random
 from unittest.mock import patch
@@ -153,16 +153,71 @@ class WheelTests(TestCase):
         self.assertIn("300 الماس", text)
         self.assertIn("skw:s:homa:1", str(kb))
         text, kb, _photo = bot_wheel._result(self.u, KEY, bot_wheel._spin(self.u, KEY, None))   # on and on until the skin
-        self.assertIn("احضار شد", text)
+        self.assertIn("مال تو شد", text)
         self.assertTrue(SkinUnlock.objects.filter(user=self.u, key=KEY, serial=1).exists())
         self.assertEqual(self.wallet(), sum(w.PRICES) - SkinWheel.objects.get().paid)
-        self.assertTrue(bot_wheel.SPIN.is_file())
         import re
 
         self.assertLess(len(re.sub("<[^>]+>", "", text)), 1_000)   # a photo's caption
         for build in (lambda: bot_wheel._list(self.u), lambda: bot_wheel._fill(self.u, "simurgh_exclusive"), lambda: bot_wheel._ask(self.u, "simurgh_exclusive")):
             _text, kb, _photo = build()
             self.assertTrue(all(len((b.callback_data or "").encode()) <= 64 for row in kb.inline_keyboard for b in row))
+
+    def test_the_chests_are_opened_on_the_spot(self):
+        from game import reward_chests
+        from game.test_skin_sales import raw
+        from telgame_site.mini.api import skins as api
+
+        self.wallet(sum(w.PRICES))
+        reward_chests.give(self.u, "silver", "offer", 5)   # a bought pack's box is none of the wheel's business
+        with self.assertRaises(GameError):
+            w.open_chests(self.u, KEY)
+        got = w.spin(self.u, KEY, 0, Fixed(w.CHEST))
+        self.assertEqual(w.state(self.u, KEY)["chests"], 2)
+        self.assertIn("skw:o:homa", str(bot_wheel._result(self.u, KEY, [got])[1]))
+        text, kb, _photo = bot_wheel._chests(self.u, KEY)
+        self.assertIn("2 جعبه باز شد", text)
+        self.assertIn("skw:h:homa", str(kb))
+        self.assertEqual((w.state(self.u, KEY)["chests"], reward_chests.unopened(self.u).count()), (0, 1))
+        with self.assertRaises(GameError):   # a second tap
+            bot_wheel._chests(self.u, KEY)
+        w.spin(self.u, "simurgh_exclusive", 0, Fixed(w.CHEST))
+        out = raw(api.wheel_open)(RequestFactory().post("/"), self.u, {"key": "simurgh_exclusive"})
+        self.assertEqual((out["count"], out["state"]["chests"]), (2, 0))
+        self.assertGreater(out["coins"], 0)
+        json.dumps(out)
+
+    def test_the_video_shows_this_very_spin(self):
+        self.wallet(sum(w.PRICES))
+        w.spin(self.u, KEY, 0, Fixed(1))
+        arts, won, cell, name = bot_wheel._video(self.u, KEY, w.spin(self.u, KEY, 1, Fixed(5)))
+        self.assertEqual((arts, won, cell, name), (list(w.ART), {1}, 5, "150 الماس"))   # what came out is still bright
+        got = w.spin(self.u, KEY, 2, Fixed(w.SKIN))
+        self.assertEqual(bot_wheel._video(self.u, KEY, got)[1:3], ({1, 5}, 0))
+
+    def test_summon_is_the_raid_boss_word(self):
+        from bot.handlers import private, skins_group
+        from game import keywords
+
+        norm = keywords.normalize("احضار")
+        self.assertIsNone(skins_group.parse(norm))
+        self.assertNotIn(norm, private._REPLY_BUTTON_MAP)
+        self.assertEqual(skins_group.parse(keywords.normalize("گردونه اسکین")), "shop")
+        self.assertEqual(skins_group.parse(keywords.normalize("گردونه‌ی اسکین")), "shop")
+        self.assertIsNone(skins_group.parse(keywords.normalize("گردونه")))   # the daily wheel
+        for text in ("گردونه اسکین", "گردونه‌ی اسکین"):
+            self.assertEqual(private._REPLY_BUTTON_MAP.get(keywords.normalize(text)), "skin_wheel")
+
+    def test_the_app_learns_that_the_money_came(self):
+        from game.test_skin_sales import raw
+        from telgame_site.mini.api import shop as api
+
+        req, rf = w.charge(self.u, KEY, 1), RequestFactory()
+        ask = lambda user, pk: raw(api.paid_status)(rf.get("/", {"id": pk}), user)["paid"]   # noqa: E731
+        self.assertFalse(ask(self.u, req.pk))
+        self.approve(req)
+        self.assertTrue(ask(self.u, req.pk))
+        self.assertFalse(ask(User.objects.create(id=72), req.pk) or ask(self.u, "x"))
 
     def test_mini_app(self):
         from game.test_skin_sales import raw

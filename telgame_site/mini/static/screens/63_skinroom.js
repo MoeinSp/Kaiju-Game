@@ -98,7 +98,7 @@
           if (x.key === d.current) return btn("reset", "درآوردن", "lg");
           return d.level < wearLevel(x) ? '<p class="rm-hint">' + K.ic("lock") + "از سطح " + K.n(wearLevel(x)) + " پوشیده می‌شه · الان " + K.n(d.level) + "</p>" : btn("equip", "بپوش", "primary lg");
         }
-        if (x.exclusive) return (x.sale && x.sale.open ? btn("summon", K.ic("portal") + "احضار · از " + K.n(x.sale.spin) + " تومان", "gold lg") : '<p class="rm-hint">' + (x.monthly ? K.ic("spark") + "جایزه‌ی آخر پاس این ماهه و هیچ‌وقت فروخته نمی‌شه." : x.month ? "مخصوص پاس " + K.esc(x.month) + " بود و هیچ‌وقت فروخته نمی‌شه." : "الان فروشی نیست.") + "</p>") +
+        if (x.exclusive) return (x.sale && x.sale.open ? btn("summon", K.ic("portal") + "گردونه · از " + K.n(x.sale.spin) + " تومان", "gold lg") : '<p class="rm-hint">' + (x.monthly ? K.ic("spark") + "جایزه‌ی آخر پاس این ماهه و هیچ‌وقت فروخته نمی‌شه." : x.month ? "مخصوص پاس " + K.esc(x.month) + " بود و هیچ‌وقت فروخته نمی‌شه." : "الان فروشی نیست.") + "</p>") +
           (d.id ? "" : '<p class="rm-hint">هنوز ' + K.esc(d.species) + " نداری؛ بگیریش، این اسکین منتظرته.</p>") +
           '<p class="xs muted rm-c">فقط ظاهره و قدرت نمی‌ده. از هر سطحی پوشیده می‌شه، توی گروه هم دیده می‌شه و برای همیشه مال خودته.</p>';
         if (!d.id) return "";

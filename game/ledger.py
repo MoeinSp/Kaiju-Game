@@ -123,7 +123,7 @@ SOURCE_LABELS = {
     "achievement": "دستاورد",
     "admin": "اعطای ادمین",
     "purchase": "خرید درون‌بازی",
-    "skin_wheel": "احضار انحصاری",
+    "skin_wheel": "گردونه‌ی اسکین",
     "transfer": "انتقال از بازیکن",
     "other": "سایر",
 }

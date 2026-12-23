@@ -1,4 +1,4 @@
-"""«احضار انحصاری»: an exclusive skin by spinning, and it always comes in the end (owner, 2026-12-23).
+"""«گردونه‌ی اسکین»: an exclusive skin by spinning, and it always comes in the end (owner, 2026-12-23).
 
 A circle of eight places: the skin itself and seven side prizes, the same for every skin. A spin takes
 one place; what came out is gone, so nothing comes twice, the skin gets likelier every time and the
@@ -19,10 +19,10 @@ from django.db.models import Count, F, Q, Sum
 
 from bio_lab.models import PurchaseRequest, SkinAlbum, SkinUnlock, SkinWheel, User
 from bio_lab.repository import lock_row
-from game import skin_sales, skins
+from game import constants, skin_sales, skins
 from game.creature import GameError
 
-PRICES = (39_000, 59_000, 79_000, 99_000, 119_000, 139_000, 159_000, 179_000)   # the owner's (2026-12-23)
+PRICES = constants.SKIN_SPIN_PRICES
 SKIN_WEIGHT = 0.4        # every side prize weighs 1
 SKIN = 0                 # the skin's place in the circle (the top)
 ALL_OWNED = 120          # shards for the regular skin of a player who has all of this kaiju's
@@ -38,6 +38,7 @@ CELLS = (
     ("bolt", "5", "کارت سرعت", "5 کارت سرعت 24 ساعته", {"type": "speedup", "minutes": 1440, "count": 5}),
 )
 REGULAR = 4
+CHEST = 3
 # pictures of the places: static/img/summon_<name>.webp, drawn by design/summon_wheel.html
 ART = ("skin", "diamond3", "shard1", "chest", "regular", "diamond1", "shard2", "speed")
 # the regular skin: one the player lacks, easier styles likelier (the capsule's own weights)
@@ -63,13 +64,27 @@ def _open(key: str, row: SkinWheel | None) -> bool:
     return key in skin_sales.state()["released"] or bool(row and row.won)
 
 
+def _ref(row: SkinWheel) -> int:
+    """How this circle's chests are told from those of a bought pack (their ref is a shop item)."""
+    return -row.pk
+
+
+def open_chests(user: User, key: str) -> list[dict]:
+    from game import reward_chests
+
+    row = SkinWheel.objects.filter(user=user, key=key).first()
+    if row is None:
+        raise GameError("جعبه‌ی باز نشده‌ای نداری.")
+    return reward_chests.open_all(user, "offer", _ref(row))
+
+
 def state(user: User, key: str) -> dict:
     slug = skin_sales.slug_of(key)
     row = SkinWheel.objects.filter(user=user, key=key).first() if slug else None
     owned = bool(slug) and SkinUnlock.objects.filter(user=user, key=key).exists()
     if not slug or not (owned or _open(key, row)):
-        raise GameError("این اسکین الان برای احضار باز نیست.")
-    from game import store_credit
+        raise GameError("گردونه‌ی این اسکین الان باز نیست.")
+    from game import reward_chests, store_credit
 
     won = row.won if row else []
     n, regular = len(won), _missing(user, key)
@@ -86,6 +101,7 @@ def state(user: User, key: str) -> dict:
     return {
         "key": key, "slug": slug, "name": skins.EXCLUSIVES[slug], "species": skins.NAMES[slug], "owned": owned, "going": going,
         "n": n, "of": len(PRICES), "price": PRICES[n] if going else 0, "rest": sum(PRICES[n:]) if going else 0, "balance": balance,
+        "chests": reward_chests.unopened(user, "offer", _ref(row)).count() if CHEST in gone else 0,
         "cells": cells, "won": [w[2] for w in won], "sure": going and n == len(PRICES) - 1,
         "steps": [{"n": i + 1, "price": p, "done": i < n} for i, p in enumerate(PRICES)],
         "charges": [{"spins": s, "amount": a} for s, a in sorted(ways.items()) if a > 0],
@@ -103,7 +119,7 @@ def spin(user: User, key: str, n: int, rng=None) -> dict:
     slug = skin_sales.slug_of(key)
     row = SkinWheel.objects.select_for_update().filter(user=user, key=key).first()
     if not slug or not _open(key, row):
-        raise GameError("این اسکین الان برای احضار باز نیست.")
+        raise GameError("گردونه‌ی این اسکین الان باز نیست.")
     if SkinUnlock.objects.filter(user=user, key=key).exists():
         raise GameError("این اسکین رو داری.")
     row = row or SkinWheel.objects.create(user=user, key=key)
@@ -131,7 +147,7 @@ def spin(user: User, key: str, n: int, rng=None) -> dict:
         out["text"] = f"{shards} تکه‌ی اسکین"
     else:
         user.refresh_from_db(fields=["coins", "dna_fragments", "diamonds"])
-        itemshop.grant_contents(user, [gift])
+        itemshop.grant_contents(user, [gift], ref=_ref(row))
         if gift["type"] == "diamonds":
             from game.ledger import record_gain
 
@@ -159,7 +175,7 @@ def charge(user: User, key: str, spins: int) -> PurchaseRequest:
     if draft is not None:   # a payment may already be on its way for this very order
         return draft
     purchase.drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=purchase._OPEN_DRAFT))
-    snap = {"id": None, "title": f"شارژ کیف پول برای احضار «{skins.EXCLUSIVES[skin_sales.slug_of(key)]}»",
+    snap = {"id": None, "title": f"شارژ کیف پول برای گردونه‌ی «{skins.EXCLUSIVES[skin_sales.slug_of(key)]}»",
             "contents": [{"type": "credit", "amount": amount, "key": key}]}
     return PurchaseRequest.objects.create(user=user, price_toman=amount, status="awaiting_receipt", product=product,
                                           item_json=json.dumps(snap, ensure_ascii=False))

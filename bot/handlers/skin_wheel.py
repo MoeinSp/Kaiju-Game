@@ -1,7 +1,7 @@
-"""«احضار انحصاری» in the bot's private chat: the same circle as the Mini App (game/skin_wheel.py).
+"""«گردونه‌ی اسکین» in the bot's private chat: the same circle as the Mini App (game/skin_wheel.py).
 
 skw:l the skins one can spin for · skw:h:<slug> a circle · skw:s:<slug>:<n> one spin · skw:a:<slug> asks,
-skw:g:<slug> spins on until the skin · skw:f:<slug> how much to put in the wallet · skw:c:<slug>:<spins> pay.
+skw:g:<slug> spins on until the skin · skw:f:<slug> how much to put in the wallet · skw:c:<slug>:<spins> pay · skw:o:<slug> opens the chests won here.
 """
 from __future__ import annotations
 
@@ -20,11 +20,9 @@ from bot.utils import alert_text, get_cached_file_id, run_db, send_screen, store
 from game import skin_card, skin_sales, skin_wheel, skins
 from game.creature import GameError
 from game.emoji import get_emoji
-from game.media import ASSETS_DIR
-
 logger = logging.getLogger(__name__)
-SPIN = ASSETS_DIR / "summon" / "spin.mp4"   # the turning wheel (design/summon_spin.py)
-SPIN_SECONDS = 2.6
+SPIN_WAIT = skin_card.SPIN_SECONDS + 1.8   # a phone needs a moment to load the video; the wheel then stands on the prize
+_drawing = asyncio.Semaphore(1)            # one video at a time: the server has two cores for everything
 CONFETTI = "5046509860389126442"            # Telegram's free «party» effect (private chats only)
 
 
@@ -34,7 +32,11 @@ def _button(key: str, text: str = ""):
 
 def resume_rows(key: str) -> list:
     """Under «خریدت تأیید شد» of a wallet order: back to the circle it was for."""
-    return [[btn("ادامه‌ی احضار", emoji_key="btn_skin_wheel", style=CONFIRM, callback_data=f"skw:h:{skin_sales.slug_of(key)}")]] if skin_sales.slug_of(key) else []
+    from bot.handlers.skins_group import app_link
+
+    slug = skin_sales.slug_of(key)
+    return [[btn("چرخوندن گردونه", emoji_key="btn_skin_wheel", style=CONFIRM, callback_data=f"skw:h:{slug}")],
+            [btn("ادامه توی مینی‌اپ", emoji_key="btn_skin", style=PRIMARY, url=app_link(f"summon_{key}", True))]] if slug else []
 
 
 # ── screens (DB thread) → text, keyboard, picture ────────────────────────────
@@ -47,29 +49,43 @@ def _list(user):
     show = (going + [k for k in st["fresh"] if k not in going])[:3] or keys[:3]
     cards = [{"key": k, "name": skins.EXCLUSIVES[skin_sales.slug_of(k)], "species": skins.NAMES[skin_sales.slug_of(k)],
               "line": "مال توئه" if k in mine else "نیمه‌کاره" if k in going else f"از {skin_wheel.PRICES[0]:,} تومان"} for k in show]
-    text = (f"{get_emoji('crown')} <b>احضار انحصاری</b>\n"
+    text = (f"{get_emoji('crown')} <b>گردونه‌ی اسکین</b>\n"
             f"گردونه‌ی طلایی رو بچرخون: هر بار یه جایزه درمیاد، و حداکثر با چرخش <code>{len(skin_wheel.PRICES)}</code> خود اسکین قطعاً مال توئه.\n\n"
-            "کدوم اسکین رو احضار می‌کنی؟")
+            "گردونه‌ی کدوم اسکین؟")
     cells = [_button(k) for k in keys]
     rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
     rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
-    return text, InlineKeyboardMarkup(rows), skin_card.render_week(cards, "احضار انحصاری")
+    return text, InlineKeyboardMarkup(rows), skin_card.render_week(cards, "گردونه‌ی اسکین")
 
 
 def _circle(user, key: str):
     st = skin_wheel.state(user, key)
-    lines = [f"{get_emoji('crown')} <b>احضار «{st['name']}»</b> · {st['species']}"]
+    lines = [f"{get_emoji('crown')} <b>گردونه‌ی «{st['name']}»</b> · {st['species']}"]
     if st["owned"]:
         lines.append("این اسکین مال توئه.")
     else:
         prizes = "\n".join(("✅ <s>" if c["won"] else "• ") + (f"<b>خود اسکین «{st['name']}»</b>" if c["skin"] else c["text"]) + ("</s>" if c["won"] else "") for c in st["cells"])
         lines += ["این چرخش قطعاً خود اسکینه!" if st["sure"] else f"حداکثر با <code>{st['of'] - st['n']}</code> چرخش، خود اسکین قطعاً مال توئه.",
                   f"کیف پول: <code>{st['balance']:,}</code> تومان", "", "<b>جایزه‌های گردونه:</b>", f"<blockquote expandable>{prizes}</blockquote>"]
-    return "\n".join(lines), InlineKeyboardMarkup(_spin_rows(st) + [_foot()]), skin_card.render_wheel(st)
+    return "\n".join(lines), InlineKeyboardMarkup(_chest_rows(st) + _spin_rows(st) + [_foot()]), skin_card.render_wheel(st)
 
 
 def _foot() -> list:
     return [btn("اسکین‌های دیگه", emoji_key="btn_skin_shop", style=NAV, callback_data="skw:l"), back_btn("menu:hub_shop", "فروشگاه")]
+
+
+def _chest_rows(st: dict) -> list:
+    n = st["chests"]
+    return [[btn(f"باز کردن {n} جعبه‌ی امگا", emoji_key="btn_chest_open", style=CONFIRM, callback_data=f"skw:o:{st['slug']}")]] if n else []
+
+
+def _chests(user, key: str):
+    from bot.loot_text import chests_text
+
+    text = chests_text(skin_wheel.open_chests(user, key))
+    st = skin_wheel.state(User.objects.get(pk=user.pk), key)
+    back = [[btn("برگشت به گردونه", emoji_key="btn_skin_wheel", style=PRIMARY, callback_data=f"skw:h:{st['slug']}")]]
+    return text, InlineKeyboardMarkup(back + [_foot()]), None
 
 
 def _spin_rows(st: dict) -> list:
@@ -128,8 +144,8 @@ def _result(user, key: str, got: list[dict]):
     last, st = got[-1], skin_wheel.state(User.objects.get(pk=user.pk), key)
     side = "\n".join(f"• {g['text']}" for g in got if not g["skin"])
     if last["skin"]:
-        text = f"{get_emoji('trophy')} <b>احضار شد! «{st['name']}» مال تو شد.</b>\nنسخه‌ی شماره <code>{last['serial']}</code>" + (f"\n\nتوی راه اینا رو هم گرفتی:\n<blockquote expandable>{side}</blockquote>" if side else "")
-        photo = skin_card.render_share(st["name"], st["species"], st["name"], key, serial=last["serial"], lab=lab_plain(user), rare="با احضار انحصاری")
+        text = f"{get_emoji('trophy')} <b>«{st['name']}» مال تو شد!</b>\nنسخه‌ی شماره <code>{last['serial']}</code>" + (f"\n\nتوی راه اینا رو هم گرفتی:\n<blockquote expandable>{side}</blockquote>" if side else "")
+        photo = skin_card.render_share(st["name"], st["species"], st["name"], key, serial=last["serial"], lab=lab_plain(user), rare="از گردونه‌ی اسکین")
     else:
         text = (f"{get_emoji('gift')} <b>از گردونه دراومد:</b>\n{side}\n\n"
                 + ("چرخش بعدی قطعاً خود اسکینه!" if st["sure"] else f"حداکثر <code>{st['of'] - st['n']}</code> چرخش دیگه تا خود اسکین.") + f"\nکیف پول: <code>{st['balance']:,}</code> تومان")
@@ -137,8 +153,8 @@ def _result(user, key: str, got: list[dict]):
             photo = skin_card.render_share(last["text"], st["species"], skins.CATALOGS[st["slug"]][last["regular"]][0], last["regular"], rare="از گردونه دراومد!")
         else:
             photo = skin_card.render_prize(st["cells"][last["cell"]]["art"], last["text"])
-    rows = _spin_rows(st) + [[btn("دیدن گردونه", emoji_key="btn_skin", style=NAV, callback_data=f"skw:h:{st['slug']}")]] if st["going"] else []
-    return text, InlineKeyboardMarkup(rows + [_foot()]), photo
+    rows = _chest_rows(st) + _spin_rows(st) + [[btn("دیدن گردونه", emoji_key="btn_skin", style=NAV, callback_data=f"skw:h:{st['slug']}")]] if st["going"] else []
+    return text, InlineKeyboardMarkup((rows or _chest_rows(st)) + [_foot()]), photo
 
 
 def _build(tg_user, action: str, key: str, n: int):
@@ -147,8 +163,8 @@ def _build(tg_user, action: str, key: str, n: int):
         raise GameError("دسترسی نداری.")
     if action == "l":
         return _list(user)
-    if action in "hfa":
-        return {"h": _circle, "f": _fill, "a": _ask}[action](user, key)
+    if action in "hfao":
+        return {"h": _circle, "f": _fill, "a": _ask, "o": _chests}[action](user, key)
     return user, _spin(user, key, n if action == "s" else None)
 
 
@@ -158,18 +174,36 @@ async def _show(update: Update, action: str, key: str = "", n: int = 0) -> None:
     await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
 
 
-async def _turn(update: Update, key: str) -> bool:
-    """The turning wheel, for as long as the result needs → was it shown? Only decoration: if it can't be shown, the result comes at once."""
+def _video(user, key: str, last: dict) -> tuple:
+    """What the video of the last spin shows: the wheel as it was before it, stopping on what came out."""
+    st = skin_wheel.state(User.objects.get(pk=user.pk), key)
+    arts = [c["art"] for c in st["cells"]]
+    if last["cell"] == skin_wheel.REGULAR and not last["regular"]:
+        arts[skin_wheel.REGULAR] = "shard2"
+    won = {c["i"] for c in st["cells"] if c["won"] and not c["skin"] and c["i"] != last["cell"]}
+    return arts, won, last["cell"], f"«{st['name']}»" if last["skin"] else last["text"]
+
+
+async def _turn(update: Update, user, key: str, last: dict) -> bool:
+    """The turning wheel, for as long as it needs → was it shown? Only decoration: if it can't be shown, the result comes at once."""
+    try:
+        async with asyncio.timeout(8):
+            async with _drawing:
+                video = await asyncio.to_thread(skin_card.render_spin, *await run_db(_video, user, key, last))   # not on the database's thread
+    except TimeoutError:
+        return False
+    if not video:
+        return False
     query = update.callback_query
     keyboard = InlineKeyboardMarkup([[btn("دیدن گردونه", emoji_key="btn_skin", style=NAV, callback_data=f"skw:h:{skin_sales.slug_of(key)}")]])
-    known = get_cached_file_id(str(SPIN))
+    known = get_cached_file_id(video)
     for media in ([known, None] if known else [None]):
         try:
-            with open(SPIN, "rb") as file:
+            with open(video, "rb") as file:
                 sent = await query.edit_message_media(InputMediaAnimation(media or file, caption="گردونه داره می‌چرخه…"), reply_markup=keyboard)
             if media is None and getattr(sent, "animation", None):
-                store_cached_file_id(str(SPIN), sent.animation.file_id)
-            await asyncio.sleep(SPIN_SECONDS)
+                store_cached_file_id(video, sent.animation.file_id)
+            await asyncio.sleep(SPIN_WAIT)
             return True
         except TelegramError as exc:
             logger.info("summon animation: %s", exc)
@@ -183,7 +217,7 @@ async def _spin_show(update: Update, action: str, key: str, n: int) -> None:
         await update.callback_query.answer()
     except TelegramError:
         pass
-    turned, (text, keyboard, photo) = await asyncio.gather(_turn(update, key), run_db(_result, user, key, got))
+    turned, (text, keyboard, photo) = await asyncio.gather(_turn(update, user, key, got[-1]), run_db(_result, user, key, got))
     if turned:   # a new message: only those can carry Telegram's confetti
         message = update.callback_query.message
         fresh = SimpleNamespace(callback_query=None, effective_message=message, effective_chat=update.effective_chat, effective_user=update.effective_user)
@@ -197,11 +231,11 @@ async def _spin_show(update: Update, action: str, key: str, n: int) -> None:
 
 
 async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """«احضار انحصاری» of the shop menu. A wallet is nobody else's business: in a group only the way in."""
+    """«گردونه‌ی اسکین» of the shop menu. A wallet is nobody else's business: in a group only the way in."""
     from bot.handlers.skins_group import app_link
 
     if update.effective_chat.type != "private":
-        await send_screen(update, f"{get_emoji('crown')} <b>احضار انحصاری</b>\nتوی پیوی ربات یا مینی‌اپ بازش کن.", parse_mode="HTML",
+        await send_screen(update, f"{get_emoji('crown')} <b>گردونه‌ی اسکین</b>\nتوی پیوی ربات یا مینی‌اپ بازش کن.", parse_mode="HTML",
                           reply_markup=InlineKeyboardMarkup([[btn("باز کردن", emoji_key="btn_skin_wheel", style=PRIMARY, url=app_link("summon"))]]))
         return
     try:
@@ -247,4 +281,4 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def register(application) -> None:
-    application.add_handler(CallbackQueryHandler(callback, pattern=r"^skw:(?:l|[hafg]:[a-z_]{3,24}|[sc]:[a-z_]{3,24}:\d)$"))
+    application.add_handler(CallbackQueryHandler(callback, pattern=r"^skw:(?:l|[hafgo]:[a-z_]{3,24}|[sc]:[a-z_]{3,24}:\d)$"))

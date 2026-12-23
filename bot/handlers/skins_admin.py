@@ -19,9 +19,9 @@ def _panel_sync(action: str | None = None) -> tuple[str, bool]:
     sold = {k: n - gifts.get(k, 0) for k, n in copies.items()}
     lines = ["🎭 <b>اسکین‌های انحصاری</b>", _DIV,
              "وضعیت فروش: " + ("✅ <b>باز</b>" if st["on"] else "⛔️ <b>بسته</b>"),
-             f"💳 فقط با احضار: چرخش <b>{skin_wheel.PRICES[0]:,}</b> تا <b>{skin_wheel.PRICES[-1]:,}</b> تومان",
-             f"🛒 داده‌شده در کل: <b>{sum(sold.values()):,}</b> (پاس و خرید قدیمی: <b>{max(0, sum(sold.values()) - spins['done']):,}</b>، احضار: <b>{spins['done']:,}</b>)",
-             f"🌀 احضار: <b>{spins['players']:,}</b> نفر، <b>{spins['paid']:,}</b> تومان چرخش، <b>{spins['n'] - spins['done']:,}</b> نیمه‌کاره"]
+             f"💳 فقط با گردونه: چرخش <b>{skin_wheel.PRICES[0]:,}</b> تا <b>{skin_wheel.PRICES[-1]:,}</b> تومان",
+             f"🛒 داده‌شده در کل: <b>{sum(sold.values()):,}</b> (پاس و خرید قدیمی: <b>{max(0, sum(sold.values()) - spins['done']):,}</b>، گردونه: <b>{spins['done']:,}</b>)",
+             f"🌀 گردونه: <b>{spins['players']:,}</b> نفر، <b>{spins['paid']:,}</b> تومان چرخش، <b>{spins['n'] - spins['done']:,}</b> نیمه‌کاره"]
     if gifts:
         lines.append(f"🎟 داده‌شده از پاس: <b>{sum(gifts.values()):,}</b>")
     if st["on"]:

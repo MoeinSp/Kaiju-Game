@@ -1256,7 +1256,7 @@ _HUBS = {
     "hub_shop": ("🛒 <b>فروشگاه</b>", [
         # buy_open is pulled onto its own full-width first row in `_hub_keyboard`
         [("خرید طلا و الماس", "buy_open", "s", "btn_buy")],
-        [("احضار اسکین انحصاری", "skin_wheel", "s", "btn_skin_wheel")],
+        [("گردونه‌ی اسکین", "skin_wheel", "s", "btn_skin_wheel")],
         [("فروشگاه", "shop", "s", "btn_shop"), ("کیمیاگری", "blackmarket", "s", "btn_alchemy")],
         [("باکس ژنتیکی", "biocrate", "s", "btn_biocrate"), ("باکس الماسی", "diamond_box", "s", "btn_diamond_box")],
         [("حفاظ", "shield_shop", "s", "btn_shield"), ("اشتراک VIP", "subscription", "s", "btn_vip")],
@@ -1998,7 +1998,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
             if await skins_link(update, arg):
                 return
-        elif arg == "summon" or arg.startswith("summon_"):   # «احضار انحصاری» from a group (bot/handlers/skin_wheel.py)
+        elif arg == "summon" or arg.startswith("summon_"):   # «گردونه‌ی اسکین» from a group (bot/handlers/skin_wheel.py)
             from bot.handlers.skin_wheel import start_link as wheel_link
 
             if await wheel_link(update, context, arg):
@@ -7337,9 +7337,10 @@ _REPLY_BUTTON_MAP = {
     # Hub 4: Shop
     "فروشگاه و بازار": "hub_shop",
     "فروشگاه": "hub_shop",
-    "احضار": "skin_wheel",
-    "احضار انحصاری": "skin_wheel",
-    "احضار اسکین": "skin_wheel",
+    "گردونه اسکین": "skin_wheel",
+    "گردونه ی اسکین": "skin_wheel",
+    "چرخش اسکین": "skin_wheel",
+    "اسکین انحصاری": "skin_wheel",
     "بازار": "hub_shop",
     # Hub 5: City
     "شهر و جوایز": "hub_city",
