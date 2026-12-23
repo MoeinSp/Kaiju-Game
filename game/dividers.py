@@ -31,10 +31,20 @@ EMOJI_CAP = 100   # Telegram shows at most 100 custom emoji in one message; past
 # a line that is ONLY a rule of box-drawing dashes (a «━━ title ━━» heading is left alone)
 _PLAIN = re.compile(r"^[ \t‏]*[━─═▬]{5,}[ \t]*$", re.MULTILINE)
 
+# our own line after somebody took its tags off (a caption cut into pages, a retry without custom emoji)
+_BARE = re.compile("(?:➖\ufe0f?){5,}")
+
+
+def heal(text: str) -> str:
+    """A line that lost its tags is a run of «➖», and each one would be themed as the ordinary minus emoji
+    (2026-12-23, the group attack report). It becomes a plain rule again, which emojify() draws properly."""
+    return _BARE.sub("━" * 10, text) if text and "➖" in text else text
+
 
 def emojify(text: str) -> str:
     """Plain divider lines → the «6-2» line (at most MAX_PER_MESSAGE per message, the 6-2 lines
     already in it included); any further rule becomes a blank line."""
+    text = heal(text)
     if not text or not _PLAIN.search(text):
         return text
     state = {"left": MAX_PER_MESSAGE - text.count(LINE), "room": EMOJI_CAP - text.count("<tg-emoji"), "blank": False}

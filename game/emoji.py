@@ -456,12 +456,14 @@ def set_glyph(glyph: str, custom_emoji_id: str) -> None:
     refresh_cache()
 
 
-def set_glyphs_bulk(pairs: dict[str, str]) -> int:
+def set_glyphs_bulk(pairs: dict[str, str], overwrite: bool = False) -> int:
     """Theme many glyphs at once (glyph -> custom_emoji_id), refreshing the cache just
-    once. Returns how many were set."""
+    once. Returns how many were set. A glyph that has its emoji keeps it unless `overwrite`:
+    players know the look, and the same command must not reshuffle it on every deploy."""
     n = 0
+    have = set() if overwrite else set(EmojiOverride.objects.filter(key__startswith=_GLYPH_PREFIX).values_list("key", flat=True))
     for glyph, cid in pairs.items():
-        if not glyph or glyph in GLYPH_SKIP:
+        if not glyph or glyph in GLYPH_SKIP or f"{_GLYPH_PREFIX}{glyph}" in have:
             continue
         EmojiOverride.objects.update_or_create(
             key=f"{_GLYPH_PREFIX}{glyph}", defaults={"custom_emoji_id": cid, "placeholder": glyph}
@@ -484,6 +486,9 @@ def premiumize_html(text: str) -> str:
     inside a <tg-emoji> block or any HTML tag, and the fixed bullet glyphs."""
     if not text:
         return text
+    from game.dividers import heal
+
+    text = heal(text)   # before anything is themed: the divider's pieces are not emojis of their own
     gm = _glyph_map if _glyph_map is not None else _load_glyph_map()
     if not gm or _glyph_re is None:
         return text

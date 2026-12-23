@@ -239,7 +239,9 @@ def render(keys, won, report=None):
 
 
 def pages(text):
-    if len(text.encode("utf-16-le")) <= 2000:
+    from game.ui import visible_len
+
+    if visible_len(text) <= 1000:   # what Telegram counts: the tags are free (one divider line alone is 700 characters of them)
         return [text]
     # Long logs may span multiple HTML tags. Paginate plain lines, escaping each page.
     plain = html.unescape(re.sub(r"<[^>]+>", "", text))
