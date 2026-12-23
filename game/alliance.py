@@ -1400,30 +1400,29 @@ def war_creature_pick(user: User) -> dict:
     MINE is still usable. Returns {chosen, chosen_power, strongest, strongest_power,
     strongest_in_cave} (creatures may be None if the player has none)."""
     from bio_lab.models import BreedingJob, Creature
-    from game import research
-    from game.creature import creature_power
-    from game.equipment import equipped_items_map
+    from game.roster_power import scan_owner
 
-    creatures = list(Creature.objects.filter(owner=user))
-    if not creatures:
+    scan = scan_owner(user)
+    if not scan.order:
         return {"chosen": None, "chosen_power": 0, "strongest": None,
                 "strongest_power": 0, "strongest_in_cave": False}
-    research.attach_research(user, creatures)  # include lab buffs in the power ranking
-    # ONE gear query for the whole roster: a gear query per kaiju (13.7k for one player)
-    # pinned the bot at 100% CPU on every «شرکت در جنگ» (2026-11-13)
-    gear = equipped_items_map(creatures)
-    powers = {c.id: creature_power(c, gear.get(c.pk, [])) for c in creatures}
-    creatures.sort(key=lambda c: powers[c.id], reverse=True)
+    # Same ranking as before: power descending, original roster order on a tie.
+    ranked = sorted(scan.order, key=lambda cid: scan.powers[cid], reverse=True)
     cave_ids: set[int] = set()
     for j in BreedingJob.objects.filter(owner=user):
         cave_ids.update({j.parent_a_id, j.parent_b_id})
-    strongest = creatures[0]
-    usable = [c for c in creatures if c.id not in cave_ids]
-    chosen = usable[0] if usable else None
+    strongest_id = ranked[0]
+    chosen_id = next((cid for cid in ranked if cid not in cave_ids), None)
+    need = {strongest_id}
+    if chosen_id is not None:
+        need.add(chosen_id)
+    loaded = Creature.objects.in_bulk(need)
+    strongest = loaded.get(strongest_id)
+    chosen = loaded.get(chosen_id) if chosen_id is not None else None
     return {
-        "chosen": chosen, "chosen_power": powers.get(chosen.id, 0) if chosen else 0,
-        "strongest": strongest, "strongest_power": powers.get(strongest.id, 0),
-        "strongest_in_cave": strongest.id in cave_ids,
+        "chosen": chosen, "chosen_power": scan.powers.get(chosen_id, 0) if chosen_id is not None else 0,
+        "strongest": strongest, "strongest_power": scan.powers.get(strongest_id, 0),
+        "strongest_in_cave": strongest_id in cave_ids,
     }
 
 

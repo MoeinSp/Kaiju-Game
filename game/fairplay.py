@@ -34,20 +34,18 @@ REFRESH_AFTER = datetime.timedelta(hours=6)   # how old an active account's save
 
 # ── the strongest kaiju ──────────────────────────────────────────────────────
 def strongest(user: User) -> tuple[Creature, int] | None:
-    """(the player's strongest kaiju, its card power): one gear query for the whole collection.
-    The research is read from the DB, so it is right in every process."""
-    from game.creature import creature_power
-    from game.equipment import equipped_items_map
-    from game.research import attach_research
+    """(the player's strongest kaiju, its card power). The whole roster is scored in one
+    scan; only the winner is loaded as a model. Ties keep the lower id."""
+    from game.roster_power import strongest_id
 
-    creatures = list(Creature.objects.filter(owner=user).order_by("id"))
-    if not creatures:
+    found = strongest_id(user)
+    if found is None:
         return None
-    attach_research(user, creatures)
-    gear = equipped_items_map(creatures)
-    powers = {c.id: creature_power(c, gear.get(c.id, [])) for c in creatures}
-    best = max(creatures, key=lambda c: powers[c.id])
-    return best, powers[best.id]
+    creature_id, power = found
+    creature = Creature.objects.filter(id=creature_id, owner=user).first()
+    if creature is None:
+        return None
+    return creature, power
 
 
 def account_power(user: User, *, save: bool = True) -> int:

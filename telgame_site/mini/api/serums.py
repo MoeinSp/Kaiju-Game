@@ -7,14 +7,17 @@ from game import serums as SR
 from telgame_site.mini.core import clean, endpoint, need_int, need_str
 
 
-def _state(user) -> dict:
-    st = SR.state(user)
+def _decorate(st: dict) -> dict:
     for k in st["kinds"]:
         k["img"] = f"img/serum_{k['key']}.jpg"
         k["effect"], k["next_effect"], k["where"] = clean(k["effect"]), clean(k["next_effect"]), clean(k["where"])
         k["all"] = [clean(x) for x in k["all"]]
         k["moment"] = clean(k["moment"])
     return st
+
+
+def _state(user) -> dict:
+    return _decorate(SR.state(user))
 
 
 def moment(user, kind: str) -> dict | None:
@@ -57,55 +60,55 @@ def home(request, user):
 def brew(request, user, data):
     count = need_int(data, "count", 1, 8) if data.get("count") not in (None, "") else 1
     r = SR.brew(user, need_str(data, "kind", choices=SR.ORDER), count)
-    return {"queued": r["queued"], "cost": r["cost"], "state": _state(user)}
+    return {"queued": r["queued"], "cost": r["cost"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def cancel(request, user, data):
     r = SR.cancel_last(user)
-    return {"refund": r["refund"], "state": _state(user)}
+    return {"refund": r["refund"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def remove(request, user, data):
     """Cancel any queued serum (دی‌ان‌ای back); `kind` guards against a queue that moved on."""
     r = SR.remove_queued(user, need_int(data, "index", 0, 50), need_str(data, "kind", choices=SR.ORDER))
-    return {"refund": r["refund"], "state": _state(user)}
+    return {"refund": r["refund"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def discard(request, user, data):
     """Throw one shelf serum away (no refund) to free a place."""
     r = SR.discard(user, need_str(data, "kind", choices=SR.ORDER), need_int(data, "count", 1, 50) if data.get("count") else 1)
-    return {"label": clean(r["label"]), "count": r["count"], "state": _state(user)}
+    return {"label": clean(r["label"]), "count": r["count"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def remove_kind(request, user, data):
     """Cancel `count` queued serums of a kind (دی‌ان‌ای back)."""
     r = SR.remove_kind(user, need_str(data, "kind", choices=SR.ORDER), need_int(data, "count", 1, 50))
-    return {"count": r["count"], "refund": r["refund"], "state": _state(user)}
+    return {"count": r["count"], "refund": r["refund"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def clear(request, user, data):
     """«حذف همه»: the whole queue (دی‌ان‌ای back) and the shelf (no refund)."""
     r = SR.clear_all(user)
-    return {"queued": r["queued"], "shelf": r["shelf"], "refund": r["refund"], "state": _state(user)}
+    return {"queued": r["queued"], "shelf": r["shelf"], "refund": r["refund"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def finish(request, user, data):
     """Land the queue now for diamonds; `price` is what the player was shown (never charged more)."""
     r = SR.finish_with_diamonds(user, max_cost=need_int(data, "price", 0, 100_000))
-    return {"count": r["count"], "cost": r["cost"], "state": _state(user)}
+    return {"count": r["count"], "cost": r["cost"], "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
 def use(request, user, data):
     member = data.get("member")
     r = SR.use(user, need_str(data, "kind", choices=SR.ORDER), int(member) if str(member or "").isdigit() else None)
-    return {"label": clean(r["label"]), "note": clean(r["note"]), "state": _state(user)}
+    return {"label": clean(r["label"]), "note": clean(r["note"]), "state": _decorate(r["state"])}
 
 
 @endpoint("POST")
@@ -117,7 +120,7 @@ def notify(request, user, data):
 @endpoint("POST")
 def upgrade(request, user, data):
     r = SR.upgrade(user, need_str(data, "kind", choices=SR.ORDER))
-    return {"to": r["to"], "hours": r["hours"], "state": _state(user)}
+    return {"to": r["to"], "hours": r["hours"], "state": _decorate(r["state"])}
 
 
 # ── «انبار» ───────────────────────────────────────────────────────────────────

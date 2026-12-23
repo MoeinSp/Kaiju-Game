@@ -117,14 +117,16 @@ def _context(user: User) -> dict:
         Equipment.objects.filter(owner=user, equipped_on__isnull=True, rarity__in=GEAR_VALUE)
         .values_list("rarity", flat=True)
     )
-    from game.serums import brew_cost
+    from game.serums import brew_cost, power_basis
 
+    basis = power_basis(user)
     return {
         "user": user,
         "serums": _serum_kinds(user),
         "spare": spare,
         "gear": gear,
-        "brew": brew_cost(user, serum_level=1),
+        "basis": basis,
+        "brew": brew_cost(user, serum_level=1, basis=basis),
     }
 
 
@@ -147,7 +149,7 @@ def _req(kind: str, ctx: dict, big: bool) -> tuple[dict, float, int]:
 
         n = random.randint(2, 3) if big else random.randint(1, 2)
         serum_key = random.choice(ctx["serums"])
-        unit = brew_cost(ctx["user"], kind=serum_key) if ctx.get("user") else ctx["brew"]
+        unit = brew_cost(ctx["user"], kind=serum_key, basis=ctx.get("basis")) if ctx.get("user") else ctx["brew"]
         return {"t": "serum", "k": serum_key, "n": n}, n * SERUM_VALUE, n * unit * GOLD_PER_DNA
     if kind == "creature":
         rarity = random.choice(sorted(ctx["spare"]))

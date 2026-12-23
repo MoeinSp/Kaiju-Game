@@ -671,7 +671,6 @@ def player_creatures(request, user_id: int):
     cascades its level + body-part upgrades down) or delete it outright."""
     from game import constants
     from game.creature import creature_power
-    from game.equipment import get_equipped_items
 
     user = User.objects.filter(id=user_id).first()
     if user is None:
@@ -706,11 +705,17 @@ def player_creatures(request, user_id: int):
             messages.error(request, str(exc))
         return redirect("panel:player_creatures", user_id=user_id)
 
+    from game.equipment import equipped_items_map
+    from game.research import attach_research
+
+    owned = list(Creature.objects.filter(owner=user).order_by("-star_level", "-level"))
+    attach_research(user, owned)
+    gear = equipped_items_map(owned)
     creatures = []
-    for c in Creature.objects.filter(owner=user).order_by("-star_level", "-level"):
+    for c in owned:
         creatures.append({
             "obj": c,
-            "power": creature_power(c, get_equipped_items(c)),
+            "power": creature_power(c, gear.get(c.id, [])),
             "cap": constants.part_upgrade_cap(c.rarity, c.star_level, c.element),
             "rarity_label": constants.RARITY_LABELS.get(c.rarity, c.rarity),
             "star_options": range(1, 6),

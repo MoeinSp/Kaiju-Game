@@ -67,13 +67,9 @@ def strongest_power(user: User) -> int:
     """The power of the player's STRONGEST kaiju (gear included), across their whole
     collection. Kept for callers that genuinely want the collection ceiling; hunts use
     hunt_benchmark_power() instead so an unavailable creature doesn't inflate difficulty."""
-    from game.creature import creature_power
-    from game.equipment import get_equipped_items
+    from game.roster_power import best_power
 
-    best = 0
-    for c in Creature.objects.filter(owner=user):
-        best = max(best, creature_power(c, get_equipped_items(c)))
-    return max(20, best)
+    return max(20, best_power(user))
 
 
 def hunt_benchmark_power(user: User) -> int:
@@ -109,7 +105,10 @@ def hunt_benchmark_power(user: User) -> int:
     if best == 0:
         # everything fieldable is busy (or no active/team at all) — fall back to the
         # strongest creature that isn't locked, so difficulty still tracks something real
-        best = _best(Creature.objects.filter(owner=user))
+        from game.roster_power import roster_powers
+
+        powers = roster_powers(user)
+        best = max((power for cid, power in powers.items() if cid not in busy), default=0)
     return max(20, best)
 
 

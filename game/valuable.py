@@ -47,7 +47,7 @@ def _places(user: User) -> dict[int, list[str]]:
 def judge(user: User, creatures: list[Creature]) -> dict[int, Worth]:
     """id → Worth, only for the valuable ones. A fixed number of queries for any list size."""
     from bio_lab.models import Equipment, SkillBook
-    from game.fairplay import strongest
+    from game.roster_power import strongest_id
 
     if not creatures:
         return {}
@@ -57,11 +57,11 @@ def judge(user: User, creatures: list[Creature]) -> dict[int, Worth]:
     for cid in Equipment.objects.filter(owner=user, equipped_on_id__in=ids).values_list("equipped_on_id", flat=True):
         gear[cid] = gear.get(cid, 0) + 1
     skilled = {cid for cid, ranks in SkillBook.objects.filter(user=user, creature_id__in=ids).values_list("creature_id", "ranks") if ranks}
-    top = strongest(user)
+    top = strongest_id(user)
     out = {}
     for c in creatures:
         hard = list(places.get(c.id, ()))
-        if top and top[0].id == c.id:
+        if top and top[0] == c.id:
             hard.append("قوی‌ترین هیولات")
         if c.shadow_level:
             hard.append(f"فرم سیاه {c.shadow_level}")

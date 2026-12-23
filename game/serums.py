@@ -106,21 +106,19 @@ def lab_level(user: User) -> int:
 def power_basis(user: User) -> int:
     """The player's strongest kaiju (gear included) — what serum prices and merchant orders are
     sized by. Not the active creature: that one can be swapped in a tap, which would let a player
-    brew with a weak creature selected and deliver/refund with a strong one (two queries)."""
-    from bio_lab.models import Creature
-    from game.creature import creature_power
-    from game.equipment import equipped_items_map
+    brew with a weak creature selected and deliver/refund with a strong one."""
+    from game.roster_power import best_power
 
-    creatures = list(Creature.objects.filter(owner=user))
-    gear = equipped_items_map(creatures)
-    return max((creature_power(c, gear.get(c.id, [])) for c in creatures), default=0)
+    return best_power(user)
 
 
-def brew_cost(user: User, kind: str | None = None, serum_level: int | None = None) -> int:
+def brew_cost(user: User, kind: str | None = None, serum_level: int | None = None, *, basis: int | None = None) -> int:
     """دی‌ان‌ای per serum: ~2.5 hunts' DNA for this player's power, × serum level.
 
     Pass `kind` (reads that serum's level from the lab) or an explicit `serum_level`.
     With neither, prices a level-1 brew (merchant fallback / lab summary).
+    `basis` is the already-counted strongest power, so a screen that prices every
+    serum does not rescan the collection once per kind.
     """
     from game.hunt import HUNT_DNA_PER_POWER, HUNT_LOOT_BONUS
 
@@ -130,7 +128,8 @@ def brew_cost(user: User, kind: str | None = None, serum_level: int | None = Non
         lvl = int((row.levels or {}).get(kind, 1))
     lvl = max(1, min(MAX_LEVEL, int(lvl or 1)))
     mult = BREW_LEVEL_MULT.get(lvl, 1.0)
-    base = power_basis(user) * HUNT_DNA_PER_POWER * HUNT_LOOT_BONUS * 2.5
+    power = power_basis(user) if basis is None else basis
+    base = power * HUNT_DNA_PER_POWER * HUNT_LOOT_BONUS * 2.5
     return max(BREW_DNA_FLOOR, round(base * mult))
 
 
@@ -265,12 +264,14 @@ def finish_cost(seconds_left: int, level: int) -> int:
 
 
 # ── reading ───────────────────────────────────────────────────────────────────
-def state(user: User) -> dict:
+def state(user: User, *, basis: int | None = None) -> dict:
     """Everything the lab screen shows (bot and Mini App)."""
     with transaction.atomic():
         row, level = _fresh(user)
     now = timezone.now()
     lvl = max(1, min(level, MAX_LEVEL)) if level else 0
+    if level and basis is None:
+        basis = power_basis(user)
     cap = CAPACITY.get(lvl, 0)
     step = BREW_MINUTES.get(lvl, 30) * 60
     lefts = _lefts(row, level, now) if lvl else []
@@ -289,13 +290,13 @@ def state(user: User) -> dict:
             "all": [effect_text(k, lv) for lv in range(1, MAX_LEVEL + 1)],
             "stock": int((row.stock or {}).get(k, 0)), "queued": row.queue.count(k),
             "armed": k in (row.armed or {}), "moment": MOMENT.get(k, ""),
-            "brew_cost": brew_cost(user, serum_level=klvl) if level else 0,
+            "brew_cost": brew_cost(user, serum_level=klvl, basis=basis) if level else 0,
             "upgrade": {"gold": nxt[0], "dna": nxt[1], "hours": nxt[2], "capped": klvl + 1 > level} if nxt else None,
         })
     shell = (row.armed or {}).get("shell")
     return {
         "level": level, "capacity": cap, "brew_minutes": step // 60,
-        "brew_cost": brew_cost(user, serum_level=1) if level else 0,
+        "brew_cost": brew_cost(user, serum_level=1, basis=basis) if level else 0,
         "stock_total": sum((row.stock or {}).values()), "queue": list(row.queue), "next_in": next_in,
         "queue_left": lefts, "all_in": max(lefts) if lefts else None,
         "finish": {"count": len(fin_idx), "left": fin_secs, "cost": fin_cost,
@@ -427,7 +428,8 @@ def brew(user: User, kind: str, count: int = 1) -> dict:
             brewing = "، با سرم‌های در حال ساخت" if row.queue else ""
             raise GameError(f"قفسه پره ({cap} از {cap}{brewing}). یه سرم مصرف کن یا حذفش کن{more}.")
         count = min(count, room)
-        unit = brew_cost(user, kind=kind)
+        basis = power_basis(user)
+        unit = brew_cost(user, kind=kind, basis=basis)
         cost = unit * count
         if user.dna_fragments < cost:
             raise GameError(f"دی‌ان‌ای کافی نداری: برای {count} سرم {cost:,} دی‌ان‌ای لازمه.")
@@ -439,7 +441,7 @@ def brew(user: User, kind: str, count: int = 1) -> dict:
         _sync_head(row)
         row.ping_armed = True
         row.save()
-    return {"queued": count, "cost": cost, "state": state(user)}
+    return {"queued": count, "cost": cost, "state": state(user, basis=basis)}
 
 
 def cancel_last(user: User) -> dict:
@@ -603,12 +605,23 @@ def use(user: User, kind: str, member_id: int | None = None, _moment: bool = Fal
 
 
 
-def set_notify(user: User, on: bool) -> dict:
+def set_notify(user: User, on: bool) -> None:
     """Switch the «سرم آماده‌ست» DM on or off for this player."""
     row = _row(user)
     row.notify = bool(on)
     row.save(update_fields=["notify"])
-    return state(user)
+
+
+def queued_kinds(user: User) -> list[str]:
+    """The brewing queue, after finished serums have been moved to the shelf."""
+    with transaction.atomic():
+        row, _level = _fresh(user)
+    return list(row.queue)
+
+
+def notify_enabled(user: User) -> bool:
+    row = SerumLab.objects.filter(user_id=user.id).only("notify").first()
+    return bool(row and row.notify)
 
 
 def due_pings(now=None) -> list[tuple[int, str, str, None]]:

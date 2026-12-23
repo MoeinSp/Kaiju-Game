@@ -218,35 +218,37 @@ def group_fight_defender(owner: User, attacker_creature: Creature | None, attack
     The 80% check uses only members that can actually show up. Counting a busy mythic on
     the roster inflated the sum, then `pick_defender` skipped it, so a weak active fought
     and fake accounts farmed group gold (player reports, 2026-11-25)."""
+    from game.roster_power import scan_owner
     from game.workers import busy_creature_ids
 
-    creatures = list(Creature.objects.filter(owner=owner))
-    if not creatures:
+    scan = scan_owner(owner)
+    if not scan.order:
         return None
-    powers = {c.id: power_of(owner, c) for c in creatures}
-    ranked = sorted(creatures, key=lambda c: powers[c.id], reverse=True)
+    powers = scan.powers
+    ranked = sorted(scan.order, key=lambda cid: powers[cid], reverse=True)
     top = ranked[:2]
-    top_sum = sum(powers[c.id] for c in top)
+    top_sum = sum(powers[cid] for cid in top)
     ids = member_ids(owner)
-    by_id = {c.id: c for c in creatures}
     busy = busy_creature_ids(owner)   # mine + cave + dispatch (active is never in here)
     if ids:
-        team = [by_id[i] for i in ids if i in by_id and i not in busy]
+        team = [cid for cid in ids if cid in powers and cid not in busy]
     else:
-        team = [c for c in creatures if c.is_active][:1]
-    team_sum = sum(powers[c.id] for c in team)
+        team = [cid for cid in scan.order if scan.active.get(cid)][:1]
+    team_sum = sum(powers[cid] for cid in team)
     if top_sum <= 0 or team_sum * 5 >= top_sum * 4:
         creature, _power = pick_defender(owner, attacker_creature, attacker_power)
         return creature
     if attacker_creature is None or len(top) == 1:
-        return max(top, key=lambda c: powers[c.id])
-    if attacker_power is None:
-        attacker_power = powers.get(attacker_creature.id) or power_of(attacker_creature.owner, attacker_creature)
-    a_elem = attacker_creature.element
+        chosen_id = max(top, key=lambda cid: powers[cid])
+    else:
+        if attacker_power is None:
+            attacker_power = powers.get(attacker_creature.id) or power_of(attacker_creature.owner, attacker_creature)
+        a_elem = attacker_creature.element
 
-    def score(c):
-        p = powers[c.id]
-        ea, eb = constants.effective_duel_powers(attacker_power, a_elem, p, c.element)
-        return (eb > ea, eb - ea, p)
+        def score(cid):
+            p = powers[cid]
+            ea, eb = constants.effective_duel_powers(attacker_power, a_elem, p, scan.elements[cid])
+            return (eb > ea, eb - ea, p)
 
-    return max(top, key=score)
+        chosen_id = max(top, key=score)
+    return Creature.objects.filter(id=chosen_id, owner=owner).first()

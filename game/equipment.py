@@ -96,8 +96,18 @@ def equipped_items_map(creatures) -> dict[int, list[Equipment]]:
     out: dict[int, list[Equipment]] = {i: [] for i in ids}
     if not ids:
         return out
-    for item in Equipment.objects.filter(equipped_on_id__in=ids):
-        out[item.equipped_on_id].append(item)
+    # A huge IN-list is slower than «this owner's worn gear», and a full collection
+    # screen asks for every kaiju at once. Mixed owners still use the id list.
+    owners = {getattr(c, "owner_id", None) for c in creatures if c is not None and c.pk is not None}
+    owners.discard(None)
+    if len(ids) > 64 and len(owners) == 1:
+        worn = Equipment.objects.filter(owner_id=next(iter(owners)), equipped_on_id__isnull=False)
+    else:
+        worn = Equipment.objects.filter(equipped_on_id__in=ids)
+    for item in worn:
+        bucket = out.get(item.equipped_on_id)
+        if bucket is not None:
+            bucket.append(item)
     return out
 
 

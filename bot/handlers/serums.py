@@ -421,42 +421,51 @@ def _lab_sync(tg_user, action: str, kind: str | None, arg: int | None = None):
     user, _ = get_or_create_user(tg_user)
     note = ""
     brewed = 0
+    shown = None
     try:
         if action == "b":
             r = SR.brew(user, kind, arg or 1)
             brewed = r["queued"]
+            shown = r["state"]
             many = f"<code>{r['queued']}</code> تا " if r["queued"] > 1 else ""
             note = f"⚗️ {many}«{SR.KINDS[kind]['label']}» رفت توی ساخت · <code>{r['cost']:,}</code> دی‌ان‌ای"
         elif action == "xk":   # arg = n — take back the serums a group word just queued
             r = SR.remove_kind(user, kind, arg)
+            shown = r["state"]
             note = f"↩️ <code>{r['count']}</code> «{r['label']}» لغو شد · <code>{r['refund']:,}</code> دی‌ان‌ای برگشت"
         elif action == "xq":   # the whole queue, دی‌ان‌ای back
             refund = n_all = 0
-            for k in dict.fromkeys(SR.state(user)["queue"]):
+            for k in dict.fromkeys(SR.queued_kinds(user)):
                 r = SR.remove_kind(user, k, 50)
+                shown = r["state"]
                 refund += r["refund"]; n_all += r["count"]
             note = f"↩️ <code>{n_all}</code> سرم لغو شد · <code>{refund:,}</code> دی‌ان‌ای برگشت" if n_all else "صفی برای لغو نبود."
         elif action == "u":
             r = SR.use(user, kind)
+            shown = r["state"]
             note = f"✅ «{r['label']}» · {r['note']}"
         elif action == "c":
             SR.unarm(user, kind)
             note = f"↩️ «{SR.KINDS[kind]['label']}» برگشت توی قفسه."
         elif action == "x":
             r = SR.cancel_last(user)
+            shown = r["state"]
             note = f"↩️ آخرین سرم صف لغو شد · <code>{r['refund']:,}</code> دی‌ان‌ای برگشت"
         elif action == "n":
-            on = not SR.state(user)["notify"]
+            on = not SR.notify_enabled(user)
             SR.set_notify(user, on)
             note = "🔔 وقتی سرم‌هات آماده شد خبرت می‌کنم (حداکثر روزی ۲ بار)" if on else "🔕 اعلان آماده‌شدن سرم خاموش شد"
         elif action == "ug":
             r = SR.upgrade(user, kind)
+            shown = r["state"]
             note = f"⏫ ارتقای «{SR.KINDS[kind]['label']}» به سطح {r['to']} شروع شد · {r['hours']} ساعت"
         elif action == "dq":
             r = SR.remove_queued(user, arg, kind)
+            shown = r["state"]
             note = f"↩️ «{r['label']}» از صف ساخت حذف شد · <code>{r['refund']:,}</code> دی‌ان‌ای برگشت"
         elif action == "dy":
             r = SR.discard(user, kind)
+            shown = r["state"]
             note = f"🗑 یه «{r['label']}» دور ریخته شد."
         elif action == "dx":   # arg = (where, n)
             where, n = arg
@@ -466,8 +475,10 @@ def _lab_sync(tg_user, action: str, kind: str | None, arg: int | None = None):
             else:
                 r = SR.discard(user, kind, n)
                 note = f"🗑 <code>{r['count']}</code> «{r['label']}» دور ریخته شد."
+            shown = r["state"]
         elif action == "dax":
             r = SR.clear_all(user)
+            shown = r["state"]
             bits = []
             if r["queued"]:
                 bits.append(f"{r['queued']} سرم از صف لغو شد · <code>{r['refund']:,}</code> دی‌ان‌ای برگشت")
@@ -476,11 +487,13 @@ def _lab_sync(tg_user, action: str, kind: str | None, arg: int | None = None):
             note = "🗑 " + " · ".join(bits)
         elif action == "fy":
             r = SR.finish_with_diamonds(user, max_cost=arg)
+            shown = r["state"]
             note = f"⚡ <code>{r['count']}</code> سرم آماده شد و رفت روی قفسه · <code>{r['cost']}</code> الماس"
     except GameError as e:
         note = f"⚠️ {e}"
+        shown = None
     user.refresh_from_db(fields=["diamonds"])
-    st = SR.state(user)
+    st = shown if shown is not None else SR.state(user)
     st["diamonds"] = user.diamonds
     st["brewed"] = brewed
     return st, note
