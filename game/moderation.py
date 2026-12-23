@@ -501,23 +501,18 @@ def set_creature_star(creature_id: int, new_star: int) -> Creature:
 
 
 def reset_user(identifier: str) -> User:
-    """Wipe a player's entire game progress and re-bootstrap them as a brand-new
-    player, keeping only their identity (telegram id, username, name, lab name,
-    and ban status). Owner-only and irreversible.
+    """Wipe a player completely: the next /start is a newcomer's first one — the lab name, the egg, the
+    lessons, the short menu and the gift calendar all start over (owner 2026-12-23; until then the old
+    lab name stayed and a ready kaiju was handed out, so the tutorial never came back).
+    Only the Telegram identity (id, username, name) and a ban survive. Owner-only and irreversible.
 
     Implemented as delete-and-recreate on the same primary key rather than a
     field-by-field reset: every game row (creatures, equipment, buildings, jobs,
     cards, logs, season results, attack history, alliance membership) hangs off
     the User by a cascading FK, so dropping the row is the one operation that is
-    guaranteed to leave nothing dangling. The row is then recreated with the same
-    id, which falls back to the model's starting-value defaults, and the standard
-    new-player bootstrap runs so the account is immediately in a valid fresh
-    state instead of an empty half-state."""
-    # imported here, not at module top, to keep the bootstrap dependencies
-    # (game.buildings -> game.constants ...) out of moderation's import path
-    from game import constants
-    from game.buildings import get_or_create_buildings, grant_speedup_card
-    from game.creature import create_starter_creature
+    guaranteed to leave nothing dangling. The new row holds the model's starting values and no
+    kaiju: the player hatches it, in the bot or in the Mini App."""
+    from game.alliance import leave_alliance
 
     user = find_user_or_raise(identifier)
     uid = user.id
@@ -525,10 +520,12 @@ def reset_user(identifier: str) -> User:
         "id": uid,
         "username": user.username,
         "first_name": user.first_name,
-        "lab_name": user.lab_name,
         "is_banned": user.is_banned,
+        "newbie_eligible": True,   # as in repository.get_or_create_user
     }
     with transaction.atomic():
+        if user.alliance_id:   # hands the leadership on (or closes an empty alliance) instead of orphaning it
+            leave_alliance(user)
         # scrub this numeric id's INVITE footprint too — `referred_by` is a plain
         # telegram-id field, not a cascading FK, so anyone this id invited would keep
         # pointing at it after the wipe (and it would still count as their referrer).
@@ -537,10 +534,6 @@ def reset_user(identifier: str) -> User:
         User.objects.filter(referred_by=uid).update(referred_by=None)
         user.delete()  # cascades every owned game row (creatures, buildings, claims, logs…)
         fresh = User.objects.create(**identity)  # resources/progress + own referral state -> defaults
-        create_starter_creature(fresh)
-        for minutes, count in constants.STARTING_SPEEDUP_CARDS.items():
-            grant_speedup_card(fresh, minutes, count=count)
-        get_or_create_buildings(fresh)
     return fresh
 
 

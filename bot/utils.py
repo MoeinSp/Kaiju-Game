@@ -1007,7 +1007,9 @@ def _group_keyboard(update, markup):
 
 
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
-    reply_markup = _group_keyboard(update, reply_markup)
+    from bot.focus import decorate
+
+    reply_markup = decorate(_group_keyboard(update, reply_markup))
     if isinstance(text, RichHtml):
         q = getattr(update, "callback_query", None)
         msg = getattr(update, "effective_message", None) or getattr(q, "message", None)
@@ -1042,7 +1044,11 @@ async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode
 
 
 async def safe_edit_message_text(query, text, **kwargs):
-    reply_markup = kwargs.get("reply_markup")
+    from bot.focus import decorate
+
+    reply_markup = decorate(kwargs.get("reply_markup"))
+    if reply_markup is not None:
+        kwargs["reply_markup"] = reply_markup
     if isinstance(text, RichHtml):
         bot = query.get_bot()
         msg = getattr(query, "message", None)

@@ -2220,7 +2220,9 @@ def _reset_confirm_text(user, creature_count: int) -> str:
         f"<blockquote>همه‌ی پیشرفتش پاک می‌شه: {creature_count} موجود، ساختمون‌ها، تجهیزات، "
         "کاپ، سطح آزمایشگاه، کارت‌ها، کل تاریخچه، جایزه‌های جوین کانال، و <b>عضویت توی لینک دعوت</b> "
         "(هم دعوت‌هایی که کرده هم دعوت‌شدنش) — یعنی همه‌چیزِ مربوط به این ایدی. بعدش دقیقاً مثل یه بازیکن "
-        "کاملاً تازه شروع می‌کنه (فقط اسم آزمایشگاه و هدیه‌ی شروع سرجاشن). این کار غیرقابل‌برگشته.</blockquote>"
+        "کاملاً تازه شروع می‌کنه: اسم آزمایشگاه، تخم اول و آموزش هم از نو. این کار غیرقابل‌برگشته.</blockquote>"
+        + (f"\n\n💳 توی کیف پولش <code>{user.store_credit_toman:,}</code> تومن داره که اون هم پاک می‌شه."
+           if user.store_credit_toman else "")
     )
 
 
@@ -2295,11 +2297,12 @@ async def reset_user_confirm_callback(update: Update, context: ContextTypes.DEFA
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
+    context.application.user_data[int(target_id)].clear()   # half-typed prompts, open lesson, list pages
     await query.answer("ریست شد", show_alert=False)
     await safe_edit_message_text(
         query,
         f"♻️ بازیِ <b>{display_name(user)}</b> (<code>{user.id}</code>) کامل ریست شد؛ "
-        "الان یه آزمایشگاه تازه با هدیه‌ی شروع داره.",
+        "با زدن /start مثل یه بازیکن تازه‌وارد از تخم اول شروع می‌کنه.",
         parse_mode="HTML",
     )
 

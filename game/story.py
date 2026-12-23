@@ -167,10 +167,11 @@ STORY_QUESTS: list[dict[str, Any]] = [
     # ── فصل ۲: پایگاه ──
     _q(2, "تالار مِهر", "تالار مِهر قلبِ پایگاهته؛ سطحش سقفِ بقیه‌ی ساختمون‌هاست.",
        lambda u: _check_hall_level(u, 1), {"coins": 2500, "dna": 500, "diamonds": 20}, "🏛 ساختمان‌ها", "menu:buildings"),
-    _q(2, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
-       lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
+    # built before it is harvested: a newcomer owns nothing that produces until this one stands
     _q(2, "جمع‌کننده‌ی طلا", "ساختمون «جمع‌کننده‌ی طلا» رو بساز تا حتی وقتی نیستی طلا جمع بشه.",
        lambda u: _check_building(u, "gold_collector", 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "💰 ساختمان‌ها", "menu:buildings"),
+    _q(2, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
+       lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
     _q(2, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند دقیقه طول می‌کشه.",
        lambda u: _check_hall_level(u, 2), {"coins": 5000, "dna": 1000, "diamonds": 30, "speedup": 30}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
     # ── فصل ۳: کارهای روزانه ──
@@ -259,6 +260,28 @@ def active_cta_action(user: User) -> str | None:
     return cb[5:] if cb.startswith("menu:") else None
 
 
+# in User.coach_seen: the player asked to see every section at once («بلدم؛ همه‌ی بخش‌ها رو باز کن»)
+SHOW_ALL_KEY = "show_all"
+
+
+def guided_step(user: User, since: tuple[int, int, int] = constants.GUIDED_SINCE) -> int | None:
+    """Completed story steps for a player in «حالت تازه‌کار» (sections open one by one), else None =
+    show everything. No query."""
+    import datetime
+
+    from django.utils import timezone
+
+    step = int(getattr(user, "story_step", 0) or 0)
+    if step >= constants.GUIDED_UNTIL_STEP or not user.created_at or SHOW_ALL_KEY in (user.coach_seen or []):
+        return None
+    return step if user.created_at >= timezone.make_aware(datetime.datetime(*since)) else None
+
+
+def bot_guided_step(user: User) -> int | None:
+    """The same for the bot's private menu; a later start date, so nobody loses buttons they had."""
+    return guided_step(user, constants.BOT_GUIDED_SINCE)
+
+
 def get_active_quest(user: User) -> dict[str, Any] | None:
     """Returns the current active story quest dictionary with live progress and claim state,
     or None if all story quests are completed."""
@@ -282,6 +305,7 @@ def get_active_quest(user: User) -> dict[str, Any] | None:
         "cta_callback": q["cta_callback"],
         "step_num": step + 1,
         "total_steps": len(STORY_QUESTS),
+        "guided": bot_guided_step(user),
     }
 
 

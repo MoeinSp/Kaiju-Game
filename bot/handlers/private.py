@@ -60,7 +60,7 @@ from bot.utils import (
     RichHtml, html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text, send_screen,
 )
 from config import BOT_USERNAME, OWNER_TELEGRAM_ID
-from game import botconfig, constants, dividers, keywords
+from game import botconfig, constants, dividers, keywords, lessons
 
 
 def _is_admin_user(user_id: int | None) -> bool:
@@ -1315,7 +1315,14 @@ def story_quest_card_text(quest: dict | None) -> str:
     return (
         f"🎯 <b>قدم بعدی</b> <code>{quest['step_num']}/{quest['total_steps']}</code>: {quest['title']}{progress}{done}\n"
         f"🎁 {quest['reward_text']}\n"
+        + _opens_line(quest)
     )
+
+
+def _opens_line(quest: dict) -> str:
+    """Newcomers: what opens next, so the short menu reads as «more is coming», not as «that's all»."""
+    coming = lessons.next_open(quest.get("guided"))
+    return f"🔓 {coming[1]} قدم تا باز شدن <b>{coming[0]}</b>\n" if coming else ""
 
 
 def _hub_specs(key: str) -> list:
@@ -1328,7 +1335,7 @@ _DUNGEON_SPEC = ("سیاه‌چال", "dungeon", "b", "btn_dungeon")
 
 
 def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
-                  dungeon: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+                  dungeon: bool = False, guided: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
     """A hub's buttons (at most 8 — the rarely-used ones sit behind «بیشتر»).
 
     Sections that haven't unlocked yet («تالار مِهر» level) leave the hub's own page and
@@ -1362,14 +1369,18 @@ def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
         if parent is None:
             hidden += len(moved)
         specs = [s for s in specs if s[1] not in locked]
+    if guided is not None:   # «حالت تازه‌کار»: what the story hasn't reached yet waits (game/lessons.py)
+        waiting = [s for s in specs if not lessons.is_open(s[1], guided)]
+        specs = [s for s in specs if s not in waiting]
+        hidden += len(waiting)
     # «خرید طلا و الماس» alone on the first row of the shop hub — it's the paid store, not a peer of biocrate
     buy_specs = [s for s in specs if s[1] == "buy_open"]
     specs = [s for s in specs if s[1] != "buy_open"]
     rows = [[_mkbtn(s, locked)] for s in buy_specs]
     rows += [[_mkbtn(s, locked) for s in specs[i:i + 2]] for i in range(0, len(specs), 2)]
     if parent is None:
-        more_open = [s for s in _hub_specs(more_key) if s[1] not in locked]
-        has_more = (bool(more_open) if hide_locked else (more_key in _HUBS or bool(moved)))
+        more_open = [s for s in _hub_specs(more_key) if s[1] not in locked and lessons.is_open(s[1], guided)]
+        has_more = (bool(more_open) if hide_locked or guided is not None else (more_key in _HUBS or bool(moved)))
     else:
         has_more = False
         if not hide_locked and any(s[1] in locked for s in specs):
@@ -1381,12 +1392,54 @@ def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
     else:
         rows.append([back_btn("menu:me", "منوی اصلی")])
     if hidden:
-        title += f"\n🔒 <i>{hidden} بخش دیگه با ارتقای «تالار مِهر» باز می‌شه.</i>"
+        title += ("\n🔓 <i>بخش‌های بیشتر با هر «قدم بعدی» باز می‌شن.</i>" if guided is not None else
+                  f"\n🔒 <i>{hidden} بخش دیگه با ارتقای «تالار مِهر» باز می‌شه.</i>")
     return title, symmetric_markup(rows)
 
 
 def _category_keyboard(cat_key: str, locked=frozenset()) -> tuple[str, InlineKeyboardMarkup]:
     return _hub_keyboard(cat_key, locked)
+
+
+def _newcomer_rows(guided: int, is_owner: bool, locked, today_state: dict | None) -> list:
+    """The rest of the main menu of a player in «حالت تازه‌کار»: only what the story has opened so far
+    (game/lessons.py UNLOCK). A hub with one open section is that section's own button."""
+    from bot.handlers.tour import app_button
+    from game import today as _today
+
+    rows = []
+    if lessons.is_open("today", guided):
+        waiting = _today.waiting_count(today_state) if today_state else 0
+        rows.append([btn(f"پاداش امروز ({waiting})" if waiting else "پاداش امروز", emoji_key="btn_today",
+                         style=CONFIRM, callback_data="menu:today")])
+    grid = []
+    for hub, label, style in (("hub_battle", "نبرد", DANGER), ("hub_creature", "هیولا", PRIMARY),
+                              ("hub_base", "پایگاه", CONFIRM), ("hub_shop", "فروشگاه", SHOP),
+                              ("hub_city", "شهر", PRIMARY)):
+        ready = _newcomer_specs(hub, guided, locked)
+        if len(ready) == 1:
+            grid.append(_mkbtn(ready[0]))
+        elif ready:
+            grid.append(btn(label, emoji_key=f"btn_{hub}", style=style, callback_data=f"menu:{hub}"))
+    rows += [grid[i:i + 2] for i in range(0, len(grid), 2)]
+    app = app_button("مینی‌اپ بازی")
+    if app:
+        rows.append([app])
+    if lessons.is_open("social", guided):
+        rows.append([btn("دعوت رفیق", emoji_key="btn_referral", style=CONFIRM, callback_data="menu:referral")])
+        group_link = botconfig.get_group_link()
+        if group_link is not None:
+            rows.append([btn(group_link[1], emoji_key="btn_join_group", style=PRIMARY, url=group_link[0])])
+        rows.append([btn("افزودن به گروه", emoji_key="btn_add_group", style=CONFIRM,
+                         url=f"https://t.me/{BOT_USERNAME}?startgroup=true")])
+    rows.append([btn("راهنما", emoji_key="btn_help", style=NAV, callback_data="menu:guide")])
+    if is_owner:
+        rows.append([btn("ادمین", emoji_key="btn_admin", style=ADMIN, callback_data="menu:admin")])
+    return rows
+
+
+def _newcomer_specs(hub: str, guided: int, locked=frozenset()) -> list:
+    return [s for s in _hub_specs(hub) if s[1] not in locked and lessons.is_open(s[1], guided)]
 
 
 def creature_keyboard(quest: dict | None = None, is_owner: bool = False, locked=frozenset(), research_built=False,
@@ -1403,6 +1456,8 @@ def creature_keyboard(quest: dict | None = None, is_owner: bool = False, locked=
             # the active quest's own section is exempt from the hall lock (menu_callback
             # lets it through), so the button always goes where the quest says
             cb = quest["cta_callback"]
+            if cb.startswith("menu:"):
+                cb = "step:card"   # the lesson of this step, then the section (bot/handlers/lesson.py)
             rows.append([btn(f"قدم بعدی: {quest['cta_label']}", emoji_key="btn_skill", style=PRIMARY, callback_data=cb)])
 
     from game import today as _today
@@ -1410,6 +1465,9 @@ def creature_keyboard(quest: dict | None = None, is_owner: bool = False, locked=
     newbie_day = newbie_day or (today_state or {}).get("newbie")
     if newbie_day:   # «تقویم تازه‌وارد» — today's gift is waiting (game/newbie.py)
         rows.append([btn(f"🎁 هدیه‌ی روز {newbie_day} از ۷", emoji_key="btn_confirm", style=CONFIRM, callback_data="nb:open")])
+    guided = (quest or {}).get("guided")
+    if guided is not None:
+        return symmetric_markup(rows + _newcomer_rows(guided, is_owner, locked, today_state))
     waiting = _today.waiting_count(today_state) if today_state else 0
     rows.append([btn(f"پاداش امروز ({waiting})" if waiting else "پاداش امروز", emoji_key="btn_today", style=CONFIRM,
                      callback_data="menu:today")])
@@ -2315,6 +2373,28 @@ def _feedcap_do_sync(tg_user, creature_id, kind, tier):
     return user, creature, result, capsule_counts(user), creature_is_maxed(creature)
 
 
+def _feed_active_sync(tg_user):
+    user, _ = get_or_create_user(tg_user)
+    creature = get_active_creature(user)
+    if creature is None:
+        raise GameError("اول /start رو بزن تا اولین هیولات رو بگیری.")
+    return _feedcap_view_sync(tg_user, creature.id)
+
+
+async def feed_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«تغذیه» of the active kaiju straight from the menu — where the story's «اولین غذا» sends the
+    player (its button had no screen behind it until 2026-12-23)."""
+    from game.media import get_creature_image_path
+
+    try:
+        user, creature, caps, maxed = await run_db(_feed_active_sync, update.effective_user)
+    except GameError as exc:
+        await send_screen(update, str(exc), parse_mode=None, reply_markup=back_only_keyboard())
+        return
+    await send_screen(update, feedcap_text(user, creature, caps, maxed), photo=get_creature_image_path(creature),
+                      parse_mode="HTML", reply_markup=feedcap_keyboard(creature, caps, maxed))
+
+
 async def feedcap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     parts = query.data.split(":")
@@ -2693,6 +2773,14 @@ async def _ask_team_place(query, creature, origin: str) -> bool:
     return True
 
 
+def _newcomer_quest_sync(tg_user) -> dict | None:
+    """The story step for the menu under a «selected» card — only for a newcomer, whose menu is short."""
+    from game import story
+
+    user, _ = get_or_create_user(tg_user)
+    return story.get_active_quest(user) if story.bot_guided_step(user) is not None else None
+
+
 async def show_selected(update: Update, creature_id: int, lead: str) -> None:
     """The active creature's card under one line of news (after it was seated in a team)."""
     from game.media import get_creature_image_path
@@ -2703,7 +2791,8 @@ async def show_selected(update: Update, creature_id: int, lead: str) -> None:
         update.callback_query,
         f"{lead}\n\n" + creature_card_text(user, creature, equipped_items, compact=bool(photo_path)),
         photo=photo_path, parse_mode="HTML",
-        reply_markup=creature_keyboard(None, _is_admin_user(update.effective_user.id)),
+        reply_markup=creature_keyboard(await run_db(_newcomer_quest_sync, update.effective_user),
+                                       _is_admin_user(update.effective_user.id)),
     )
 
 
@@ -2725,7 +2814,7 @@ async def collection_select_callback(update: Update, context: ContextTypes.DEFAU
         f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + _team_note_html(creature) + creature_card_text(user, creature, equipped_items, compact=bool(photo_path)),
         photo=photo_path,
         parse_mode="HTML",
-        reply_markup=creature_keyboard(None, is_owner),
+        reply_markup=creature_keyboard(await run_db(_newcomer_quest_sync, update.effective_user), is_owner),
     )
 
 
@@ -3146,7 +3235,7 @@ async def select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         f"🟢 <b>{creature_name(creature)}</b> حالا موجود فعالته!\n\n" + _team_note_html(creature) + creature_card_text(user, creature, equipped_items),
         parse_mode="HTML",
-        reply_markup=creature_keyboard(None, is_owner),
+        reply_markup=creature_keyboard(await run_db(_newcomer_quest_sync, update.effective_user), is_owner),
     )
 
 
@@ -7140,6 +7229,7 @@ _MENU_ACTIONS = {
     "biocrate": biocrate_cmd,
     "diamond_box": diamond_box_panel,
     "upgrade": upgrade_panel,
+    "feed": feed_panel,
     "arena": arena_panel,
     "blacksmith": blacksmith_panel,
     "fusion": fusion_panel,
@@ -7349,9 +7439,12 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
         menu_action = _KEYWORD_TO_MENU.get(action, "")
 
     if menu_action.startswith("hub_"):
-        hall_level = await run_db(_hall_level_sync, update.effective_user)
+        hall_level, _action, guided = await run_db(_menu_gate_sync, update.effective_user)
+        if guided is not None and len(_newcomer_specs(menu_action, guided, _locked_actions_for(hall_level))) < 2:
+            await me(update, context)
+            return True
         title, keyboard = _hub_keyboard(menu_action, _locked_actions_for(hall_level),
-                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user))
+                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided)
         from game.media import get_feature_image_path
         photo_path = get_feature_image_path(menu_action)
         await send_screen(
@@ -7395,11 +7488,16 @@ def _dungeon_open_sync(tg_user) -> bool:
 
 def _hall_gate_sync(tg_user) -> tuple[int, str | None]:
     """(main-hall level, the action the active story quest unlocks regardless of it)."""
+    return _menu_gate_sync(tg_user)[:2]
+
+
+def _menu_gate_sync(tg_user) -> tuple[int, str | None, int | None]:
+    """The same + the newcomer step, which decides how much of a hub is shown (None = all)."""
     from game import story
     from game.buildings import main_hall_level
 
     user, _ = get_or_create_user(tg_user)
-    return main_hall_level(user), story.active_cta_action(user)
+    return main_hall_level(user), story.active_cta_action(user), story.bot_guided_step(user)
 
 
 FROM_TODAY_KEY = "from_today"
@@ -7462,7 +7560,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
     # one cheap read drives BOTH the lock gate and the lock icons in submenus
-    hall_level, story_action = await run_db(_hall_gate_sync, update.effective_user)
+    hall_level, story_action, guided = await run_db(_menu_gate_sync, update.effective_user)
     # the authoritative gate: a section that hasn't unlocked yet never opens, even if
     # a stale keyboard still shows it — the player is told which hall level it needs.
     # (Exception: the section the active story quest sends the player to.)
@@ -7477,8 +7575,11 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await query.answer()
     if action.startswith("hub_") or action.startswith("cat_"):
         hub_key = action[4:] if action.startswith("cat_") else action
+        if guided is not None and len(_newcomer_specs(hub_key, guided, _locked_actions_for(hall_level))) < 2:
+            await me(update, context)   # nothing to choose from in there yet
+            return
         title, keyboard = _hub_keyboard(hub_key, _locked_actions_for(hall_level), hide_locked=hall_level <= 1,
-                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user))
+                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided)
         from game.media import get_feature_image_path
         photo_path = get_feature_image_path(hub_key[:-5] if hub_key.endswith("_more") else hub_key)
         await send_screen(update, title, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
@@ -7552,9 +7653,39 @@ def _onboarding_hatch_sync(tg_user):
     return user, creature, equipped_items
 
 
+def _onboarding_scout_sync(tg_user):
+    user, _ = get_or_create_user(tg_user)
+    creature = get_active_creature(user)
+    if creature is None or user.onboarding_completed:
+        return None
+    return _creature_power(creature, get_equipped_items(creature))
+
+
 async def onboarding_hunt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The first opponent: the one thing to learn here is «compare the two powers, then attack»."""
+    from game.media import get_feature_image_path
+
     query = update.callback_query
-    await query.answer("⚔️ در حال نبرد در جنگل...")
+    await query.answer()
+    power = await run_db(_onboarding_scout_sync, update.effective_user)
+    if power is None:   # a kept button after the tutorial
+        await me(update, context)
+        return
+    await send_screen(
+        update,
+        "🌲 <b>اولین شکار!</b>\nیه موجود وحشی از لای درخت‌ها پرید جلوت.\n\n"
+        f"💪 قدرت تو: <code>{power:,}</code>\n"
+        f"👹 قدرت حریف: <code>{max(1, power * 6 // 10):,}</code>\n\n"
+        "<blockquote>💡 قبل از هر حمله این دو تا عدد رو با هم مقایسه کن. الان تو قوی‌تری!</blockquote>",
+        photo=get_feature_image_path("hunt"), parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([
+            [btn("حمله", emoji_key="btn_attack", style=DANGER, callback_data="onboarding:fight")]]),
+    )
+
+
+async def onboarding_fight_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer("⚔️ حمله!")
     user, creature, loot = await run_db(_onboarding_hunt_sync, update.effective_user)
     if loot is None:  # already claimed (replayed button) → just go to the menu
         await me(update, context)
@@ -7562,12 +7693,12 @@ async def onboarding_hunt_callback(update: Update, context: ContextTypes.DEFAULT
     from game.media import get_feature_image_path
     photo_path = get_feature_image_path("hunt")
     text = (
-        f"⚔️ <b>پیروزی در اولین شکار!</b>\n\n"
-        f"<blockquote>غنائم به دست آمده از جنگل تاریک:\n"
+        f"{get_emoji('celebrate')} <b>بردی! این اولین پیروزیته.</b>\n\n"
+        f"<blockquote>🎁 غنیمت:\n"
         f"{get_emoji('coin')} طلا: <code>+{loot['coins']:,}</code>\n"
         f"{get_emoji('dna')} دی‌ان‌ای: <code>+{loot['dna']:,}</code>\n"
         f"{get_emoji('diamond')} الماس: <code>+{loot['diamonds']:,}</code></blockquote>\n\n"
-        f"<blockquote>با این غنائم، کایجوی خودت رو ارتقا بده تا قدرت نبردش چند برابر بشه! 👇</blockquote>"
+        f"{creature_name(creature)} هم تجربه گرفت و آماده‌ی قوی‌تر شدنه 👇"
     )
     keyboard = InlineKeyboardMarkup([
         [btn("ارتقای سطح کایجو", emoji_key="btn_upgrade", style=CONFIRM, callback_data="onboarding:upgrade")]
@@ -7601,39 +7732,19 @@ def _onboarding_hunt_sync(tg_user):
 async def onboarding_upgrade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer("✨ کایجو ارتقا یافت!")
-    user, creature, equipped_items, hall_lvl, rsch_ok, quest = await run_db(_onboarding_upgrade_sync, update.effective_user)
-    from bot.handlers import tour
+    user, creature = await run_db(_onboarding_upgrade_sync, update.effective_user)
+    # from here on the game teaches itself step by step (bot/handlers/lesson.py); the picture tour of
+    # the whole menu, which used to open here as 11 cards in a row, stays in «راهنما»
+    from bot.handlers.lesson import open_lesson
 
-    if not tour.tour_seen(user):
-        # «آموزش قدم‌به‌قدم» (owner 2026-12-04): the tour of the menu, once; it ends on the main card
-        await tour.show_step(update, 0, header="🎉 <b>تبریک! کایجوت به سطح ۲ رسید.</b>")
-        return
-    is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
-    from game.media import get_creature_image_path
-    photo_path = get_creature_image_path(creature)
-    
-    card_txt = creature_card_text(user, creature, equipped_items, compact=bool(photo_path))
-    quest_txt = story_quest_card_text(quest)
-    quest_block = f"<blockquote>{quest_txt.strip()}</blockquote>\n\n" if quest_txt.strip() else ""
-    text = (
-        f"🎉 <b>تبریک! کایجوی شما به سطح ۲ رسید!</b>\n\n"
-        f"<blockquote>آموزش اولیه با موفقیت تکمیل شد. اکنون کنترل کامل پایگاه و تمامی بخش‌های بازی در دستان شماست!</blockquote>\n\n"
-        f"{quest_block}"
-        f"{card_txt}"
-    )
-    await send_screen(
-        update,
-        text,
-        photo=photo_path,
-        parse_mode="HTML",
-        reply_markup=creature_keyboard(quest, is_owner, _locked_actions_for(hall_lvl), rsch_ok),
-    )
+    await open_lesson(update, context, header=(
+        f"{get_emoji('celebrate')} <b>{creature_name(creature) if creature else 'کایجوت'} به سطح 2 رسید!</b>\n"
+        "<blockquote>تخم، شکار و ارتقا رو یاد گرفتی. بقیه‌ی بازی هم قدم‌به‌قدم باز می‌شه "
+        "و هر قدم جایزه داره.</blockquote>"))
 
 
 def _onboarding_upgrade_sync(tg_user):
     from game import story
-    from game.buildings import main_hall_level
-    from game import research
 
     user, _ = get_or_create_user(tg_user)
     creature = get_active_creature(user)
@@ -7670,9 +7781,7 @@ def _onboarding_upgrade_sync(tg_user):
         for tier, count in foods:
             add_capsules(user, tier, count)
     user.save(update_fields=["onboarding_completed", "story_step"] + (["xp_capsules"] if foods else []))
-    equipped_items = get_equipped_items(creature) if creature else []
-    quest = story.get_active_quest(user)
-    return user, creature, equipped_items, main_hall_level(user), research.is_unlocked(user), quest
+    return user, creature
 
 
 async def _noop_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -7696,6 +7805,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(login_calendar_week_callback, pattern=r"^lcal:w:\d+$"))
     application.add_handler(CallbackQueryHandler(onboarding_hatch_callback, pattern=r"^onboarding:hatch$"))
     application.add_handler(CallbackQueryHandler(onboarding_hunt_callback, pattern=r"^onboarding:hunt$"))
+    application.add_handler(CallbackQueryHandler(onboarding_fight_callback, pattern=r"^onboarding:fight$"))
     application.add_handler(CallbackQueryHandler(onboarding_upgrade_callback, pattern=r"^onboarding:upgrade$"))
     application.add_handler(CommandHandler("upgrade", upgrade_panel, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("collection", collection, filters.ChatType.PRIVATE))

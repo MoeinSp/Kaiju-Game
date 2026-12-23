@@ -467,6 +467,9 @@ def main() -> None:
     from bot.handlers import tour as tour_handlers
 
     tour_handlers.register(application)   # «آموزش قدم‌به‌قدم» first-run tour (tour:…)
+    from bot.handlers import lesson as lesson_handlers
+
+    lesson_handlers.register(application)   # «قدم بعدی» as a lesson (step:…)
     from bot.handlers import tutorials as tutorial_handlers
 
     tutorial_handlers.register(application)   # «آموزش‌ها» with the owner's videos (tut:… / tutadm:…)

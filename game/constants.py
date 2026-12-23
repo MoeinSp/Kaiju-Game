@@ -1644,6 +1644,7 @@ CAVE_SHELL_DUST = {"common": 30, "rare": 60, "epic": 120, "legendary": 200, "myt
 # K.GUIDE). From GUIDED_UNTIL_STEP completed steps on, everything is shown. Older players never.
 GUIDED_SINCE = (2026, 12, 11)
 GUIDED_UNTIL_STEP = 16
+BOT_GUIDED_SINCE = (2026, 12, 23)   # the bot's private menu does the same (game/lessons.py UNLOCK)
 
 # ── Daily prize wheel: one free spin/day (capped via ENERGY_CAPS below), a
 # weighted table of small prizes across every resource plus speed-up cards. ─────

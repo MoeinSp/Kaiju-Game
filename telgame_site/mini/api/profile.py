@@ -78,16 +78,10 @@ def me(request, user):
 
 
 def guided_step(user) -> int | None:
-    """Completed story steps for a player in «حالت تازه‌کار», else None (see GUIDED_SINCE)."""
-    import datetime
+    """Completed story steps for a player in «حالت تازه‌کار», else None (game/story.py)."""
+    from game import story
 
-    from django.utils import timezone
-
-    step = int(getattr(user, "story_step", 0) or 0)
-    if step >= constants.GUIDED_UNTIL_STEP or not user.created_at:
-        return None
-    since = timezone.make_aware(datetime.datetime(*constants.GUIDED_SINCE))
-    return step if user.created_at >= since else None
+    return story.guided_step(user)
 
 
 @endpoint("POST", new_ok=True)

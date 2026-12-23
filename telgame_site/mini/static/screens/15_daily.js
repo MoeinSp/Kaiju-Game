@@ -80,6 +80,7 @@
   var HUB_ID = { mugen_tower: "tower", biocrate: "boxes", alliance_info: "alliance", worldboss: "boss", events: "week" };
   function goAction(action, params) {
     if (action === "buildings") { if (K.hasScreen("bs_buildings")) K.go("bs_buildings"); else K.tab("base"); return; }
+    if (action === "feed") { if (K.me && K.me.active) K.go("cr_feed", { id: K.me.active.id }); else K.tab("creatures"); return; }
     if (action === "upgrade") { if (K.me && K.me.active) K.go("creature", { id: K.me.active.id }); else K.tab("creatures"); return; }
     var names = ROUTES[action] || [action];
     for (var i = 0; i < names.length; i++) if (K.hasScreen(names[i])) { K.go(names[i], params); return; }
