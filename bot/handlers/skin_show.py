@@ -1,6 +1,6 @@
 """Showing a skin off in a group (rules and rows: game/skin_show.py).
 
-«پز» · «پز هما» · «پز تاخت مردگان» the player's skin with its real number of owners · «اسکینش» (a reply)
+«رونمایی» · «رونمایی هما» · «رونمایی تاخت مردگان» the player's skin with its real number of owners · «اسکینش» (a reply)
 somebody else's · «نبرد اسکین» (a reply) two skins and the group's vote · «تالار اسکین» the group's
 exclusives. The buttons under these cards (`skp:`) are for everybody in the group.
 """
@@ -27,7 +27,7 @@ _EDIT_GAP = 2.5            # the counts on a card are redrawn at most this often
 _edited: dict[int, float] = {}
 
 _WORDS = {
-    "brag": {"پز", "پزبده", "پزبدم", "پزاسکین", "پزاسکینم", "نمایشاسکین"},
+    "brag": {"رونمایی", "رونماییاسکین", "رونماییاسکینم", "نمایشاسکین"},
     "his": {"اسکینش", "اسکینشو", "اسکینشوببینم", "اسکینشون"},
     "duel": {"نبرداسکین", "جنگاسکین", "دوئلاسکین", "دویلاسکین", "رقابتاسکین"},
     "hall": {"تالاراسکین", "تالاراسکینها", "اسکینگروه", "اسکینهایگروه", "کلکسیونگروه"},
@@ -42,8 +42,8 @@ def parse(norm: str) -> str | None:
     for action, words in _WORDS.items():
         if word in words:
             return action
-    if word.startswith("پز") and (norm or "").startswith("پز "):
-        name = _names().get(_fold(word[len("پز"):]))
+    if (norm or "").startswith("رونمایی "):
+        name = _names().get(_fold(word[len("رونمایی"):]))
         return f"brag:{name}" if name else None
     return None
 
@@ -127,7 +127,7 @@ def _hall_card(user, chat_id: int, title: str, main_app: bool):
     if wall["star"]:
         star = wall["star"]
         lines.append(f"محبوب‌ترین این هفته: <b>{star['name']}</b> · {star['mention']} با <code>{star['votes']}</code> «خفنه»")
-    lines.append("\n<i>می‌خوای اسمت بیاد اینجا؟ «پز» رو بفرست تا بقیه رأی بدن.</i>")
+    lines.append("\n<i>می‌خوای اسمت بیاد اینجا؟ «رونمایی» رو بفرست تا بقیه رأی بدن.</i>")
     cells = [{k: c[k] for k in ("key", "name", "lab", "serial", "count")} for c in wall["cells"]]
     return "\n".join(lines), InlineKeyboardMarkup([shop]), skin_card.render_hall(cells, title)
 
@@ -170,7 +170,7 @@ def _build(action: str, name: str | None, tg_user, foe_id: int | None, chat, mai
         if str(exc) == "foe_no_skin" or (str(exc) == "no_skin" and action == "his"):
             return _no_skin(main_app, "این بازیکن هنوز هیچ اسکینی نداره.")
         if str(exc) == "no_skin":
-            return _no_skin(main_app, "این اسکین رو هنوز نداری." if name else "هنوز اسکینی نداری که پزش رو بدی.\nبا شکار و آرنا کپسول اسکین پر می‌شه؛ انحصاری‌ها هم توی ویترین‌ان.")
+            return _no_skin(main_app, "این اسکین رو هنوز نداری." if name else "هنوز اسکینی برای رونمایی نداری.\nبا شکار و آرنا کپسول اسکین پر می‌شه؛ انحصاری‌ها هم توی ویترین‌ان.")
         raise
 
 
@@ -234,7 +234,7 @@ async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 
 
 async def brag_from_wardrobe(update: Update, context: ContextTypes.DEFAULT_TYPE, key: str) -> str | None:
-    """The «پز بده» button of the player's own «اسکین» card → a line to say, None when the card is out."""
+    """The «رونمایی» button of the player's own «اسکین» card → a line to say, None when the card is out."""
     chat, who = update.effective_chat, update.effective_user
     if left := _wait(chat.id, who.id, "brag"):
         return f"یه کم صبر کن؛ {left} ثانیه دیگه."

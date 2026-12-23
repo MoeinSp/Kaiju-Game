@@ -2504,7 +2504,7 @@ class SkillBook(models.Model):
 
 
 class SkinShow(models.Model):
-    """A skin shown off in a group («پز») or two of them side by side («نبرد اسکین»): game/skin_show.py."""
+    """A skin shown off in a group («رونمایی») or two of them side by side («نبرد اسکین»): game/skin_show.py."""
     chat_id = models.BigIntegerField()
     message_id = models.BigIntegerField(null=True, blank=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")

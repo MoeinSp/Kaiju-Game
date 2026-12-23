@@ -97,7 +97,7 @@ class SkinSecretTests(TestCase):
 
 class SkinShareTests(TestCase):
     def setUp(self):
-        self.u = User.objects.create(id=503, lab_name="پز")
+        self.u = User.objects.create(id=503, lab_name="نمایشی")
         self.c = Creature.objects.create(owner=self.u, name="الماس‌گون", element="crystal", rarity="mythic", level=40, star_level=5, is_active=True)
         SkinUnlock.objects.create(user=self.u, buyer_id=self.u.pk, key="almasgoon_exclusive", paid=0, serial=7)
 

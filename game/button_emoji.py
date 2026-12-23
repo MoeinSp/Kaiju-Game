@@ -183,7 +183,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_skin_wear": ("پوشیدن اسکین", "👘", "action"),
     "btn_skin_shop": ("گالری اسکین‌ها", "🖼", "features"),
     "btn_skin_share": ("فرستادن اسکین برای دوستان", "💌", "features"),
-    "btn_skin_brag": ("پز دادن با اسکین", "😎", "features"),
+    "btn_skin_brag": ("رونمایی اسکین در گروه", "✨", "features"),
     "btn_skin_fire": ("خفنه (رأی به اسکین)", "🔥", "action"),
     "btn_skin_want": ("منم این اسکین رو می‌خوام", "😍", "features"),
     "btn_skin_duel": ("نبرد اسکین", "⚔️", "features"),

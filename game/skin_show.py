@@ -1,4 +1,4 @@
-"""Showing a skin off in a group: the «پز» card, «نبرد اسکین» and «تالار اسکین» (owner, 2026-12-23).
+"""Showing a skin off in a group: the «رونمایی» card, «نبرد اسکین» and «تالار اسکین» (owner, 2026-12-23).
 
 Everybody in the group may press the public buttons, players or not: that is the point, others see the
 skin and want one. Nothing here gives gold, diamonds or power, so there is nothing to farm: a card only
@@ -65,7 +65,7 @@ def _new(**fields) -> SkinShow:
     return SkinShow.objects.create(**fields)
 
 
-# ── «پز» ─────────────────────────────────────────────────────────────────────
+# ── «رونمایی» ─────────────────────────────────────────────────────────────────────
 def brag(user: User, chat_id: int, want: str = "") -> tuple[int, dict]:
     look = _look(user, want)
     return _new(chat_id=chat_id, user=user, key=look["key"]).pk, look

@@ -285,7 +285,7 @@ def render(name: str, species: str, title: str, cells: list[dict], chosen: int, 
 
 
 def render_share(name: str, species: str, title: str, key: str, *, serial: int = 0, lab: str = "", level: int = 0, rare: str = "") -> str:
-    """The card a player sends to friends: the kaiju, its skin and whose it is. `rare`: one golden line (the group's «پز»)."""
+    """The card a player sends to friends: the kaiju, its skin and whose it is. `rare`: one golden line (the group's «رونمایی»)."""
     color = glow(key)
 
     def paint():

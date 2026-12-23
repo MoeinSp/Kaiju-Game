@@ -12,8 +12,8 @@ from game.creature import GameError
 
 class WordTests(SimpleTestCase):
     def test_words(self):
-        for text, want in (("پز", "brag"), ("پز هما", "brag:s:homa"), ("نبرد اسکین", "duel"), ("تالار اسکین", "hall"), ("اسکینش", "his"),
-                           ("پزشک", None), ("پز سیمرغ خوبه", None), ("اسکین", None), ("سلام", None)):
+        for text, want in (("رونمایی", "brag"), ("رونمایی هما", "brag:s:homa"), ("رونمایی اسکین", "brag"), ("پز", None), ("پز هما", None), ("نبرد اسکین", "duel"), ("تالار اسکین", "hall"), ("اسکینش", "his"),
+                           ("رونمایی محصول", None), ("رونمایی سیمرغ خوبه", None), ("اسکین", None), ("سلام", None)):
             self.assertEqual(cards.parse(keywords.normalize(text)), want, text)
 
 

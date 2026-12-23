@@ -122,7 +122,7 @@ def _card(user, creature, key: str | None = None, main_app: bool = False) -> tup
     if current and (worn or not key):
         main.append(btn("برداشتن اسکین", emoji_key="btn_cancel", style=NAV, callback_data=f"grps:x:{uid}:{cid}"))
     if key and item["owned"]:   # to this group (bot/handlers/skin_show.py), or with their own hand into a chat they pick
-        main.append(btn("پز بده", emoji_key="btn_skin_brag", style=CONFIRM, callback_data=f"grps:b:{uid}:{cid}:{key}"))
+        main.append(btn("رونمایی توی گروه", emoji_key="btn_skin_brag", style=CONFIRM, callback_data=f"grps:b:{uid}:{cid}:{key}"))
         main.append(btn("بفرست برای دوستات", emoji_key="btn_skin_share", style=PRIMARY, switch_inline_query=f"اسکین {item['name']}"))
 
     turn = keys.index(key)
