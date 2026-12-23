@@ -92,6 +92,38 @@ class WheelTests(TestCase):
         half = wheel._slices("daily", Calc(cap // 2))
         self.assertLess(half[0]["amount"], rows[0]["amount"])
 
+    def test_newcomers_get_more_and_nobody_else(self):
+        def avg(rows, kind, jack):
+            return sum(p["weight"] * (p[jack] if p["kind"] == "jackpot" else p["amount"] if p["kind"] == kind else 0) for p in rows) / 100
+        low = Calc(3_000)
+        plain, new = wheel._slices("daily", low), wheel._slices("daily", low, True)
+        self.assertLess(avg(plain, "diamonds", "diamonds"), 2)
+        self.assertGreaterEqual(avg(new, "diamonds", "diamonds"), 5.9)
+        self.assertEqual(avg(plain, "coins", "coins"), avg(new, "coins", "coins"))
+        gold = wheel._slices("gold", low, True)
+        self.assertGreater(avg(gold, "coins", "coins"), 195_000)
+        self.assertGreaterEqual(avg(gold, "diamonds", "diamonds"), 9.8)
+        for which in wheel.WHEELS:   # a strong newcomer loses nothing
+            strong = Calc(17_000)
+            self.assertEqual(sum(p["weight"] for p in wheel._slices(which, low, True)), 100)
+            for a, b in zip(wheel._slices(which, strong), wheel._slices(which, strong, True)):
+                self.assertGreaterEqual(b.get("amount", 0), a.get("amount", 0))
+
+    def test_newcomer_window(self):
+        def shown():
+            v = wheel.view(self.u)
+            return v["newcomer_days"], next(s["amount"] for s in v["daily"]["slices"] if s["kind"] == "diamonds")
+        self.assertEqual(shown(), (14, 60))
+        with patch("game.wheel.random.choices", side_effect=lambda pop, weights=None, k=1: [pop[3] if len(pop) == 12 else pop[0]]):
+            self.assertEqual(wheel.spin(self.u)["amount"], 60)
+        self.u.created_at = timezone.now() - datetime.timedelta(days=13, hours=23)
+        self.assertEqual(shown()[0], 1)
+        self.u.created_at = timezone.now() - datetime.timedelta(days=14, minutes=1)
+        self.assertEqual(shown()[0], 0)
+        self.assertLess(shown()[1], 60)
+        self.u.started_at = timezone.now()   # known from a group long ago, started playing today
+        self.assertEqual(shown(), (14, 60))
+
     def test_missed_day_restarts(self):
         self.spun(2, 3, 4, 5, 6, 7)
         self.assertEqual(wheel.view(self.u)["daily"]["streak"], 0)

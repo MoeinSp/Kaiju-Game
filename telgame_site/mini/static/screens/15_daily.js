@@ -452,7 +452,8 @@
             ? '<button class="btn gold lg block" data-act="dy-spin">' + K.ic(wheelTab === "gold" ? "crown" : "wheel") + (w.big ? "چرخش بزرگ" : "بچرخون") + "</button>"
             : locked ? '<button class="btn gold lg block" data-act="dy-vip">' + K.ic("crown") + "باز کردن با اشتراک طلایی</button>"
             : '<div class="panel pad center"><b class="dy-block">چرخش امروز این گردونه رو زدی</b><span class="sm muted">چرخش بعدی: </span><span class="timer" data-until="' + resetAt + '" data-done="آماده‌ست"></span></div>') +
-            (wheelTab === "daily" ? streakRow(w) : "");
+            (wheelTab === "daily" ? streakRow(w) : "") +
+            (d.newcomer_days ? '<div class="callout good mt">' + K.ic("gift") + '<span>هدیه‌ی تازه‌وارد: الماس‌های گردونه تا <b class="num">' + K.n(d.newcomer_days) + "</b> روز دیگه بیشتره.</span></div>" : "");
         }
         function draw() {
           var w = d[wheelTab], gold = wheelTab === "gold";

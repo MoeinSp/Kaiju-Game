@@ -366,7 +366,7 @@ def _wheel_view(user) -> dict:
 
     keys = ("kind", "label", "pct", "big", "amount", "count")
     out = wheel.view(user)
-    for w in out.values():
+    for w in (out[name] for name in wheel.WHEELS):
         w["slices"] = [{k: s[k] for k in keys if k in s} for s in w["slices"]]
     return {**out, "reset_in": _seconds_until_day_reset()}
 

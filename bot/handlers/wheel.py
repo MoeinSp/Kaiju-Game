@@ -40,6 +40,8 @@ def _render(v: dict, prize: dict | None) -> tuple[str, InlineKeyboardMarkup]:
     else:
         lines.append(f"🔥 روزهای پشت‌سرهم: <code>{daily['streak']}/{daily['streak_need']}</code>")
         lines.append("<i>روز هفتم چرخش بزرگه: فقط جایزه‌های درشت.</i>")
+    if v["newcomer_days"]:
+        lines.append(f"🎁 هدیه‌ی تازه‌وارد: الماس‌های گردونه تا <code>{v['newcomer_days']}</code> روز دیگه بیشتره.")
     lines += ["", f"<b>{wheel.NAMES['daily']}</b>" + ("" if daily["available"] else " · امروز چرخوندی"), _odds(daily["slices"]),
               "", f"👑 <b>{wheel.NAMES['gold']}</b>" + (" · فقط اشتراک طلایی" if not gold["member"] else "" if gold["available"] else " · امروز چرخوندی"),
               _odds(gold["slices"])]

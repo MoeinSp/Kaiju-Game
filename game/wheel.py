@@ -64,6 +64,26 @@ STREAK_DAYS = 7
 WHEELS = {"daily": "wheel_spin", "gold": "wheel_gold"}   # wheel → its DailyActionLog action
 NAMES = {"daily": "گردونه‌ی روزانه", "gold": "گردونه‌ی طلایی"}
 
+# A newcomer (owner 2026-12-23: easier and better for them only). Diamonds follow the power, so a
+# first-week player's 100 became 16; for the first days a diamond slice pays at least this much, and the
+# gold wheel pays as if the kaiju had NEWCOMER_GOLD_POWER.
+NEWCOMER_DAYS = 14
+NEWCOMER_DIAMONDS = {"daily": 60, "gold": 90}
+NEWCOMER_GOLD_POWER = 6_000
+
+
+def newcomer_days(user: User) -> int:
+    """Days left of the newcomer's wheel (0: an ordinary player)."""
+    import math
+
+    from django.utils import timezone
+
+    start = user.started_at or user.created_at
+    if start is None:
+        return 0
+    left = NEWCOMER_DAYS - (timezone.now() - start).total_seconds() / 86_400
+    return max(0, math.ceil(left))
+
 
 def prize_power(user: User) -> int:
     """Strongest kaiju, floored like the other daily prizes and capped at the real game ceiling."""
@@ -98,26 +118,28 @@ def _scaled_diamonds(amount_at_cap: int, power: int) -> int:
     return max(1, round(amount_at_cap * prize_scale(power)))
 
 
-def _slices(which: str, calc: Calc) -> list[dict]:
+def _slices(which: str, calc: Calc, newcomer: bool = False) -> list[dict]:
     """Twelve slices, weights summing to 100. Gold and diamonds are written at the real
     power cap and scaled down with the player's power. DNA and dust still follow the
     reward engine. A maxed daily spin averages about 500k gold and 10 diamonds; the
-    3M gold and 100 diamond slices stay rare."""
+    3M gold and 100 diamond slices stay rare. `newcomer`: see NEWCOMER_DAYS."""
     key = f"wheel_{which}"
+    least = NEWCOMER_DIAMONDS[which] if newcomer else 1
     power = calc.power
+    gold_power = max(power, NEWCOMER_GOLD_POWER) if newcomer and which == "gold" else power
 
     def coins(amount_at_cap: int, weight: int, **kw) -> dict:
-        return {"kind": "coins", "amount": _scaled_gold(calc, key, amount_at_cap, power), "weight": weight, **kw}
+        return {"kind": "coins", "amount": _scaled_gold(calc, key, amount_at_cap, gold_power), "weight": weight, **kw}
 
     def dna(share: float, weight: int, **kw) -> dict:
         return {"kind": "dna", "amount": calc.dna(key, share), "weight": weight, **kw}
 
     def diamonds(amount_at_cap: int, weight: int, **kw) -> dict:
-        return {"kind": "diamonds", "amount": _scaled_diamonds(amount_at_cap, power), "weight": weight, **kw}
+        return {"kind": "diamonds", "amount": max(least, _scaled_diamonds(amount_at_cap, power)), "weight": weight, **kw}
 
     def jackpot(gold_at_cap: int, dna_share: float, diamond_at_cap: int, weight: int) -> dict:
-        return {"kind": "jackpot", "coins": _scaled_gold(calc, key, gold_at_cap, power),
-                "dna": calc.dna(key, dna_share), "diamonds": _scaled_diamonds(diamond_at_cap, power),
+        return {"kind": "jackpot", "coins": _scaled_gold(calc, key, gold_at_cap, gold_power),
+                "dna": calc.dna(key, dna_share), "diamonds": max(least, _scaled_diamonds(diamond_at_cap, power)),
                 "speedup": 60, "weight": weight, "big": True}
 
     if which == "gold":
@@ -172,9 +194,9 @@ def _label(p: dict) -> str:
     return f"جک‌پات: {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['diamonds']} الماس + کارت سرعت 1 ساعته"
 
 
-def slices_for(which: str, calc: Calc, big_only: bool = False) -> list[dict]:
+def slices_for(which: str, calc: Calc, big_only: bool = False, newcomer: bool = False) -> list[dict]:
     """The slices with what the player may read: label and odds (0 for one that is off today)."""
-    rows = _slices(which, calc)
+    rows = _slices(which, calc, newcomer)
     for p in rows:
         p["big"] = p.get("big", False)
         if big_only and not p["big"]:
@@ -223,10 +245,12 @@ def view(user: User) -> dict:
     # the days filled on the way to the big spin; the seventh day itself still counts as seven after it
     filled = row % STREAK_DAYS if can else (row % STREAK_DAYS or STREAK_DAYS if row else 0)
     big = can and filled == STREAK_DAYS - 1
+    new = newcomer_days(user)
     return {
-        "daily": {"available": can, "slices": slices_for("daily", calc, big), "streak": filled,
+        "newcomer_days": new,
+        "daily": {"available": can, "slices": slices_for("daily", calc, big, bool(new)), "streak": filled,
                   "streak_need": STREAK_DAYS, "big": big},
-        "gold": {"available": available(user, "gold"), "slices": slices_for("gold", calc),
+        "gold": {"available": available(user, "gold"), "slices": slices_for("gold", calc, newcomer=bool(new)),
                  "member": get_subscription_tier(user) == "gold"},
     }
 
@@ -248,7 +272,7 @@ def spin(user: User, which: str = "daily") -> dict:
 
     calc = prize_calc(user)
     power, cup = calc.power, user.cup or 0
-    rows = slices_for(which, calc, big)
+    rows = slices_for(which, calc, big, newcomer_days(user) > 0)
     index = random.choices(range(len(rows)), weights=[p["weight"] for p in rows], k=1)[0]
     prize = dict(rows[index], index=index, wheel=which, big_spin=big)
     if prize["kind"] in ("creature", "equipment"):
