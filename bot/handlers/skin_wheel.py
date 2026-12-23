@@ -58,7 +58,6 @@ def _list(user):
 
 def _circle(user, key: str):
     st = skin_wheel.state(user, key)
-    slug = st["slug"]
     lines = [f"{get_emoji('crown')} <b>احضار «{st['name']}»</b> · {st['species']}"]
     if st["owned"]:
         lines.append("این اسکین مال توئه.")

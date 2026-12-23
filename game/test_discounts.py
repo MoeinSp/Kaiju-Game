@@ -7,8 +7,8 @@ from django.contrib.auth.models import User as Staff
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from bio_lab.models import BotConfig, Creature, DiscountCode, GlobalSale, PurchasePack, PurchaseRequest, ShopItem, StoreCreditLedger, User
-from game import botconfig, discounts as dc, purchase, skin_sales
+from bio_lab.models import BotConfig, DiscountCode, GlobalSale, PurchasePack, PurchaseRequest, ShopItem, StoreCreditLedger, User
+from game import botconfig, discounts as dc, purchase
 from game.creature import GameError
 
 HOUR = datetime.timedelta(hours=1)
@@ -88,18 +88,9 @@ class CodeTests(TestCase):
     def test_unknown_targets_are_dropped(self):
         self.assertEqual(self.code(targets=["pack", f"pack:{self.pack.id}", "zzz", "pack:999"]).targets, ["pack"])
 
-    def test_exclusive_skin_only_when_ticked(self):
-        c = Creature.objects.create(owner=self.u, name="هما", element="electric", rarity="common", level=3)
-        skin_sales.set_open(True)
-        req = skin_sales.order(self.u, "homa_exclusive")
-        self.code()
-        with self.assertRaises(GameError):
-            dc.apply(req.id, 701, "YALDA")
-        self.code(code="SKIN", value=10, targets=["skin"])
-        req = dc.apply(req.id, 701, "SKIN")
-        self.assertEqual(req.price_toman, skin_sales.PRICE * 9 // 10)
-        self.assertEqual(skin_sales.order(self.u, "homa_exclusive").id, req.id)   # the same order comes back
-        self.assertIsNotNone(c)
+    def test_skins_and_the_wallet_take_no_code(self):
+        self.assertFalse(dc.covers([], "skin:homa_exclusive") or dc.covers([], "credit:homa_exclusive"))
+        self.assertNotIn("skin", [g["key"] for g in dc.products()])
 
     def test_conditions(self):
         req = self.order()

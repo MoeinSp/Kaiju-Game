@@ -14,8 +14,7 @@ stats work on what is really paid. Rules that matter:
 * an open order holds its use of a limited code for HOLD, so two players can't pay with the last one;
 * changing the price drops the gateway track: a payment already on its way on the old track is not
   lost, game/purchase.py parks it as store credit;
-* exclusive skins have one fixed price for everyone, so «همه‌ی محصولات» leaves them out. They take a
-  code only when the owner ticks them;
+* money put in the wallet, and the old direct orders of exclusive skins, take no code;
 * a code doesn't join a running «تخفیف همگانی / اشتراک» unless `on_sale` is ticked.
 """
 
@@ -45,7 +44,6 @@ GROUPS = (
     ("pack", "پک‌ها"),
     ("vip", "اشتراک"),
     ("item", "پیشنهادها و بسته‌های تومانی"),
-    ("skin", "اسکین‌های انحصاری"),
 )
 _RES = {"diamonds": "الماس", "coins": "طلا", "dna": "دی‌ان‌ای"}
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك", "01234567890123456789یک")
@@ -60,7 +58,6 @@ def custom_product(coins: int, dna: int, diamonds: int) -> str:
 def products() -> list[dict]:
     """Everything a code can be tied to: [{"key", "label", "goods": [(key, label)]}]."""
     from bio_lab.models import PurchasePack, ShopItem
-    from game import skin_sales, skins
     from game.subscription import SUBSCRIPTION_TIERS
 
     items = {
@@ -68,7 +65,6 @@ def products() -> list[dict]:
         "pack": [(f"pack:{p.id}", p.title + ("" if p.active else " (خاموش)")) for p in PurchasePack.objects.all()],
         "vip": [(f"vip:{k}", cfg["name"]) for k, cfg in SUBSCRIPTION_TIERS.items()],
         "item": [(f"item:{i.id}", i.title) for i in ShopItem.objects.filter(price_toman__gt=0, is_active=True).order_by("title")],
-        "skin": [(f"skin:{skin_sales.key_of(s)}", f"{skins.EXCLUSIVES[s]} ({skins.NAMES[s]})") for s in skin_sales.ORDER],
     }
     return [{"key": key, "label": label, "goods": items[key]} for key, label in GROUPS]
 
@@ -81,7 +77,7 @@ def covers(targets: list, product: str) -> bool:
 
 def targets_text(targets: list, catalogue: list[dict] | None = None) -> str:
     if not targets:
-        return "همه‌ی محصولات (جز اسکین انحصاری)"
+        return "همه‌ی محصولات"
     names = {}
     for group in catalogue if catalogue is not None else products():
         names[group["key"]] = f"همه‌ی {group['label']}"

@@ -116,22 +116,6 @@ def wear(request, user, data):
     return _state(User.objects.get(pk=user.pk))
 
 
-@endpoint("POST")
-def buy(request, user, data):
-    """Order an exclusive → the store's pay sheet."""
-    from game import botconfig, purchase
-    from telgame_site.mini.api.shop import _pay_info
-
-    botconfig.refresh_cache()
-    card, _holder = botconfig.get_buy_card()
-    if not card and not botconfig.zibal_ready():
-        raise GameError("پرداخت فعلاً فعال نیست — کارت یا درگاه بانکی ثبت نشده.")
-    req = skin_sales.order(user, need_str(data, "key"))
-    if card:
-        purchase.deliver_receipt_card(user.id, req)
-    return _pay_info(req, user)
-
-
 def _wheel(user, key) -> dict:
     from game import botconfig
 
@@ -177,5 +161,4 @@ def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("buy/", buy),
-          ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge)]
+routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge)]

@@ -1,14 +1,13 @@
-"""The exclusive skins: 24 sold for real money (owner, 2026-12-21), 6 only from the monthly pass.
+"""The exclusive skins: 24 that come out of the wheel (game/skin_wheel.py), 6 only from the monthly pass.
 
-500,000 Toman each, one price for everybody, or by spinning (game/skin_wheel.py). Three join the gallery every week from the day the owner
+There is no direct purchase (the owner took it away, 2026-12-23). Three join the gallery every week from the day the owner
 opens the sale, and stay. No power, no level needed. Every copy has its number («شماره 7») and belongs
 to its buyer for good: no gifts and no transfer (a kaiju that changes hands leaves its skin behind). An
-order is a normal PurchaseRequest (gateway / receipt / store credit) whose contents are one «skin».
+older order whose contents are one «skin» can still be approved (game/purchase.py).
 """
 from __future__ import annotations
 
 import datetime
-import json
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max
@@ -18,7 +17,6 @@ from bio_lab.models import BotConfig, Creature, PurchaseRequest, SkinUnlock, Sto
 from game import skins
 from game.creature import GameError
 
-PRICE = 500_000
 PER_WEEK = 3
 # one crowd favourite in every week (what players of level 81+ own most), then the rest
 ORDER = (
@@ -76,36 +74,12 @@ def offer(key: str, st: dict | None = None) -> dict:
     st = st or state()
     from game.skin_wheel import PRICES
 
-    return {"open": key in st["released"], "fresh": key in st["fresh"], "price": PRICE, "spin": PRICES[0]}
+    return {"open": key in st["released"], "fresh": key in st["fresh"], "spin": PRICES[0]}
 
 
 def title(key: str) -> str:
     slug = slug_of(key)
     return f"اسکین انحصاری «{skins.EXCLUSIVES[slug]}» ({skins.NAMES[slug]})"
-
-
-@transaction.atomic
-def order(user: User, key: str) -> PurchaseRequest:
-    """An awaiting-receipt request for one exclusive skin, always for the buyer."""
-    from game import purchase
-
-    user = User.objects.select_for_update().get(pk=user.pk)
-    if user.receipt_blocked:
-        raise GameError("دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
-    if key not in state()["released"]:
-        raise GameError("این اسکین هنوز عرضه نشده یا فروش بسته‌ست.")
-    if SkinUnlock.objects.filter(user=user, key=key).exists():
-        raise GameError("این اسکین رو داری.")
-    snap = {"id": None, "title": title(key), "contents": [{"type": "skin", "key": key}]}
-    same = PurchaseRequest.objects.filter(user=user, item_json__contains=f'"{key}"')
-    if same.filter(status="pending").exists():
-        raise GameError("رسید همین اسکین رو فرستادی و در انتظار تأییده.")
-    draft = same.filter(status__in=purchase._OPEN_DRAFT, price_toman=PRICE - F("discount_off")).order_by("-id").first()
-    if draft is not None:   # a payment may already be on its way for this very order
-        return draft
-    purchase.drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=purchase._OPEN_DRAFT))
-    return PurchaseRequest.objects.create(user=user, price_toman=PRICE, status="awaiting_receipt", product=f"skin:{key}",
-                                          item_json=json.dumps(snap, ensure_ascii=False))
 
 
 def grant(owner: User, key: str) -> SkinUnlock | None:

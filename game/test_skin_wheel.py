@@ -133,7 +133,7 @@ class WheelTests(TestCase):
             self.approve(w.charge(self.u, KEY, 8))
             w.spin(self.u, KEY, 0, Fixed(1))
             self.wallet(500_000)
-            purchase.pay_with_store_credit(skin_sales.order(self.u, "simurgh_exclusive").pk, self.u.pk)
+            purchase.pay_with_store_credit(PurchaseRequest.objects.create(user=self.u, diamonds=100, price_toman=300_000, status="awaiting_receipt").pk, self.u.pk)
         self.assertEqual([c.args[1] for c in commission.call_args_list], [872_000])
         self.assertEqual(admin_stats.money(7)["today"]["toman"] if "today" in admin_stats.money(7) else 872_000, 872_000)
         self.assertEqual(PurchaseRequest.objects.filter(purchase.REAL_SALES, status="approved").count(), 1)

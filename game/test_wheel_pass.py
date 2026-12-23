@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bio_lab.models import BotConfig, Creature, DailyActionLog, ForgeMaterials, PassProgress, SkinAlbum, SkinUnlock, User
-from game import battlepass, constants, skin_sales, wheel
+from game import battlepass, constants, skin_sales, skin_wheel, wheel
 from game.creature import GameError
 from game.daily import today_str
 from game.rewards import Calc
@@ -177,7 +177,7 @@ class TimedPassTests(TestCase):
         BotConfig.objects.filter(id=1).update(skin_sale_start=timezone.localdate() - datetime.timedelta(days=700))
         self.assertFalse(set(seen) & set(skin_sales.state()["released"]))
         with self.assertRaises(GameError):
-            skin_sales.order(self.u, seen[0])
+            skin_wheel.state(self.u, seen[0])
 
     def test_an_old_choice_of_three_is_ignored(self):
         BotConfig.objects.update_or_create(id=1, defaults={"pass_skins": {"sh_1405_10": ["homa_exclusive", "simurgh_exclusive", "vayu_exclusive"], "sh_1405_11": ["homa_exclusive"]}})

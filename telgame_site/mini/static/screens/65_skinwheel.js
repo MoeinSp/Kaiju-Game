@@ -78,8 +78,7 @@
         return '<details class="panel sw-steps"><summary>' + K.ic("coin") + "<b>قیمت هر چرخش</b></summary>" + '<div class="hd"><span>چرخش</span><span>قیمت</span></div>' + d.steps.map(function (s) {
             return '<div class="' + (s.done ? "won" : s.n === d.n + 1 && d.going ? "now" : "") + '"><span class="num">' + s.n + "</span><span>" + toman(s.price) + "</span></div>";
           }).join("") + "</details>" +
-          '<p class="note">هر جایزه فقط یه بار درمیاد و از گردونه حذف می‌شه تا برسه به خود اسکین. کل 8 چرخش با هم ' + K.n(d.steps.reduce(function (a, s) { return a + s.price; }, 0)) + " تومانه؛ هر وقت خواستی وایسا، گردونه‌ت همین‌جا منتظرت می‌مونه. موجودی کیف پول فقط توی فروشگاه بازی خرج می‌شه و نقد نمی‌شه.</p>" +
-          (d.going ? '<button class="btn block" data-act="direct">خرید مستقیم اسکین · ' + toman(d.direct) + "</button>" : "");
+          '<p class="note">هر جایزه فقط یه بار درمیاد و از گردونه حذف می‌شه تا برسه به خود اسکین. کل 8 چرخش با هم ' + K.n(d.steps.reduce(function (a, s) { return a + s.price; }, 0)) + " تومانه؛ هر وقت خواستی وایسا، گردونه‌ت همین‌جا منتظرت می‌مونه. موجودی کیف پول فقط توی فروشگاه بازی خرج می‌شه و نقد نمی‌شه.</p>";
       }
       function draw() {
         root.classList.add("sw"); root.style.setProperty("--g", K.skinGlow(d.key));
@@ -198,7 +197,6 @@
         d = n; draw();
         K.on(root, "spin", once); K.on(root, "all", all); K.on(root, "fill", fill);
         K.on(root, "look", function () { if (!busy) K.go("sk_room", { key: d.key }); });
-        K.on(root, "direct", function (el) { if (!busy) K.buySkin(d.key, el); });
       });
     }
   });

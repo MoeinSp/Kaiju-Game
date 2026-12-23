@@ -1,4 +1,5 @@
 import datetime
+import json
 import random
 from collections import Counter
 from unittest.mock import patch
@@ -29,6 +30,11 @@ class SaleTests(TestCase):
     def pay(self, req):
         PurchaseRequest.objects.filter(pk=req.pk).update(status="pending")
         return purchase.approve(req.pk)
+
+    def old_order(self, user, key="homa_exclusive"):
+        """An order from when the skins were sold directly: its money may still arrive."""
+        return PurchaseRequest.objects.create(user=user, price_toman=500_000, status="awaiting_receipt", product=f"skin:{key}",
+                                              item_json=json.dumps({"id": None, "title": sales.title(key), "contents": [{"type": "skin", "key": key}]}))
 
     def test_order_lists_every_species_once(self):
         self.assertEqual(sorted(sales.ORDER + sales.PASS_ORDER), sorted(skins.EXCLUSIVES))   # sold, or only from the pass
@@ -66,33 +72,23 @@ class SaleTests(TestCase):
         self.assertTrue(got["owned"] and got["img"] and got["name"] == skins.EXCLUSIVES[slug])
 
     def test_buying_gives_a_numbered_copy_and_dresses_the_kaiju(self):
-        req = sales.order(self.u, "homa_exclusive")
-        self.assertEqual((req.price_toman, req.status), (500_000, "awaiting_receipt"))
-        self.assertEqual(sales.order(self.u, "homa_exclusive").pk, req.pk)
-        out = self.pay(req)
+        out = self.pay(self.old_order(self.u))
         self.assertIn("شماره 1", out["notes"][0])
         self.assertIn("هما", out["summary"])
         self.c.refresh_from_db()
         self.assertEqual((skins.active(self.c), self.c.skin_serial), ("homa_exclusive", 1))   # level 3 is enough
-        with self.assertRaises(GameError):
-            sales.order(self.u, "homa_exclusive")
-        self.assertIn("شماره 2", self.pay(sales.order(self.v, "homa_exclusive"))["notes"][0])
+        self.assertIn("شماره 2", self.pay(self.old_order(self.v))["notes"][0])
 
     def test_shown_in_the_chats_while_regular_skins_are_not(self):
         from game.media import get_creature_image_path
-        self.pay(sales.order(self.u, "homa_exclusive"))
+        self.pay(self.old_order(self.u))
         self.c.refresh_from_db()
         self.assertIn("homa_exclusive", get_creature_image_path(self.c))
         self.c.level, self.c.skin_key = 140, "homa_shadow"
         self.assertNotIn("homa_shadow", get_creature_image_path(self.c))
 
-    def test_one_price_even_with_the_whole_album(self):
-        for key in skins.base_keys(skins.CATALOGS["homa"]):
-            SkinUnlock.objects.create(user=self.u, key=key, buyer_id=1, paid=0)
-        self.assertEqual(sales.order(self.u, "homa_exclusive").price_toman, 500_000)
-
     def test_the_skin_never_changes_hands(self):
-        self.pay(sales.order(self.u, "homa_exclusive"))
+        self.pay(self.old_order(self.u))
         Creature.objects.filter(pk=self.c.pk).update(owner=self.v)     # the kaiju is given away
         self.c.refresh_from_db()
         self.assertEqual(skins.active(self.c), "")
@@ -101,22 +97,14 @@ class SaleTests(TestCase):
         self.assertEqual(SkinUnlock.objects.get().user_id, self.u.pk)
 
     def test_refusals(self):
-        for key in ("rakhsh_exclusive", "homa_shadow", "nope", ""):   # not out yet / not an exclusive / unknown
-            with self.assertRaises(GameError):
-                sales.order(self.u, key)
-        PurchaseRequest.objects.filter(pk=sales.order(self.u, "homa_exclusive").pk).update(status="pending")
-        with self.assertRaises(GameError):
-            sales.order(self.u, "homa_exclusive")
-        sales.set_open(False)
-        with self.assertRaises(GameError):
-            sales.order(self.v, "homa_exclusive")
+        self.assertFalse(hasattr(sales, "order"))   # no direct purchase any more (owner, 2026-12-23)
         for action in ("buy", "gift", "craft"):
             with self.assertRaises(GameError):
                 skins.change(self.u, self.c.pk, {"action": action, "key": "homa_exclusive", "price": 0, "cost": 0, "target": 902})
         self.assertFalse(SkinUnlock.objects.exists())
 
     def test_paying_twice_comes_back_as_store_credit(self):
-        first = sales.order(self.u, "homa_exclusive")
+        first = self.old_order(self.u)
         second = PurchaseRequest.objects.create(user=self.u, price_toman=500_000, item_json=first.item_json)
         self.pay(first)
         self.assertIn("برگشت", self.pay(second)["notes"][-1])
@@ -130,9 +118,8 @@ class SaleTests(TestCase):
         state = raw(api.gallery)(None, self.u)
         self.assertEqual([x["key"] for x in state["exclusives"]], sales.state()["released"])
         self.assertEqual((state["exclusives"][0]["kaiju"], state["exclusives"][1]["kaiju"]), (self.c.pk, 0))
-        with self.assertRaises(GameError):   # no card, no gateway
-            raw(api.buy)(None, self.u, {"key": "homa_exclusive"})
-        self.pay(sales.order(self.u, "homa_exclusive"))
+        self.assertFalse(hasattr(api, "buy"))
+        self.pay(self.old_order(self.u))
         off = raw(api.wear)(None, self.u, {"id": self.c.pk, "key": ""})
         self.assertFalse(off["exclusives"][0]["worn"])
         on = raw(api.wear)(None, self.u, {"id": self.c.pk, "key": "homa_exclusive"})

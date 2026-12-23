@@ -88,7 +88,7 @@ def state(user: User, key: str) -> dict:
         "n": n, "of": len(PRICES), "price": PRICES[n] if going else 0, "rest": sum(PRICES[n:]) if going else 0, "balance": balance,
         "cells": cells, "won": [w[2] for w in won], "sure": going and n == len(PRICES) - 1,
         "steps": [{"n": i + 1, "price": p, "done": i < n} for i, p in enumerate(PRICES)],
-        "charges": [{"spins": s, "amount": a} for s, a in sorted(ways.items()) if a > 0], "direct": skin_sales.PRICE,
+        "charges": [{"spins": s, "amount": a} for s, a in sorted(ways.items()) if a > 0],
     }
 
 
