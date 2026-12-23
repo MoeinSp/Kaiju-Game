@@ -37,8 +37,8 @@
     var methods = "";
     if (p.can_pay_credit) {
       methods += '<button class="btn primary block lg mt" data-credit>' + K.ic("gem") +
-        "پرداخت با اعتبار</button>" +
-        '<div class="sm muted" style="margin-top:6px;text-align:center">از اعتبار فروشگاهت کم می‌شه</div>';
+        "پرداخت از کیف پول</button>" +
+        '<div class="sm muted" style="margin-top:6px;text-align:center">از موجودی کیف پولت کم می‌شه</div>';
     }
     if (p.zibal) {
       methods += '<button class="btn ' + (p.can_pay_credit ? "ghost" : "primary") + ' block ' +
@@ -58,12 +58,12 @@
         "</div></div>" +
         '<div class="st-step"><span class="st-no">۲</span><div class="grow">عکس رسید رو توی <b>چت همین ربات</b> بفرست.' +
         '<div class="sm muted">رسید رو تا ' + K.n(p.hours) + " ساعت بفرست.</div></div></div>" +
-        '<div class="st-step"><span class="st-no">۳</span><div class="grow">بعد از تأیید پشتیبانی، موجودی اضافه می‌شه.</div></div>' +
+        '<div class="st-step"><span class="st-no">۳</span><div class="grow">' + (p.topup ? "بعد از تأیید پشتیبانی، کیف پولت شارژ می‌شه." : "بعد از تأیید پشتیبانی، موجودی اضافه می‌شه.") + "</div></div>" +
         (p.bot ? '<button class="btn primary block mt" data-bot>' + K.ic("send") + "ارسال رسید در ربات</button>" : "") +
         "</div>";
     }
     var creditLine = (p.store_credit > 0)
-      ? '<div class="sm muted" style="margin-top:8px;text-align:center">اعتبار فروشگاه: <b>' + toman(p.store_credit) + "</b></div>"
+      ? '<div class="sm muted" style="margin-top:8px;text-align:center">کیف پول: <b>' + toman(p.store_credit) + "</b></div>"
       : "";
     var box = K.sheet('<div class="grab"></div><div class="pad st-pay">' +
       '<div class="ttl" style="font-size:20px">پرداخت سفارش</div>' +
@@ -109,9 +109,9 @@
         cr.disabled = true;
         K.api.post("shop/paid/credit/", { id: p.id }, box).then(function (r) {
           cr.disabled = false;
-          if (!r || !r.ok) { K.toast("پرداخت با اعتبار نشد", "bad"); return; }
+          if (!r || !r.ok) { K.toast("پرداخت از کیف پول نشد", "bad"); return; }
           K.closeSheet();
-          K.toast("با اعتبار پرداخت شد", "ok");
+          K.toast("از کیف پول پرداخت شد", "ok");
           if (onCancel) onCancel();
         }, function () { cr.disabled = false; });
         return;

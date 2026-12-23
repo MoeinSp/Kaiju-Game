@@ -138,9 +138,8 @@ def season_key(d: datetime.date | None = None) -> str:
 # ── opening day by day, and the skin at the end (owner, 2026-12-21; from the first season that starts
 # after the release: BotConfig.pass_timed_from) ──────────────────────────────────────────────────────
 OPEN_DAYS = 20             # the last tier opens on this day of the month, however fast the points came
-SKIN_CHOICES = 3
 SKIN_FOR = {"all": "همه", "premium": "پاس ویژه", "gold": "اشتراک طلایی"}
-SKIN_SHARDS = 300          # for a player who already owns all three skins of the month
+SKIN_SHARDS = 300          # for a player who already owns the skin of the month
 
 
 def next_season_key(key: str | None = None) -> str:
@@ -175,35 +174,40 @@ def opens_on(tier: int) -> int:
     return -(-tier * OPEN_DAYS // MAX_TIER)
 
 
-def season_skins(key: str, cfg: dict | None = None) -> list[str]:
-    """The three exclusive skins of a season: the owner's choice, else drawn. One shuffled deck deals all
-    30 species over ten months, so nothing comes back before that."""
-    import random
-
+def season_skin(key: str, cfg: dict | None = None) -> str:
+    """The one exclusive of a season, never sold (owner, 2026-12-23): the owner's choice, else the next
+    of skin_sales.PASS_ORDER."""
     from game import skin_sales
 
-    chosen = ((cfg or _config())["pass_skins"] or {}).get(key)
-    if chosen:
-        return list(chosen)
-    month = int(key[3:7]) * 12 + int(key[8:10]) - 1
-    deck = sorted(skin_sales.ORDER)
-    random.Random("pass").shuffle(deck)
-    at = month % (len(deck) // SKIN_CHOICES) * SKIN_CHOICES
-    return [skin_sales.key_of(slug) for slug in deck[at:at + SKIN_CHOICES]]
+    chosen = ((cfg or _config())["pass_skins"] or {}).get(key) or []
+    if len(chosen) == 1 and skin_sales.slug_of(chosen[0]) in skin_sales.PASS_ORDER:
+        return chosen[0]
+    months = (int(key[3:7]) - 1405) * 12 + int(key[8:10]) - 10
+    return skin_sales.key_of(skin_sales.PASS_ORDER[months % len(skin_sales.PASS_ORDER)])
+
+
+def pass_months() -> dict[str, str]:
+    """{pass skin: «دی 1405»} of every season so far, the running one included."""
+    cfg, now = _config(), season_key()
+    key, out = max(cfg["pass_timed_from"] or now, "sh_1405_10"), {}
+    while is_timed(now, cfg) and key <= now:
+        out.setdefault(season_skin(key, cfg), f"{SHAMSI_MONTH_NAMES[int(key[8:10])]} {key[3:7]}")
+        key = next_season_key(key)
+    return out
 
 
 @transaction.atomic
-def set_season_skins(key: str, skin_keys: list[str]) -> None:
+def set_season_skin(key: str, skin: str) -> None:
     from bio_lab.models import BotConfig
     from game import skin_sales
     from game.creature import GameError
 
-    if len(set(skin_keys)) != SKIN_CHOICES or any(skin_sales.slug_of(k) not in skin_sales.ORDER for k in skin_keys):
-        raise GameError("سه اسکین انحصاریِ متفاوت لازمه.")
+    if skin_sales.slug_of(skin) not in skin_sales.PASS_ORDER:
+        raise GameError("فقط اسکین‌های مخصوص پاس؛ بقیه فروخته می‌شن.")
     BotConfig.objects.get_or_create(id=1)
     row = BotConfig.objects.select_for_update().get(id=1)
     # only this season and later ones matter
-    row.pass_skins = {**{k: v for k, v in (row.pass_skins or {}).items() if k >= season_key()}, key: list(skin_keys)}
+    row.pass_skins = {**{k: v for k, v in (row.pass_skins or {}).items() if k >= season_key()}, key: [skin]}
     row.save(update_fields=["pass_skins"])
 
 
@@ -222,15 +226,15 @@ def gold_skin_perk() -> str:
         return ""
     start = cfg["pass_timed_from"]
     since = "" if is_timed(season_key(), cfg) else f" (از پاس {SHAMSI_MONTH_NAMES[int(start[8:10])]})"
-    return f"🎭 جایزه‌ی آخر پاس ماهانه{since}: یکی از {SKIN_CHOICES} اسکین انحصاری ماه به انتخاب خودت (سطح {MAX_TIER} پاس، از روز {OPEN_DAYS} ماه)"
+    return f"🎭 جایزه‌ی آخر پاس ماهانه{since}: اسکین انحصاری همون ماه که هیچ‌وقت فروخته نمی‌شه (سطح {MAX_TIER} پاس، از روز {OPEN_DAYS} ماه)"
 
 
 def _skin_state(user: User, progress: PassProgress, cfg: dict, tier: int, royal: bool) -> dict:
-    """The last tier's prize: pick one of the month's three exclusives. `tier` = the highest open one."""
+    """The last tier's prize: the exclusive of the month. `tier` = the highest open one."""
     from bio_lab.models import SkinUnlock
     from game import skin_sales, skins
 
-    keys, who = season_skins(progress.season_key, cfg), cfg["pass_skin_for"]
+    keys, who = [season_skin(progress.season_key, cfg)], cfg["pass_skin_for"]
     owned = set(SkinUnlock.objects.filter(user=user, key__in=keys).values_list("key", flat=True))
     allowed = {"all": True, "premium": progress.premium, "gold": royal}.get(who, royal)
     slugs = [skin_sales.slug_of(k) for k in keys]
@@ -244,7 +248,7 @@ def _skin_state(user: User, progress: PassProgress, cfg: dict, tier: int, royal:
 
 @transaction.atomic
 def pick_skin(user: User, key: str) -> dict:
-    """Take the last tier's skin → {"key", "serial"}, or {"shards"} when all three are owned already."""
+    """Take the last tier's skin → {"key", "serial"}, or {"shards"} when it is owned already."""
     from bio_lab.models import SkinAlbum
     from game import skin_sales
     from game.creature import GameError
@@ -272,10 +276,10 @@ def pick_skin(user: User, key: str) -> dict:
     else:
         option = next((o for o in st["options"] if o["key"] == key), None)
         if option is None:
-            raise GameError("این اسکین جزو سه اسکین این ماه نیست.")
+            raise GameError("این اسکین جایزه‌ی پاس این ماه نیست.")
         row = skin_sales.grant(user, key)
         if row is None:
-            raise GameError("این اسکین رو داری؛ یکی دیگه رو انتخاب کن.")
+            raise GameError("این اسکین رو داری.")
         out = {"key": key, "serial": row.serial, "name": option["name"], "species": option["species"]}
         progress.skin_key = key
     progress.save(update_fields=["skin_key", "updated_at"])

@@ -699,7 +699,7 @@ def _pay_info(req, user=None) -> dict:
         from bio_lab.models import User
         u = User.objects.filter(id=req.user_id).only("store_credit_toman").first()
         credit = store_credit.balance(u) if u else 0
-    price = int(req.price_toman or 0)
+    price, topup = int(req.price_toman or 0), purchase.is_topup(req)
     out = {
         "id": req.id,
         "summary": clean(purchase.request_summary(req)),
@@ -710,12 +710,13 @@ def _pay_info(req, user=None) -> dict:
         "bot": get_bot_username() or None,
         "hours": RECEIPT_WINDOW_H,
         "code": req.discount_code, "off": req.discount_off,
-        "codes": bool(req.discount_code) or discounts.any_live(),
+        "codes": not topup and (bool(req.discount_code) or discounts.any_live()),
+        "topup": topup,   # the app watches the wallet instead of waiting for goods
     }
     # Only expose credit when the player actually has some — keep it off empty wallets.
     if credit > 0:
         out["store_credit"] = credit
-        out["can_pay_credit"] = credit >= price > 0
+        out["can_pay_credit"] = not topup and credit >= price > 0
     return out
 
 

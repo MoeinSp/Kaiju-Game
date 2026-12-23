@@ -1,6 +1,6 @@
-"""The 30 exclusive skins, sold for real money (owner, 2026-12-21).
+"""The exclusive skins: 24 sold for real money (owner, 2026-12-21), 6 only from the monthly pass.
 
-500,000 Toman each, one price for everybody. Three join the gallery every week from the day the owner
+500,000 Toman each, one price for everybody, or by spinning (game/skin_wheel.py). Three join the gallery every week from the day the owner
 opens the sale, and stay. No power, no level needed. Every copy has its number («شماره 7») and belongs
 to its buyer for good: no gifts and no transfer (a kaiju that changes hands leaves its skin behind). An
 order is a normal PurchaseRequest (gateway / receipt / store credit) whose contents are one «skin».
@@ -24,9 +24,10 @@ PER_WEEK = 3
 ORDER = (
     "homa", "simurgh", "bahram", "rakhsh", "zahhak", "tishtrya", "azhdahak", "farnbagh", "shahbaz",
     "anahita", "apam_napat", "azargashasp", "alborzkuh", "tondarmehr", "karkas_darya", "vayu", "boloorzad", "karkadann",
-    "almasgoon", "sang_div", "akhgarzad", "spandarmad", "zebarjad", "yashmtan", "gav_barmayeh", "sholehsay", "azarakhshtan",
-    "derakhshandeh", "mahivar", "shahabshekan",
+    "almasgoon", "sang_div", "akhgarzad", "spandarmad", "zebarjad", "yashmtan",
 )
+# never sold: one a month, for finishing the pass (game/battlepass.py), from دی 1405 on
+PASS_ORDER = ("derakhshandeh", "azarakhshtan", "gav_barmayeh", "sholehsay", "mahivar", "shahabshekan")
 
 
 def key_of(slug: str) -> str:
@@ -73,7 +74,9 @@ def set_open(on: bool) -> dict:
 
 def offer(key: str, st: dict | None = None) -> dict:
     st = st or state()
-    return {"open": key in st["released"], "fresh": key in st["fresh"], "price": PRICE}
+    from game.skin_wheel import PRICES
+
+    return {"open": key in st["released"], "fresh": key in st["fresh"], "price": PRICE, "spin": PRICES[0]}
 
 
 def title(key: str) -> str:

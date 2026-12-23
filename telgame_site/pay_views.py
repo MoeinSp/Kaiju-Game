@@ -163,7 +163,7 @@ def zibal_result(request: HttpRequest, pid: int) -> HttpResponse:
     elif status_q == "credited":
         ok, retry, status = True, False, "credited"
         message = (
-            "پرداخت تأیید شد و مبلغ به اعتبار فروشگاهت اضافه شد. "
+            "پرداخت تأیید شد و مبلغ به کیف پولت اضافه شد. "
             "دفعهٔ بعد از صفحهٔ پرداخت می‌تونی با اعتبار خرید کنی."
         )
     elif status_q == "mismatch":

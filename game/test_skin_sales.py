@@ -31,17 +31,17 @@ class SaleTests(TestCase):
         return purchase.approve(req.pk)
 
     def test_order_lists_every_species_once(self):
-        self.assertEqual(sorted(sales.ORDER), sorted(skins.EXCLUSIVES))
+        self.assertEqual(sorted(sales.ORDER + sales.PASS_ORDER), sorted(skins.EXCLUSIVES))   # sold, or only from the pass
 
     def test_weekly_release(self):
         day = timezone.localdate()
         self.assertEqual(sales.state()["released"], ["homa_exclusive", "simurgh_exclusive", "bahram_exclusive"])
         self.assertLessEqual(sales.state()["next_in"], 7 * 86400)
-        for weeks, count in ((1, 6), (5, 18), (9, 30), (40, 30)):
+        for weeks, count in ((1, 6), (5, 18), (7, 24), (40, 24)):
             BotConfig.objects.filter(id=1).update(skin_sale_start=day - datetime.timedelta(days=7 * weeks))
             st = sales.state()
             self.assertEqual((len(st["released"]), len(set(st["released"]))), (count, count))
-            self.assertEqual(st["next_in"] is None, count == 30)
+            self.assertEqual(st["next_in"] is None, count == 24)
         start = BotConfig.objects.get(id=1).skin_sale_start
         self.assertEqual(sales.set_open(False)["released"], [])
         self.assertEqual(sales.set_open(True)["start"], start)   # the calendar goes on
@@ -53,7 +53,7 @@ class SaleTests(TestCase):
             c = Creature.objects.create(owner=self.u, name=name, element="fire", rarity="common")
             return next(i for i in skins.wardrobe(self.u, c)["items"] if i["exclusive"])
 
-        month = {sales.slug_of(k) for k in battlepass.season_skins(battlepass.season_key())}
+        month = {sales.slug_of(battlepass.season_skin(battlepass.season_key()))}
         slug = next(s for s in reversed(sales.ORDER) if s not in month)
         got = item(skins.NAMES[slug])
         self.assertEqual((got["name"], got["img"], got["hidden"]), ("به‌زودی", None, True))

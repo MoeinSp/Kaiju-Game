@@ -1,8 +1,8 @@
 """Real-money store credit (toman) — not in-game gold.
 
-Used when a Zibal payment verifies but cannot fulfill the open order (track
-mismatch after a second checkout, amount mismatch, …). Spendable only on
-in-bot purchases; no cash-out.
+Filled by the player for «احضار انحصاری» (game/skin_wheel.py), or when a Zibal payment verifies but
+cannot fulfill the open order (track mismatch after a second checkout, amount mismatch, …).
+Spendable only on in-bot purchases; no cash-out.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def credit_from_zibal(
 
 
 @transaction.atomic
-def spend_credit(user: User | int, amount_toman: int, *, req_id: int | None = None) -> int:
+def spend_credit(user: User | int, amount_toman: int, *, req_id: int | None = None, reason: str = "purchase_spend") -> int:
     """Debit store credit. Raises GameError if balance is insufficient.
     Returns the new balance.
     """
@@ -83,15 +83,22 @@ def spend_credit(user: User | int, amount_toman: int, *, req_id: int | None = No
     have = balance(locked)
     if have < amount:
         raise GameError(
-            f"اعتبار فروشگاه کافی نیست (موجودی {have:,} تومان، نیاز {amount:,})."
+            f"کیف پولت کافی نیست (موجودی {have:,} تومان، نیاز {amount:,})."
         )
     StoreCreditLedger.objects.create(
         user_id=uid,
         amount_toman=-amount,
-        reason="purchase_spend",
+        reason=reason,
         zibal_track_id=None,
         purchase_request_id=req_id,
     )
     User.objects.filter(id=uid).update(store_credit_toman=F("store_credit_toman") - amount)
     locked.refresh_from_db(fields=["store_credit_toman"])
     return balance(locked)
+
+
+@transaction.atomic
+def topup(user_id: int, amount_toman: int, req_id: int) -> None:
+    """A paid «شارژ کیف پول» order (called once, inside purchase.approve)."""
+    StoreCreditLedger.objects.create(user_id=user_id, amount_toman=amount_toman, reason="topup", purchase_request_id=req_id)
+    User.objects.filter(id=user_id).update(store_credit_toman=F("store_credit_toman") + amount_toman)

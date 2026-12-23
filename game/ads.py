@@ -22,6 +22,7 @@ from django.utils import timezone
 from bio_lab.models import ActivityHour, AdArrival, AdCampaign, AdOpen, Creature, PurchaseRequest, User
 from game.creature import GameError
 from game.lab import level_for_xp
+from game.purchase import REAL_SALES
 
 KIND_LABELS = {
     AdCampaign.KIND_API_PUBLIC: "API عمومی",
@@ -325,7 +326,7 @@ def campaign_report(campaign: AdCampaign, now=None) -> dict:
     ) if ids else set()
     revenue = 0
     if ids:
-        revenue = PurchaseRequest.objects.filter(user_id__in=ids, status="approved").aggregate(s=Sum("price_toman"))["s"] or 0
+        revenue = PurchaseRequest.objects.filter(REAL_SALES, user_id__in=ids, status="approved").aggregate(s=Sum("price_toman"))["s"] or 0
     active_days: dict[int, set[str]] = defaultdict(set)
     if ids:
         for uid, day in ActivityHour.objects.filter(user_id__in=ids).values_list("user_id", "day"):

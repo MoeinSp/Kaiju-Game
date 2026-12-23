@@ -284,16 +284,20 @@ def render(name: str, species: str, title: str, cells: list[dict], chosen: int, 
     return _save("skin_card_", (name, species, title, cells, chosen, serial, status, good, _mtime(cell["file"])), paint)
 
 
+FIRST_COPIES = 10   # serials 1..10: golden frame, golden tag
+
+
 def render_share(name: str, species: str, title: str, key: str, *, serial: int = 0, lab: str = "", level: int = 0, rare: str = "") -> str:
-    """The card a player sends to friends: the kaiju, its skin and whose it is. `rare`: one golden line (the group's «رونمایی»)."""
-    color = glow(key)
+    """The card a player sends to friends: the kaiju, its skin and whose it is. `rare`: one golden line (the group's «رونمایی»).
+    The first ten copies of an exclusive wear a golden frame."""
+    color, first = glow(key), 0 < serial <= FIRST_COPIES
 
     def paint():
         from PIL import ImageDraw
 
         from game.media import _load_ui_font, shape_persian_text
 
-        canvas = _canvas(key, color, H_SHARE, H_SHARE - 60)
+        canvas = _canvas(key, "#ffc23d" if first else color, H_SHARE, H_SHARE - 60)
         up = 58 if rare else 0
         _title(canvas, title, H_SHARE - 168 - up, color)
         draw = ImageDraw.Draw(canvas)
@@ -307,9 +311,11 @@ def render_share(name: str, species: str, title: str, key: str, *, serial: int =
             _pill(draw, W - 52, 50, _lab(lab), right=True, ink="#ffffff", fill=(18, 23, 38), line=color)
         if serial:
             _serial(draw, serial)
+        if first:
+            draw.rounded_rectangle((30, 30, W - 31, H_SHARE - 31), radius=22, outline="#ffe39a", width=3)
         return canvas
 
-    return _save("skin_share_", (name, species, title, key, serial, lab, level, rare, _mtime(key)), paint)
+    return _save("skin_share_", ("frame" if first else "", name, species, title, key, serial, lab, level, rare, _mtime(key)), paint)
 
 
 def _bold(size: int):
@@ -355,7 +361,7 @@ def _band(canvas, y: int, band: int, right: bool, key: str, title: str, under: s
         _pill(draw, W - 44 if right else 44, y + 22, corner, right=right, ink="#3a2503", fill="#ffd676", line="#fff0bf", size=28)
 
 
-def render_week(cards: list[dict]) -> str:
+def render_week(cards: list[dict], heading: str = "اسکین‌های این هفته") -> str:
     """«اسکین‌های این هفته»: one wide band per exclusive, its whole picture beside its name.
     `cards`: [{key, name, species, line}]."""
     top, band, gap = 150, 330, 14
@@ -367,10 +373,10 @@ def render_week(cards: list[dict]) -> str:
         canvas = Image.new("RGB", (W, height), (7, 9, 18))
         for i, card in enumerate(cards):
             _band(canvas, top + i * (band + gap), band, i % 2 == 0, card["key"], card["name"], f"انحصاری {card['species']}", card["line"])
-        _title(canvas, "اسکین‌های این هفته", 76, "#ffcf6b")
+        _title(canvas, heading, 76, "#ffcf6b")
         return canvas
 
-    return _save("skin_week_", (cards, [_mtime(c["key"]) for c in cards]), paint)
+    return _save("skin_week_", (cards, heading, [_mtime(c["key"]) for c in cards]), paint)
 
 
 def render_duel(sides: list[dict], votes: list[int] | None = None, winner: int | None = None) -> str:
@@ -395,6 +401,54 @@ def render_duel(sides: list[dict], votes: list[int] | None = None, winner: int |
         return canvas
 
     return _save("skin_duel_", (sides, votes, winner, [_mtime(s["key"]) for s in sides]), paint)
+
+
+def render_wheel(st: dict, hit: int = -1) -> str:
+    """«احضار»: the whole kaiju and the eight places round it (`st`: skin_wheel.state), as in the Mini App.
+    `hit`: the place that just came out."""
+    import math
+
+    size, r, cy = W, 418, 140 + W // 2
+    color = glow(st["key"])
+    cells = [(c["i"], c["amount"], c["unit"], c["skin"], c["won"]) for c in st["cells"]]
+
+    def paint():
+        from PIL import Image, ImageDraw, ImageFilter
+
+        from game.media import KAIJU_DIR, shape_persian_text
+
+        with Image.open(KAIJU_DIR / f"{st['key']}.jpg") as src:
+            im = src.convert("RGB")
+        height = 140 + size + 10
+        back = im.resize((72, 54)).filter(ImageFilter.GaussianBlur(4)).resize((round(height * 4 / 3), height), Image.Resampling.BICUBIC).crop(((round(height * 4 / 3) - W) // 2, 0, (round(height * 4 / 3) - W) // 2 + W, height))
+        canvas = Image.blend(back, Image.new("RGB", back.size, (6, 8, 16)), .68)
+        draw, cx = ImageDraw.Draw(canvas), W // 2
+        points = [(cx + r * math.sin(i * math.pi / 4), cy - r * math.cos(i * math.pi / 4)) for i in range(8)]
+        for i in range(8):   # the star that ties the places together
+            draw.line((*points[i], *points[(i + 3) % 8]), fill=tuple(v // 3 for v in _rgb(color)), width=3)
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color, width=4)
+        w = 540
+        art = im.resize((w, round(im.height * w / im.width)), Image.Resampling.LANCZOS)
+        mask = Image.new("L", art.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width - 1, art.height - 1), radius=34, fill=255)
+        at = (cx - w // 2, cy - art.height // 2)
+        canvas.paste(art, at, mask)
+        draw.rounded_rectangle((*at, at[0] + w - 1, at[1] + art.height - 1), radius=34, outline=color, width=5)
+        for (i, amount, unit, top, won), (x, y) in zip(cells, points):
+            half = 116 if top else 104
+            if i == hit:
+                draw.ellipse((x - half - 14, y - half - 14, x + half + 14, y + half + 14), fill="#ffd676")
+            draw.ellipse((x - half, y - half, x + half, y + half), fill="#ffd676" if top else "#0d1120" if won else "#1b2440",
+                         outline="#fff0bf" if top else "#3a4258" if won else color, width=5)
+            ink = "#3a2503" if top else "#6b748a" if won else "#ffffff"
+            text = shape_persian_text(amount)
+            draw.text((x, y - 24), text, anchor="mm", fill=ink, font=_bold(58))
+            text = shape_persian_text("گرفتی" if won and not top else unit)
+            draw.text((x, y + 34), text, anchor="mm", fill=ink if top or won else "#dbe4fa", font=_fit(draw, text, _bold, 36, half * 2 - 26, 18))
+        _title(canvas, st["name"], 76, color)
+        return canvas
+
+    return _save("skin_wheel_", (st["key"], st["name"], cells, hit, _mtime(st["key"])), paint)
 
 
 def render_hall(cells: list[dict], group: str) -> str:

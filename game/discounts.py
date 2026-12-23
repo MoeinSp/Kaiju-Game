@@ -75,7 +75,7 @@ def products() -> list[dict]:
 
 def covers(targets: list, product: str) -> bool:
     if not targets:
-        return not product.startswith("skin")
+        return not product.startswith(("skin", "credit"))
     return any(product == t or product.startswith(t + ":") for t in targets)
 
 

@@ -235,7 +235,11 @@ async def _send_purchase_approved(context: ContextTypes.DEFAULT_TYPE, payload: d
                 payload.get("pick_label") or f"انتخاب هیولای دلخواه ({payload['picks']})",
                 emoji_key=rar_key, style=PRIMARY, callback_data="cpick:open",
             )])
-        if rows or payload.get("item"):
+        if payload.get("wheel"):   # «شارژ کیف پول»: back to the circle
+            from bot.handlers.skin_wheel import resume_rows
+
+            rows += resume_rows(payload["wheel"])
+        elif rows or payload.get("item"):
             rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home")])
         markup = InlineKeyboardMarkup(rows) if rows else None
         try:

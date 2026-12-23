@@ -48,6 +48,7 @@ from bot.handlers.breeding import breeding_panel
 from bot.handlers.buildings import bank_panel, buildings_panel
 from bot.handlers.inventory import blacksmith_panel, inventory_cmd
 from bot.handlers.lootbox import biocrate_cmd, diamond_box_panel
+from bot.handlers.skin_wheel import panel as skin_wheel_panel
 from bot.handlers.owner import admin_cmd
 from bot.handlers.mugen_tower import mugen_panel
 from bot.handlers.alchemy import alchemy_panel
@@ -1255,6 +1256,7 @@ _HUBS = {
     "hub_shop": ("🛒 <b>فروشگاه</b>", [
         # buy_open is pulled onto its own full-width first row in `_hub_keyboard`
         [("خرید طلا و الماس", "buy_open", "s", "btn_buy")],
+        [("احضار اسکین انحصاری", "skin_wheel", "s", "btn_skin_wheel")],
         [("فروشگاه", "shop", "s", "btn_shop"), ("کیمیاگری", "blackmarket", "s", "btn_alchemy")],
         [("باکس ژنتیکی", "biocrate", "s", "btn_biocrate"), ("باکس الماسی", "diamond_box", "s", "btn_diamond_box")],
         [("حفاظ", "shield_shop", "s", "btn_shield"), ("اشتراک VIP", "subscription", "s", "btn_vip")],
@@ -1995,6 +1997,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             from bot.handlers.skins_group import start_link as skins_link
 
             if await skins_link(update, arg):
+                return
+        elif arg == "summon" or arg.startswith("summon_"):   # «احضار انحصاری» from a group (bot/handlers/skin_wheel.py)
+            from bot.handlers.skin_wheel import start_link as wheel_link
+
+            if await wheel_link(update, context, arg):
                 return
         elif arg == "tut" or arg.startswith("tut_"):   # «آموزش‌ها» (a channel post's link: bot/handlers/tutorials.py)
             from bot.handlers.tutorials import start_link as tutorial_link
@@ -7233,6 +7240,7 @@ _MENU_ACTIONS = {
     "inventory": inventory_cmd,
     "biocrate": biocrate_cmd,
     "diamond_box": diamond_box_panel,
+    "skin_wheel": skin_wheel_panel,
     "upgrade": upgrade_panel,
     "feed": feed_panel,
     "arena": arena_panel,
@@ -7329,6 +7337,9 @@ _REPLY_BUTTON_MAP = {
     # Hub 4: Shop
     "فروشگاه و بازار": "hub_shop",
     "فروشگاه": "hub_shop",
+    "احضار": "skin_wheel",
+    "احضار انحصاری": "skin_wheel",
+    "احضار اسکین": "skin_wheel",
     "بازار": "hub_shop",
     # Hub 5: City
     "شهر و جوایز": "hub_city",

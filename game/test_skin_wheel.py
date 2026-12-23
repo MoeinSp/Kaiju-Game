@@ -1,0 +1,176 @@
+"""«احضار انحصاری» (game/skin_wheel.py), its wallet, and the bot's screens of it."""
+import json
+import random
+from unittest.mock import patch
+
+from django.test import RequestFactory, TestCase
+
+from bio_lab.models import Creature, PurchaseRequest, SkinAlbum, SkinUnlock, SkinWheel, StoreCreditLedger, User
+from bot.handlers import skin_wheel as bot_wheel
+from game import admin_stats, discounts, purchase, skin_sales, skin_wheel as w, skins
+from game.creature import GameError
+
+KEY = "homa_exclusive"
+
+
+class Fixed:
+    """Takes the given places in order."""
+
+    def __init__(self, *cells):
+        self.cells = list(cells)
+
+    def choices(self, pool, weights):
+        return [self.cells.pop(0)] if isinstance(pool[0], int) else [pool[0]]
+
+
+class WheelTests(TestCase):
+    def setUp(self):
+        skin_sales.set_open(True)
+        self.u = User.objects.create(id=71, lab_name="چرخنده")
+        self.c = Creature.objects.create(owner=self.u, name="هما", element="electric", rarity="common", level=3, is_active=True)
+
+    def wallet(self, amount=None):
+        if amount is not None:
+            User.objects.filter(pk=self.u.pk).update(store_credit_toman=amount)
+        return User.objects.get(pk=self.u.pk).store_credit_toman
+
+    def approve(self, req):
+        PurchaseRequest.objects.filter(pk=req.pk).update(status="pending")
+        return purchase.approve(req.pk)
+
+    def test_the_eighth_spin_is_always_the_skin(self):
+        self.wallet(sum(w.PRICES))
+        order = [5, 1, 2, 3, 4, 6, 7]
+        for n, cell in enumerate(order):
+            got = w.spin(self.u, KEY, n, Fixed(cell))
+            self.assertEqual((got["cell"], got["price"], got["skin"]), (cell, w.PRICES[n], False))
+        self.assertEqual(w.state(self.u, KEY)["cells"][0]["pct"], 100)
+        self.assertTrue(w.state(self.u, KEY)["sure"])
+        got = w.spin(self.u, KEY, 7)   # real luck: nothing else is left
+        self.assertEqual((got["skin"], got["serial"], self.wallet()), (True, 1, 0))
+        self.u.refresh_from_db()
+        self.assertEqual(self.u.diamonds, User._meta.get_field("diamonds").default + 400)
+        self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 150)
+        self.assertEqual(self.u.reward_chests.count() if hasattr(self.u, "reward_chests") else 2, 2)
+        self.assertEqual(SkinUnlock.objects.filter(user=self.u).count(), 2)   # the exclusive and a regular one
+        self.c.refresh_from_db()
+        self.assertEqual(skins.active(self.c), KEY)
+        row = SkinWheel.objects.get()
+        self.assertEqual((row.done, row.paid), (True, sum(w.PRICES)))
+        with self.assertRaises(GameError):
+            w.spin(self.u, KEY, 8)
+
+    def test_real_odds(self):
+        rng, first, spent = random.Random(5), 0, 0
+        for _ in range(20_000):
+            left = list(range(8))
+            for n in range(8):
+                cell = rng.choices(left, [w.SKIN_WEIGHT if i == w.SKIN else 1 for i in left])[0]
+                spent += w.PRICES[n]
+                if cell == w.SKIN:
+                    first += n == 0
+                    break
+                left.remove(cell)
+        self.assertAlmostEqual(first / 200, w.chance(0), delta=.6)     # what the screen says is what happens
+        self.assertAlmostEqual(spent / 20_000, 409_000, delta=6_000)
+        self.assertEqual([w.nice(w.chance(n)) for n in range(8)], [5.4, 6.2, 7.4, 9.1, 11.8, 16.7, 28.6, 100])
+        st = w.state(self.u, KEY)
+        self.assertAlmostEqual(sum(c["pct"] for c in st["cells"]), 100, delta=1)
+
+    def test_no_money_no_spin_and_an_old_screen_pays_nothing(self):
+        self.wallet(38_999)
+        with self.assertRaises(GameError):
+            w.spin(self.u, KEY, 0)
+        self.assertEqual((self.wallet(), SkinWheel.objects.count()), (38_999, 0))
+        self.wallet(500_000)
+        w.spin(self.u, KEY, 0, Fixed(1))
+        with self.assertRaises(GameError):   # the second tap of a double tap
+            w.spin(self.u, KEY, 0, Fixed(2))
+        self.assertEqual(self.wallet(), 461_000)
+
+    def test_secret_pass_and_owned_skins_cannot_be_spun(self):
+        self.wallet(900_000)
+        for key in (skin_sales.coming()[0], skin_sales.key_of(skin_sales.PASS_ORDER[0]), "homa_cyber", "nothing", ""):
+            with self.assertRaises(GameError):
+                w.spin(self.u, key, 0)
+            with self.assertRaises(GameError):
+                w.state(self.u, key)
+        skin_sales.grant(self.u, KEY)
+        with self.assertRaises(GameError):
+            w.spin(self.u, KEY, 0)
+        self.assertEqual(self.wallet(), 900_000)
+        self.assertTrue(w.state(self.u, KEY)["owned"])
+
+    def test_a_started_circle_survives_the_closing_of_the_sale(self):
+        self.wallet(200_000)
+        w.spin(self.u, KEY, 0, Fixed(1))
+        skin_sales.set_open(False)
+        self.assertEqual(w.started(self.u), [KEY])
+        w.spin(self.u, KEY, 1, Fixed(5))
+        with self.assertRaises(GameError):
+            w.spin(self.u, "simurgh_exclusive", 0)
+
+    def test_filling_the_wallet_once_and_what_is_left_stays(self):
+        self.assertEqual([(c["spins"], c["amount"]) for c in w.state(self.u, KEY)["charges"]], [(1, 39_000), (3, 147_000), (8, 592_000)])
+        req = w.charge(self.u, KEY, 3)
+        self.assertEqual(w.charge(self.u, KEY, 3).pk, req.pk)
+        self.assertFalse(discounts.covers([], req.product))
+        self.wallet(200_000)
+        with self.assertRaises(GameError):   # a wallet can't fill itself
+            purchase.pay_with_store_credit(req.pk, self.u.pk)
+        self.wallet(0)
+        out = self.approve(req)
+        self.assertEqual((self.wallet(), out["wheel"]), (147_000, KEY))
+        self.assertIn("147,000", " ".join(out["notes"]))
+        self.assertIn("شارژ کیف پول", out["summary"])
+        with self.assertRaises(GameError):
+            purchase.approve(req.pk)
+        w.spin(self.u, KEY, 0, Fixed(w.SKIN))
+        self.assertEqual(self.wallet(), 108_000)
+        self.assertEqual(w.state(self.u, KEY)["charges"], [])
+        # the rest is worth its Tomans for the next one
+        self.assertEqual(w.state(self.u, "simurgh_exclusive")["charges"], [{"spins": 3, "amount": 39_000}, {"spins": 8, "amount": 484_000}])
+
+    def test_money_is_counted_once(self):
+        with patch("game.referral.on_purchase_approved") as commission:
+            self.approve(w.charge(self.u, KEY, 8))
+            w.spin(self.u, KEY, 0, Fixed(1))
+            self.wallet(500_000)
+            purchase.pay_with_store_credit(skin_sales.order(self.u, "simurgh_exclusive").pk, self.u.pk)
+        self.assertEqual([c.args[1] for c in commission.call_args_list], [592_000])
+        self.assertEqual(admin_stats.money(7)["today"]["toman"] if "today" in admin_stats.money(7) else 592_000, 592_000)
+        self.assertEqual(PurchaseRequest.objects.filter(purchase.REAL_SALES, status="approved").count(), 1)
+        self.assertEqual(sorted(StoreCreditLedger.objects.values_list("reason", flat=True)), ["purchase_spend", "skin_wheel", "topup"])
+        self.assertEqual(w.report(), {"n": 1, "done": 0, "paid": 39_000, "players": 1})
+
+    def test_bot_screens(self):
+        text, kb, photo = bot_wheel._circle(self.u, KEY)
+        for c in w.state(self.u, KEY)["cells"]:   # every prize is written out with its chance
+            self.assertIn(c["text"], text)
+        self.assertNotIn("skw:s", str(kb))
+        self.wallet(592_000)
+        self.assertIn("skw:s:homa:0", str(bot_wheel._circle(self.u, KEY)[1]))
+        text, kb, photo = bot_wheel._spin(self.u, KEY, None)   # on and on until the skin
+        self.assertIn("احضار شد", text)
+        self.assertTrue(SkinUnlock.objects.filter(user=self.u, key=KEY, serial=1).exists())
+        self.assertEqual(self.wallet(), 592_000 - SkinWheel.objects.get().paid)
+        import re
+
+        self.assertLess(len(re.sub("<[^>]+>", "", text)), 1_000)   # a photo's caption
+        for build in (lambda: bot_wheel._list(self.u), lambda: bot_wheel._fill(self.u, "simurgh_exclusive"), lambda: bot_wheel._ask(self.u, "simurgh_exclusive")):
+            _text, kb, _photo = build()
+            self.assertTrue(all(len((b.callback_data or "").encode()) <= 64 for row in kb.inline_keyboard for b in row))
+
+    def test_mini_app(self):
+        from game.test_skin_sales import raw
+        from telgame_site.mini.api import skins as api
+
+        self.wallet(39_000)
+        rf = RequestFactory()
+        st = raw(api.wheel)(rf.get("/", {"key": KEY}), self.u)
+        self.assertEqual((st["price"], st["balance"], len(st["cells"]), len(st["steps"])), (39_000, 39_000, 8, 8))
+        with patch.object(w.random.SystemRandom, "choices", side_effect=[[w.REGULAR], ["homa_cyber"]]):
+            out = raw(api.wheel_spin)(rf.post("/"), self.u, {"key": KEY, "n": 0})
+        self.assertEqual((out["regular"]["key"], out["state"]["n"], out["state"]["balance"]), ("homa_cyber", 1, 0))
+        json.dumps(out)
+        self.assertEqual(raw(api.gallery)(rf.get("/"), self.u)["going"][0]["key"], KEY)

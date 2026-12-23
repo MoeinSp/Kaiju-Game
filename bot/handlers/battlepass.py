@@ -98,7 +98,7 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
         lines.append("")
     skin = st["skin"]
     if skin:
-        lines.append(f"🎭 <b>جایزه‌ی آخر پاس ({skin['who_label']}):</b> یکی از این 3 اسکین انحصاری به انتخاب خودت")
+        lines.append(f"🎭 <b>جایزه‌ی آخر پاس ({skin['who_label']}):</b> اسکین انحصاری این ماه. هیچ‌وقت فروخته نمی‌شه!")
         lines += [f"▫️ {o['name']} ({o['species']})" + (" ✅ داری" if o["owned"] else "") for o in skin["options"]]
         if skin["picked"]:
             lines.append("✅ جایزه‌ی این ماه رو گرفتی.")
@@ -118,9 +118,9 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     if st["has_claimable"]:
         rows.append([btn("دریافت جوایز", emoji_key="btn_confirm", style=CONFIRM, callback_data="pass_claim")])
     if skin and skin["ready"]:
-        rows += ([[btn(f"گرفتن {battlepass.SKIN_SHARDS} تکه‌ی اسکین (هر سه رو داری)", emoji_key="btn_gift", style=CONFIRM, callback_data="pass_skin:shards")]]
+        rows += ([[btn(f"گرفتن {battlepass.SKIN_SHARDS} تکه‌ی اسکین (این اسکین رو داری)", emoji_key="btn_gift", style=CONFIRM, callback_data="pass_skin:shards")]]
                  if skin["all_owned"] else
-                 [[btn(f"انتخاب اسکین {o['name']} ({o['species']})", emoji_key="btn_gift", style=CONFIRM, callback_data=f"pass_skin:{o['slug']}")]
+                 [[btn(f"گرفتن اسکین {o['name']} ({o['species']})", emoji_key="btn_gift", style=CONFIRM, callback_data=f"pass_skin:{o['slug']}")]
                   for o in skin["options"] if not o["owned"]])
     if st["royal_chests"]:
         rows.append([btn(f"باز کردن جعبه‌های پاس ({st['royal_chests']})", emoji_key="btn_chest_open", style=CONFIRM,
@@ -182,7 +182,7 @@ def _skin_sync(tg_user, slug: str):
 
 
 async def pass_skin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """The last tier's skin. The pick is final, so the button first asks (pass_skin:x → pass_skin_do:x)."""
+    """The last tier's skin. The button first shows what it is (pass_skin:x → pass_skin_do:x)."""
     query = update.callback_query
     action, slug = query.data.split(":", 1)
     if action == "pass_skin" and slug != "shards":
@@ -192,10 +192,10 @@ async def pass_skin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await send_screen(
             update,
             f"🎭 <b>{skins.EXCLUSIVES.get(slug, '')}</b> ({skins.NAMES.get(slug, '')})\n\n"
-            "این اسکین رو برای همیشه می‌گیری و دیگه نمی‌تونی یکی دیگه از سه‌تای این ماه رو انتخاب کنی. مطمئنی؟",
+            "جایزه‌ی آخر پاس این ماه؛ برای همیشه مال تو می‌شه.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
-                [btn("آره، همین", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"pass_skin_do:{slug}")],
+                [btn("بگیرش", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"pass_skin_do:{slug}")],
                 [back_btn("menu:battlepass", "بازگشت")],
             ]))
         return

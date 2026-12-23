@@ -1,0 +1,182 @@
+"""«احضار انحصاری» in the bot's private chat: the same circle as the Mini App (game/skin_wheel.py).
+
+skw:l the skins one can spin for · skw:h:<slug> a circle · skw:s:<slug>:<n> one spin · skw:a:<slug> asks,
+skw:g:<slug> spins on until the skin · skw:f:<slug> how much to put in the wallet · skw:c:<slug>:<spins> pay.
+"""
+from __future__ import annotations
+
+import logging
+
+from telegram import InlineKeyboardMarkup, Update
+from telegram.ext import CallbackQueryHandler, ContextTypes
+
+from bio_lab.models import SkinUnlock, User
+from bio_lab.repository import get_or_create_user
+from bot.buttons import CONFIRM, NAV, PRIMARY, SHOP, back_btn, btn
+from bot.utils import alert_text, run_db, send_screen
+from game import skin_card, skin_sales, skin_wheel, skins
+from game.creature import GameError
+from game.emoji import get_emoji
+
+logger = logging.getLogger(__name__)
+
+
+def _button(key: str, text: str = ""):
+    return btn(text or skins.EXCLUSIVES[skin_sales.slug_of(key)], emoji_key="btn_skin_wheel", style=PRIMARY, callback_data=f"skw:h:{skin_sales.slug_of(key)}")
+
+
+def resume_rows(key: str) -> list:
+    """Under «خریدت تأیید شد» of a wallet order: back to the circle it was for."""
+    return [[btn("ادامه‌ی احضار", emoji_key="btn_skin_wheel", style=CONFIRM, callback_data=f"skw:h:{skin_sales.slug_of(key)}")]] if skin_sales.slug_of(key) else []
+
+
+# ── screens (DB thread) → text, keyboard, picture ────────────────────────────
+def _list(user):
+    st = skin_sales.state()
+    going, mine = skin_wheel.started(user), set(SkinUnlock.objects.filter(user=user).values_list("key", flat=True))
+    keys = going + [k for k in st["released"] if k not in going and k not in mine]
+    if not keys:
+        raise GameError("همه‌ی اسکین‌های این هفته رو داری!" if st["released"] else "ویترین اسکین‌های انحصاری هنوز باز نشده.")
+    show = (going + [k for k in st["fresh"] if k not in going])[:3] or keys[:3]
+    cards = [{"key": k, "name": skins.EXCLUSIVES[skin_sales.slug_of(k)], "species": skins.NAMES[skin_sales.slug_of(k)],
+              "line": "مال توئه" if k in mine else "نیمه‌کاره" if k in going else f"از {skin_wheel.PRICES[0]:,} تومان"} for k in show]
+    text = (f"{get_emoji('crown')} <b>احضار انحصاری</b>\n"
+            f"حلقه رو بچرخون: هر بار یه جایزه درمیاد و حذف می‌شه، و حداکثر با چرخش <code>{len(skin_wheel.PRICES)}</code> خود اسکین قطعاً مال توئه.\n\n"
+            "کدوم اسکین رو احضار می‌کنی؟")
+    cells = [_button(k) for k in keys]
+    rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
+    rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
+    return text, InlineKeyboardMarkup(rows), skin_card.render_week(cards, "احضار انحصاری")
+
+
+def _circle(user, key: str, head: str = "", hit: int = -1):
+    st = skin_wheel.state(user, key)
+    slug = st["slug"]
+    lines = [f"{get_emoji('crown')} <b>احضار «{st['name']}»</b> · {st['species']}"]
+    rows = []
+    if st["owned"]:
+        lines.append("این اسکین مال توئه.")
+    else:
+        lines += [f"چرخش بعدی: <code>{st['n'] + 1}</code> از <code>{st['of']}</code> · <code>{st['price']:,}</code> تومان",
+                  f"کیف پول: <code>{st['balance']:,}</code> تومان", "", "<b>شانس هر جایزه توی چرخش بعدی:</b>"]
+        lines += [("✅ <s>" if c["won"] else "• ") + (f"<b>{c['text']}</b>" if c["skin"] else c["text"]) + ("</s>" if c["won"] else f": <code>{c['pct']}%</code>") for c in st["cells"]]
+        lines.append("\nاین چرخش قطعاً خود اسکینه." if st["sure"] else f"\nحداکثر با <code>{st['of'] - st['n']}</code> چرخش (<code>{st['rest']:,}</code> تومان) قطعاً خود اسکین رو می‌گیری.")
+        if st["balance"] >= st["price"]:
+            rows.append([btn(f"چرخش · {st['price']:,} تومان", emoji_key="btn_skin_wheel", style=CONFIRM, callback_data=f"skw:s:{slug}:{st['n']}")])
+            if st["balance"] >= st["rest"] and not st["sure"]:
+                rows.append([btn("پشت سر هم، تا خود اسکین", emoji_key="btn_skin", style=PRIMARY, callback_data=f"skw:a:{slug}")])
+        if st["charges"]:
+            rows.append([btn("شارژ کیف پول", emoji_key="btn_buy", style=SHOP if rows else CONFIRM, callback_data=f"skw:f:{slug}")])
+    rows.append([btn("اسکین‌های دیگه", emoji_key="btn_skin_shop", style=NAV, callback_data="skw:l"), back_btn("menu:hub_shop", "فروشگاه")])
+    return (f"{head}\n\n" if head else "") + "\n".join(lines), InlineKeyboardMarkup(rows), skin_card.render_wheel(st, hit)
+
+
+def _fill(user, key: str):
+    st = skin_wheel.state(user, key)
+    if not st["charges"]:
+        return _circle(user, key)
+    left, rows = st["of"] - st["n"], []
+    for c in st["charges"]:
+        name = "تا خود اسکین" if c["spins"] == left else f"{c['spins']} چرخش"
+        rows.append([btn(f"{name} · {c['amount']:,} تومان", emoji_key="btn_buy", style=CONFIRM if c["spins"] == left else PRIMARY, callback_data=f"skw:c:{st['slug']}:{c['spins']}")])
+    rows.append([back_btn(f"skw:h:{st['slug']}", "بازگشت به حلقه")])
+    text = (f"{get_emoji('coin')} <b>شارژ کیف پول</b>\nیه بار پرداخت می‌کنی و پشت سر هم می‌چرخونی.\n"
+            "اسکین زودتر دربیاد، بقیه‌ی پول توی کیف پولت می‌مونه: برای اسکین بعدی یا هر خریدی از فروشگاه (نقد نمی‌شه).\n\n"
+            f"موجودی الان: <code>{st['balance']:,}</code> تومان" + (" (از مبلغ‌ها کم شده)" if st["balance"] else ""))
+    return text, InlineKeyboardMarkup(rows), skin_card.render_wheel(st)
+
+
+def _ask(user, key: str):
+    st = skin_wheel.state(user, key)
+    text = (f"{get_emoji('crown')} <b>تا خود «{st['name']}»؟</b>\nپشت سر هم می‌چرخه تا اسکین دربیاد.\n"
+            f"حداکثر <code>{st['rest']:,}</code> تومان از کیف پولت کم می‌شه؛ زودتر دربیاد، کمتر.")
+    return text, InlineKeyboardMarkup([[btn("بزن بریم", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"skw:g:{st['slug']}")],
+                                       [back_btn(f"skw:h:{st['slug']}", "نه، برگرد")]]), skin_card.render_wheel(st)
+
+
+def _spin(user, key: str, n: int | None):
+    """One spin (`n`), or on and on until the skin (`n` None)."""
+    got, one = [], n is not None
+    n = n if one else skin_wheel.state(user, key)["n"]
+    while True:
+        try:
+            got.append(skin_wheel.spin(user, key, n + len(got)))
+        except GameError:
+            if not got:
+                raise
+            break   # what came out so far is the player's; the circle shows where it stands
+        if one or got[-1]["skin"]:
+            break
+    last = got[-1]
+    side = "\n".join(f"• {g['text']}" for g in got if not g["skin"])
+    if last["skin"]:
+        head = f"{get_emoji('trophy')} <b>احضار شد! «{skins.EXCLUSIVES[skin_sales.slug_of(key)]}» مال تو شد.</b>\nنسخه‌ی شماره <code>{last['serial']}</code>" + (f"\n\nتوی راه اینا رو هم گرفتی:\n{side}" if side else "")
+    else:
+        head = f"{get_emoji('gift')} <b>از حلقه دراومد:</b>\n{side}"
+    return _circle(User.objects.get(pk=user.pk), key, head, last["cell"])
+
+
+def _build(tg_user, action: str, key: str, n: int):
+    user, _ = get_or_create_user(tg_user)
+    if user.is_banned:
+        raise GameError("دسترسی نداری.")
+    if action == "l":
+        return _list(user)
+    return {"h": _circle, "f": _fill, "a": _ask}[action](user, key) if action in "hfa" else _spin(user, key, n if action == "s" else None)
+
+
+# ── handlers ──────────────────────────────────────────────────────────────────
+async def _show(update: Update, action: str, key: str = "", n: int = 0) -> None:
+    text, keyboard, photo = await run_db(_build, update.effective_user, action, key, n)
+    await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+
+
+async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«احضار انحصاری» of the shop menu. A wallet is nobody else's business: in a group only the way in."""
+    from bot.handlers.skins_group import app_link
+
+    if update.effective_chat.type != "private":
+        await send_screen(update, f"{get_emoji('crown')} <b>احضار انحصاری</b>\nتوی پیوی ربات یا مینی‌اپ بازش کن.", parse_mode="HTML",
+                          reply_markup=InlineKeyboardMarkup([[btn("باز کردن", emoji_key="btn_skin_wheel", style=PRIMARY, url=app_link("summon"))]]))
+        return
+    try:
+        await _show(update, "l")
+    except GameError as exc:
+        await send_screen(update, alert_text(exc, 3500), reply_markup=InlineKeyboardMarkup([[back_btn("menu:hub_shop", "بازگشت به فروشگاه")]]))
+
+
+async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE, param: str) -> bool:
+    key = param.removeprefix("summon").removeprefix("_")
+    try:
+        await _show(update, "h" if key else "l", key)
+    except GameError as exc:
+        await update.effective_message.reply_text(alert_text(exc, 3500))
+    return True
+
+
+async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from bot.handlers.purchase import deliver_payment_screen
+
+    query = update.callback_query
+    parts = query.data.split(":")
+    action, key = parts[1], skin_sales.key_of(parts[2]) if len(parts) > 2 else ""
+    n = int(parts[3]) if len(parts) > 3 else 0
+    if update.effective_chat.type != "private":
+        await query.answer("توی پیوی ربات بازش کن.", show_alert=True)
+        return
+    try:
+        if action == "c":
+            def order() -> int:
+                user, _ = get_or_create_user(update.effective_user)
+                return skin_wheel.charge(user, key, n).id
+
+            await deliver_payment_screen(query, context, await run_db(order))
+            return
+        await _show(update, action, key, n)
+        await query.answer()
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+
+
+def register(application) -> None:
+    application.add_handler(CallbackQueryHandler(callback, pattern=r"^skw:(?:l|[hafg]:[a-z_]{3,24}|[sc]:[a-z_]{3,24}:\d)$"))

@@ -20,9 +20,10 @@ import os
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from bio_lab.models import PurchaseRequest, User
+from bio_lab.models import PurchaseRequest, StoreCreditLedger, User
 from game import botconfig
 from game.creature import GameError
 
@@ -39,6 +40,12 @@ RES_LABEL = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الم
 RES_EMOJI = {"coins": "🪙", "dna": "🧬", "diamonds": "💎"}
 # Drafts the player can still cancel / replace before review or gateway settle
 _OPEN_DRAFT = ("awaiting_receipt", "awaiting_payment")
+REAL_SALES = ~Q(payment_method="wallet")   # for every sum of money that came in
+
+
+def is_topup(req: PurchaseRequest) -> bool:
+    """«شارژ کیف پول» (game/skin_wheel.py charge)."""
+    return (req.product or "").startswith("credit:")
 
 
 def drop_drafts(qs) -> int:
@@ -612,7 +619,7 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
     if method == "zibal":
         extras.append("پرداخت از درگاه بانکی")
     elif method == "credit":
-        extras.append("پرداخت با اعتبار فروشگاه")
+        extras.append("پرداخت از کیف پول")
     return body + "\n" + " · ".join(extras)
 
 
@@ -636,7 +643,7 @@ def ops_approved_html(res: dict, *, ref: str = "", method: str = "zibal", card_m
     if method == "zibal":
         method_label = "درگاه زیبال"
     elif method == "credit":
-        method_label = "اعتبار فروشگاه"
+        method_label = "کیف پول"
     else:
         method_label = "کارت‌به‌کارت"
     lines = [
@@ -767,6 +774,7 @@ def announce_purchase_approved(
             "picks": int(res.get("picks") or 0),
             "pick_label": res.get("pick_label") or "",
             "pick_rarity": res.get("pick_rarity") or "mythic",
+            "wheel": res.get("wheel") or "",
             "item": bool(res.get("item")),
             "need_user": True,
             "need_owner": not owner_ok,
@@ -818,9 +826,9 @@ def _apply_verified_credit(
         "amount_toman": amount_toman,
         "balance": bal,
         "message": (
-            f"پرداخت تأیید شد و {amount_toman:,} تومان به اعتبار فروشگاهت اضافه شد "
-            f"(موجودی اعتبار: {bal:,} تومان). "
-            "دفعهٔ بعد از صفحهٔ پرداخت می‌تونی با اعتبار خرید کنی."
+            f"پرداخت تأیید شد و {amount_toman:,} تومان به کیف پولت اضافه شد "
+            f"(موجودی کیف پول: {bal:,} تومان). "
+            "دفعهٔ بعد از صفحهٔ پرداخت می‌تونی از کیف پولت خرید کنی."
         ),
     }
 
@@ -1100,7 +1108,7 @@ def approve(req_id: int) -> dict:
         from game.subscription import activate_subscription
 
         activate_subscription(beneficiary, req.subscription_tier, days=30)
-    notes, chests, picks, refund_note = [], False, 0, ""
+    notes, chests, picks, refund_note, wheel = [], False, 0, "", ""
     snap = item_snapshot(req)
     if snap:
         from bio_lab.models import ShopItemPurchase
@@ -1112,9 +1120,18 @@ def approve(req_id: int) -> dict:
 
             kept = skin_sales.refund_duplicates(req, beneficiary, contents)
             if len(kept) != len(contents):
-                refund_note = "این اسکین رو از قبل داشت؛ مبلغ به اعتبار فروشگاه خریدار برگشت"
+                refund_note = "این اسکین رو از قبل داشت؛ مبلغ به کیف پول خریدار برگشت"
             contents = kept
+        for c in contents:
+            if c.get("type") == "credit":
+                from game import store_credit
+
+                store_credit.topup(user.id, int(c["amount"]), req.id)
+                wheel = c.get("key") or ""
+        contents = [c for c in contents if c.get("type") != "credit"]
         notes = itemshop.grant_contents(beneficiary, contents, ref=snap.get("id"))
+        if wheel:
+            notes.append(f"{int(req.price_toman):,} تومان به کیف پولت اضافه شد")
         # only THIS pack — never bleed prior warehouse tickets into the confirm buttons
         chests = any(c.get("type") == "chest" for c in contents)
         picks = sum(
@@ -1150,7 +1167,8 @@ def approve(req_id: int) -> dict:
         from game import referral
 
         with transaction.atomic():   # a savepoint: a commission hiccup never undoes the purchase
-            referral.on_purchase_approved(user, int(req.price_toman or 0))
+            if req.payment_method != "wallet":   # its commission was paid when the wallet was filled
+                referral.on_purchase_approved(user, int(req.price_toman or 0))
     except Exception:  # noqa: BLE001
         import logging
 
@@ -1186,6 +1204,7 @@ def approve(req_id: int) -> dict:
         "picks": picks if gift_to is None else 0,
         "pick_label": pick_label,
         "pick_rarity": pick_rarity,
+        "wheel": wheel,   # «شارژ کیف پول»: the exclusive the player is on the way to
         "summary": request_summary(req),
     }
 
@@ -1213,8 +1232,12 @@ def _pay_with_store_credit(req_id: int, user_id: int | None) -> dict:
     price = int(req.price_toman or 0)
     if price <= 0:
         raise GameError("مبلغ سفارش نامعتبر است.")
+    if is_topup(req):
+        raise GameError("کیف پول رو نمی‌شه با خودش شارژ کرد.")
     store_credit.spend_credit(req.user_id, price, req_id=req.id)
-    req.payment_method = "credit"
+    # «wallet»: money the player had put in themselves. It was counted as a sale then, so the sales
+    # sums (REAL_SALES) and the invite commission leave this order out.
+    req.payment_method = "wallet" if StoreCreditLedger.objects.filter(user_id=req.user_id, reason="topup").exists() else "credit"
     req.status = "pending"
     req.save(update_fields=["payment_method", "status"])
     return approve(req.id)
@@ -1326,6 +1349,8 @@ def request_summary(req: PurchaseRequest) -> str:
     if snap:
         from game import itemshop
 
+        if is_topup(req):
+            return f"💳 {snap['title']}"
         if any(c.get("type") == "skin" for c in snap["contents"]):   # the title already says it all
             return f"🎭 {snap['title']}"
         return f"🎁 {snap['title']}: {itemshop.content_summary(snap['contents'])}"
@@ -1368,10 +1393,10 @@ def payment_choice_html(req: PurchaseRequest, *, store_credit: int = 0) -> str:
         price_html(req),
     ]
     if credit > 0:
-        lines.append(f"🎫 اعتبار فروشگاه: <b>{credit:,} تومان</b>")
+        lines.append(f"🎫 کیف پول: <b>{credit:,} تومان</b>")
     lines.append("")
     if credit >= int(req.price_toman or 0) > 0:
-        lines.append("می‌تونی همین سفارش رو با اعتبار فروشگاه پرداخت کنی.")
+        lines.append("می‌تونی همین سفارش رو از کیف پولت پرداخت کنی.")
     elif zibal_on and card_on:
         lines.append(
             "با دکمهٔ درگاه مستقیم پرداخت کن — "

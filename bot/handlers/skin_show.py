@@ -63,7 +63,13 @@ def _wait(chat_id: int, user_id: int, action: str) -> int:
 
 # ── the cards (DB thread) ─────────────────────────────────────────────────────
 def _rare(look: dict) -> str:
-    n = look["holders"]
+    from game import battlepass
+
+    n, month = look["holders"], battlepass.pass_months().get(look["key"])
+    if month:
+        return f"اسکین پاس {month}؛ هیچ‌وقت فروخته نمی‌شه"
+    if n > skin_card.FIRST_COPIES >= look["serial"] > 0:
+        return f"یکی از {skin_card.FIRST_COPIES} نفر اول"
     return "تنها دارنده‌ش توی کل بازی" if n <= 1 else f"فقط {n:,} نفر توی کل بازی دارنش" if n <= 100 else f"{n:,} نفر توی کل بازی دارنش"
 
 

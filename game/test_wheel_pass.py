@@ -164,33 +164,42 @@ class TimedPassTests(TestCase):
             st = battlepass.status(self.u)
             self.assertEqual((st["can_take"], st["timed"], st["skin"]), (30, False, None))
         with self.day(25), self.assertRaises(GameError):
-            battlepass.pick_skin(self.u, battlepass.season_skins(battlepass.season_key())[0])
+            battlepass.pick_skin(self.u, battlepass.season_skin(battlepass.season_key()))
 
-    def test_months_do_not_repeat(self):
+    def test_a_different_skin_every_month_and_never_for_sale(self):
         key, seen = "sh_1405_10", []
-        for _ in range(10):
-            seen += battlepass.season_skins(key)
+        for _ in skin_sales.PASS_ORDER:
+            seen.append(battlepass.season_skin(key))
             key = battlepass.next_season_key(key)
-        self.assertEqual((len(set(seen)), key), (30, "sh_1406_08"))
+        self.assertEqual((len(set(seen)), key), (6, "sh_1406_04"))
+        self.assertEqual(seen[0], "derakhshandeh_exclusive")
+        skin_sales.set_open(True)
+        BotConfig.objects.filter(id=1).update(skin_sale_start=timezone.localdate() - datetime.timedelta(days=700))
+        self.assertFalse(set(seen) & set(skin_sales.state()["released"]))
+        with self.assertRaises(GameError):
+            skin_sales.order(self.u, seen[0])
+
+    def test_an_old_choice_of_three_is_ignored(self):
+        BotConfig.objects.update_or_create(id=1, defaults={"pass_skins": {"sh_1405_10": ["homa_exclusive", "simurgh_exclusive", "vayu_exclusive"], "sh_1405_11": ["homa_exclusive"]}})
+        self.assertEqual([battlepass.season_skin(k) for k in ("sh_1405_10", "sh_1405_11")], ["derakhshandeh_exclusive", "azarakhshtan_exclusive"])
 
     def test_pick(self):
-        a, b, c = battlepass.season_skins(battlepass.season_key())
+        a = battlepass.season_skin(battlepass.season_key())
         PassProgress.objects.update(premium=True)
         with self.day(20), self.assertRaises(GameError):      # the premium pass is not enough
             battlepass.pick_skin(self.u, a)
         _gold(self.u)
         with self.day(19), self.assertRaises(GameError):      # too early
             battlepass.pick_skin(self.u, a)
-        other = next(k for k in map(skin_sales.key_of, skin_sales.ORDER) if k not in (a, b, c))
         with self.day(20):
             with self.assertRaises(GameError):
-                battlepass.pick_skin(self.u, other)
+                battlepass.pick_skin(self.u, "homa_exclusive")
             self.assertTrue(battlepass.status(self.u)["skin"]["ready"])
-            self.assertEqual(battlepass.pick_skin(self.u, b)["serial"], 1)
+            self.assertEqual(battlepass.pick_skin(self.u, a)["serial"], 1)
             with self.assertRaises(GameError):
-                battlepass.pick_skin(self.u, c)
-        self.assertEqual(list(SkinUnlock.objects.filter(user=self.u).values_list("key", flat=True)), [b])
-        self.assertEqual(skin_sales.from_pass(), {b: 1})
+                battlepass.pick_skin(self.u, a)
+        self.assertEqual(list(SkinUnlock.objects.filter(user=self.u).values_list("key", flat=True)), [a])
+        self.assertEqual(skin_sales.from_pass(), {a: 1})
 
     def test_gold_plan_page_names_the_skin(self):
         from bot.handlers import subscription as page
@@ -213,30 +222,26 @@ class TimedPassTests(TestCase):
         bot, mini = texts()
         self.assertNotIn("اسکین انحصاری", bot + mini["gold"])
 
-    def test_owner_of_all_three_gets_shards(self):
+    def test_owner_of_the_skin_gets_shards(self):
         _gold(self.u)
-        for k in battlepass.season_skins(battlepass.season_key()):
-            skin_sales.grant(self.u, k)
+        skin_sales.grant(self.u, battlepass.season_skin(battlepass.season_key()))
         with self.day(22):
             self.assertEqual(battlepass.pick_skin(self.u, ""), {"shards": 300})
         self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 300)
 
-    def test_owner_sets_the_three(self):
-        from bot.handlers.skins_admin import _SLUGS, _pass_sync
+    def test_admin_changes_the_months_skin(self):
+        from bot.handlers.skins_admin import _pass_sync
         season = battlepass.next_season_key()
-        auto = battlepass.season_skins(season)
-        n = next(i for i, s in enumerate(_SLUGS) if skin_sales.key_of(s) not in auto)
-        _pass_sync(["set", season, "1", str(n)])
-        self.assertEqual(battlepass.season_skins(season), [auto[0], skin_sales.key_of(_SLUGS[n]), auto[2]])
-        with self.assertRaises(GameError):                    # the same skin twice
-            _pass_sync(["set", season, "0", str(n)])
+        n = next(i for i, s in enumerate(skin_sales.PASS_ORDER) if skin_sales.key_of(s) != battlepass.season_skin(season))
+        _pass_sync(["set", season, str(n)])
+        self.assertEqual(battlepass.season_skin(season), skin_sales.key_of(skin_sales.PASS_ORDER[n]))
         with self.assertRaises(GameError):                    # a month nobody may set
-            _pass_sync(["draw", "sh_1400_01"])
-        _pass_sync(["draw", season])
-        self.assertEqual(len(set(battlepass.season_skins(season))), 3)
+            _pass_sync(["set", "sh_1400_01", "0"])
+        with self.assertRaises(GameError):                    # a skin that is sold
+            battlepass.set_season_skin(season, "homa_exclusive")
         for expected in ("all", "premium", "gold"):
             _pass_sync(["who"])
             self.assertEqual(BotConfig.objects.get(id=1).pass_skin_for, expected)
-        for parts in (["pass"], ["slot", season, "2"]):
+        for parts in (["pass"], ["slot", season]):
             _text, kb = _pass_sync(parts)
             self.assertTrue(all(len(b.callback_data.encode()) <= 64 for row in kb.inline_keyboard for b in row))

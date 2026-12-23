@@ -55,7 +55,7 @@ def parse(norm: str) -> str | None:
         return "show"
     if word in {"اسکینبردار", "برداشتناسکین", "دراوردناسکین", "اسکینخاموش"}:
         return "off"
-    if word in {"ویتریناسکین", "ویتریناسکینها", "گالریاسکین", "گالریاسکینها", "اسکینهفته", "اسکینهایهفته", "اسکینانحصاری", "اسکینهایانحصاری"}:
+    if word in {"ویتریناسکین", "ویتریناسکینها", "گالریاسکین", "گالریاسکینها", "اسکینهفته", "اسکینهایهفته", "اسکینانحصاری", "اسکینهایانحصاری", "احضار", "احضاراسکین", "احضارانحصاری"}:
         return "shop"
     return _names().get(_fold(word[len("اسکین"):])) if word.startswith("اسکین") else None
 
@@ -170,6 +170,8 @@ def _left(seconds: int) -> str:
 
 def _shop(user, main_app: bool = False) -> tuple[str, InlineKeyboardMarkup, str]:
     """This week's exclusives, for everybody in the group to look at."""
+    from game.skin_wheel import PRICES
+
     st = skin_sales.state()
     if not st["fresh"]:
         raise GameError("ویترین اسکین‌های انحصاری هنوز باز نشده.")
@@ -178,15 +180,17 @@ def _shop(user, main_app: bool = False) -> tuple[str, InlineKeyboardMarkup, str]
     for key in st["fresh"]:
         slug = skin_sales.slug_of(key)
         cards.append({"key": key, "name": skins.EXCLUSIVES[slug], "species": skins.NAMES[slug],
-                      "line": "مال توئه" if key in mine else f"{skin_sales.PRICE:,} تومان"})
+                      "line": "مال توئه" if key in mine else f"از {PRICES[0]:,} تومان"})
         buttons.append(btn(skins.EXCLUSIVES[slug], emoji_key="btn_skin", style=PRIMARY, url=app_link(f"skins_{key}", main_app)))
     lines = [f"{get_emoji('creature')} <b>ویترین این هفته</b>",
-             "سه اسکین انحصاری تازه، با شماره‌ی مخصوص خودت و برای همیشه."]
+             "سه اسکین انحصاری تازه، با شماره‌ی مخصوص خودت و برای همیشه.",
+             f"با «احضار» از <code>{PRICES[0]:,}</code> تومان بچرخون؛ حداکثر با چرخش <code>{len(PRICES)}</code> قطعاً می‌گیریش."]
     if st["next_in"] is not None:
         lines.append(f"سه‌تای بعدی: {_left(st['next_in'])} دیگه")
     lines.append("\n<i>فقط ظاهره و قدرت نمی‌ده.</i>")
     rows = [buttons[:2], buttons[2:]] if len(buttons) > 2 else [buttons]
-    rows.append([btn("کمد من", emoji_key="btn_creature", style=NAV, callback_data=f"grps:h:{user.id}")])
+    rows.append([btn("احضار", emoji_key="btn_skin_wheel", style=CONFIRM, url=app_link("summon", main_app)),
+                 btn("کمد من", emoji_key="btn_creature", style=NAV, callback_data=f"grps:h:{user.id}")])
     return "\n".join(lines), InlineKeyboardMarkup(rows), skin_card.render_week(cards)
 
 

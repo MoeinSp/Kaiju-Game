@@ -192,11 +192,12 @@ def retention(cohorts: int = 10) -> dict:
 # ── 3. money + economy ────────────────────────────────────────────────────────
 def money(n: int = 30) -> dict:
     from bio_lab.models import PurchaseRequest, StatSnapshot, User
+    from game.purchase import REAL_SALES
 
     today = _today()
     days = _days(n)
     tz = timezone.get_current_timezone()
-    rows = (PurchaseRequest.objects.filter(status="approved", reviewed_at__gte=_start_of(days[0]))
+    rows = (PurchaseRequest.objects.filter(REAL_SALES, status="approved", reviewed_at__gte=_start_of(days[0]))
             .annotate(d=TruncDate("reviewed_at", tzinfo=tz)).values("d")
             .annotate(toman=Sum("price_toman"), n=Count("id"), buyers=Count("user_id", distinct=True)))
     by = {r["d"].isoformat(): r for r in rows if r["d"] is not None}
@@ -204,7 +205,7 @@ def money(n: int = 30) -> dict:
                "n": (by.get(d.isoformat()) or {}).get("n") or 0} for d in days]
 
     def window(first, last):
-        q = PurchaseRequest.objects.filter(status="approved", reviewed_at__gte=_start_of(first),
+        q = PurchaseRequest.objects.filter(REAL_SALES, status="approved", reviewed_at__gte=_start_of(first),
                                            reviewed_at__lt=_start_of(last + datetime.timedelta(days=1)))
         a = q.aggregate(toman=Sum("price_toman"), n=Count("id"), buyers=Count("user_id", distinct=True))
         return {"toman": a["toman"] or 0, "n": a["n"] or 0, "buyers": a["buyers"] or 0}
@@ -306,6 +307,7 @@ def day_extras(day: datetime.date) -> dict:
     a single day vs the day before is too noisy), the D1 return of the previous day's
     newcomers, and that day's sales."""
     from bio_lab.models import PurchaseRequest
+    from game.purchase import REAL_SALES
 
     last = day if day < _today() else day - datetime.timedelta(days=1)   # whole days only
     a, _ = _dau(_days(7, last))
@@ -313,7 +315,7 @@ def day_extras(day: datetime.date) -> dict:
     prev = day - datetime.timedelta(days=1)
     ids = _cohort_ids(prev)
     back = _returned(ids, day) if ids else 0
-    q = PurchaseRequest.objects.filter(status="approved", reviewed_at__gte=_start_of(day),
+    q = PurchaseRequest.objects.filter(REAL_SALES, status="approved", reviewed_at__gte=_start_of(day),
                                        reviewed_at__lt=_start_of(day + datetime.timedelta(days=1)))
     sales = q.aggregate(toman=Sum("price_toman"), n=Count("id"), buyers=Count("user_id", distinct=True))
     return {

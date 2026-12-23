@@ -286,12 +286,12 @@
           var s = d.skin;
           if (!s) return "";
           return '<div class="h2">' + K.ic("mask") + 'جایزه‌ی آخر پاس</div><div class="panel pad ev-skins' + (s.ready ? " ready" : "") + '"><b>' +
-              (s.picked ? "اسکین این ماه رو گرفتی" : s.all_owned ? "هر سه اسکین این ماه رو داری" : "یکی از این 3 اسکین انحصاری رو خودت انتخاب کن") + "</b>" +
-            '<div class="ev-skrow">' + s.options.map(function (o, i) {
+              (s.picked ? "اسکین این ماه رو گرفتی" : s.all_owned ? "اسکین این ماه رو داری" : "اسکین انحصاری این ماه؛ هیچ‌وقت فروخته نمی‌شه") + "</b>" +
+            '<div class="ev-skrow solo">' + s.options.map(function (o, i) {
               return '<button class="sk-card' + (o.owned ? " owned" : "") + '" data-act="pskin" data-i="' + i + '" style="--g:' + K.skinGlow(o.key) + '"><img loading="lazy" src="' + o.img + '&s=m" alt=""><span class="shade"></span><span class="body"><b>' + K.esc(o.name) + "</b><small>" + K.esc(o.species) + "</small>" + (o.owned ? "<em>مال توئه</em>" : "") + "</span></button>";
             }).join("") + "</div>" +
             (s.ready && s.all_owned ? '<button class="btn gold block" data-act="pshards">' + K.ic("skin_shard") + "گرفتن " + K.n(s.shards) + " تکه‌ی اسکین</button>"
-              : s.ready ? '<p class="note">روی اسکینی که می‌خوای بزن.</p>'
+              : s.ready ? '<p class="note">روی اسکین بزن و بگیرش.</p>'
               : s.picked ? "" : '<ul class="ev-need">' + need(s.allowed, "lock", s.who === "all" ? "برای همه" : "برای " + K.esc(s.who_label)) +
                 need(d.tier >= d.max_tier, "lock", "سطح " + K.n(d.max_tier) + " پاس") + need(d.open_tier >= d.max_tier, "clock", "از روز " + K.n(d.open_days) + " ماه") + "</ul>") + "</div>";
         }
@@ -365,7 +365,7 @@
         K.on(root, "pskin", function (el) {
           var s = d.skin, o = s.options[Number(el.getAttribute("data-i"))], can = s.ready && !s.all_owned && !o.owned;
           var box = K.sheet('<div class="grab"></div><div class="sk-show" style="--g:' + K.skinGlow(o.key) + '">' + stage(o, " big") + '<div class="pad"><h3>' + K.esc(o.name) + '</h3><small class="muted">انحصاری ' + K.esc(o.species) + "</small>" +
-            (can ? '<p class="callout warn">' + K.ic("warn") + '<span>فقط یکی از سه‌تا رو می‌تونی بگیری و بعدش عوض نمی‌شه.</span></p><button class="btn gold block lg" data-take>همینو می‌خوام</button>' : '<p class="xs muted">فقط ظاهره و قدرت نمی‌ده. از هر سطحی می‌شه پوشیدش.</p>') +
+            (can ? '<button class="btn gold block lg" data-take>بگیرش</button>' : '<p class="xs muted">فقط ظاهره و قدرت نمی‌ده. از هر سطحی می‌شه پوشیدش.</p>') +
             '<button class="btn block mt" data-close>بستن</button></div></div>');
           var b = box.querySelector("[data-take]");
           if (b) b.onclick = function () { K.closeSheet(); takeSkin(o.key, el); };

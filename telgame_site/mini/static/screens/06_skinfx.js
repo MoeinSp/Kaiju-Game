@@ -46,7 +46,7 @@
     return open + 'back">' + s[2] + "</span>" + open + "front mv-" + s[1] + '">' + s[3] + html + "</span>";
   };
   /* «شماره 7»: the little gold plate of an exclusive copy. */
-  K.serialTag = function (n) { return n ? '<span class="sk-no">شماره <b class="num">' + Number(n) + "</b></span>" : ""; };
+  K.serialTag = function (n) { return n ? '<span class="sk-no' + (n <= 10 ? " first" : "") + '">شماره <b class="num">' + Number(n) + "</b></span>" : ""; };
 
   // an exclusive kaiju wears its own frame (and number) in every grid of the app
   var baseTile = K.creatureTile;

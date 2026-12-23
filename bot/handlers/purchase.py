@@ -576,14 +576,14 @@ def _receipt_screen(req, *, zibal_url: str | None = None) -> tuple[str, InlineKe
     """
     zibal_on = botconfig.zibal_ready()
     card_on = bool(botconfig.get_buy_card()[0])
-    credit = _store_credit_of(req)
+    credit = 0 if purchase.is_topup(req) else _store_credit_of(req)
     if card_on and not zibal_on and credit <= 0:
         return _card_screen(req)
     text = purchase.payment_choice_html(req, store_credit=credit)
     rows = []
     if credit >= int(req.price_toman or 0) > 0:
         rows.append([btn(
-            "🎫 پرداخت با اعتبار",
+            "🎫 پرداخت از کیف پول",
             emoji_key="btn_confirm", style=CONFIRM,
             callback_data=f"buy_credit:{req.id}",
         )])
@@ -1270,7 +1270,7 @@ async def buy_credit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.answer(alert_text(exc), show_alert=True)
         return
     context.user_data.pop(_AWAIT_RECEIPT_KEY, None)
-    await query.answer("✅ با اعتبار پرداخت شد", show_alert=True)
+    await query.answer("✅ از کیف پول پرداخت شد", show_alert=True)
     text = purchase.player_approved_html(res, method="credit")
     back = (
         back_btn("menu:buy_open", "بازگشت")
@@ -1625,7 +1625,11 @@ async def buy_approve_callback(update: Update, context: ContextTypes.DEFAULT_TYP
                 res.get("pick_label") or f"انتخاب هیولای دلخواه ({res['picks']})",
                 emoji_key=rar_key, style=PRIMARY, callback_data="cpick:open",
             )])
-    if rows or (res.get("item") and not res.get("gift_to_id")):
+    if res.get("wheel"):
+        from bot.handlers.skin_wheel import resume_rows
+
+        rows += resume_rows(res["wheel"])
+    elif rows or (res.get("item") and not res.get("gift_to_id")):
         rows.append([btn("انبار", emoji_key="btn_backpack", style=SHOP, callback_data="bp:home")])
     markup = InlineKeyboardMarkup(rows) if rows else None
     await _notify_user(context, res["user_id"], notify_text, markup)

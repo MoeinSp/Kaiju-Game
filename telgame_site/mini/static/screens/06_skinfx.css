@@ -62,6 +62,7 @@
 .sk-no { position: absolute; z-index: 4; top: 7px; inset-inline-start: 7px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.8; color: #3a2503; background: linear-gradient(180deg, #ffe9a6, #e9ad3c); box-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .tile.excl { box-shadow: 0 0 0 2.500px var(--g), 0 0 22px color-mix(in srgb, var(--g) 60%, transparent); animation: sk-frame 2.8s ease-in-out infinite alternate; }
 @keyframes sk-frame { to { box-shadow: 0 0 0 2.500px #ffe9a6, 0 0 30px color-mix(in srgb, var(--g) 85%, transparent); } }
+.sk-no.first { box-shadow: 0 0 0 2px #fff6d8, 0 0 14px #ffc857; }   /* one of the first ten */
 .tile.excl .sk-no { top: auto; bottom: 58px; }
 
 /* ── entrance ── */

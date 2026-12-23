@@ -527,6 +527,20 @@ class SkinUnlock(models.Model):
         constraints = [models.UniqueConstraint(fields=["key", "serial"], name="uq_skin_serial")]
 
 
+class SkinWheel(models.Model):
+    """One player's «احضار» circle for one exclusive skin (game/skin_wheel.py)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=32)
+    won = models.JSONField(default=list)      # [[place, Toman paid, what came out], ...] in order
+    paid = models.PositiveIntegerField(default=0)
+    done = models.BooleanField(default=False)   # the skin came out of it
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="uq_skin_wheel")]
+
+
 class Creature(models.Model):
     skin_key = models.CharField(max_length=32, blank=True, default="")
     skin_owner_id = models.BigIntegerField(null=True, blank=True)
@@ -2198,6 +2212,8 @@ class StoreCreditLedger(models.Model):
         ("purchase_spend", "purchase_spend"),
         ("admin_adjust", "admin_adjust"),
         ("skin_duplicate", "skin_duplicate"),
+        ("topup", "topup"),
+        ("skin_wheel", "skin_wheel"),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="store_credit_ledger")

@@ -5,7 +5,7 @@ import time
 from django.db import transaction
 
 from bio_lab.models import Creature, SkinAlbum, SkinUnlock, User
-from game import skin_capsule, skin_card, skin_sales, skins
+from game import skin_capsule, skin_card, skin_sales, skin_wheel, skins
 from telgame_site.mini.core import GameError, asset_img, creature_img, endpoint, need_int, need_str
 
 
@@ -40,7 +40,8 @@ def _state(user) -> dict:
                                for k in catalog]})
     collection.sort(key=lambda r: (-r["owned"], r["level"] < r["need"], -r["level"]))
     soon = [asset_img(skin_card.silhouette(k)) for k in skin_sales.coming(st)]
-    return {"capsule": skin_capsule.progress(user), "odds": skin_capsule.odds(user), "shards": album.shards if album else 0,
+    going = [{"key": k, "name": skins.EXCLUSIVES[skin_sales.slug_of(k)], "img": _art(k)} for k in skin_wheel.started(user)]
+    return {"spin_from": skin_wheel.PRICES[0], "going": going, "capsule": skin_capsule.progress(user), "odds": skin_capsule.odds(user), "shards": album.shards if album else 0,
             # a fixed moment, not «seconds left»: the same answer twice stays the same answer
             "sale": {"on": st["on"], "next_at": None if st["next_in"] is None else round((time.time() + st["next_in"]) / 60) * 60, "next_in": st["next_in"], "count": len(st["released"]), "total": len(skin_sales.ORDER),
                      "ready": bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()},
@@ -131,8 +132,50 @@ def buy(request, user, data):
     return _pay_info(req, user)
 
 
+def _wheel(user, key) -> dict:
+    from game import botconfig
+
+    botconfig.refresh_cache()
+    st = skin_wheel.state(user, key)
+    row = SkinUnlock.objects.filter(user=user, key=key).first()
+    return {**st, "img": _art(key), "serial": row.serial or 0 if row else 0,
+            "ready": bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()}
+
+
+@endpoint()
+def wheel(request, user):
+    return _wheel(user, request.GET.get("key") or "")
+
+
+@endpoint("POST")
+def wheel_spin(request, user, data):
+    key = need_str(data, "key")
+    got = skin_wheel.spin(user, key, need_int(data, "n", 0, len(skin_wheel.PRICES)))
+    if got["regular"]:
+        k = got["regular"]
+        got["regular"] = {"key": k, "name": skins.CATALOGS[skins.slug_of(k)][k][0], "species": skins.NAMES[skins.slug_of(k)], "img": _art(k)}
+    return {**got, "state": _wheel(User.objects.get(pk=user.pk), key)}
+
+
+@endpoint("POST")
+def wheel_charge(request, user, data):
+    """Fill the wallet for the next spins → the store's pay sheet."""
+    from game import botconfig, purchase
+    from telgame_site.mini.api.shop import _pay_info
+
+    botconfig.refresh_cache()
+    card, _holder = botconfig.get_buy_card()
+    if not card and not botconfig.zibal_ready():
+        raise GameError("پرداخت فعلاً فعال نیست — کارت یا درگاه بانکی ثبت نشده.")
+    req = skin_wheel.charge(user, need_str(data, "key"), need_int(data, "spins", 1, len(skin_wheel.PRICES)))
+    if card:
+        purchase.deliver_receipt_card(user.id, req)
+    return _pay_info(req, user)
+
+
 def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("buy/", buy)]
+routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("buy/", buy),
+          ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge)]

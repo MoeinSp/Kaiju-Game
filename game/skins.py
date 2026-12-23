@@ -144,18 +144,18 @@ def active(c):
 
 
 def pass_exclusives():
-    """The three the running monthly pass gives (none for the old seasons)."""
+    """The one the running monthly pass gives (none for the old seasons)."""
     from game import battlepass
 
     season = battlepass.season_key()
-    return set(battlepass.season_skins(season)) if battlepass.is_timed(season) else set()
+    return {battlepass.season_skin(season)} if battlepass.is_timed(season) else set()
 
 
 def public_exclusives():
-    """Exclusives anyone may look at: those on sale so far and the running pass's three."""
-    from game import skin_sales
+    """Exclusives anyone may look at: those on sale so far, and the passes' up to this month."""
+    from game import battlepass, skin_sales
 
-    return {*skin_sales.state()["released"], *pass_exclusives()}
+    return {*skin_sales.state()["released"], *battlepass.pass_months()}
 
 
 def public(key, owned=()) -> bool:
@@ -173,7 +173,8 @@ def wardrobe(user, c, slug=""):
     if not slug:
         raise GameError("برای این هیولا اسکینی پیدا نشد.")
     catalog = CATALOGS[slug]
-    from game import skin_capsule, skin_sales
+    from game import battlepass, skin_capsule, skin_sales
+    months = battlepass.pass_months()
     fights = min(skin_capsule.DAY_FIGHTS, skin_capsule.fights_today(user))
     serials = dict(SkinUnlock.objects.filter(user=user, key__in=catalog).values_list("key", "serial"))
     owned = set(serials)
@@ -186,7 +187,7 @@ def wardrobe(user, c, slug=""):
         if is_exclusive(k) and k not in owned and k not in shown:   # a surprise until its week: no name, key or picture
             return dict(key="hidden", name="به‌زودی", price=0, craft=0, owned=False, exclusive=True, serial=0, sale=None, img=None, hidden=True)
         return dict(key=k, name=name, price=price, craft=craft_cost(k), owned=k in owned, exclusive=is_exclusive(k), serial=serials.get(k) or 0, sold=copies if is_exclusive(k) else 0,
-                    sale=skin_sales.offer(k, sale) if is_exclusive(k) and k not in owned else None, monthly=k in monthly,
+                    sale=skin_sales.offer(k, sale) if is_exclusive(k) and k not in owned else None, monthly=k in monthly, month=months.get(k, ""),
                     img=asset_img(f"kaijus/{k}.jpg"))
 
     return dict(id=c.id if c else 0, slug=slug, name=creature_name(c, mark=False) if c else NAMES[slug], level=level, base=asset_img(skin_card.base_path(slug, c)),
