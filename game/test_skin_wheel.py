@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.test import RequestFactory, TestCase
 
-from bio_lab.models import Creature, PurchaseRequest, SkinAlbum, SkinUnlock, SkinWheel, StoreCreditLedger, User
+from bio_lab.models import Creature, PurchaseRequest, RewardChest, SkinAlbum, SkinUnlock, SkinWheel, SpeedupCard, StoreCreditLedger, User
 from bot.handlers import skin_wheel as bot_wheel
 from game import admin_stats, discounts, purchase, skin_sales, skin_wheel as w, skins
 from game.creature import GameError
@@ -48,9 +48,10 @@ class WheelTests(TestCase):
         got = w.spin(self.u, KEY, 7)   # real luck: nothing else is left
         self.assertEqual((got["skin"], got["serial"], self.wallet()), (True, 1, 0))
         self.u.refresh_from_db()
-        self.assertEqual(self.u.diamonds, User._meta.get_field("diamonds").default + 400)
-        self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 150)
-        self.assertEqual(self.u.reward_chests.count() if hasattr(self.u, "reward_chests") else 2, 2)
+        self.assertEqual(self.u.diamonds, User._meta.get_field("diamonds").default + 450)
+        self.assertEqual(SkinAlbum.objects.get(user=self.u).shards, 180)
+        self.assertEqual(RewardChest.objects.filter(user=self.u, chest_type="mega").count(), 2)
+        self.assertEqual(SpeedupCard.objects.get(owner=self.u, minutes=1440).count, 5)
         self.assertEqual(SkinUnlock.objects.filter(user=self.u).count(), 2)   # the exclusive and a regular one
         self.c.refresh_from_db()
         self.assertEqual(skins.active(self.c), KEY)

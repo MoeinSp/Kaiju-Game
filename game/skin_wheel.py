@@ -30,12 +30,12 @@ ALL_OWNED = 120          # shards for the regular skin of a player who has all o
 CELLS = (
     ("mask", "خود", "اسکین", "خود اسکین انحصاری", None),
     ("diamond", "300", "الماس", "300 الماس", {"type": "diamonds", "amount": 300}),
-    ("skin_shard", "50", "تکه اسکین", "50 تکه‌ی اسکین", {"shards": 50}),
+    ("skin_shard", "80", "تکه اسکین", "80 تکه‌ی اسکین", {"shards": 80}),
     ("chest", "2", "جعبه‌ی امگا", "2 جعبه‌ی امگا", {"type": "chest", "tier": "mega", "count": 2}),
     ("spark", "یه", "اسکین معمولی", "یه اسکین معمولی برای همین هیولا", None),
-    ("diamond", "100", "الماس", "100 الماس", {"type": "diamonds", "amount": 100}),
+    ("diamond", "150", "الماس", "150 الماس", {"type": "diamonds", "amount": 150}),
     ("skin_shard", "100", "تکه اسکین", "100 تکه‌ی اسکین", {"shards": 100}),
-    ("bolt", "5", "ساعت سرعت", "5 کارت سرعت 1 ساعته", {"type": "speedup", "minutes": 60, "count": 5}),
+    ("bolt", "5", "کارت سرعت", "5 کارت سرعت 24 ساعته", {"type": "speedup", "minutes": 1440, "count": 5}),
 )
 REGULAR = 4
 # pictures of the places: static/img/summon_<name>.webp, drawn by design/summon_wheel.html
