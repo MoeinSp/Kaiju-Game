@@ -75,7 +75,7 @@
     alliance_info: ["alliance", "so_alliance", "al_home", "sc_alliance"],
     worldboss: ["wb_boss"], tournament: ["tr_home"], festival: ["ev_festival"], events: ["ev_week", "ev_home", "ev_events"],
     chests: ["ar_chests", "chests", "arena_chests"],
-    missions: ["dy_missions"], wheel: ["dy_wheel"], dispatch: ["dp_home"], today: ["dy_today"], story: ["dy_story"]
+    missions: ["dy_missions"], wheel: ["dy_wheel"], dispatch: ["dp_home"], breeding: ["br_cave"], today: ["dy_today"], story: ["dy_story"]
   };
   var HUB_ID = { mugen_tower: "tower", biocrate: "boxes", alliance_info: "alliance", worldboss: "boss", events: "week" };
   function goAction(action, params) {

@@ -6,7 +6,7 @@ through the game's core progression loop.
 from typing import Any
 from django.db import transaction
 
-from bio_lab.models import Creature, User
+from bio_lab.models import Creature, CreatureAssignment, DispatchMission, User
 from game import constants
 from game.emoji import get_emoji
 
@@ -268,6 +268,26 @@ def ended_chapter(claimed: list[dict[str, Any]]) -> int | None:
     return max((q["chapter"] for q in claimed if q["ch_step"] == q["ch_total"]), default=None)
 
 
+NEWS_KEY = "news_chapters"   # in User.coach_seen, set by migration 0190
+
+
+def chapters_news(user: User) -> str:
+    """Once, for whoever was in the middle of the tutorial when it became chapters: where they are now."""
+    if NEWS_KEY not in (user.coach_seen or []):
+        return ""
+    with transaction.atomic():   # locked: the Mini App may save its own keys at the same moment
+        seen = list(User.objects.select_for_update().values_list("coach_seen", flat=True).get(pk=user.pk) or [])
+        user.coach_seen = [k for k in seen if k != NEWS_KEY]
+        User.objects.filter(pk=user.pk).update(coach_seen=user.coach_seen)
+    if user.story_step >= len(STORY_QUESTS):
+        return ""
+    q = STORY_QUESTS[user.story_step]
+    name = f"فصل {q['chapter']}: {CHAPTERS[q['chapter']][0]}"
+    where = (f"فصل {q['chapter'] - 1} رو تموم کردی و <b>{name}</b> آماده‌ته." if starts_chapter(q)
+             else f"تو الان توی <b>{name}</b>، قدم {q['ch_step']} از {q['ch_total']} هستی.")
+    return f"✨ <b>آموزش بازی مرتب‌تر شد و حالا 4 فصل کوتاه داره!</b>\n{where} هر چی گرفتی سر جاشه و از همین‌جا ادامه می‌دی."
+
+
 def active_cta_action(user: User) -> str | None:
     """The menu action the player's CURRENT story quest points at («mugen_tower» for
     «فتح طبقه ۱ برج موگن»), or None. The main-hall unlock gate lets this one section
@@ -308,8 +328,62 @@ def bot_guided_step(user: User) -> int | None:
 
 
 # step → the building it cannot be done without, and its level (a test compares them with the game's own gates)
+_TOWER = ("طبقه‌ی ۱ برج موگن", "طبقه‌ی ۵ برج موگن")
 _NEEDS_BUILDING = {"تالار مِهر سطح ۳": (constants.MAIN_BUILDING, 3), "اولین آهنگری": ("blacksmith", 1),
                    "اولین ادغام": ("fusion_lab", 2), "اولین پژوهش": ("research_lab", 1)}
+
+
+def _no_free_pair(user: User) -> dict[str, Any]:
+    """The fusion screen would be empty: a pair of the player is busy, or there is none."""
+    from game.fusion import ready_pairs
+    from game.workers import busy_creature_ids
+
+    if ready_pairs(user):
+        return {}
+    busy, groups = busy_creature_ids(user), {}
+    for c in Creature.objects.filter(owner=user, star_level=1):
+        groups.setdefault((c.name, c.rarity), []).append(c)
+    pair = next((g for g in groups.values() if len(g) >= 2), None)
+    if pair is None:
+        return {"blocked": "pair", "point": (), "toast": "دو کایجوی هم‌نام لازم داری",
+                "desc": "برای ادغام دو کایجوی هم‌نام و هم‌نایابی لازم داری و الان جفتی نداری.",
+                "how": ["از باکس‌ها یا غار کایجوی بیشتری بگیر.", "هر وقت دو تا هم‌نام داشتی، ادغام همین‌جا باز می‌شه."],
+                "cta_label": "📦 باکس‌ها", "cta_callback": "menu:biocrate"}
+    away = [c.id for c in pair if c.id in busy]
+    base = {"blocked": "pair", "toast": "اول جفتش رو آزاد کن",
+            "desc": f"یه جفت «{pair[0].name}» داری، ولی یکیشون الان مشغوله و نمی‌شه ادغامش کرد."}
+    if DispatchMission.objects.filter(owner=user, status=DispatchMission.ACTIVE, creature_id__in=away).exists():
+        return {**base, "how": ["رفته مأموریت اعزامی؛ وقتی برگشت جایزه‌ش رو بگیر تا آزاد بشه.", "عجله‌ای نیست؛ این قدم منتظرت می‌مونه."],
+                "point": (r"^dsp:collect",), "cta_label": "🧭 اعزام", "cta_callback": "menu:dispatch"}
+    job = CreatureAssignment.objects.filter(creature_id__in=away).select_related("building").first()
+    if job is None:
+        return {**base, "how": ["توی غاره؛ کارش که تموم شد آزاد می‌شه.", "عجله‌ای نیست؛ این قدم منتظرت می‌مونه."],
+                "point": (), "cta_label": "🥚 غار", "cta_callback": "menu:breeding"}
+    place = constants.BUILDING_LABELS[job.building.building_type].split(" ", 1)[-1]
+    return {**base, "how": [f"توی «{place}» کار می‌کنه؛ از اونجا آزادش کن.", "بعدش ادغام همین‌جا باز می‌شه."],
+            "point": (r"^bld_unassign:", r"^bld_workers:", (r"^bld_pick:", f"{place} —")), "cta_label": "🏗 ساختمان‌ها", "cta_callback": "menu:buildings"}
+
+
+def _guardian_ahead(user: User) -> dict[str, Any]:
+    """The next guardian of the tower would win: make the kaiju stronger first, by the organ that adds the most power."""
+    from bio_lab.repository import get_active_creature
+    from game.creature import part_bulk_cost
+    from game.mugen_tower import too_strong
+
+    strong = too_strong(user)
+    if strong is None:
+        return {}
+    floor, guardian, mine = strong
+    creature = get_active_creature(user)
+    poor = user.coins < part_bulk_cost(creature.fangs_lvl, 1, creature.rarity)
+    desc = f"نگهبان طبقه‌ی {floor} فعلاً از کایجوت قوی‌تره (قدرت اون {guardian:,}، قدرت کایجوت {mine:,})."
+    if mine >= guardian:
+        desc = f"قدرتت به نگهبان طبقه‌ی {floor} می‌خوره، ولی عنصرش به ضرر کایجوته؛ باید یه کم قوی‌تر بشی."
+    how = ["کایجوت رو انتخاب کن و «نیش» رو چند بار بزن؛ قدرتش سریع بالا می‌ره.", "به‌اندازه‌ی کافی که قوی شد، راه برج همین‌جا باز می‌شه."]
+    if poor:
+        how = ["برای ارتقا طلا لازم داری؛ شکار کن یا از ساختمون‌هات برداشت کن. عجله‌ای نیست، این قدم منتظرت می‌مونه."]
+    return {"blocked": "power", "desc": desc, "how": how, "toast": "اول یه کم طلا جمع کن" if poor else "«نیش» رو چند بار ارتقا بده",
+            "point": () if poor else (r"^lab:up_fangs:", r"^upg_pick:"), "cta_label": "⬆️ ارتقا", "cta_callback": "menu:upgrade"}
 
 
 def _not_yet(user: User, title: str) -> dict[str, Any]:
@@ -322,9 +396,15 @@ def _not_yet(user: User, title: str) -> dict[str, Any]:
 
         if total_capsules(user):
             return {}
+        if title != "کایجو سطح ۲" and title != "کایجو سطح ۳":   # days of play, not a lesson: no arrow from hunt to hunt
+            return {**hunt, "blocked": "free:food", "toast": "آزاد بازی کن؛ تجربه خودش جمع می‌شه",
+                    "how": ["عجله‌ای نیست؛ از اینجا آزاد بازی کن. شکار، آرنا و جعبه‌ها هم تجربه می‌دن هم غذا.",
+                            "به سطحش که رسید، جایزه‌ت همون‌جا آماده می‌شه."]}
         return {**hunt, "blocked": "food", "toast": "شکار هم به کایجوت تجربه می‌ده",
                 "how": ["الان غذا نداری؛ شکار کن، هر شکار هم به کایجوت تجربه می‌ده.",
                         "هر وقت غذا گیرت اومد، از «ارتقا» بهش بده."]}
+    if title in _TOWER:
+        return _guardian_ahead(user)
     if title not in _NEEDS_BUILDING:
         return {}
     from game import lab
@@ -333,7 +413,7 @@ def _not_yet(user: User, title: str) -> dict[str, Any]:
     kind, level = _NEEDS_BUILDING[title]
     have, hall = building_level(user, kind), main_hall_level(user)
     if have >= level:
-        return {}
+        return _no_free_pair(user) if title == NEEDS_PAIR else {}
     if kind != constants.MAIN_BUILDING and hall < max(level, unlock_level_for(kind)):
         kind, level, have = constants.MAIN_BUILDING, max(level, unlock_level_for(kind)), hall
     name, target = constants.BUILDING_LABELS[kind].split(" ", 1)[-1], have + 1
@@ -526,7 +606,10 @@ def ensure_pair(user: User) -> list[Creature]:
 
     with transaction.atomic():
         locked = User.objects.select_for_update().get(id=user.id)
-        mine = Creature.objects.filter(owner=locked, star_level=1)
+        from game.workers import busy_creature_ids
+
+        # one that is away on a mission or at work cannot be fused: neither a pair with it nor its twin is of use now
+        mine = Creature.objects.filter(owner=locked, star_level=1).exclude(id__in=busy_creature_ids(locked))
         if (locked.story_step != user.story_step or STORY_QUESTS[locked.story_step]["checker"](locked)[2]
                 or mine.order_by().values("name", "rarity").annotate(n=Count("id")).filter(n__gte=2).exists()):
             return []

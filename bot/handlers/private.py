@@ -1604,7 +1604,7 @@ def _start_sync(tg_user, referrer_id=None, campaign_payload=None):
     login_bonus = apply_daily_login(user) if creature else None
     equipped_items = get_equipped_items(creature) if creature else []
     get_or_create_buildings(user)
-    user._story_note = _story_auto_claim(user) if creature else ""
+    user._story_note = _story_note(user) if creature else ""
     quest = story.get_active_quest(user)
     user._today = _today_state_safe(user) if creature else None
     return user, creature, is_new, login_bonus, equipped_items, main_hall_level(user), research.is_unlocked(user), quest
@@ -2139,6 +2139,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await send_first_run_guide(update.message)
 
 
+def _story_note(user) -> str:
+    """What stands above the main card: the step that was just paid, and once the news about the chapters."""
+    from game import story
+
+    paid = _story_auto_claim(user)
+    try:
+        return "\n\n".join(t for t in (paid, story.chapters_news(user)) if t)
+    except Exception:  # noqa: BLE001 — never let the story block the main menu
+        logger.exception("chapters news failed")
+        return paid
+
+
 def _story_auto_claim(user) -> str:
     """A finished story quest is paid the moment the player is back on the main card —
     no «دریافت پاداش» tap. One quest per visit, so each still gets its own line."""
@@ -2176,7 +2188,7 @@ def _me_sync(tg_user):
     equipped_items = get_equipped_items(creature) if creature else []
     if creature:
         research.attach_research(user, creature)  # buffed power shows on the card
-    user._story_note = _story_auto_claim(user) if creature else ""
+    user._story_note = _story_note(user) if creature else ""
     quest = story.get_active_quest(user)
     user._today = _today_state_safe(user) if creature else None
     return user, creature, equipped_items, main_hall_level(user), research.is_unlocked(user), quest

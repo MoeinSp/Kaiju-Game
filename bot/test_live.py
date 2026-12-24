@@ -352,6 +352,85 @@ class NewcomerTests(TestCase):
         self.u.lab_xp = lab.xp_for_level(constants.GUIDED_UNTIL_LAB)
         self.assertIsNone(story.bot_guided_step(self.u))
 
+    def test_whoever_was_in_the_middle_is_told_once_where_they_are(self):
+        news = import_module("bio_lab.migrations.0190_story_chapters_news")
+        self.assertEqual((news.KEY, news.TOTAL), (story.NEWS_KEY, len(story.STORY_QUESTS)))
+        self.go("اولین اعزام")
+        User.objects.filter(id=9001).update(coach_seen=["tour_bot"])
+        User.objects.create(id=9050, story_step=30)
+        news.forward(apps, None)
+        news.forward(apps, None)
+        self.assertEqual(User.objects.get(id=9050).coach_seen, [])
+        u = User.objects.get(id=9001)
+        self.assertEqual(u.coach_seen, ["tour_bot", news.KEY])
+        self.assertIn("فصل 2: آموزش متوسط</b>، قدم 3 از 8", story.chapters_news(u))
+        u = User.objects.get(id=9001)
+        self.assertEqual((u.coach_seen, story.chapters_news(u)), (["tour_bot"], ""))
+
+    def test_a_stronger_guardian_leads_to_the_upgrade(self):
+        self.go("طبقه‌ی ۵ برج موگن")
+        Creature.objects.filter(owner_id=9001).delete()
+        c = Creature.objects.create(owner=self.u, name="الف", element="fire", is_active=True)
+        User.objects.filter(id=9001).update(mugen_tower_floor=4, coins=50000)
+        quest = story.get_active_quest(User.objects.get(id=9001))
+        self.assertEqual((quest["blocked"], quest["cta_callback"]), ("power", "menu:upgrade"))
+        self.assertIn(r"^lab:up_fangs:", quest["point"])
+        User.objects.filter(id=9001).update(coins=0)
+        self.assertEqual(story.get_active_quest(User.objects.get(id=9001))["point"], ())
+        Creature.objects.filter(id=c.id).update(fangs_lvl=40, level=20)
+        self.assertNotIn("blocked", story.get_active_quest(User.objects.get(id=9001)))
+
+    def test_the_twin_is_never_of_a_busy_kaiju(self):
+        from bio_lab.models import DispatchMission
+
+        self.go("اولین ادغام")
+        Creature.objects.filter(owner_id=9001).delete()
+        away = Creature.objects.create(owner=self.u, name="الف", element="fire")
+        DispatchMission.objects.create(owner=self.u, creature=away, status=DispatchMission.ACTIVE, offer_day="2026-12-24", offer_idx=0, hours=2,
+                                       finishes_at=timezone.now() + datetime.timedelta(hours=2))
+        given = story.ensure_pair(self.u)
+        self.assertEqual(len(given), 2)
+        self.assertNotIn(away.name, [c.name for c in given])
+
+    def test_a_busy_pair_is_explained(self):
+        from bio_lab.models import DispatchMission
+
+        self.go("اولین ادغام")
+        Creature.objects.filter(owner_id=9001).delete()
+        Building.objects.update_or_create(owner=self.u, building_type="fusion_lab", defaults={"level": 2})
+        Building.objects.update_or_create(owner=self.u, building_type=constants.MAIN_BUILDING, defaults={"level": 3})
+        self.assertEqual(story.get_active_quest(self.u)["cta_callback"], "menu:biocrate")
+        a, _ = (Creature.objects.create(owner=self.u, name="الف", element="fire", is_active=False) for _ in range(2))
+        self.assertNotIn("blocked", story.get_active_quest(self.u))
+        DispatchMission.objects.create(owner=self.u, creature=a, status=DispatchMission.ACTIVE, offer_day="2026-12-24", offer_idx=0, hours=2,
+                                       finishes_at=timezone.now() + datetime.timedelta(hours=2))
+        self.assertEqual(story.get_active_quest(self.u)["cta_callback"], "menu:dispatch")
+        self.assertEqual(len(story.ensure_pair(self.u)), 1)   # their only pair is busy: they get a twin after all
+        self.assertNotIn("blocked", story.get_active_quest(self.u))
+
+    def test_the_arrow_leads_to_the_building_of_the_busy_one(self):
+        from bio_lab.models import CreatureAssignment
+
+        self.go("اولین ادغام")
+        Creature.objects.filter(owner_id=9001).delete()
+        Building.objects.update_or_create(owner=self.u, building_type="fusion_lab", defaults={"level": 2})
+        Building.objects.update_or_create(owner=self.u, building_type=constants.MAIN_BUILDING, defaults={"level": 3})
+        mine, _ = Building.objects.get_or_create(owner=self.u, building_type="gold_collector", defaults={"level": 1})
+        a, _ = (Creature.objects.create(owner=self.u, name="الف", element="fire", is_active=False) for _ in range(2))
+        CreatureAssignment.objects.create(creature=a, building=mine)
+        quest = story.get_active_quest(self.u)
+        self.assertEqual(quest["cta_callback"], "menu:buildings")
+        label = constants.BUILDING_LABELS["gold_collector"].split(" ", 1)[-1]
+        self.assertIn((r"^bld_pick:", f"{label} —"), quest["point"])
+
+    def test_a_high_level_without_food_is_free_play(self):
+        self.go("کایجو سطح ۱۰")
+        User.objects.filter(id=9001).update(xp_capsules={})
+        self.assertTrue(lesson._free_play(story.get_active_quest(User.objects.get(id=9001))["blocked"]))
+        self.go("کایجو سطح ۳")
+        User.objects.filter(id=9001).update(xp_capsules={})
+        self.assertFalse(lesson._free_play(story.get_active_quest(User.objects.get(id=9001))["blocked"]))
+
     def test_waiting_for_the_lab_is_free_play(self):
         self.go("تالار مِهر سطح ۳")
         Building.objects.create(owner=self.u, building_type=constants.MAIN_BUILDING, level=2)
@@ -389,6 +468,7 @@ class NewcomerTests(TestCase):
         quest = story.get_active_quest(self.u)
         self.assertEqual((quest["blocked"], quest["cta_callback"]), ("build:fusion_lab", "menu:buildings"))
         Building.objects.create(owner=self.u, building_type="fusion_lab", level=2)
+        story.ensure_pair(self.u)
         self.assertNotIn("blocked", story.get_active_quest(self.u))
         self.go("کایجو سطح ۱۰")
         self.assertEqual(story.get_active_quest(self.u)["cta_callback"], "menu:hunt")   # nothing to feed it with

@@ -238,6 +238,35 @@ def top_climbers(limit: int) -> list[dict]:
 
 
 @transaction.atomic
+def _duel(player_creature: Creature, floor: int):
+    """(winner, log) of this floor: no luck in it, the same kaiju always gets the same answer."""
+    return resolve_duel(
+        player_creature,
+        floor_guardian(floor),
+        seed=floor * 10007 + player_creature.id,
+        deterministic=True,
+        power_b=floor_guardian_power(floor),
+        boss_b=True,  # tower guardians: no execute/stun/berserk_exec
+    )
+
+
+def too_strong(user: User) -> tuple[int, int, int] | None:
+    """(floor, the guardian's power, the active kaiju's power) while the next guardian cannot be beaten yet, else None.
+    The tutorial sends the player to «ارتقا» then instead of into the same lost fight (game/story.py)."""
+    from bio_lab.repository import get_active_creature
+    from game import research
+    from game.creature import creature_power
+    from game.equipment import get_equipped_items
+
+    floor, creature = user.mugen_tower_floor or 1, get_active_creature(user)
+    if creature is None or tower_done(floor):
+        return None
+    research.attach_research(user, creature)
+    if _duel(creature, floor)[0] is creature:
+        return None
+    return floor, floor_guardian_power(floor), creature_power(creature, get_equipped_items(creature))
+
+
 def fight_mugen_floor(user: User, player_creature: Creature) -> dict:
     """Fight the current floor guardian in Mugen Tower."""
     user = User.objects.select_for_update().get(id=user.id)
@@ -257,14 +286,7 @@ def fight_mugen_floor(user: User, player_creature: Creature) -> dict:
 
     research.attach_research(user, player_creature)
     guardian = floor_guardian(floor)
-    winner, log_text = resolve_duel(
-        player_creature,
-        guardian,
-        seed=floor * 10007 + player_creature.id,
-        deterministic=True,
-        power_b=floor_guardian_power(floor),
-        boss_b=True,  # tower guardians: no execute/stun/berserk_exec
-    )
+    winner, log_text = _duel(player_creature, floor)
     won = winner is player_creature
     rew = floor_rewards(floor)
     player_power = creature_power(player_creature, get_equipped_items(player_creature))

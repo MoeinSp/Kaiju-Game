@@ -219,7 +219,7 @@ def chapter_label(quest: dict) -> str:
 
 def _point(quest: dict, slots) -> tuple:
     """What to point at; on an equipment step only the categories that still have something to put on."""
-    point = tuple(quest.get("point") or lessons.lesson(quest["title"])["point"])
+    point = tuple(quest["point"] if "point" in quest else lessons.lesson(quest["title"])["point"])
     if not slots:
         return point
     return tuple(p for p in point if p != r"^inv_cat:") + tuple(rf"^inv_cat:{slot}:all" for slot in slots)
@@ -322,7 +322,7 @@ async def step_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     toast = quest.get("toast") or lessons.lesson(quest["title"])["toast"]
     await query.answer(f"👈 {toast}" if toast else None)
     # waiting for the lab level is not a lesson: they play as they like, no arrows (owner 2026-12-24: endless hunting)
-    _follow(context, quest, not str(quest.get("blocked") or "").startswith("lab:"), state["slots"])
+    _follow(context, quest, not _free_play(quest.get("blocked")), state["slots"])
     await handler(update, context)
 
 
@@ -339,6 +339,11 @@ async def _before(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         following["focus"] = False   # walked off on their own: the sections look normal again
     if following["focus"]:
         focus.turn_on(following["point"])
+
+
+def _free_play(blocked: str | None) -> bool:
+    """Only time and playing help (the lab level, food for a high level): the player goes where they like."""
+    return str(blocked or "").startswith(("lab:", "free:"))
 
 
 def _done_sync(tg_user) -> tuple[bool, str | None, str]:
@@ -368,9 +373,14 @@ async def _after(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         done, blocked, label = await run_db(_done_sync, update.effective_user)
         if done:
             await _offer_prize(update)
-        elif following.get("blocked") and following["focus"] and blocked != following["blocked"]:
+        elif following["focus"] and _free_play(blocked):
+            following["blocked"], following["focus"] = blocked, False
+        # the next guardian of the tower is too strong now: the arrow must not lead into a lost fight again and again
+        elif following["focus"] and blocked != following["blocked"] and (following["blocked"] or blocked == "power"):
             following["blocked"] = blocked
-            await _offer(update, btn(f"آماده شد! بریم سراغ {label}", emoji_key="btn_next", style=CONFIRM, callback_data="step:go"))
+            if blocked == "power":
+                following["point"] = ()   # no arrow back into the fight, on the next screens either
+            await _offer(update, btn("نگهبان بعدی قوی‌تره؛ بریم سراغ ارتقا" if blocked == "power" else f"آماده شد! بریم سراغ {label}", emoji_key="btn_next", style=CONFIRM, callback_data="step:go"))
     except Exception:  # noqa: BLE001 — a nicety: «قدم بعدی» in the menu pays the step too
         logger.exception("lesson prize button failed")
 
