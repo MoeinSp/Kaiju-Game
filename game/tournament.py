@@ -110,8 +110,22 @@ def _power(entry: TournamentEntry) -> tuple[Creature | None, int, str]:
 
 
 # ── registration ──────────────────────────────────────────────────────────────
+MIN_LAB = 10   # below it the cup is not even shown (owner 2026-12-24)
+
+
+def open_for(user: User) -> bool:
+    """Is the cup shown to this player: lab level MIN_LAB, or somebody already in this cup / with a prize waiting."""
+    from game.lab import lab_level
+
+    return lab_level(user) >= MIN_LAB or my_entry(user) is not None or unopened_prizes(user) > 0
+
+
 @transaction.atomic
 def register(user: User) -> TournamentEntry:
+    from game.lab import lab_level
+
+    if lab_level(user) < MIN_LAB:
+        raise GameError(f"جام از سطح {MIN_LAB} آزمایشگاه باز می‌شه (الان سطح {lab_level(user)}).")
     if not registration_open():
         raise GameError("ثبت‌نام جام الان باز نیست (پنجشنبه تا جمعه ساعت ۱۹:۳۰).")
     creature = get_active_creature(user)
@@ -401,7 +415,7 @@ def panel_state(user: User) -> dict:
     now = timezone.localtime()
     tournament = current()
     data = {
-        "unopened": unopened_prizes(user),
+        "unopened": unopened_prizes(user), "open_for_me": open_for(user),
         "status": tournament.status if tournament else None,
         "registration_open": registration_open(),
         "draw_in": max(0, int((draw_at(now) - now).total_seconds())),

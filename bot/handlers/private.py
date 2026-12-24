@@ -1337,7 +1337,7 @@ _DUNGEON_SPEC = ("سیاه‌چال", "dungeon", "b", "btn_dungeon")
 
 
 def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
-                  dungeon: bool = False, guided: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
+                  dungeon: bool = False, guided: int | None = None, cup: bool = True) -> tuple[str, InlineKeyboardMarkup]:
     """A hub's buttons (at most 8 — the rarely-used ones sit behind «بیشتر»).
 
     Sections that haven't unlocked yet («تالار مِهر» level) leave the hub's own page and
@@ -1362,6 +1362,9 @@ def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
         moved = [s for s in specs if s[1] in locked] if hub_key in _HUBS else []
         if moved:
             specs = [s for s in specs if s[1] not in locked]
+    if not cup:   # not shown at all below its lab level (game/tournament.py MIN_LAB)
+        specs = [s for s in specs if s[1] != "tournament"]
+        moved = [s for s in moved if s[1] != "tournament"]
     if dungeon:
         specs = [_DUNGEON_SPEC if s[1] == "campaign" else s for s in specs]
     more_key = f"{hub_key}_more"
@@ -7467,12 +7470,12 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
         menu_action = _KEYWORD_TO_MENU.get(action, "")
 
     if menu_action.startswith("hub_"):
-        hall_level, _action, guided = await run_db(_menu_gate_sync, update.effective_user)
+        hall_level, _action, guided, cup = await run_db(_menu_gate_sync, update.effective_user)
         if guided is not None and len(_newcomer_specs(menu_action, guided, _locked_actions_for(hall_level))) < 2:
             await me(update, context)
             return True
         title, keyboard = _hub_keyboard(menu_action, _locked_actions_for(hall_level),
-                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided)
+                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided, cup=cup)
         from game.media import get_feature_image_path
         photo_path = get_feature_image_path(menu_action)
         await send_screen(
@@ -7519,13 +7522,14 @@ def _hall_gate_sync(tg_user) -> tuple[int, str | None]:
     return _menu_gate_sync(tg_user)[:2]
 
 
-def _menu_gate_sync(tg_user) -> tuple[int, str | None, int | None]:
-    """The same + the newcomer step, which decides how much of a hub is shown (None = all)."""
-    from game import story
+def _menu_gate_sync(tg_user) -> tuple[int, str | None, int | None, bool]:
+    """The same + the newcomer step, which decides how much of a hub is shown (None = all), and whether the
+    weekly cup is shown yet."""
+    from game import story, tournament
     from game.buildings import main_hall_level
 
     user, _ = get_or_create_user(tg_user)
-    return main_hall_level(user), story.active_cta_action(user), story.bot_guided_step(user)
+    return main_hall_level(user), story.active_cta_action(user), story.bot_guided_step(user), tournament.open_for(user)
 
 
 FROM_TODAY_KEY = "from_today"
@@ -7588,7 +7592,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
     # one cheap read drives BOTH the lock gate and the lock icons in submenus
-    hall_level, story_action, guided = await run_db(_menu_gate_sync, update.effective_user)
+    hall_level, story_action, guided, cup = await run_db(_menu_gate_sync, update.effective_user)
     # the authoritative gate: a section that hasn't unlocked yet never opens, even if
     # a stale keyboard still shows it — the player is told which hall level it needs.
     # (Exception: the section the active story quest sends the player to.)
@@ -7607,7 +7611,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             await me(update, context)   # nothing to choose from in there yet
             return
         title, keyboard = _hub_keyboard(hub_key, _locked_actions_for(hall_level), hide_locked=hall_level <= 1,
-                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided)
+                                        dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided, cup=cup)
         from game.media import get_feature_image_path
         photo_path = get_feature_image_path(hub_key[:-5] if hub_key.endswith("_more") else hub_key)
         await send_screen(update, title, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)

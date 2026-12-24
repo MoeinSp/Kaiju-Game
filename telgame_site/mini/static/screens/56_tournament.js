@@ -6,7 +6,7 @@
 
   K.addIcons({ bracket: '<path d="M4 5h5v5H4M4 14h5v5H4M9 7.500h4v9H9M13 12h7"/>' });
 
-  K.hub("battle", { id: "tournament", title: "جام آخر هفته", sub: "جام حذفی جمعه‌شب‌ها", icon: "trophy", color: "var(--gold)", go: "tr_home", order: 9 });
+  K.hub("battle", { id: "tournament", title: "جام آخر هفته", sub: "جام حذفی جمعه‌شب‌ها", icon: "trophy", color: "var(--gold)", go: "tr_home", order: 9, hide: function (me) { return me.cup === false; } });
 
   var PLACE_COLOR = { 1: "var(--gold)", 2: "#c8d3e6", 3: "#d58a4f", 5: "var(--muted)" };
 

@@ -57,6 +57,9 @@ def _render(d: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     lines = ["🏟 <b>جام آخر هفته</b>", _DIV]
     if note:
         lines = [note, ""] + lines
+    if not d.get("open_for_me", True):   # typed «جام» or /tournament: nothing leads here before that level
+        lines.append(f"🔒 جام از سطح <code>{tournament.MIN_LAB}</code> آزمایشگاه باز می‌شه.")
+        return "\n".join(lines), InlineKeyboardMarkup([[back_btn("menu:me", "منوی اصلی")]])
     rows = []
     status = d["status"]
     if status == "running" and d["entered"]:
@@ -120,7 +123,7 @@ def _render(d: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
 _HELP = "\n".join([
     "📖 <b>راهنمای جام آخر هفته</b>", _DIV,
     "<b>۱. ثبت‌نام</b>",
-    "پنجشنبه ۰۰:۰۰ تا جمعه ۱۹:۳۰، رایگان.",
+    "پنجشنبه ۰۰:۰۰ تا جمعه ۱۹:۳۰، رایگان، از سطح ۱۰ آزمایشگاه.",
     "",
     "<b>۲. قرعه‌کشی (جمعه ۱۹:۳۰)</b>",
     "بر اساس کاپ، گروه‌های حداکثر ۸ نفره‌ی هم‌سطح ساخته می‌شه؛ هر گروه جدول و قهرمان خودش رو داره "

@@ -112,7 +112,7 @@ class LiveTests(SimpleTestCase):
             self.assertNotIn(focus.MARK, str(out))
             focus.turn_on(lessons.LESSONS["اولین تجهیزات"]["point"])
             out = focus.decorate(kb(("سلاح (0)", "inv_cat:weapon:all:0"), ("غلاف (1)", "inv_cat:offhand:all:0")))
-            self.assertEqual([r[0].text for r in out.inline_keyboard], ["سلاح (0)", "👈 غلاف (1)"])
+            self.assertEqual([r[0].text for r in out.inline_keyboard], ["سلاح (0)", "👈 غلاف (1)", "🏠 منوی اصلی"])
         finally:
             focus.turn_off()
 
@@ -267,13 +267,64 @@ class NewcomerTests(TestCase):
         self.assertEqual(after["c"], 50_000 + pending)
         self.assertEqual(after["p"][0][1], 0)
 
+    def test_every_lesson_screen_leads_home(self):
+        focus.turn_on((r"^bld_pick:",))
+        try:
+            for keyboard, rows in ((kb(("شکار دوباره", "hunt_next")), 2), (kb(("بازگشت به نبرد", "menu:hub_battle")), 1),
+                                   (kb(("بازگشت", "menu:me")), 1)):
+                out = focus.decorate(keyboard)
+                homes = [b for row in out.inline_keyboard for b in row if b.callback_data == "menu:me"]
+                self.assertEqual(len(homes), 1)
+                self.assertIn("منوی اصلی", homes[0].text)
+                self.assertEqual(len(out.inline_keyboard), rows)
+        finally:
+            focus.turn_off()
+
+    def test_a_paid_step_shows_the_short_main_menu(self):
+        now = timezone.now()
+        User.objects.filter(id=9001).update(created_at=now, started_at=now, xp_capsules={"small": 3})
+        self.go("اولین غذا")
+        DailyActionLog.objects.create(user=self.u, action="feed", day="2026-12-24", count=1)
+        state = lesson._advance_sync(SimpleNamespace(id=9001, username="a", first_name="ا"))
+        self.assertTrue(state["claimed"])
+        _, _, keyboard = lesson.praise(state)
+        data = [b.callback_data for row in keyboard.inline_keyboard for b in row if b.callback_data]
+        self.assertEqual(data[0], "step:go")
+        self.assertIn("menu:guide", data)
+        self.assertNotIn("menu:tournament", data)
+        self.assertLess(len(data), 10)
+
+    def test_waiting_for_the_lab_is_free_play(self):
+        self.go("تالار مِهر سطح ۳")
+        Building.objects.create(owner=self.u, building_type=constants.MAIN_BUILDING, level=2)
+        self.assertTrue(story.get_active_quest(self.u)["blocked"].startswith("lab:"))
+
+    def test_the_cup_is_hidden_below_lab_ten(self):
+        from bot.handlers import private, tournament as screen
+        from game import lab, tournament
+
+        with patch("game.tournament.registration_open", return_value=True):
+            self.assertFalse(tournament.open_for(self.u))
+            with self.assertRaises(GameError):
+                tournament.register(self.u)
+            text, keyboard = screen._render(tournament.panel_state(self.u))
+            self.assertIn("سطح <code>10</code>", text)
+            self.assertNotIn("tour:join", str(keyboard))
+            self.assertNotIn("menu:tournament", str(private._hub_keyboard("hub_battle", cup=False)[1]))
+            self.assertIn("menu:tournament", str(private._hub_keyboard("hub_battle", cup=True)[1]))
+            User.objects.filter(id=9001).update(lab_xp=lab.xp_for_level(10))
+            self.u = User.objects.get(id=9001)
+            tournament.register(self.u)
+            User.objects.filter(id=9001).update(lab_xp=0)
+            self.assertTrue(tournament.open_for(User.objects.get(id=9001)))   # already in: never locked out
+
     def test_no_step_leads_to_a_refusal(self):
         self.go("تالار مِهر سطح ۳")
         hall = Building.objects.create(owner=self.u, building_type=constants.MAIN_BUILDING, level=2)
         quest = story.get_active_quest(self.u)
         self.assertEqual(quest["cta_callback"], "menu:hunt")
         self.assertIn("آزمایشگاه سطح 7", quest["desc"])
-        self.assertIn("شکار", lesson._how(quest))
+        self.assertIn("آزاد بازی کن", lesson._how(quest))
         self.go("اولین آهنگری")
         self.assertEqual(story.get_active_quest(self.u)["blocked"], "lab:7")   # the smithy waits for the hall
         self.go("اولین ادغام")

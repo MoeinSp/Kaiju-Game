@@ -326,10 +326,10 @@ def _not_yet(user: User, title: str) -> dict[str, Any]:
     need, now = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0), lab.lab_level(user)
     if now < need:
         return {
-            **hunt, "blocked": f"lab:{need}", "toast": "با شکار سطح آزمایشگاهت رو بالا ببر",
+            **hunt, "blocked": f"lab:{need}", "toast": f"سطح آزمایشگاه: {now} از {need}",
             "desc": f"برای این قدم «{name}» سطح {level} لازمه و سطح {target} اون آزمایشگاه سطح {need} می‌خواد (الان سطح {now}).",
-            "how": ["شکار کن، توی آرنا بجنگ و مأموریت‌های روزانه رو انجام بده؛ همه‌شون سطح آزمایشگاهت رو بالا می‌برن.",
-                    f"به سطح {need} که رسیدی، همین‌جا ادامه می‌دیم."],
+            "how": [f"عجله‌ای نیست؛ از اینجا آزاد بازی کن. هر کاری توی بازی سطح آزمایشگاهت رو بالا می‌بره. به سطح {need} که رسیدی، "
+                    "از «قدم بعدی» توی منوی اصلی ادامه بده."],
         }
     if title == "تالار مِهر سطح ۳":
         return {}

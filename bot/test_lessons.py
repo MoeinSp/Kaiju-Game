@@ -52,8 +52,8 @@ class ContentTests(SimpleTestCase):
             out = buttons(focus.decorate(kb))
         finally:
             focus.turn_off()
-        self.assertEqual([b.text for b in out], ["👈 حمله", "نبرد", "بازگشت به آموزش"])
-        self.assertEqual([b.callback_data for b in out], ["hunt_go:weak:1", "menu:hub_battle", "step:card"])
+        self.assertEqual([b.text for b in out], ["👈 حمله", "نبرد", "بازگشت به آموزش", "🏠 منوی اصلی"])
+        self.assertEqual([b.callback_data for b in out], ["hunt_go:weak:1", "menu:hub_battle", "step:card", "menu:me"])
 
 
 class NewcomerTests(TestCase):

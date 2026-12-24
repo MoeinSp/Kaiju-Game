@@ -34,6 +34,7 @@ BUTTON_EMOJI_DEFS: dict[str, tuple[str, str, str]] = {
     "btn_profile": ("پروفایل", "👤", "nav"),
     "btn_rank": ("رتبه‌بندی", "🏆", "nav"),
     "btn_back": ("بازگشت", "◀️", "nav"),
+    "btn_home": ("منوی اصلی", "🏠", "nav"),
     # actions
     "btn_hunt": ("شکار انفرادی", "🏹", "action"),
     "btn_attack": ("حمله", "⚔️", "action"),

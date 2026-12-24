@@ -40,10 +40,12 @@ def _once(key: str) -> bool:
     return created
 
 
-def _active_ids(days: int) -> list[int]:
+def _active_ids(days: int, min_lab: int = 1) -> list[int]:
+    from game.lab import xp_for_level
+
     since = timezone.now() - datetime.timedelta(days=days)
     return list(
-        User.objects.filter(notifications_on=True, is_banned=False, energy_updated_at__gte=since)
+        User.objects.filter(notifications_on=True, is_banned=False, energy_updated_at__gte=since, lab_xp__gte=xp_for_level(min_lab))
         .values_list("id", flat=True)
     )
 
@@ -99,7 +101,7 @@ def _tournament(now: datetime.datetime) -> list[tuple]:
             "🕢 مهلت ثبت‌نام: جمعه ۱۹:۳۰ · مسابقه: جمعه ۲۰، ۲۱ و ۲۲\n"
             f"🏆 قهرمان هر گروه: جعبه‌ی جادویی + <code>{champion_diamonds}</code> الماس"
         )
-        return [(uid, text, "tournament") for uid in _active_ids(ACTIVE_DAYS)]
+        return [(uid, text, "tournament") for uid in _active_ids(ACTIVE_DAYS, tournament.MIN_LAB)]
     is_last_day = now.date() == tournament.draw_at(now).date()
     if is_last_day and now.hour >= TOURNAMENT_LAST_CALL_HOUR and _once(f"tour_last:{wk}"):
         current = tournament.current()
@@ -110,7 +112,7 @@ def _tournament(now: datetime.datetime) -> list[tuple]:
             "🏟 <b>ثبت‌نام جام آخر هفته تا ۱۹:۳۰ امشب بازه.</b>\n"
             "هنوز ثبت‌نام نکردی؛ رایگانه و حتی با یه باخت هم جعبه می‌گیری."
         )
-        return [(uid, text, "tournament") for uid in _active_ids(ACTIVE_DAYS) if uid not in joined]
+        return [(uid, text, "tournament") for uid in _active_ids(ACTIVE_DAYS, tournament.MIN_LAB) if uid not in joined]
     return []
 
 

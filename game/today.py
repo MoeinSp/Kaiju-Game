@@ -118,7 +118,7 @@ def state(user: User, full: bool = True) -> dict:
         "next_box": next((b for b in missions["boxes"] if not b["reached"]), None) if missions else None,
         # the boss only counts while it is here AND the player still has a hit left
         "boss": {"name": boss.name, "hits_left": boss_hits_left} if boss is not None and boss_hits_left else None,
-        "tournament_open": tournament.registration_open() and tournament.my_entry(user) is None,
+        "tournament_open": tournament.registration_open() and tournament.open_for(user) and tournament.my_entry(user) is None,
         "festival": festival.theme() if festival.active_key() else None,
         "rule": events.rule_line(),
         "serum_lab": _serum_lab_built(user),

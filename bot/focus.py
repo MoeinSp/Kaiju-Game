@@ -68,4 +68,23 @@ def decorate(markup):
             return _changed(b, text="بازگشت به آموزش", callback_data=LESSON_CB)
         return b
 
-    return InlineKeyboardMarkup([[one(b) for b in row] for row in markup.inline_keyboard])
+    return _with_home([[one(b) for b in row] for row in markup.inline_keyboard])
+
+
+def home():
+    """«منوی اصلی» in words: a btn_back button always reads «بازگشت», which did not say where it goes."""
+    from bot.buttons import NAV, btn
+
+    return btn("منوی اصلی", emoji_key="btn_home", style=NAV, callback_data="menu:me")
+
+
+def _with_home(rows: list) -> InlineKeyboardMarkup:
+    """Nobody is stuck in a lesson (owner 2026-12-24): every screen of it leads to the main menu too."""
+    if any(b.callback_data == "menu:me" for row in rows for b in row):
+        return InlineKeyboardMarkup([[home() if b.callback_data == "menu:me" else b for b in row] for row in rows])
+    beside = next((row for row in rows if len(row) == 1 and row[0].callback_data == LESSON_CB), None)
+    if beside is not None:
+        beside.append(home())
+    else:
+        rows.append([home()])
+    return InlineKeyboardMarkup(rows)

@@ -1036,7 +1036,7 @@ window.K = (function () {
     if (menuNodes.size > (K.constrained ? 1 : 3)) menuNodes.delete(menuNodes.keys().next().value);
   }
   K.renderHub = function (root, hub, head) {
-    var me = K.me || {}, items = (hubs[hub] || []).slice().sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
+    var me = K.me || {}, items = (hubs[hub] || []).filter(function (t) { return !t.hide || !t.hide(me); }).sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
     var html = "";
     head = head || {};
     html += '<div class="hx-bg"' + (head.img ? ' style="background-image:url(' + K.asset("img/" + head.img) + ')"' : "") + "></div>";

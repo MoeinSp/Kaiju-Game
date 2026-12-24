@@ -32,7 +32,7 @@ def _counts(user) -> dict:
 @endpoint()
 def me(request, user):
     from bio_lab.repository import get_active_creature
-    from game import lab, research
+    from game import lab, research, tournament
     from game.subscription import get_subscription_info
 
     league = constants.league_for_cup(user.cup)
@@ -47,7 +47,7 @@ def me(request, user):
     out = {
         "id": user.id,
         "lab_name": user.lab_name or "آزمایشگاه",
-        "lab_level": lab.lab_level(user),
+        "lab_level": lab.lab_level(user), "cup": tournament.open_for(user),
         "lab_progress": {"into": progress["into"], "span": progress["span"], "ratio": round(progress["ratio"], 4)},
         "league": {"name": league["name"], "key": league["key"]},
         "cup_rank": counts["ahead"] + 1,

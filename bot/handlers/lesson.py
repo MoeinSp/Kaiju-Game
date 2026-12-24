@@ -62,12 +62,32 @@ def _advance_sync(tg_user) -> dict:
     from game.media import get_creature_image_path
 
     return {
+        "menu": _menu_sync(user) if claimed and story.bot_guided_step(user) is not None else None,
         "gear": [(i.name, i.slot) for i in gear], "lab_level": lab_level,
         "helpers": [(c.name, c.element) for c in helpers], "claimed": claimed, "before": before, "after": user.story_step,
         "slots": story.gear_slots(user), "guided": story.bot_guided_step(user), "quest": story.get_active_quest(user),
         "creature": creature_name(creature, mark=False) if creature else None,
         "photo": get_creature_image_path(creature) if creature else None,
     }
+
+
+def _menu_sync(user) -> dict:
+    """What the short main menu needs (it stands under «آفرین»)."""
+    from bot.handlers import private
+    from game.buildings import main_hall_level
+
+    return {"locked": private._locked_actions_for(main_hall_level(user)), "today_state": private._today_state_safe(user),
+            "is_owner": private._is_admin_user(user.id)}
+
+
+def _home_keyboard(state: dict) -> InlineKeyboardMarkup:
+    """The newcomer's own main menu, one section longer after most steps; its first button goes straight on
+    (the next step is explained in the text above it)."""
+    from bot.handlers import private
+
+    markup = private.creature_keyboard(state["quest"], **state["menu"])
+    rows = [[_go_row(state["quest"])[0] if b.callback_data == focus.LESSON_CB else b for b in row] for row in markup.inline_keyboard]
+    return InlineKeyboardMarkup(rows)
 
 
 def _how(quest: dict) -> str:
@@ -120,7 +140,7 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
         f"🎁 جایزه: {quest['reward_text']}"
     )
     text = "\n\n".join(_gifts(state) + [text])
-    rows = [_go_row(quest), [btn("منوی اصلی", emoji_key="btn_back", style=NAV, callback_data="menu:me")]]
+    rows = [_go_row(quest), [focus.home()]]
     if state["guided"] is not None:
         rows.append([btn("بلدم؛ همه‌ی بخش‌ها رو باز کن", emoji_key="btn_confirm", style=NAV, callback_data="step:all")])
     return text, get_feature_image_path(lessons.lesson(quest["title"])["pic"]), InlineKeyboardMarkup(rows)
@@ -155,8 +175,9 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
         rows.append(_go_row(quest))
     elif claimed:
         parts.append("🏆 <b>همه‌ی قدم‌های آموزش رو تموم کردی!</b> از اینجا به بعد خودت فرمانده‌ای.")
-    rows.append([btn("منوی اصلی", emoji_key="btn_back", style=NAV, callback_data="menu:me")])
-    return "\n\n".join(parts), state["photo"], InlineKeyboardMarkup(rows)
+    rows.append([focus.home()])
+    keyboard = _home_keyboard(state) if quest and state.get("menu") else InlineKeyboardMarkup(rows)
+    return "\n\n".join(parts), state["photo"], keyboard
 
 
 def _point(quest: dict, slots) -> tuple:
@@ -262,7 +283,8 @@ async def step_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     toast = quest.get("toast") or lessons.lesson(quest["title"])["toast"]
     await query.answer(f"👈 {toast}" if toast else None)
-    _follow(context, quest, True, state["slots"])
+    # waiting for the lab level is not a lesson: they play as they like, no arrows (owner 2026-12-24: endless hunting)
+    _follow(context, quest, not str(quest.get("blocked") or "").startswith("lab:"), state["slots"])
     await handler(update, context)
 
 
