@@ -89,7 +89,7 @@ class GuardTests(TestCase):
         ForgeMaterials.objects.filter(user=self.u).update(metal_dust=12_300, star_shards=0)
         self.assertIn("melt:c2a", self.buttons(inventory._melt_craft_render(forge_mats.snapshot(self.u))[1]))
         res = inventory._melt_convert_sync(tg, "c2a")
-        self.assertEqual((res["shards"], res["dust"], self.dust(), res["mats"]["dust_ready"]), (10, 5_000, 7_300, 0))
+        self.assertEqual((res["shards"], res["dust"], self.dust(), res["mats"]["dust_ready"]), (20, 10_000, 2_300, 0))
         self.assertNotIn("melt:c2a", self.buttons(inventory._melt_craft_render(res["mats"])[1]))
         with self.assertRaises(GameError):
             inventory._melt_convert_sync(tg, "c2a")

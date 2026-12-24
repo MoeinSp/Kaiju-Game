@@ -208,13 +208,14 @@ def test_melt_caps():
     _ok("low levels unchanged", constants.melt_dust_for("epic", 5) == round(8 * 3))
     user = _user()
     _hall(user)
+    cap = constants.EQUIP_MELT_MYTHIC_DAILY
     high = [_gear(user, rarity="mythic", level=25).id for _ in range(5)]
-    low = [_gear(user, rarity="mythic", level=3).id for _ in range(8)]
+    low = [_gear(user, rarity="mythic", level=3).id for _ in range(cap - 2)]
     s = melt_summary(user)["mythic"]
-    _ok("summary shows today's 10", s[0] == 10, str(s))
+    _ok("summary shows today's cap", s[0] == cap, str(s))
     res = melt_to_mats(user, "mythic")
-    _ok("melted 10", res["count"] == 10, str(res["count"]))
-    _ok("1 shard each (no +20 bonus)", res["shards"] == 10, str(res["shards"]))
+    _ok("melted up to the cap", res["count"] == cap, str(res["count"]))
+    _ok("1 shard each (no +20 bonus)", res["shards"] == cap, str(res["shards"]))
     _ok("lowest level burnt first", not Equipment.objects.filter(id__in=low).exists())
     _ok("3 of the +25 left", Equipment.objects.filter(id__in=high).count() == 3)
     st = mythic_melt_status(user)

@@ -166,12 +166,12 @@ EQUIP_MELT_LEVEL_BONUS = 0.5
 # furnace (owner 2026-12-04); a +25 mythic melts like a +10 one
 EQUIP_MELT_LEVEL_CAP = 10
 EQUIP_MELT_MYTHIC_SHARDS = 1          # shards per melted mythic (no level bonus since 2026-12-04)
-EQUIP_MELT_MYTHIC_DAILY = 10          # mythic pieces a player may melt per game day (lowest level first)
+EQUIP_MELT_MYTHIC_DAILY = 20          # mythic pieces a player may melt per game day (lowest level first)
 EQUIP_MELT_LEGENDARY_SHARD_CHANCE = 0.20
 EQUIP_DUST_PER_SHARD = 500
-EQUIP_DUST_TO_SHARD_DAILY = 10
+EQUIP_DUST_TO_SHARD_DAILY = 20    # this, the weekly cores and the mythic melts: doubled by the owner 2026-12-24
 EQUIP_SHARDS_PER_CORE = 25
-EQUIP_SHARD_TO_CORE_WEEKLY = 2
+EQUIP_SHARD_TO_CORE_WEEKLY = 4
 EQUIP_NIGHTMARE_CORE_CHANCE = 0.10
 EQUIP_ASCEND_TITAN = {
     "cores": 3, "dust": 20_000, "gold": 3_000_000,   # owner 2026-12-04 (was 1.5M)
