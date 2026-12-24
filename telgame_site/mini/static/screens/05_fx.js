@@ -686,11 +686,14 @@ function playCue(key){
      K.duel({me: {name, img, element}, foe: {...}, won, fight: {rounds, hp: [me%, foe%], max_hp, crits, mult}})
      → Promise. The health left on both sides is the server's own; the blows in between are
      cosmetic (the fight is decided by power, game/combat.py). 3 exchanges at most, about 2 s,
-     and a tap ends it at once. */
+     and a tap ends it at once (not in the first moment: the double tap on «حمله» used to close it unseen).
+     o.play = {special: "صاعقه"}: the newcomer's first fight, a won one only (owner 2026-12-24). The player strikes,
+     chooses to dodge or to counter, and ends it with the special attack; it waits for them.
+     With «reduce motion» the fight is still shown, without the shaking and the flashes. */
   K.duel = function (o) {
     var f = o && o.fight;
-    if (!f || !f.hp || reduced) return Promise.resolve();
-    var won = !!o.won, maxHp = f.max_hp || [0, 0], crits = f.crits || [0, 0];
+    if (!f || !f.hp) return Promise.resolve();
+    var won = !!o.won, play = won && o.play ? o.play : null, maxHp = f.max_hp || [0, 0], crits = f.crits || [0, 0];
     var ends = [won ? Math.max(4, f.hp[0]) : 0, won ? 0 : Math.max(4, f.hp[1])];   // the loser always falls
     var turns = Math.min(3, Math.max(2, f.rounds || 3)), hits = [];
     // the attacker (me) strikes first; each exchange is my blow then theirs, the last blow is the winner's
@@ -716,14 +719,14 @@ function playCue(key){
     var me0 = o.me || {}, foe0 = o.foe || {};
     var edge = f.mult > 1 ? "برتری عنصر با تو" : f.mult < 1 ? "برتری عنصر با حریف" : "";
     var el = document.createElement("div");
-    el.className = "dl";
+    el.className = "dl" + (play ? " play" : "");
     el.style.setProperty("--ca", col(me0, "#3aa8ff"));
     el.style.setProperty("--cb", col(foe0, "#ff6b3d"));
     el.innerHTML = '<div class="dl-sky"></div><div class="dl-floor"><i></i></div>' +
       '<div class="dl-top">' + card("me", me0) + '<div class="dl-round">' + K.ic("swords") + '<b id="dl-r">راند 1</b></div>' + card("foe", foe0) + "</div>" +
       (edge ? '<div class="dl-edge ' + (f.mult > 1 ? "up" : "down") + '">' + edge + "</div>" : "") +
       '<div class="dl-stage">' + fighter("me", me0) + fighter("foe", foe0) + '</div><span class="dl-flash"></span>' +
-      '<span class="dl-skip">برای رد شدن بزن</span>';
+      (play ? '<div class="dl-ask" aria-live="polite"></div>' : '<span class="dl-skip">برای رد شدن بزن</span>');
     document.body.appendChild(el);
     var cards = [el.querySelector(".dl-card.me"), el.querySelector(".dl-card.foe")];
     var figs = [el.querySelector(".dl-f.me"), el.querySelector(".dl-f.foe")];
@@ -738,17 +741,29 @@ function playCue(key){
     function blow(k) {
       var a = hits[k], d = 1 - a, last = k === hits.length - 1, big = last || (crit[a] && k >= 2);
       if (big && !last) crit[a] = false;      // one crit shown per side is enough
-      if (last) el.classList.add("final");
       // each side's final blow lands exactly on the health the server left
       var dmg = hits.lastIndexOf(a) === k ? hp[d] - ends[d] : Math.min(hp[d] - ends[d] - 1, cut[a] * (0.75 + Math.random() * 0.5));
-      if (dmg < 0) dmg = 0;
+      strike(a, Math.max(0, dmg), big, last);
+    }
+    /* one lunge of side `a`; dmg = null: the other one steps aside */
+    function strike(a, dmg, big, last, shot) {
+      var d = 1 - a;
+      if (last) el.classList.add("final");
       var dir = a === 0 ? 1 : -1;   // me (left) lunges right, the foe left
       // a wind-up, then the lunge; the last blow draws back further and reaches deeper
-      var pull = big ? 16 : 6, reach = last ? 74 : big ? 56 : 40, land = last ? 300 : 140;
+      var pull = big ? 16 : 6, reach = shot ? 14 : last ? 74 : big ? 56 : 40, land = shot ? 620 : last ? 300 : 140;
+      if (shot) orb(a, land);
       anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + -dir * pull + "px) scale(" + (big ? .94 : .98) + ")", offset: last ? .42 : .25 },
         { transform: "translateX(" + dir * reach + "px) scale(" + (big ? 1.18 : 1.1) + ") rotate(" + dir * (big ? 6 : 3) + "deg)", offset: last ? .6 : .47 }, { transform: "none" }], last ? 500 : 300);
       setTimeout(function () {
         if (!el.isConnected) return;
+        if (dmg == null) {
+          anim(sides[d].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translate(" + dir * 46 + "px,-18px) rotate(" + dir * 8 + "deg)", offset: .35 }, { transform: "none" }], 520);
+          var m = document.createElement("i"); m.className = "dl-dmg miss"; m.textContent = "جاخالی!";
+          sides[d].querySelector(".dl-pic").appendChild(m); setTimeout(function () { m.remove(); }, 900);
+          K.haptic("light");
+          return;
+        }
         impact(a, d, big, last);
         hp[d] = Math.max(ends[d], hp[d] - dmg); setHp(d, hp[d]);
         mark(d, "hit", true); setTimeout(function () { mark(d, "hit", false); }, 220);
@@ -767,7 +782,18 @@ function playCue(key){
     /* the moment of contact: a shock ring and a slash in the attacker's colour, sparks, and the
        ground shakes; a big blow also freezes the picture for a blink so its weight is felt */
     var stageEl = el.querySelector(".dl-stage");
+    /* the special attack: a ball of the attacker's element grows in front of it and flies over */
+    function orb(a, ms) {
+      var from = figs[a].getBoundingClientRect(), to = figs[1 - a].getBoundingClientRect(), box = stageEl.getBoundingClientRect(), b = document.createElement("span");
+      b.className = "dl-orb"; b.style.setProperty("--c", "var(--c" + (a === 0 ? "a" : "b") + ")");
+      b.style.left = from.left + from.width * (a === 0 ? .72 : .28) - box.left + "px"; b.style.top = from.top + from.height * .38 - box.top + "px";
+      stageEl.appendChild(b);
+      var x = to.left + to.width / 2 - (from.left + from.width * (a === 0 ? .72 : .28)), y = to.top + to.height * .46 - (from.top + from.height * .38);
+      anim(b, [{ transform: "scale(.1)", opacity: .4 }, { transform: "scale(1.25)", opacity: 1, offset: .55 }, { transform: "translate(" + x + "px," + y + "px) scale(1)", opacity: 1 }], ms);
+      setTimeout(function () { b.remove(); }, ms);
+    }
     function impact(a, d, big, last) {
+      if (reduced) return;
       var hitEl = document.createElement("span"), dir = a === 0 ? 1 : -1, c = "var(--c" + (a === 0 ? "a" : "b") + ")", s = "";
       hitEl.className = "dl-hit" + (big ? " big" : ""); hitEl.style.setProperty("--c", c); hitEl.style.setProperty("--dir", dir);
       for (var i = 0; i < (K.lite ? 0 : big ? 12 : 7); i++) {
@@ -790,14 +816,40 @@ function playCue(key){
         setTimeout(function () { still.forEach(function (x) { try { x.play(); } catch (e) {} }); }, last ? 95 : 60);
       }
     }
+    /* the three rounds of o.play */
+    function playOut(end, timers) {
+      var askEl = el.querySelector(".dl-ask"), foe = K.esc(foe0.name || "حریف"), hurt = 100 - ends[0];
+      function wait(ms) { return new Promise(function (ok) { timers.push(setTimeout(ok, ms)); }); }
+      function round(n) { el.querySelector("#dl-r").textContent = "راند " + n; }
+      function ask(text, buttons) {
+        return new Promise(function (ok) {
+          askEl.innerHTML = "<p>" + text + '</p><div class="dl-btns">' + buttons.map(function (b, i) { return '<button class="btn lg ' + b[1] + '" data-i="' + i + '">' + K.ic(b[2]) + K.esc(b[0]) + "</button>"; }).join("") + "</div>";
+          askEl.classList.add("on");
+          askEl.onclick = function (ev) {
+            var b = ev.target.closest("[data-i]"); if (!b) return;
+            askEl.onclick = null; askEl.classList.remove("on"); K.haptic("hit"); ok(+b.dataset.i);
+          };
+        });
+      }
+      wait(650).then(function () { return ask("نوبت توئه! اولین ضربه رو تو بزن.", [["ضربه بزن!", "danger", "swords"]]); })
+        .then(function () { strike(0, 36); return wait(800); })
+        .then(function () { strike(1, hurt * .6); return wait(850); })
+        .then(function () { round(2); return ask(foe + " داره خیز برمی‌داره! چیکار می‌کنی؟", [["جاخالی بده", "primary", "shield"], ["ضدحمله بزن", "danger", "swords"]]); })
+        .then(function (i) { strike(1, i ? hurt * .4 : null); return wait(i ? 520 : 760).then(function () { strike(0, i ? 48 : 42, true); return wait(1000); }); })
+        .then(function () { round(3); return ask("دیگه جون نداره! با «" + K.esc(play.special) + "» تمومش کن.", [[play.special + "!", "gold", K.EL_ICON[me0.element] || "bolt"]]); })
+        .then(function () { strike(0, hp[1], true, true, true); return wait(1900); })
+        .then(end);
+    }
     return new Promise(function (resolve) {
       var done = false, timers = [];
       function end() {
         if (done) return; done = true; timers.forEach(clearTimeout);
         el.classList.add("off"); setTimeout(function () { el.remove(); }, 200); resolve();
       }
-      el.addEventListener("click", end);
+      var opened = Date.now();
+      if (!play) el.addEventListener("click", function () { if (Date.now() - opened > 700) end(); });
       requestAnimationFrame(function () { el.classList.add("on"); });
+      if (play) { playOut(end, timers); return; }
       var at = 520, step = 360;
       hits.forEach(function (h, k) {
         timers.push(setTimeout(function () {

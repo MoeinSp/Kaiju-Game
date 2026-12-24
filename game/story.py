@@ -495,6 +495,14 @@ def starter_food(user: User) -> bool:
 # ── the two kaijus of the first hunt (owner 2026-12-24: «بعد اتک و جایزه چندتا کایجو هدیه بدی، یکی معدن، یکی کاوش») ──
 FIRST_HUNT_TITLE = "اولین شکار"
 HELPER_COUNT = 2
+
+
+def on_first_hunt(user: User) -> bool:
+    """The player's current step is the first hunt. No query."""
+    step = getattr(user, "story_step", 0)
+    return step < len(STORY_QUESTS) and STORY_QUESTS[step]["title"] == FIRST_HUNT_TITLE
+
+
 NEEDS_IDLE = ("اولین کارگر", "اولین اعزام")   # the steps that cannot be done without an idle kaiju
 _SPARE_HELPERS = 3   # at most this many more, one at a time, for a player who used theirs up before such a step
 

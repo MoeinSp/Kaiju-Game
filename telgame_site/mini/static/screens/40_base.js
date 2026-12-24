@@ -214,7 +214,7 @@
   }
   function card(b) {
     var pic = b.img ? '<img loading="lazy" decoding="async" src="' + b.img + '" alt="">' : '<span class="bs-noimg">' + K.ic(TYPE_ICON[b.type] || "building") + "</span>";
-    return '<div class="panel bs-card s-' + b.state + (b.main ? " main" : "") + (b.level === 0 ? " unbuilt" : "") + '" data-act="open" data-id="' + b.id + '" role="button">' +
+    return '<div class="panel bs-card s-' + b.state + (b.main ? " main" : "") + (b.level === 0 ? " unbuilt" : "") + '" data-b="' + b.type + '" data-act="open" data-id="' + b.id + '" role="button">' +
       '<div class="bs-pic">' + pic + (b.state === "locked" ? '<span class="bs-lock">' + K.ic("lock") + "</span>" : b.level > 0 ? '<span class="bs-lv">سطح <span class="num">' + b.level + "</span></span>" : "") + "</div>" +
       '<div class="bs-body"><div class="bs-name"><b class="cut">' + K.esc(b.label) + "</b>" + pips(b.level, b.max_level, b.cap) + "</div>" +
       '<div class="bs-status">' + statusLine(b) + "</div>" + storeLine(b) +

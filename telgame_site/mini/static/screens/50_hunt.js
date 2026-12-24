@@ -162,7 +162,7 @@
           '<div class="panel hu-prize"><span class="muted">' + K.ic("gift") + " جایزه‌ی برد</span><span class=\"hu-prize-v\">" + (K.amounts(t.reward) || "—") + "</span></div>" +
           K.serumRow(t.serum) +
           (me.level>=20?'<button class="btn block mt" data-act="combat-book">چیدمان مهارت‌ها</button>':"") +
-          '<button class="btn danger lg block" data-act="attack">' + K.ic("swords") + "حمله" + costChip("bolt", S.energy_cost, "", true) + "</button>" +
+          '<button class="btn danger lg block" data-act="attack" data-ok="' + (t.win ? 1 : 0) + '">' + K.ic("swords") + "حمله" + costChip("bolt", S.energy_cost, "", true) + "</button>" +
           '<div class="btns mt"><button class="btn" data-act="scout">' + K.ic("refresh") + "حریف بعدی" + costChip("coin", S.scout_cost, "t-coin") + "</button>" +
           '<button class="btn" data-act="swap">' + K.ic("swap") + "تعویض هیولا</button></div>" +
           '<button class="btn ghost block mt" data-act="auto">' + K.ic("autohunt") + "شکار خودکار</button>" + energyNote(S);
@@ -186,7 +186,7 @@
 
       function againButtons() {
         return '<button class="btn primary lg block mt" data-act="scout">' + K.ic("target") + "شکار دوباره" + costChip("coin", S.scout_cost) + "</button>" +
-          '<div class="btns mt"><button class="btn" data-act="auto">' + K.ic("autohunt") + 'شکار خودکار</button><button class="btn ghost" data-act="exit">بازگشت به نبرد</button></div>';
+          '<div class="btns mt"><button class="btn" data-act="auto">' + K.ic("autohunt") + 'شکار خودکار</button><button class="btn ghost" data-act="exit">' + (K.unlocked("battle") ? "بازگشت به نبرد" : "بازگشت") + "</button></div>";
       }
 
       function resultView() {
@@ -244,7 +244,8 @@
                       element: card.element, rarity: card.rarity || "common", power: card.power, img: card.img };
           result = r; K.invalidate("profile/creatures/");
           draw();
-          K.abilityDuel(r.ability, { won: r.won, fight: r.fight, me: { name: r.me && r.me.name, img: r.me && r.me.img, element: r.me && r.me.element },
+          var first = K.me && K.me.lesson && !K.me.lesson.done && K.me.lesson.first;   // the first hunt, opened from the menu
+          K.abilityDuel(r.ability, { won: r.won, fight: r.fight, play: first || null, me: { name: r.me && r.me.name, img: r.me && r.me.img, element: r.me && r.me.element },
                    foe: { name: r.enemy.name, img: r.enemy.img, element: r.enemy.element } }).then(function () {
             K.result({ won: r.won, sub: (r.won ? "شکارت: " : "حریف: ") + (r.enemy.name || ""), img: r.me && r.me.img,
                        coins: r.won ? r.coins : 0, dna: r.won ? r.dna : 0, xp: r.won ? r.xp : 0, auto: r.won ? 2200 : 1800 });
@@ -284,6 +285,49 @@
       return K.api.get("hunt/" + (token ? "?t=" + encodeURIComponent(token) : "")).then(function (d) { take(d); draw(); });
     }
   });
+
+  /* The newcomer's first hunt (owner 2026-12-24: «شکار خیلی مسخره بود، انیمیشن چیزی نیومد»): the beast blocks the
+     way with two caged kaijus behind it, then the player fights it (K.duel play). The hunt itself is the ordinary
+     one, scouted and decided by the server. lesson = K.me.lesson. → Promise: true = fought. */
+  K.firstHunt = function (lesson) {
+    var gift = lesson.first || {}, el = document.createElement("div");
+    el.className = "fh";
+    el.innerHTML = '<div class="fh-bg"></div><div class="fh-fog"></div><p class="fh-say">از پشت درخت‌ها صدای غرش میاد…</p>';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add("on"); });
+    function close() { el.classList.remove("on"); setTimeout(function () { el.remove(); }, 260); }
+    function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+    function find() {      // the card the player already holds, or a fresh one
+      return (token ? K.api.get("hunt/?t=" + encodeURIComponent(token)) : Promise.resolve({})).then(function (d) {
+        return d.target && d.target.kind === "target" && d.target.win ? d : K.api.post("hunt/scout/", {});
+      });
+    }
+    return Promise.all([find(), wait(1300)]).then(function (got) {
+      var d = got[0], t = d.target, me = d.me;
+      setToken(d.token);
+      if (!t || t.kind !== "target") throw new Error("no target");
+      el.querySelector(".fh-bg").style.backgroundImage = "url('" + K.esc(d.art || "") + "&s=l')";
+      el.insertAdjacentHTML("beforeend", '<div class="fh-foe e-' + t.element + '"><img src="' + K.esc(K.sized(t.img, "l")) + '" alt=""></div>' +
+        '<div class="fh-cages">' + (gift.caged || []).map(function (src) { return '<span class="fh-cage"><img src="' + K.esc(K.sized(src, "s")) + '" alt=""><i></i></span>'; }).join("") + "</div>" +
+        '<div class="fh-card"><h3>' + K.esc(t.name) + ' راهت رو بست!</h3><p>دو تا کایجوی کوچیک رو زندانی کرده. شکستش بده تا آزاد بشن.</p>' +
+        '<div class="fh-pow"><span class="t-good"><small>قدرت تو</small><b>' + K.n(me.power) + '</b></span>' + K.ic("swords") + '<span class="t-bad"><small>قدرت حریف</small><b>' + K.n(t.power) + "</b></span></div>" +
+        '<p class="fh-tip">' + K.ic("info") + "قبل از هر حمله این دو تا عدد رو با هم مقایسه کن. الان تو قوی‌تری!</p>" +
+        '<button class="btn danger lg block">' + K.ic("swords") + "حمله!</button></div>");
+      el.classList.add("met"); K.haptic("heavy"); K.sfx("hit", 0, .6);
+      return new Promise(function (ok) { el.querySelector(".btn").onclick = function () { this.disabled = true; ok(); }; })
+        .then(function () { return K.api.post("hunt/attack/", { token: d.token }); })
+        .then(function (r) {
+          setToken(null); K.invalidate("profile/creatures/");
+          var duel = K.duel({ won: r.won, fight: r.fight, play: { special: gift.special || "ضربه‌ی ویژه" },
+            me: { name: me.name, img: me.img, element: me.element }, foe: { name: t.name, img: t.img, element: t.element } });
+          setTimeout(close, 300);
+          return duel.then(function () {
+            return K.result({ won: r.won, title: r.won ? "اولین بردت!" : "", sub: r.won ? "قفس شکست و هر دوتاشون آزاد شدن" : "دوباره امتحان کن", img: me.img,
+                              coins: r.won ? r.coins : 0, dna: r.won ? r.dna : 0, xp: r.won ? r.xp : 0, button: "ادامه" });
+          });
+        });
+    }).then(function () { return true; }, function (err) { console.error(err); close(); return false; });
+  };
 
   // ═════════════════════════ auto-hunt ═════════════════════════
   K.screen("hu_auto", {

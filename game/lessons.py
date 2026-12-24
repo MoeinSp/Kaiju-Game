@@ -104,6 +104,13 @@ LESSONS: dict[str, dict] = {
 }
 
 
+# what each element's special attack looks like: the end of the newcomer's first fight (bot and Mini App)
+SPECIAL_ATTACK = {
+    "fire": "گلوله‌ی آتیش", "water": "موج کوبنده", "earth": "مشت سنگی", "electric": "صاعقه",
+    "crystal": "تیغ بلوری", "plasma": "انفجار پلاسما",
+}
+
+
 def lesson(title: str) -> dict:
     return LESSONS.get(title) or _l("guide", [], "")
 

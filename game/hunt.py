@@ -320,10 +320,12 @@ def scout_one(user: User, player_creature: Creature, benchmark_power: int | None
     like what they see. Carries the seed so resolve_hunt rebuilds the exact opponent. The
     wild is sized to the player's STRONGEST kaiju, so it stays the same if they switch
     creatures to fight it."""
+    from game import story
     from game.creature import creature_power
 
+    first = story.on_first_hunt(user)
     # an encounter only if a real hunt earned one (see ENCOUNTER_CHANCE)
-    if _take_encounter_credit(user):
+    if not first and _take_encounter_credit(user):
         enc_type = random.choice(list(ENCOUNTERS.keys()))
         _set_pending_encounter(user, enc_type)
         return {
@@ -343,8 +345,15 @@ def scout_one(user: User, player_creature: Creature, benchmark_power: int | None
     tier = random.choice(list(HUNT_TIERS))
     seed = random.randrange(1_000_000)
     bench = benchmark_power if benchmark_power is not None else hunt_benchmark_power(user)
-    _remember_bench(user.id, seed, bench)
+    if first:   # the lesson is a fight the newcomer wins: the easy size, of an element theirs beats
+        tier = "weak"
     wild = spawn_wild_creature(bench, tier, seed)
+    for _ in range(40 if first else 0):
+        if wild.element in constants.ELEMENT_STRONG_AGAINST.get(player_creature.element, ()):
+            break
+        seed = random.randrange(1_000_000)
+        wild = spawn_wild_creature(bench, tier, seed)
+    _remember_bench(user.id, seed, bench)
     return {
         "is_encounter": False,
         "tier": tier,

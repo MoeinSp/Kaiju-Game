@@ -199,6 +199,7 @@ def _target_out(creature, power: int, target: dict) -> dict:
         "name": target["name"], "element": target["element"], "rarity": "common", "power": target["power"],
         "img": species_img(target["name"], target["element"], "common", 1, 1),
         "reward": {"coins": coins, "dna": dna},
+        "win": constants.duel_attacker_wins(power, creature.element, target["power"], target["element"]),
         "serum": _serum_moment(creature.owner),   # «سرم ردیاب»: spent only if picked here
     }
 

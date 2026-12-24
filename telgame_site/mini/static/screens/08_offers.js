@@ -111,7 +111,7 @@
      ticked it away.
      Not before a beginner knows the shop. ── */
   K.offers.maybePopup = function () {
-    if (openEl || K.sheetOpen() || !K.unlocked("shop") || document.querySelector(".rs, .coach, .hello")) return;
+    if (openEl || K.sheetOpen() || !K.unlocked("shop") || document.querySelector(".rs, .coach, .hello, .kgc, .fh")) return;
     var now = Date.now(), o = (cache || []).filter(function (x) { return (!x.endAt || x.endAt > now) && !(x.max && x.bought >= x.max) && !K.off("offer" + x.id); })[0];
     if (!o) return;
     K.later("offer" + o.id, 3);

@@ -487,7 +487,7 @@
           if (!ctx.alive()) return;
           // first visit (or «آموزش» in settings): the step-by-step tour; afterwards the single hints
           var again = K.tourAgain; K.tourAgain = false;
-          if (K.tour && !K.tourSeen("tour_home") && me0.active && me0.active.img && !welcomed) {
+          if (K.tour && !K.tourSeen("tour_home") && me0.active && me0.active.img && !welcomed && !(K.lead && K.lead.on())) {
             welcomed = true;
             if (K.justHatched && !again) {
               K.justHatched = false;

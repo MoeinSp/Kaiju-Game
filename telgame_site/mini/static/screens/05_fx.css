@@ -223,6 +223,19 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 .dl-dmg small { display: block; font-size: 14px; line-height: 1; text-align: center; }
 .dl-dmg.crit { font-size: 32px; line-height: 1.05; color: #ffc531; text-shadow: 0 2px 0 #9a6200, 0 0 8px rgba(0, 0, 0, .7); }
 .dl-skip { position: absolute; left: 0; right: 0; bottom: calc(14px + var(--safe-bottom, 0px)); text-align: center; font-size: 11.5px; color: #8a93b5; direction: rtl; }
+.dl-dmg.miss { font-size: 24px; color: #9fe8ff; direction: rtl; }
+.dl-orb { position: absolute; z-index: 5; width: 74px; height: 74px; margin: -37px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #fff 0 16%, color-mix(in srgb, var(--c) 65%, #fff) 34%, var(--c) 52%, transparent 72%); }
+/* the newcomer's fight: the stage leaves room for what they choose */
+.dl.play .dl-stage { margin-bottom: 128px; }
+.dl.play .dl-f.me { bottom: 2%; } .dl.play .dl-f.foe { bottom: 44%; }
+.dl-ask { position: absolute; z-index: 6; left: 14px; right: 14px; bottom: calc(18px + var(--safe-bottom, 0px)); max-width: 420px; margin: 0 auto; direction: rtl; text-align: center;
+  opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity .2s, transform .2s; }
+.dl-ask.on { opacity: 1; transform: none; pointer-events: auto; }
+.dl-ask p { margin: 0 0 10px; font-size: 16px; font-weight: 800; line-height: 1.6; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+.dl-btns { display: flex; gap: 10px; } .dl-btns .btn { flex: 1; min-width: 0; min-height: 54px; }
+.dl-ask.on .dl-btns .btn:only-child { animation: dlCall 1.1s ease-in-out infinite; }
+@keyframes dlCall { 50% { transform: scale(1.045); } }
 @keyframes dl-spin { to { transform: rotate(360deg); } }
 @keyframes dl-mote { 0% { opacity: 0; transform: translateY(0) scale(.6); } 25% { opacity: .9; } 100% { opacity: 0; transform: translateY(-120px) scale(1); } }
 @keyframes dl-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }

@@ -786,6 +786,7 @@ window.K = (function () {
   K.after = function (ms, fn) { var id = setTimeout(fn, ms); timers.push(id); return id; };
 
   function current() { return stack[stack.length - 1]; }
+  K.here = function () { return current(); };   // {name, params} of the screen on top
   function scrollTop() { return window.scrollY || window.pageYOffset || 0; }
   function showError(err) {
     var st = err && err.status, expired = st === 401 && !!initData, s;
@@ -800,9 +801,8 @@ window.K = (function () {
           if (current() !== entry) return;
           K.refreshMe(true).then(function (me) {
             if (current() !== entry) return;
-            var target = hunt && K.hubTile("hunt");
-            if (target && target.go && !K.hallNeed(target, me)) K.go(target.go, target.params);
-            else paint();
+            paint();
+            if (K.lead) K.lead.hatched(hunt);   // 98_guide.js leads on from here, to the first hunt at once if they chose it
           }, function () { if (current() === entry) paint(); });
         }, function () {
           view.innerHTML = K.state("wifi", "اتصال برقرار نشد", "اینترنتت رو چک کن و دوباره امتحان کن.", '<button class="btn primary" id="retry" style="margin-top:16px">' + K.ic("refresh") + "تلاش دوباره</button>");
@@ -903,6 +903,8 @@ window.K = (function () {
     if (K.flight) K.flight.take(name, params);
     K.haptic(); navDir = "fwd"; stack.push({ name: name, params: params || {}, sig: sig, at: Date.now() }); K.reuseRecent(); paint();
   };
+  /* Open a screen with only the lobby behind it (the guide: 30 steps must not pile up 30 «back»s). */
+  K.jump = function (name, params) { stack = [{ name: "home", params: {} }]; K.go(name, params); };
   /* Replace the current screen (no extra «back» step). */
   K.replace = function (name, params) { if (!screens[name]) return; stack[stack.length - 1] = { name: name, params: params || {} }; K.reuseRecent(); paint(); };
   K.back = function () { if (stack.length > 1) { if (K.flight) K.flight.leave(current().name, current().params); navDir = "back"; stack.pop(); K.reuseRecent(); paint(); } };

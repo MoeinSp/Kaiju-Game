@@ -74,7 +74,7 @@
       '<div class="grow"><b class="dy-block">' + K.esc(o.title) + '</b><span class="xs muted dy-block">' + K.esc(o.flavor) + "</span></div>" + (o.special ? specialTag(d) : "") + "</div>" +
       '<div class="dp-tags">' + offerTags(o, d) + "</div>" +
       (o.taken ? '<div class="sm muted dp-sent">' + K.ic("check") + " امروز فرستادیش</div>"
-               : '<button class="btn primary block"' + (full ? " disabled" : "") + ' data-act="dp-offer" data-idx="' + o.idx + '">' + K.ic("send") + "انتخاب هیولا</button>") +
+               : '<button class="btn primary block"' + (full ? " disabled" : "") + ' data-act="dp-offer" data-free="' + (full ? 0 : 1) + '" data-idx="' + o.idx + '">' + K.ic("send") + "انتخاب هیولا</button>") +
       "</div>";
   }
 

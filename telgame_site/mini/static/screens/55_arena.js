@@ -48,7 +48,7 @@
       (w.have >= w.need ? "شرط جایزه‌ی فصل کامل شد: " : "شرط جایزه‌ی فصل: ") + K.n(w.have) + " از " + K.n(w.need) + " برد آرنا</div></div>" : "";
   }
   function attackBtn(act, label, c, cls) {
-    return '<button class="btn ' + (cls || "danger") + ' lg block" data-act="' + act + '">' + K.ic("swords") + label + '<span class="cost">' + K.ic("bolt", "f") + K.n(c.energy_cost) + "</span></button>" +
+    return '<button class="btn ' + (cls || "danger") + ' lg block" data-act="' + act + '" data-ok="' + (c.win ? 1 : 0) + '">' + K.ic("swords") + label + '<span class="cost">' + K.ic("bolt", "f") + K.n(c.energy_cost) + "</span></button>" +
       '<div class="xs muted center" style="margin-top:6px">انرژی: ' + K.n(c.energy) + " از " + K.n(c.max_energy) + "</div>";
   }
   function shieldNote(c) {

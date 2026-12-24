@@ -62,6 +62,9 @@ def me(request, user):
         "coach": list(user.coach_seen or []),   # coach marks already shown (05_fx.js K.coach)
         "guided": guided_step(user),            # «حالت تازه‌کار»: story steps done, or None = show everything
     }
+    from telgame_site.mini.guide import lesson_out
+
+    out["lesson"] = lesson_out(user)   # the current step of the tutorial (98_guide.js), None when it is over
     if active:
         from game.skins import active as equipped_skin
         from telgame_site.mini.core import asset_img

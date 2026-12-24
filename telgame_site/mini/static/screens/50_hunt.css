@@ -94,3 +94,31 @@
   .hu-loot .it { height: 36px; padding: 0 10px; font-size: 14.5px; }
   .hu-mine { flex-wrap: wrap; } .hu-mine .btn { width: 100%; }
 }
+
+/* ── the newcomer's first hunt (K.firstHunt) ── */
+.fh { position: fixed; inset: 0; z-index: 88; overflow: hidden; background: #05070d; opacity: 0; transition: opacity .25s; }
+.fh.on { opacity: 1; }
+.fh-bg { position: absolute; inset: -4%; background: #0a1020 center / cover no-repeat; opacity: .3; transition: opacity .5s; animation: fhDrift 14s ease-in-out infinite alternate; }
+.fh.met .fh-bg { opacity: .42; }
+.fh-fog { position: absolute; inset: 0; background: radial-gradient(120% 60% at 50% 34%, transparent 20%, rgba(5,7,13,.78) 78%), linear-gradient(180deg, rgba(5,7,13,.5), transparent 26% 44%, #05070d 76%); }
+.fh-say { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 30px; text-align: center; font-size: 19px; font-weight: 800; color: #fff; animation: fhSay 1.3s ease-out both; }
+.fh.met .fh-say { display: none; }
+.fh-foe { position: absolute; left: 0; right: 0; top: calc(var(--safe-top, 0px) + 4%); height: 48%; display: grid; place-items: center; animation: fhPounce .55s cubic-bezier(.2,1.3,.4,1) both; }
+.fh-foe img { width: min(94vw, 460px); max-height: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 12%;
+  -webkit-mask-image: linear-gradient(transparent, #000 8%, #000 86%, transparent), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(transparent, #000 8%, #000 86%, transparent), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-composite: intersect; }
+.fh-cages { position: absolute; left: 0; right: 0; top: 43%; display: flex; justify-content: center; gap: 12px; animation: fhUp .4s ease-out .55s both; }
+.fh-cage { position: relative; width: 78px; height: 78px; border-radius: 12px; overflow: hidden; border: 3px solid #8b95ad; background: #0a0e19; box-shadow: 0 8px 18px rgba(0,0,0,.6); }
+.fh-cage img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; filter: brightness(.55); }
+.fh-cage i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 11px, #9aa5be 11px 15px); }
+.fh-card { position: absolute; left: 14px; right: 14px; bottom: calc(14px + var(--safe-bottom, 0px)); max-width: 440px; margin: 0 auto; text-align: center; animation: fhUp .4s ease-out .75s both; }
+.fh-card h3 { margin: 0 0 4px; font-size: 21px; font-weight: 900; color: #fff; }
+.fh-card p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.7; color: #d5dcef; }
+.fh-pow { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 10px; color: var(--muted); }
+.fh-pow svg { width: 22px; height: 22px; } .fh-pow span { display: flex; flex-direction: column; } .fh-pow small { font-size: 12px; color: var(--muted); } .fh-pow b { font-size: 24px; line-height: 1.3; }
+.fh-card .fh-tip { font-size: 13px; color: #ffe2a0; } .fh-tip svg { width: 15px; height: 15px; vertical-align: -3px; margin-inline-end: 5px; }
+@keyframes fhDrift { to { transform: scale(1.06) translateX(2%); } }
+@keyframes fhSay { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fhPounce { from { opacity: 0; transform: scale(.45) translateY(-20%); } 60% { opacity: 1; transform: scale(1.12); } }
+@keyframes fhUp { from { opacity: 0; transform: translateY(26px); } }
+@media (max-height: 600px) { .fh-cages { top: 34%; } .fh-cage { width: 60px; height: 60px; } .fh-foe { height: 40%; } }

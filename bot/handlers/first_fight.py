@@ -22,15 +22,12 @@ from bio_lab.repository import get_active_creature, get_or_create_user
 from bot.buttons import CONFIRM, DANGER, PRIMARY, btn
 from bot.utils import run_db, send_screen
 from game import constants
+from game.lessons import SPECIAL_ATTACK
 
 logger = logging.getLogger(__name__)
 PARTY, FIRE = "5046509860389126442", "5104841245755180586"   # Telegram's free message effects (private chats only)
 
-# what each element's special attack looks like
-_POWER = {
-    "fire": "گلوله‌ی آتیش", "water": "موج کوبنده", "earth": "مشت سنگی", "electric": "صاعقه",
-    "crystal": "تیغ بلوری", "plasma": "انفجار پلاسما",
-}
+_POWER = SPECIAL_ATTACK
 
 
 async def burst(update: Update, text: str, photo: str | None, keyboard: InlineKeyboardMarkup, effect: str = PARTY) -> None:
