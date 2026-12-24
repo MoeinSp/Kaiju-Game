@@ -87,7 +87,7 @@ def panel(request, user):
     _gate(user)
     from game import story
 
-    story.ensure_helper(user)
+    story.ensure_ready(user)
     level = dispatch.hq_level(user)
     running = dispatch.active_missions(user)
     by_id = {c["id"]: c for c in creature_list(user, [m.creature for m in running])}

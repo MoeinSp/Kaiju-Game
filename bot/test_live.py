@@ -1,0 +1,300 @@
+"""Live messages, the newcomer's gifts, five-second timers, the first chest and the starter's wheel (owner 2026-12-24)."""
+
+import asyncio
+import datetime
+import json
+import zlib
+from importlib import import_module
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from asgiref.sync import sync_to_async
+from django.apps import apps
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+from bio_lab.models import ArenaChest, Building, Creature, DailyActionLog, Equipment, User
+from bot import focus, live, widgets
+from bot.handlers import lesson, wheel as bot_wheel
+from game import arena_chests, buildings, constants, lessons, story, wheel
+from game.creature import GameError
+
+
+def at(title):
+    return [q["title"] for q in story.STORY_QUESTS].index(title)
+
+
+def kb(*pairs):
+    return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=d)] for t, d in pairs])
+
+
+class Msg:
+    """A message that remembers its edits; `on_edit(n)` runs in the middle of the n-th one."""
+
+    chat_id, photo = 5, ()
+    chat = SimpleNamespace(type="private")
+
+    def __init__(self, message_id=1, on_edit=None):
+        self.message_id, self.texts, self.on_edit = message_id, [], on_edit
+
+    async def edit_text(self, text, **kw):
+        if self.on_edit:
+            await self.on_edit(len(self.texts))
+        self.texts.append(text)
+
+
+def tapped(message):
+    return SimpleNamespace(callback_query=SimpleNamespace(message=message), effective_user=None)
+
+
+class LiveTests(SimpleTestCase):
+    def setUp(self):
+        async def quick(_seconds):
+            await real(0)
+        real = asyncio.sleep
+        self.enterContext(patch("bot.live.asyncio.sleep", quick))
+        self.enterContext(patch("bot.live.premiumize_html", lambda t: t, create=True))
+        self.enterContext(patch("game.emoji._load_glyph_map", return_value={}))
+        live._sent.clear()
+
+    def test_the_whole_show_once_then_one_frame(self):
+        m, ctx = Msg(), SimpleNamespace(user_data={})
+        asyncio.run(live.play(tapped(m), ctx, ["a", "b", "c"], key="hunt"))
+        self.assertEqual(m.texts, ["a", "b", "c"])
+        asyncio.run(live.play(tapped(m), ctx, ["a", "b", "c"], key="hunt"))
+        self.assertEqual(m.texts, ["a", "b", "c", "c"])
+        self.assertFalse(live._shows)
+
+    def test_a_tap_ends_the_show_and_waits_for_the_frame_on_its_way(self):
+        order = []
+
+        async def slow(n):
+            if n == 0:
+                task = asyncio.get_running_loop().create_task(live.touched(tapped(m), None))
+                task.add_done_callback(lambda _t: order.append("tap goes on"))
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                order.append("frame landed")
+        m = Msg(on_edit=slow)
+
+        async def run():
+            done = await live.countdown(tapped(m), 60, lambda left: (str(left), None))
+            await asyncio.sleep(0)
+            return done
+        self.assertFalse(asyncio.run(run()))
+        self.assertEqual((len(m.texts), order), (1, ["frame landed", "tap goes on"]))
+
+    def test_groups_and_a_busy_bot_get_the_result_at_once(self):
+        m, ctx = Msg(), SimpleNamespace(user_data={})
+        m.chat = SimpleNamespace(type="supergroup")
+        asyncio.run(live.play(tapped(m), ctx, ["a"]))
+        self.assertTrue(asyncio.run(live.countdown(tapped(m), 60, lambda left: ("x", None))))
+        m.chat = SimpleNamespace(type="private")
+        with patch.object(live, "PER_SECOND", 0):
+            asyncio.run(live.play(tapped(m), ctx, ["a"]))
+        self.assertEqual(m.texts, [])
+
+    def test_the_last_frames_do_not_lie(self):
+        frames = live.fight("هما", "ضحاک", 0, 60)
+        self.assertEqual(len(frames), 3)
+        labels = [f"p{i}" for i in range(12)]
+        spin = live.wheel(labels, 4)
+        self.assertIn("▫️ p4", spin[-1])   # the prize is the next one under the pointer
+        self.assertNotIn("👉 <b>p4", "".join(spin))
+        self.assertEqual((live.clock(5), live.clock(65), live.clock(3700)), ("0:05", "1:05", "1:01:40"))
+        self.assertIn("<tg-time unix=", live.at(100))
+
+    def test_the_pointer_skips_dead_ends(self):
+        focus.turn_on(lessons.LESSONS["اولین جعبه‌ی آرنا"]["point"])
+        try:
+            out = focus.decorate(kb(("تأیید", "arena_chest_speedup_do:1"), ("انصراف", "arena_chest_detail:1")))
+            self.assertNotIn(focus.MARK, str(out))
+            focus.turn_on(lessons.LESSONS["اولین تجهیزات"]["point"])
+            out = focus.decorate(kb(("سلاح (0)", "inv_cat:weapon:all:0"), ("غلاف (1)", "inv_cat:offhand:all:0")))
+            self.assertEqual([r[0].text for r in out.inline_keyboard], ["سلاح (0)", "👈 غلاف (1)"])
+        finally:
+            focus.turn_off()
+
+    def test_the_prize_button_goes_on_top_once(self):
+        out = lesson._with_prize(kb(("👈 حمله", "hunt_go:x:1"), ("بازگشت به آموزش", "step:card")))
+        self.assertEqual([r[0].callback_data for r in out.inline_keyboard], ["step:card", "hunt_go:x:1"])
+        self.assertEqual(out.inline_keyboard[1][0].text, "حمله")
+        self.assertIsNone(lesson._with_prize(out))
+        self.assertIsNone(lesson._with_prize(kb(("بزن بریم", "step:go"))))
+
+    def test_widgets_fit_what_telegram_takes(self):
+        for name, html in widgets.HTML.items():
+            self.assertLessEqual(len(html.encode()), 32768, name)
+            self.assertLessEqual(len(zlib.compress(html.encode(), 9)), 4096, name)
+        packed = widgets._pack({"t": 1, "q": [["ساختمان " * 20, 5, 9]] * 5})
+        self.assertLessEqual(len(packed.encode()), 1024)
+        self.assertTrue(json.loads(packed)["q"])
+        self.assertIn("widget_query", widgets.allowed_updates())
+
+
+class NewcomerTests(TestCase):
+    def setUp(self):
+        self.u = User.objects.create(id=9001, coins=50_000, story_step=at("اولین تجهیزات"))
+        self.kaiju = Creature.objects.create(owner=self.u, name="هما", element="fire", is_active=True)
+
+    def go(self, title):
+        User.objects.filter(id=9001).update(story_step=at(title))
+        self.u = User.objects.get(id=9001)
+        return self.u
+
+    def test_nobody_is_asked_to_wear_what_they_do_not_have(self):
+        self.assertEqual([i.slot for i in story.ensure_gear(self.u)], ["weapon"])
+        self.assertEqual(story.ensure_gear(self.u), [])
+        self.assertEqual(story.gear_slots(self.u), ["weapon"])
+        Equipment.objects.update(equipped_on=self.kaiju)
+        res = story.claim_active_quest(self.u)   # the gift for the next step comes with the prize
+        self.assertEqual([i.slot for i in res["claimed_quest"]["gear"]], ["armor"])
+        self.u = User.objects.get(id=9001)
+        self.assertEqual(story.gear_slots(self.u), ["armor"])
+        for _ in range(9):   # melting the gifts is no way to make items
+            Equipment.objects.all().delete()
+            story.ensure_gear(self.u)
+        self.assertEqual(DailyActionLog.objects.get(user=self.u, action="story_gear").count, 4)
+        self.go("اتحاد")
+        Equipment.objects.all().delete()
+        self.assertEqual(story.ensure_gear(self.u), [])
+
+    def test_a_twin_for_the_first_fusion_once(self):
+        self.go("اولین ادغام")
+        spare = Creature.objects.create(owner=self.u, name="تیشتر", element="water", is_active=False)
+        twin, = story.ensure_pair(self.u)
+        self.assertEqual((twin.name, twin.rarity, twin.star_level), (spare.name, "common", 1))
+        self.assertEqual(story.ensure_pair(self.u), [])
+        twin.delete()
+        self.assertEqual(story.ensure_pair(self.u), [])
+
+    def test_the_research_step_waits_for_the_hall(self):
+        self.assertGreater(at("اولین پژوهش"), at("اتحاد"))
+        mig = import_module("bio_lab.migrations.0189_story_research_last")
+        for i, step in enumerate((22, 23, 24, 28, 29, 30)):
+            User.objects.create(id=9100 + i, story_step=step)
+        steps = lambda: list(User.objects.filter(id__gte=9100).order_by("id").values_list("story_step", flat=True))   # noqa: E731
+        mig.forward(apps, None)
+        self.assertEqual(steps(), [22, 23, 23, 27, 28, 30])
+        self.assertEqual(at("اولین پژوهش"), mig.NEW)
+
+    def test_the_second_level_stands_in_seconds(self):
+        for kind in constants.BUILDING_LABELS:
+            b = Building(owner=self.u, building_type=kind, level=1)
+            if kind not in constants.BUILDING_UPGRADE_MINUTES_BY_TYPE:
+                self.assertEqual(buildings.upgrade_seconds(b), 5, kind)
+            b.level = 2
+            self.assertGreater(buildings.upgrade_seconds(b), 600, kind)
+
+    def chest(self, slot, **more):
+        return ArenaChest.objects.create(user=self.u, slot=slot, chest_type="golden", cup_at_drop=0, **more)
+
+    def test_the_first_chest_is_quick_and_free_the_second_is_not(self):
+        self.go("اولین جعبه‌ی آرنا")
+        first, second = self.chest(1), self.chest(2)
+        self.assertEqual((arena_chests.seconds_until_ready(first, user=self.u), arena_chests.speedup_diamond_cost(first, user=self.u)), (5, 0))
+        diamonds = self.u.diamonds
+        arena_chests.speedup_with_diamonds(self.u, first.id)
+        arena_chests.open_chest(self.u, first.id)
+        self.u = User.objects.get(id=9001)
+        self.assertLessEqual(diamonds, self.u.diamonds)
+        self.assertGreater(arena_chests.seconds_until_ready(second, user=self.u), 3600)
+        self.assertGreater(arena_chests.speedup_diamond_cost(second, user=self.u), 0)
+        with self.assertRaises(GameError):
+            User.objects.filter(id=9001).update(diamonds=0)
+            arena_chests.speedup_with_diamonds(User.objects.get(id=9001), second.id)
+
+    def test_an_old_player_pays_as_before(self):
+        self.go("اتحاد")
+        self.assertGreater(arena_chests.speedup_diamond_cost(self.chest(1), user=self.u), 0)
+
+    def test_the_starters_wheel_has_only_familiar_things(self):
+        self.go("گردونه‌ی روزانه")
+        now = timezone.now()
+        User.objects.filter(id=9001).update(created_at=now, started_at=now)
+        self.u = User.objects.get(id=9001)
+        v = wheel.view(self.u)
+        kinds = {s["kind"] for s in v["daily"]["slices"]}
+        self.assertEqual(kinds, {"coins", "dna", "food", "diamonds", "speedup", "creature", "jackpot"})
+        self.assertEqual(sum(s["weight"] for s in v["daily"]["slices"]), 100)
+        self.assertLessEqual(max(s["amount"] for s in v["daily"]["slices"] if s["kind"] == "coins"), 10_000)
+        self.assertTrue(v["gold_hidden"])
+        text, keyboard = bot_wheel._render(v, None)
+        self.assertNotIn("%", text)
+        self.assertNotIn("طلایی", text + str([b.text for r in keyboard.inline_keyboard for b in r]))
+        for i in range(12):
+            DailyActionLog.objects.all().delete()
+            with patch("game.wheel.random.choices", side_effect=lambda pop, weights=None, k=1, i=i: [pop[i] if len(pop) == 12 else pop[0]]):
+                prize = wheel.spin(self.u)
+            if prize["kind"] != "creature":   # that one is named after the kaiju it gave
+                self.assertEqual(prize["label"], v["daily"]["slices"][i]["label"])
+            self.assertEqual(prize["index"], i)
+            self.assertIn(prize["label"], bot_wheel._render(wheel.view(self.u), prize)[0])
+        User.objects.filter(id=9001).update(created_at=now - datetime.timedelta(days=30), started_at=now - datetime.timedelta(days=30), story_step=30)
+        v = wheel.view(User.objects.get(id=9001))
+        self.assertFalse(v["gold_hidden"])
+        text = bot_wheel._render(v, None)[0]
+        self.assertIn("طلایی", text)
+        self.assertNotIn("%", text)
+
+    def test_the_mini_app_never_gets_the_odds(self):
+        from telgame_site.mini.api import daily
+        v = daily._wheel_view(self.u)
+        self.assertFalse({"pct", "weight"} & {k for w in ("daily", "gold") for s in v[w]["slices"] for k in s})
+
+    def test_the_live_base_counts_and_collects(self):
+        Building.objects.create(owner=self.u, building_type="gold_collector", level=1,
+                                last_collected_at=timezone.now() - datetime.timedelta(hours=2))
+        tg = SimpleNamespace(id=9001, username="a", first_name="ا")
+        state = json.loads(widgets._state_sync(tg))
+        (kind, pending, cap, rate), = state["p"]
+        self.assertTrue(kind == "g" and 0 < pending <= cap and rate > 0)
+        after = json.loads(widgets._state_sync(tg, True))
+        self.assertIn(f"+{pending:,}", after["o"])
+        self.assertEqual(after["c"], 50_000 + pending)
+        self.assertEqual(after["p"][0][1], 0)
+
+    def test_no_step_leads_to_a_refusal(self):
+        self.go("تالار مِهر سطح ۳")
+        hall = Building.objects.create(owner=self.u, building_type=constants.MAIN_BUILDING, level=2)
+        quest = story.get_active_quest(self.u)
+        self.assertEqual(quest["cta_callback"], "menu:hunt")
+        self.assertIn("آزمایشگاه سطح 7", quest["desc"])
+        self.assertIn("شکار", lesson._how(quest))
+        self.go("اولین آهنگری")
+        self.assertEqual(story.get_active_quest(self.u)["blocked"], "lab:7")   # the smithy waits for the hall
+        self.go("اولین ادغام")
+        quest = story.get_active_quest(self.u)
+        self.assertEqual((quest["blocked"], quest["cta_callback"]), ("build:fusion_lab", "menu:buildings"))
+        Building.objects.create(owner=self.u, building_type="fusion_lab", level=2)
+        self.assertNotIn("blocked", story.get_active_quest(self.u))
+        self.go("کایجو سطح ۱۰")
+        self.assertEqual(story.get_active_quest(self.u)["cta_callback"], "menu:hunt")   # nothing to feed it with
+        User.objects.filter(id=9001).update(xp_capsules={"small": 2})
+        self.go("کایجو سطح ۱۰")
+        self.assertEqual(story.get_active_quest(self.u)["cta_callback"], "menu:upgrade")
+        self.go("تالار مِهر سطح ۳")
+        with patch("game.lab.lab_level", return_value=7):
+            quest = story.get_active_quest(self.u)
+            self.assertEqual(quest["cta_callback"], "menu:buildings")
+            self.assertNotIn("how", quest)
+        self.assertEqual(hall.level, 2)
+
+    async def test_a_widget_query_marks_the_app_and_is_answered(self):
+        calls = []
+
+        class Bot:
+            async def do_api_request(self, method, api_kwargs=None, return_type=None):
+                calls.append((method, api_kwargs))
+        ctx = SimpleNamespace(bot=Bot())
+
+        async def direct(fn, *a):
+            return await sync_to_async(fn)(*a)
+        up = SimpleNamespace(api_kwargs={"widget_query": {"id": "7", "data": "hi", "message_id": 3, "chat": {"id": 9001},
+                                                          "from": {"id": 9001, "is_bot": False, "first_name": "ا"}}})
+        with patch("bot.widgets.run_db", direct):
+            await widgets.on_query(up, ctx)
+        self.assertEqual([c[0] for c in calls], ["answerWidgetQuery"])
+        self.assertIn('"p":', calls[0][1]["data"])
+        self.assertTrue(widgets.supported(await User.objects.aget(id=9001)))

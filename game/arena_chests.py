@@ -312,12 +312,30 @@ def advance_user_chests(user: User) -> None:
                 break
 
 
+FIRST_CHEST_SECONDS = 5
+
+
+def first_chest(user: User) -> bool:
+    """The chest of the tutorial («اولین جعبه‌ی آرنا», owner 2026-12-24): a newcomer who never opened one gets it
+    in FIRST_CHEST_SECONDS, or at once and for free. The answer is kept on `user`: screens render outside the DB thread."""
+    known = getattr(user, "_first_chest", None)
+    if known is None:
+        from game import story
+
+        step = int(getattr(user, "story_step", 0) or 0)
+        known = step <= story.FIRST_CHEST_STEP and not story._check_arena_chest(user)[2]
+        user._first_chest = known
+    return known
+
+
 def _unlock_duration(user: User, cfg: dict) -> datetime.timedelta:
     """How long a chest of this tier takes to open for this player.
     «ساعت شنی» relic: −15%. Active Silver/Gold subscription: half the unlock time."""
     from game import relics
     from game.subscription import is_subscription_active
 
+    if first_chest(user):
+        return datetime.timedelta(seconds=FIRST_CHEST_SECONDS)
     hours = cfg["unlock_hours"] * relics.mult(user, "sand_clock")
     if is_subscription_active(user):
         hours *= 0.5
@@ -406,7 +424,7 @@ def _format_remaining(seconds: float | int) -> str:
 
 def speedup_diamond_cost(chest: ArenaChest, user: User | None = None) -> int:
     secs = seconds_until_ready(chest, user=user)
-    if secs <= 0:
+    if secs <= 0 or first_chest(user or chest.user):
         return 0
     # 1 diamond per 15 minutes remaining, minimum 1 diamond
     mins = math.ceil(secs / 60)
@@ -422,7 +440,7 @@ def speedup_with_diamonds(user: User, chest_id: int) -> ArenaChest:
     if chest.status not in ("unlocking", "locked", "queued"):
         raise GameError("این جعبه در حال حاضر آماده باز شدنه!")
 
-    cost = speedup_diamond_cost(chest)
+    cost = speedup_diamond_cost(chest, user=user)
     if user.diamonds < cost:
         raise GameError(f"الماس کافی نداری! باز کردن فوری این جعبه {cost} الماس لازم داره (الان {user.diamonds} داری).")
 

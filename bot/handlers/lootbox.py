@@ -3,6 +3,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
+from bot import live
 from bot.buttons import CONFIRM, NAV, SHOP, back_btn, btn
 from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
 from game import constants
@@ -440,7 +441,9 @@ async def biocrate_open_callback(update: Update, context: ContextTypes.DEFAULT_T
         else:
             from game.media import get_feature_image_path
             photo = get_feature_image_path("biocrate")
-        await query.answer("🎟 باز شد!" if summary.get("from_tickets") else "📦 باز شد!")
+        await query.answer("🎟 با بلیط باز شد" if summary.get("from_tickets") else None)
+        got = result.get("creature") or result.get("item")
+        await live.play(update, context, live.box_open(label, getattr(got, "rarity", None)), key="box")
         text = box_reveal(label, result, pay=summary)
     else:
         await query.answer("🎉 باز شد!")
@@ -682,10 +685,8 @@ async def _do_diamond_box_buy(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     creature = result["creature"]
     is_free = result.get("is_free", is_free)
-    if is_free:
-        await query.answer("🎁 باکس رایگان امروز باز شد!")
-    else:
-        await query.answer("📦 باز شد!")
+    await query.answer("🎁 باکس رایگان امروز" if is_free else None)
+    await live.play(update, context, live.box_open(constants.DIAMOND_BOX_TIERS[tier]["label"], creature.rarity), key="box")
     keyboard = InlineKeyboardMarkup(
         [
             [btn("یکی دیگه باز کن", emoji_key="btn_diamond_box", style=SHOP, callback_data=f"dbox_pick:{tier}")],

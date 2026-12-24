@@ -321,6 +321,7 @@ def mission_box(request, user, data):
 def story_state(request, user):
     from game import story
 
+    story.ensure_ready(user)   # whatever this step needs and the player lacks
     return {"quest": quest_dict(story.get_active_quest(user))}
 
 
@@ -358,6 +359,7 @@ def story_claim(request, user, data):
     claimed = res["claimed_quest"]
     helpers = claimed.get("helpers") or []   # the first hunt frees two kaijus
     return {"title": clean(claimed["title"]), "reward": _story_reward(claimed["reward"]),
+            "items": [item_dict(i) for i in claimed.get("gear") or []],   # given for the next step
             "creatures": creature_list(user, helpers) if helpers else [],
             "next": quest_dict(res.get("next_quest"))}
 
@@ -366,7 +368,7 @@ def story_claim(request, user, data):
 def _wheel_view(user) -> dict:
     from game import wheel
 
-    keys = ("kind", "label", "pct", "big", "amount", "count")
+    keys = ("kind", "label", "off", "big", "amount", "count")   # no odds: nobody is shown them (owner 2026-12-24)
     out = wheel.view(user)
     for w in (out[name] for name in wheel.WHEELS):
         w["slices"] = [{k: s[k] for k in keys if k in s} for s in w["slices"]]
@@ -390,6 +392,8 @@ def wheel_spin(request, user, data):
            "creatures": [], "items": [], "missions": missions_list(prize["missions"])}
     if kind in ("coins", "dna", "diamonds", "dust", "skin_shards"):
         out[kind] = int(prize["amount"])
+    elif kind == "food":
+        out["capsule"] = capsule_dict(prize["tier"], prize["amount"])
     elif kind == "speedup":
         out["speedup"] = speedup_dict(prize["amount"], prize["count"])
     elif kind == "creature":

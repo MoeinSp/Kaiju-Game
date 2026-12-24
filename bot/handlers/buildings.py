@@ -5,6 +5,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.utils import alert_text
 from bio_lab.models import Building, Creature, User
 from bio_lab.repository import creature_name, get_or_create_user
+from bot import live
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
 from bot.utils import mission_reward_text, run_db, safe_edit_message_text, send_screen
 from game import constants
@@ -60,12 +61,24 @@ _RESOURCE_NAMES = {
 def _format_remaining(seconds: float) -> str:
     seconds = max(0, int(seconds))
     hours, rem = divmod(seconds, 3600)
-    minutes, _ = divmod(rem, 60)
+    minutes, secs = divmod(rem, 60)
     if hours:
         return f"{hours} ساعت و {minutes} دقیقه"
     if minutes:
         return f"{minutes} دقیقه"
-    return "چند لحظه"
+    return f"{max(1, secs)} ثانیه"
+
+
+QUICK = 15   # seconds: a step this short is watched, nobody has to speed it up
+
+
+def _left(upgrade) -> float:
+    return (upgrade.finishes_at - timezone.now()).total_seconds() if upgrade is not None else 0.0
+
+
+def _timer_line(upgrade, ticking: str | None) -> str:
+    left = _left(upgrade)
+    return f"⏱ زمان باقیمانده: <code>{ticking or _format_remaining(left)}</code>" + ("" if left <= QUICK else f" · ساعت {live.at(left)}")
 
 
 def _buildings_sync(tg_user):
@@ -93,7 +106,7 @@ def _buildings_sync(tg_user):
     rows = [(b, pending_amount(b), is_unlocked(user, b.building_type)) for b in buildings]
     from game import story
 
-    story.ensure_helper(user)   # «اولین کارگر» needs an idle kaiju
+    story.ensure_ready(user)   # «اولین کارگر» needs an idle kaiju
     return (*_rows_for(user, rows), upgrading_ids, main_hall_level(user), len(upgrades), slots, user.diamonds, alert_txt)
 
 
@@ -132,6 +145,8 @@ def _buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slot
             emoji_key="btn_workers",
             style=SHOP, callback_data="bld_buy_builder",
         )])
+    if newcomer is None:
+        rows.append([btn("پایگاه زنده", emoji_key="btn_today", style=PRIMARY, callback_data="base:live")])
     rows.append([back_btn("menu:hub_base", "بازگشت به پایگاه")])
     return InlineKeyboardMarkup(rows)
 
@@ -194,8 +209,9 @@ def _detail_view(user, building: Building) -> dict:
     (collect, upgrade, speed-up, diamond-finish, plain view) all re-render this
     screen afterwards, and threading seven positional values through each of them
     is how a wrong-order bug gets in."""
-    is_producer = produces(building.building_type) and building.level > 0
     active_upgrade(user)  # finish any due upgrades before we count/inspect
+    building.refresh_from_db()   # …and this may be the one that just finished
+    is_producer = produces(building.building_type) and building.level > 0
     workers = assigned_creatures(building)
     hall = next((b for b in get_or_create_buildings(user) if b.building_type == constants.MAIN_BUILDING), None)
     view = {
@@ -371,7 +387,7 @@ def _effective_worker_gains(workers, influence: dict, bonus: float) -> dict[int,
     return {cid: v * scale for cid, v in raw.items()}
 
 
-def _building_detail_text(view: dict) -> str:
+def _building_detail_text(view: dict, ticking: str | None = None) -> str:
     building, upgrade = view["building"], view["upgrade"]
     pending, cap = view["pending"], view["cap"]
     workers, slots, bonus = view["workers"], view["slots"], view["bonus"]
@@ -421,10 +437,10 @@ def _building_detail_text(view: dict) -> str:
         lines.append(div)
         # upgrade / status block for producers
         if upgrade is not None:
-            remaining = (upgrade.finishes_at - timezone.now()).total_seconds()
             lines.append(f"⏳ در حال ارتقا تا سطح <code>{upgrade.target_level}</code>")
-            lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(remaining)}</code>")
-            lines.append(f"<i>با کارت سرعت یا <code>{diamond_finish_price(upgrade)} 💎</code> تمومش کن.</i>")
+            lines.append(_timer_line(upgrade, ticking))
+            if _left(upgrade) > QUICK:
+                lines.append(f"<i>با کارت سرعت یا <code>{diamond_finish_price(upgrade)} 💎</code> تمومش کن.</i>")
         elif all_builders_busy:
             lines.append(f"⏳ بنّاهات مشغول ساختمون‌های دیگه‌ان (<code>{busy_count}</code> / <code>{builder_slots_n}</code>).")
         elif building.level >= constants.building_max_level(building.building_type):
@@ -536,13 +552,13 @@ def _building_detail_text(view: dict) -> str:
     lines += [div]
     # footer: current build/upgrade state
     if upgrade is not None:
-        remaining = (upgrade.finishes_at - timezone.now()).total_seconds()
         verb = "ساخت" if building.level == 0 else "ارتقا"
         lines.append(f"⏳ در حال {verb} تا سطح <code>{upgrade.target_level}</code>")
-        lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(remaining)}</code>")
-        lines.append(
-            f"<i>می‌تونی با کارت سرعت یا <code>{diamond_finish_price(upgrade)} 💎</code> همین الان تمومش کنی.</i>"
-        )
+        lines.append(_timer_line(upgrade, ticking))
+        if _left(upgrade) > QUICK:
+            lines.append(
+                f"<i>می‌تونی با کارت سرعت یا <code>{diamond_finish_price(upgrade)} 💎</code> همین الان تمومش کنی.</i>"
+            )
     elif building.level == 0 and not unlocked:
         lines.append(f"🔒 هنوز قفله — از سطح <code>{unlock_level_for(btype)}</code> {hall} باز می‌شه.")
     elif all_builders_busy:
@@ -577,7 +593,7 @@ def _building_detail_keyboard(view: dict) -> InlineKeyboardMarkup:
                 )
             ]
         )
-    if upgrade is not None:
+    if upgrade is not None and _left(upgrade) > QUICK:
         rows.append([
             btn("تسریع با کارت", emoji_key="btn_speedup", style=SHOP, callback_data=f"bld_speedup_list:{building.id}"),
             btn("اتمام فوری", emoji_key="btn_instant", style=SHOP, callback_data=f"bld_finish_ask:{building.id}"),
@@ -592,6 +608,8 @@ def _building_detail_keyboard(view: dict) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    elif upgrade is not None:
+        pass  # done in seconds: the screen counts them
     elif building.level == 0 and not view["unlocked"]:
         pass  # locked: no build button until the hall catches up
     elif all_builders_busy:
@@ -629,13 +647,14 @@ async def building_pick_callback(update: Update, context: ContextTypes.DEFAULT_T
     await query.answer()
     from game.media import get_building_image_path
     photo_path = get_building_image_path(view["building"].building_type, view["building"].level)
-    await send_screen(
+    sent = await send_screen(
         update,
         _building_detail_text(view),
         photo=photo_path,
         parse_mode="HTML",
         reply_markup=_building_detail_keyboard(view),
     )
+    _tick_building(update, sent, view)
 
 
 def _collect_sync(tg_user, building_id):
@@ -737,14 +756,40 @@ async def building_upgrade_callback(update: Update, context: ContextTypes.DEFAUL
         return
     await query.answer("🏗 ساخت شروع شد!" if view["building"].level == 0 else "🔧 ارتقا شروع شد!")
     from game.media import get_building_image_path
+
+    note, upgrade = "", view["upgrade"]
+    if 0 < _left(upgrade) <= QUICK and live.possible(update):
+        # it stands in seconds: they watch it go up instead of guessing when it is done
+        label, level, total = constants.BUILDING_LABELS[view["building"].building_type], upgrade.target_level, round(_left(upgrade))
+        if not await live.countdown(update, _left(upgrade) + 0.2, lambda left: (live.building_frame(label, level, left, total), None)):
+            return
+        view = await run_db(_building_detail_sync, update.effective_user, building_id)
+        if view["upgrade"] is None:
+            note = (f"🎉 <b>{label} ساخته شد!</b>" if level == 1 else f"🎉 <b>{label} رسید به سطح <code>{level}</code>!</b>") + "\n\n"
     photo_path = get_building_image_path(view["building"].building_type, view["building"].level)
-    await safe_edit_message_text(
+    sent = await safe_edit_message_text(
         query,
-        _building_detail_text(view),
+        note + _building_detail_text(view),
         photo=photo_path,
         parse_mode="HTML",
         reply_markup=_building_detail_keyboard(view),
     )
+    _tick_building(update, sent, view)
+
+
+def _tick_building(update, sent, view: dict) -> None:
+    """The timer of an opened building runs in front of the player for a while."""
+    if view["upgrade"] is None:
+        return
+
+    building, level = view["building"], view["upgrade"].target_level
+
+    def finished():
+        return (f"🎉 <b>{constants.BUILDING_LABELS[building.building_type]} رسید به سطح <code>{level}</code>!</b>", InlineKeyboardMarkup([
+            [btn("دیدن ساختمون", emoji_key="btn_buildings", style=PRIMARY, callback_data=f"bld_pick:{building.id}")]]))
+
+    live.tick(update, sent, _left(view["upgrade"]),
+              lambda ticking: (_building_detail_text(view, ticking), _building_detail_keyboard(view)), finished)
 
 
 def _speedup_list_sync(tg_user, building_id):

@@ -961,14 +961,17 @@ async def forge_do_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     item = result["item"]
+    from bot import live
+
+    await query.answer()
+    await live.play(update, context, [f"🔨 <b>تق… تق…</b>\n«{item.name}» روی سندانه، جرقه‌ها می‌پرن! 🔥",
+                                      "🔥 <b>فلز سرخ شده…</b>\nضربه‌ی آخر!"], key="forge")
     if result["success"]:
         header = f"✨ <b>ارتقای موفق!</b>\nسطح جدید: <code>+{item.level}</code>"
-        await query.answer("✨ موفق!")
     else:
         header = f"💥 <b>ارتقا شکست خورد!</b>\nهزینه سوخته: <code>{result['cost']:,} طلا</code>"
         if result["dust"]:
             header += f" و <code>{result['dust']:,} خاکه</code>"
-        await query.answer("💥 شکست خورد.")
 
     await safe_edit_message_text(
         query,

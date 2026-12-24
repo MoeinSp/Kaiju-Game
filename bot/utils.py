@@ -1007,7 +1007,7 @@ def _group_keyboard(update, markup):
 
 
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
-    from bot.focus import decorate
+    from bot.focus import decorate, remember
 
     reply_markup = decorate(_group_keyboard(update, reply_markup))
     if isinstance(text, RichHtml):
@@ -1040,11 +1040,12 @@ async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode
     )
     data = getattr(getattr(update, "callback_query", None), "data", None)
     _lock_group_personal_panel(update, sent, reply_markup=reply_markup, callback_data=data)
+    remember(sent, reply_markup)
     return sent
 
 
 async def safe_edit_message_text(query, text, **kwargs):
-    from bot.focus import decorate
+    from bot.focus import decorate, remember
 
     reply_markup = decorate(kwargs.get("reply_markup"))
     if reply_markup is not None:
@@ -1079,6 +1080,7 @@ async def safe_edit_message_text(query, text, **kwargs):
         return sent
 
     sent = await _safe_edit_message_text_impl(query, text, **kwargs)
+    remember(sent if hasattr(sent, "message_id") else getattr(query, "message", None), reply_markup)
     # fabricate a tiny update-like object so lock helpers can read chat/user/query
     class _U:
         callback_query = query

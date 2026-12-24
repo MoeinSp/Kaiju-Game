@@ -23,6 +23,7 @@ class WheelTests(TestCase):
     def setUp(self):
         self.u = User.objects.create(id=11, coins=0)
         Creature.objects.create(owner=self.u, name="سیمرغ", level=50, rarity="mythic", is_active=True)
+        self.enterContext(patch("game.wheel.starter", return_value=False))   # the starter's own wheel: bot/test_live.py
 
     def spun(self, *days_ago):
         today = datetime.date.fromisoformat(today_str())
@@ -65,7 +66,7 @@ class WheelTests(TestCase):
         self.spun(6)
         v = wheel.view(self.u)["daily"]
         self.assertEqual((v["streak"], v["big"]), (6, True))
-        self.assertTrue(all(bool(s["pct"]) == s["big"] for s in v["slices"]))
+        self.assertTrue(all(s["off"] != s["big"] for s in v["slices"]))
         prize = wheel.spin(self.u)
         self.assertTrue(prize["big_spin"] and prize["big"])
         v = wheel.view(self.u)["daily"]

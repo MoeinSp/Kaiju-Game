@@ -85,6 +85,36 @@ def newcomer_days(user: User) -> int:
     return max(0, math.ceil(left))
 
 
+def starter(user: User) -> bool:
+    """A newcomer whose kaiju is still below the floor of the ordinary wheel: that floor paid 104,000 gold to
+    somebody whose hunts pay 100, and dust they know nothing about (owner 2026-12-24)."""
+    from game.rewards import FLOOR
+
+    return newcomer_days(user) > 0 and Calc.for_user(user).power < FLOOR
+
+
+def _starter_slices(power: int) -> list[dict]:
+    """Only what the tutorial has already shown: gold, DNA, food, diamonds, speed-up cards and kaijus. The gold
+    grows with the kaiju, so it meets the ordinary wheel about where that one begins."""
+    from game.rewards import nice
+
+    unit, dna = nice(max(2_000, power * 20)), nice(max(150, power // 5))
+    return [
+        {"kind": "coins", "amount": unit, "weight": 22},
+        {"kind": "food", "tier": "small", "amount": 3, "weight": 14},
+        {"kind": "dna", "amount": dna, "weight": 14},
+        {"kind": "diamonds", "amount": 10, "weight": 10},
+        {"kind": "coins", "amount": unit * 2, "weight": 12, "big": True},
+        {"kind": "food", "tier": "medium", "amount": 1, "weight": 8, "big": True},
+        {"kind": "speedup", "amount": 15, "count": 1, "weight": 6},
+        {"kind": "dna", "amount": dna * 3, "weight": 5, "big": True},
+        {"kind": "creature", "tier": "daily", "weight": 3, "big": True},
+        {"kind": "coins", "amount": unit * 4, "weight": 3, "big": True},
+        {"kind": "diamonds", "amount": 30, "weight": 2, "big": True},
+        {"kind": "jackpot", "coins": unit * 6, "dna": dna * 4, "diamonds": 30, "speedup": 15, "weight": 1, "big": True},
+    ]
+
+
 def prize_power(user: User) -> int:
     """Strongest kaiju, floored like the other daily prizes and capped at the real game ceiling."""
     from game.rewards import FLOOR
@@ -173,6 +203,10 @@ def _slices(which: str, calc: Calc, newcomer: bool = False) -> list[dict]:
     ]
 
 
+def _card(minutes: int) -> str:
+    return "کارت سرعت " + (f"{minutes // 60} ساعته" if minutes % 60 == 0 else f"{minutes} دقیقه‌ای")
+
+
 def _label(p: dict) -> str:
     kind = p["kind"]
     if kind == "coins":
@@ -186,25 +220,26 @@ def _label(p: dict) -> str:
     if kind == "skin_shards":
         return f"{p['amount']} تکه‌ی اسکین"
     if kind == "speedup":
-        return ("" if p["count"] == 1 else f"{p['count']}× ") + "کارت سرعت 1 ساعته"
+        return ("" if p["count"] == 1 else f"{p['count']}× ") + _card(p["amount"])
+    if kind == "food":
+        return f"{p['amount']} {constants.XP_CAPSULES[p['tier']]['label']}"
     if kind == "creature":
         return "هیولای افسانه‌ای یا اساطیری" if p["tier"] == "gold" else "هیولای تصادفی"
     if kind == "equipment":
         return "تجهیز افسانه‌ای یا اساطیری" if p["tier"] == "gold" else "تجهیز تصادفی"
-    return f"جک‌پات: {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['diamonds']} الماس + کارت سرعت 1 ساعته"
+    return f"جک‌پات: {p['coins']:,} طلا + {p['dna']:,} دی‌ان‌ای + {p['diamonds']} الماس + {_card(p['speedup'])}"
 
 
-def slices_for(which: str, calc: Calc, big_only: bool = False, newcomer: bool = False) -> list[dict]:
-    """The slices with what the player may read: label and odds (0 for one that is off today)."""
-    rows = _slices(which, calc, newcomer)
+def slices_for(which: str, calc: Calc, big_only: bool = False, newcomer: bool = False, start_power: int | None = None) -> list[dict]:
+    """The slices with their label. The odds are for the draw only: no screen shows them (owner 2026-12-24);
+    `off` is one that is out of today's big spin. `start_power`: the starter's daily wheel."""
+    rows = _starter_slices(start_power) if start_power is not None and which == "daily" else _slices(which, calc, newcomer)
     for p in rows:
         p["big"] = p.get("big", False)
         if big_only and not p["big"]:
             p["weight"] = 0
+        p["off"] = not p["weight"]
         p["label"] = _label(p)
-    total = sum(p["weight"] for p in rows)
-    for p in rows:
-        p["pct"] = round(100 * p["weight"] / total, 1)
     return rows
 
 
@@ -245,14 +280,22 @@ def view(user: User) -> dict:
     # the days filled on the way to the big spin; the seventh day itself still counts as seven after it
     filled = row % STREAK_DAYS if can else (row % STREAK_DAYS or STREAK_DAYS if row else 0)
     big = can and filled == STREAK_DAYS - 1
-    new = newcomer_days(user)
+    from game.story import guided_step
+
+    new, first = newcomer_days(user), starter(user)
+    member = get_subscription_tier(user) == "gold"
     return {
-        "newcomer_days": new,
-        "daily": {"available": can, "slices": slices_for("daily", calc, big, bool(new)), "streak": filled,
+        "newcomer_days": 0 if first else new,   # the starter's wheel has no «more diamonds» to promise
+        "gold_hidden": guided_step(user) is not None and not member,   # nothing to sell in the middle of the tutorial
+        "daily": {"available": can, "slices": slices_for("daily", calc, big, bool(new), _start_power(user)), "streak": filled,
                   "streak_need": STREAK_DAYS, "big": big},
         "gold": {"available": available(user, "gold"), "slices": slices_for("gold", calc, newcomer=bool(new)),
-                 "member": get_subscription_tier(user) == "gold"},
+                 "member": member},
     }
+
+
+def _start_power(user: User) -> int | None:
+    return Calc.for_user(user).power if starter(user) else None
 
 
 @transaction.atomic
@@ -272,7 +315,7 @@ def spin(user: User, which: str = "daily") -> dict:
 
     calc = prize_calc(user)
     power, cup = calc.power, user.cup or 0
-    rows = slices_for(which, calc, big, newcomer_days(user) > 0)
+    rows = slices_for(which, calc, big, newcomer_days(user) > 0, _start_power(user))
     index = random.choices(range(len(rows)), weights=[p["weight"] for p in rows], k=1)[0]
     prize = dict(rows[index], index=index, wheel=which, big_spin=big)
     if prize["kind"] in ("creature", "equipment"):
@@ -310,6 +353,11 @@ def _apply_prize(user: User, prize: dict) -> None:
 
         SkinAlbum.objects.get_or_create(user=user)
         SkinAlbum.objects.filter(user=user).update(shards=F("shards") + prize["amount"])
+    elif kind == "food":
+        from game.creature import add_capsules
+
+        add_capsules(user, prize["tier"], prize["amount"])
+        user.save(update_fields=["xp_capsules"])
     elif kind == "speedup":
         grant_speedup_card(user, prize["amount"], count=prize["count"])
     elif kind == "creature":

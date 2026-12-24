@@ -128,7 +128,10 @@ async def worldboss_hit_callback(update: Update, context: ContextTypes.DEFAULT_T
         if not await show_energy_error(query, exc):
             await query.answer(alert_text(exc), show_alert=True)
         return
-    await query.answer("🗡 خورد!")
+    await query.answer()
+    from bot import live
+
+    await live.play(update, context, ["🏃 <b>کایجوت داره می‌دوه سمت غول…</b>", "💥 <b>خورد!</b>\nزمین لرزید و غول یه نعره زد!"], key="boss")
     text, keyboard = _render(data, note)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 

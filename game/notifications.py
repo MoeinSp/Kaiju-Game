@@ -98,12 +98,12 @@ def collect_immediate_levelups() -> list[tuple]:
     rose) and build the DM items for each user — for the per-update immediate sender.
     Sync/ORM context (run via run_db). Idempotent: _lab_levelup_item bumps
     lab_level_notified, so a user already handled by the 5-min poll yields nothing."""
-    from game import lab
+    from game import lab, story
 
     out = []
     for uid in lab.drain_levelup_ids():
         user = User.objects.filter(id=uid).first()
-        if user is None:
+        if user is None or story.bot_guided_step(user) is not None:   # see lab_level_news
             continue
         try:
             item = _lab_levelup_item(user)
@@ -112,6 +112,18 @@ def collect_immediate_levelups() -> list[tuple]:
         if item is not None:
             out.append(item)
     return out
+
+
+def lab_level_news(user) -> int | None:
+    """The lab level a newcomer reached since the last «آفرین» card (bot/handlers/lesson.py tells it there;
+    as a message of its own it came between a tap and its result), None = no news."""
+    from game import lab
+
+    current, seen = lab.lab_level(user), user.lab_level_notified or 0
+    if current != seen:
+        user.lab_level_notified = current
+        user.save(update_fields=["lab_level_notified"])
+    return current if 0 < seen < current else None
 
 
 def _lab_levelup_item(user):
@@ -272,12 +284,12 @@ def collect_due() -> list[tuple[int, str]]:
         # Light rows instead of full User objects, relics for everyone in one query, and a
         # write / full load only for a player whose state really changed (2026-11-11: the
         # old per-player loop took 75s+ of a 2-core box for ~8k players every 5 minutes).
-        from game import relics
+        from game import relics, story
         from game.lab import level_for_xp
 
         rows = [types.SimpleNamespace(**r) for r in User.objects.filter(notifications_on=True).values(
             "id", "energy", "energy_updated_at", "energy_full_notified",
-            "subscription_tier", "subscription_until", "lab_xp", "lab_level_notified")]
+            "subscription_tier", "subscription_until", "lab_xp", "lab_level_notified", "story_step", "created_at", "coach_seen")]
         relics.prewarm(r.id for r in rows)
         from game.fairplay import just_started_q
 
@@ -304,6 +316,8 @@ def collect_due() -> list[tuple[int, str]]:
             seen = user.lab_level_notified or 0
             if seen and level_for_xp(user.lab_xp) <= seen:
                 continue   # nothing new — skip loading the full player
+            if story.bot_guided_step(user) is not None:
+                continue   # in the tutorial it came between a tap and its result; the «آفرین» card tells it
             try:
                 full = User.objects.filter(id=user.id).first()
                 item = _lab_levelup_item(full) if full is not None else None

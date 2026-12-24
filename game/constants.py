@@ -1208,9 +1208,11 @@ BUILDING_UNLOCK_HALL_LEVEL = {
 # level 4 = 3 days, level 5 = 5 days. Base progression is now a multi-week haul.
 BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080}   # 6: hall/forge/mines, 7 days
 # The main hall's FIRST upgrade (→ level 2) is the gate to fusion, the cave, dispatch and
-# the season pass. 86% of players never got past it behind a ~5-hour timer, so that one
-# step is quick; every other timer is unchanged.
+# the season pass. 86% of players never got past it behind a ~5-hour timer. Since 2026-12-24 the step 1 → 2
+# of EVERY building takes BUILDING_CONSTRUCT_SECONDS like the construction itself (owner: the tutorial should
+# flow), except those with their own clock below; this figure only stays in the build-out estimate.
 MAIN_HALL_LEVEL2_MINUTES = 5
+BUILDING_QUICK_LEVEL = 2   # up to this level a step takes BUILDING_CONSTRUCT_SECONDS
 
 # Per-building overrides (keyed by target level). Dust mine is slower/dearer than
 # the default producers: L1 = 6h (not the 5s fast-construct), L6 = 10 days / 3M gold;

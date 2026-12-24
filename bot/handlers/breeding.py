@@ -21,6 +21,7 @@ from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Creature
 from bio_lab.repository import creature_name, get_or_create_user
+from bot import live
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, back_btn, back_only_keyboard, btn
 from bot.utils import _lock_group_personal_panel, run_db, safe_edit_message_text, send_screen
 from game import breeding, constants
@@ -225,7 +226,7 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
                 lines.append("✅ <b>جفت‌گیری تموم شد!</b> بزن تا تخم بذارن و آزاد شن.\n")
                 rows.append([btn(f"تخم بذار{job_num}", emoji_key="btn_hatch", style=CONFIRM, callback_data=f"brd_lay:{j['id']}")])
             else:
-                lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(j['seconds_left'])}</code>")
+                lines.append(f"⏱ زمان باقیمانده: <code>{_format_remaining(j['seconds_left'])}</code> · ساعت {live.at(j['seconds_left'])}")
                 w = view["warm"]
                 if w["left"] <= 0:
                     lines.append(f"🔥 گرم کردن امروز تموم شد (<code>{w['daily']}</code> از <code>{w['daily']}</code>)\n")

@@ -15,7 +15,7 @@ from telegram import (  # noqa: E402
 )
 from telegram.ext import Application, CallbackQueryHandler, ContextTypes, MessageHandler, filters  # noqa: E402
 
-from bot import middleware  # noqa: E402
+from bot import middleware, widgets  # noqa: E402
 from bot.handlers import (
     achievements,
     alliancewar,
@@ -260,7 +260,7 @@ async def _reregister_webhook(bot, reason: str) -> None:
     await bot.set_webhook(
         url=_webhook_public_url(),
         secret_token=WEBHOOK_SECRET,
-        allowed_updates=Update.ALL_TYPES,
+        allowed_updates=widgets.allowed_updates(),
         drop_pending_updates=False,
         connect_timeout=10,
         read_timeout=15,
@@ -472,6 +472,10 @@ def main() -> None:
 
     first_fight.register(application)   # the egg's hits and the rounds of the first fight (onboarding:egg / round)
     lesson_handlers.register(application)   # «قدم بعدی» as a lesson (step:…)
+    from bot import live
+
+    live.register(application)   # a tap ends whatever is playing on its message
+    widgets.register(application)   # «پایگاه زنده» and what widgets ask
     from bot.handlers import tutorials as tutorial_handlers
 
     tutorial_handlers.register(application)   # «آموزش‌ها» with the owner's videos (tut:… / tutadm:…)
@@ -605,7 +609,7 @@ def main() -> None:
             secret_token=WEBHOOK_SECRET,
             webhook_url=_webhook_public_url(),
             drop_pending_updates=True,
-            allowed_updates=Update.ALL_TYPES,
+            allowed_updates=widgets.allowed_updates(),
             # Polling already retries forever. Webhook's default is zero retries:
             # the first timeout exits, Docker starts a new process, and the hung
             # calls stack until Telegram stops answering this bot at all.
@@ -614,7 +618,7 @@ def main() -> None:
         return
 
     logging.info("starting in POLLING mode (set WEBHOOK_URL to switch)")
-    application.run_polling(allowed_updates=Update.ALL_TYPES, bootstrap_retries=-1)
+    application.run_polling(allowed_updates=widgets.allowed_updates(), bootstrap_retries=-1)
 
 
 if __name__ == "__main__":

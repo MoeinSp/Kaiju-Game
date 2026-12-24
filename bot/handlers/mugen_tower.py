@@ -181,7 +181,12 @@ async def mugen_fight_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     await query.answer()
-    if res["won"]:
+    from bot import live
+
+    won = res["won"]
+    await live.play(update, context, live.fight(res.get("creature_name") or "کایجوی تو", res["guardian_name"], 45 if won else 0, 0 if won else 40),
+                    key="mugen")
+    if won:
         rew = res["rewards"]
         rew_lines = [
             f"{get_emoji('coin')} طلا: <code>+{rew['coins']:,}</code>",

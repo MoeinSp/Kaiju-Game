@@ -204,7 +204,7 @@ def _list(user: User) -> dict:
 def buildings(request, user):
     from game import story
 
-    story.ensure_helper(user)
+    story.ensure_ready(user)
     return _list(user)
 
 

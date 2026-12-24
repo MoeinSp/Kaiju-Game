@@ -181,7 +181,7 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_worker(u), {"coins": 2000, "dna": 300}, "👷 ساختمان‌ها", "menu:buildings"),
     _q(2, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
        lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
-    _q(2, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند دقیقه طول می‌کشه.",
+    _q(2, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند ثانیه طول می‌کشه.",
        lambda u: _check_hall_level(u, 2), {"coins": 5000, "dna": 1000, "diamonds": 30, "speedup": 30}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
     # ── فصل ۳: کارهای روزانه ──
     _q(3, "گردونه‌ی روزانه", "هر روز یه چرخش رایگان داری؛ امروز بچرخونش.",
@@ -215,8 +215,6 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_hall_level(u, 3), {"coins": 10000, "dna": 2000, "diamonds": 40, "speedup": 60}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
     _q(6, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
        lambda u: _check_forged(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 10}, "🔨 آهنگری", "menu:blacksmith"),
-    _q(6, "اولین پژوهش", "توی آزمایشگاه یه پژوهش شروع کن؛ پژوهش‌ها همه‌ی کایجوهات رو برای همیشه قوی‌تر می‌کنن.",
-       lambda u: _check_research(u), {"coins": 9000, "dna": 1800, "diamonds": 20}, "🔬 پژوهش", "menu:research"),
     # ── فصل ۷: ماجراجویی ──
     _q(7, "طبقه‌ی ۵ برج موگن", "تا طبقه‌ی ۵ برج موگن بالا برو.",
        lambda u: _check_mugen_floor(u, 6), {"coins": 12000, "dna": 2000, "diamonds": 30, "biocrate_tickets": 2}, "🗼 برج موگن", "menu:mugen_tower"),
@@ -229,11 +227,15 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_star(u, 2), {"coins": 15000, "dna": 3000, "diamonds": 40}, "🔮 ادغام", "menu:fusion"),
     _q(8, "اتحاد", "به یه اتحاد بپیوند یا اتحاد خودت رو بساز؛ رید و جنگ اتحادها منتظرته.",
        lambda u: _check_alliance(u), {"coins": 20000, "dna": 3000, "diamonds": 50, "biocrate_tickets": 3}, "🤝 اتحاد", "menu:alliance_info"),
-    _q(8, "کایجو سطح ۱۰", "یکی از کایجوهات رو به سطح ۱۰ برسون و افسانه‌ات رو کامل کن!",
+    # needs the main hall at level 5: it used to stand right after level 3 and blocked everybody (migration 0189)
+    _q(8, "کایجو سطح ۱۰", "یکی از کایجوهات رو به سطح ۱۰ برسون.",
        lambda u: _check_creature_level(u, 10), {"coins": 30000, "dna": 5000, "diamonds": 80, "biocrate_tickets": 5}, "⬆️ ارتقا", "menu:upgrade"),
+    _q(8, "اولین پژوهش", "توی آزمایشگاه یه پژوهش شروع کن؛ پژوهش‌ها همه‌ی کایجوهات رو برای همیشه قوی‌تر می‌کنن.",
+       lambda u: _check_research(u), {"coins": 9000, "dna": 1800, "diamonds": 20}, "🔬 پژوهش", "menu:research"),
 ]
 for _i, _q_ in enumerate(STORY_QUESTS):
     _q_["id"] = _i
+FIRST_CHEST_STEP = next(q["id"] for q in STORY_QUESTS if q["title"] == "اولین جعبه‌ی آرنا")
 
 
 def format_reward_text(reward: dict[str, Any]) -> str:
@@ -291,6 +293,56 @@ def bot_guided_step(user: User) -> int | None:
     return guided_step(user, constants.BOT_GUIDED_SINCE)
 
 
+# step → the building it cannot be done without, and its level (a test compares them with the game's own gates)
+_NEEDS_BUILDING = {"تالار مِهر سطح ۳": (constants.MAIN_BUILDING, 3), "اولین آهنگری": ("blacksmith", 1),
+                   "اولین ادغام": ("fusion_lab", 2), "اولین پژوهش": ("research_lab", 1)}
+
+
+def _not_yet(user: User, title: str) -> dict[str, Any]:
+    """What to say (and where to lead) instead, while the game itself would refuse the step: nobody is sent to a
+    button that only answers «اول تالار ادغام رو بساز» or «آزمایشگاهت باید سطح 7 باشه» (owner 2026-12-24).
+    `blocked` names what is missing: bot/handlers/lesson.py leads on when it changes."""
+    hunt = {"point": (r"^hunt_go:", r"^hunt_next"), "cta_label": "🎯 شکار", "cta_callback": "menu:hunt"}
+    if title.startswith("کایجو سطح"):
+        from game.creature import total_capsules
+
+        if total_capsules(user):
+            return {}
+        return {**hunt, "blocked": "food", "toast": "شکار هم به کایجوت تجربه می‌ده",
+                "how": ["الان غذا نداری؛ شکار کن، هر شکار هم به کایجوت تجربه می‌ده.",
+                        "هر وقت غذا گیرت اومد، از «ارتقا» بهش بده."]}
+    if title not in _NEEDS_BUILDING:
+        return {}
+    from game import lab
+    from game.buildings import building_level, main_hall_level, unlock_level_for
+
+    kind, level = _NEEDS_BUILDING[title]
+    have, hall = building_level(user, kind), main_hall_level(user)
+    if have >= level:
+        return {}
+    if kind != constants.MAIN_BUILDING and hall < max(level, unlock_level_for(kind)):
+        kind, level, have = constants.MAIN_BUILDING, max(level, unlock_level_for(kind)), hall
+    name, target = constants.BUILDING_LABELS[kind].split(" ", 1)[-1], have + 1
+    need, now = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0), lab.lab_level(user)
+    if now < need:
+        return {
+            **hunt, "blocked": f"lab:{need}", "toast": "با شکار سطح آزمایشگاهت رو بالا ببر",
+            "desc": f"برای این قدم «{name}» سطح {level} لازمه و سطح {target} اون آزمایشگاه سطح {need} می‌خواد (الان سطح {now}).",
+            "how": ["شکار کن، توی آرنا بجنگ و مأموریت‌های روزانه رو انجام بده؛ همه‌شون سطح آزمایشگاهت رو بالا می‌برن.",
+                    f"به سطح {need} که رسیدی، همین‌جا ادامه می‌دیم."],
+        }
+    if title == "تالار مِهر سطح ۳":
+        return {}
+    return {
+        "blocked": f"build:{kind}", "toast": f"«{name}» رو بزن",
+        "desc": f"این قدم «{name}» سطح {level} لازم داره" + (f" (الان سطح {have})." if have else "؛ هنوز نساختیش."),
+        "how": [f"«{name}» رو بزن و " + ("ارتقاش بده." if have else "«شروع ساخت» رو انتخاب کن."),
+                f"به سطح {level} که رسید، قدم اصلی همین‌جا باز می‌شه."],
+        "point": (r"^bld_upgrade:", (r"^bld_pick:", f"{name} —")),
+        "cta_label": "🏗 ساختمان‌ها", "cta_callback": "menu:buildings",
+    }
+
+
 def get_active_quest(user: User) -> dict[str, Any] | None:
     """Returns the current active story quest dictionary with live progress and claim state,
     or None if all story quests are completed."""
@@ -315,6 +367,7 @@ def get_active_quest(user: User) -> dict[str, Any] | None:
         "step_num": step + 1,
         "total_steps": len(STORY_QUESTS),
         "guided": bot_guided_step(user),
+        **({} if is_done else _not_yet(user, q["title"])),
     }
 
 
@@ -400,6 +453,91 @@ def ensure_helper(user: User) -> list[Creature]:
         return _new_helpers(locked, 1)
 
 
+# ── the other things a step may ask for and a player may not have (owner 2026-12-24: «تجهیز نمیدی و بعد میگی مجهز کن») ──
+NEEDS_GEAR = {"اولین تجهیزات": 1, "دو تجهیزات پوشیده": 2, "اولین آهنگری": 1}   # step → slots that must have an item
+_GEAR_ORDER = ("weapon", "armor", "rune", "offhand")
+_SPARE_GEAR = 4      # in a player's whole life: whoever melts the gift may still get past the steps
+NEEDS_PAIR = "اولین ادغام"
+
+
+def _step_title(user: User) -> str:
+    step = getattr(user, "story_step", 0)
+    return STORY_QUESTS[step]["title"] if step < len(STORY_QUESTS) else ""
+
+
+def ensure_gear(user: User) -> list:
+    """The common items an equipment step needs and the player lacks, one per empty slot; [] on any other
+    step (no query there)."""
+    need = NEEDS_GEAR.get(_step_title(user), 0)
+    if not need:
+        return []
+    import random
+
+    from bio_lab.models import Equipment
+    from game.daily import record_action
+
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(id=user.id)
+        if locked.story_step != user.story_step or STORY_QUESTS[locked.story_step]["checker"](locked)[2]:
+            return []
+        have = set(Equipment.objects.filter(owner=locked).order_by().values_list("slot", flat=True).distinct())
+        left = _SPARE_GEAR - _sum_action(locked, "story_gear")
+        given = []
+        for slot in [x for x in _GEAR_ORDER if x not in have][:max(0, min(need - len(have), left))]:
+            name = random.choice(constants.EQUIPMENT_TEMPLATES[slot])
+            given.append(Equipment.objects.create(owner=locked, slot=slot, template_key=name, name=name, rarity="common"))
+            record_action(locked, "story_gear")
+        return given
+
+
+def gear_slots(user: User) -> list[str]:
+    """The slots an equipment step is about: something for them in the bag, nothing on the active kaiju."""
+    if not NEEDS_GEAR.get(_step_title(user)):
+        return []
+    from bio_lab.models import Equipment
+
+    rows = list(Equipment.objects.filter(owner=user).values_list("slot", "equipped_on__is_active").distinct())
+    worn = {slot for slot, active in rows if active}
+    return [s for s in _GEAR_ORDER if any(slot == s for slot, _ in rows) and s not in worn]
+
+
+def ensure_pair(user: User) -> list[Creature]:
+    """«اولین ادغام» needs two kaijus of the same name, rarity and star: a twin for the plainest one, once."""
+    if _step_title(user) != NEEDS_PAIR:
+        return []
+    from django.db.models import Count
+
+    from bio_lab.models import DailyActionLog
+
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(id=user.id)
+        mine = Creature.objects.filter(owner=locked, star_level=1)
+        if (locked.story_step != user.story_step or STORY_QUESTS[locked.story_step]["checker"](locked)[2]
+                or mine.order_by().values("name", "rarity").annotate(n=Count("id")).filter(n__gte=2).exists()):
+            return []
+        base = mine.filter(rarity="common", is_active=False).order_by("level", "id").first()
+        _, first = DailyActionLog.objects.get_or_create(user=locked, action="story_pair", day="once", defaults={"count": 1})
+        if not first:
+            return []
+        if base is None:
+            element = random_element()
+            base = Creature.objects.create(owner=locked, name=constants.random_species_name(element), element=element, is_active=False)
+            return [base, Creature.objects.create(owner=locked, name=base.name, element=base.element, is_active=False)]
+        return [Creature.objects.create(owner=locked, name=base.name, element=base.element, is_active=False)]
+
+
+def random_element() -> str:
+    import random
+
+    return random.choice(list(constants.ELEMENTS))
+
+
+def ensure_ready(user: User) -> dict[str, list]:
+    """Whatever the current step needs and the player lacks: {"helpers": kaijus, "gear": items}. No step may
+    ask for something the player has no way to have."""
+    return {"helpers": ensure_helper(user) + ensure_pair(user), "gear": ensure_gear(user)}
+
+
 def claim_active_quest(user: User) -> dict[str, Any]:
     """Claims the reward of the active story quest and advances story_step."""
     with transaction.atomic():
@@ -430,6 +568,9 @@ def claim_active_quest(user: User) -> dict[str, Any]:
         user.save()
         # hatched in the Mini App: the bot's scripted first fight, which frees them there, never happened
         quest["helpers"] = rescue_helpers(user) if quest["title"] == FIRST_HUNT_TITLE else []
+        ready = ensure_ready(user)   # what the NEXT step needs
+        quest["helpers"] += ready["helpers"]
+        quest["gear"] = ready["gear"]
 
         next_q = get_active_quest(user)
         return {

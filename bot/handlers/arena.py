@@ -985,6 +985,10 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
             hp_line_a = f"💀  {atk_name} [□□□□□□□□□□] 0%"
             hp_line_b = f"❤️  {def_name} [■■■■■■■■■■] 100%"
 
+    from bot import live
+
+    ends = [100 * max(0, s["hp"]) / max(1, s["max_hp"]) for s in (sa, sb)] if sa and sb else [100, 0] if result["won"] else [0, 100]
+    await live.play(update, context, live.fight(result.get("attacker_creature_name") or "کایجوی تو", def_name, *ends), key="arena")
     div = dividers.line()   # the result's two «6-2» lines
     coin_e, dna_e = get_emoji("coin"), get_emoji("dna")
 
@@ -1049,7 +1053,6 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
     buttons.append(info_row)
     buttons.append([back_btn("menu:arena", "بازگشت به آرنا")])
     keyboard = InlineKeyboardMarkup(buttons)
-    await query.answer("🟢 بردی!" if result["won"] else "🔴 باختی.")
     await safe_edit_message_text(
         query,
         body,
@@ -1329,6 +1332,12 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
 
     loot_gold = result.get("loot", 0)
     loot_dna = result.get("dna", 0)
+    from bot import live
+
+    sides = [result.get("sa"), result.get("sb")]
+    ends = [100 * max(0, s["hp"]) / max(1, s["max_hp"]) for s in sides] if all(sides) else [100, 0] if result["won"] else [0, 100]
+    await live.play(update, context, live.fight(result.get("attacker_creature_name") or "کایجوی تو",
+                                                result.get("defender_creature_name") or "موجود حریف", *ends), key="arena")
     div = dividers.line()   # two «6-2» lines; the report in the quote uses blank lines
 
     if result["won"]:
@@ -1679,7 +1688,7 @@ async def arena_chest_help_callback(update: Update, context: ContextTypes.DEFAUL
 
 def _chest_detail_sync(tg_user, chest_id: int):
     from bio_lab.models import ArenaChest
-    from game.arena_chests import advance_user_chests, speedup_diamond_cost as _speedup_cost
+    from game.arena_chests import advance_user_chests, first_chest, speedup_diamond_cost as _speedup_cost
     user, _ = get_or_create_user(tg_user)
     advance_user_chests(user)
     chest = (
@@ -1695,21 +1704,25 @@ def _chest_detail_sync(tg_user, chest_id: int):
     )
     cost = _speedup_cost(chest, user=user) if chest else 0
     rem = seconds_until_ready(chest, user=user) if chest else 0
-    return user, chest, has_sub, active_unlocking, cost, rem
+    return user, chest, has_sub, active_unlocking, cost, rem, first_chest(user)
 
 
-async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFAULT_TYPE, answer: bool = True) -> None:
+    from bot import live
+    from game.arena_chests import FIRST_CHEST_SECONDS
+
     query = update.callback_query
     chest_id = int(query.data.split(":")[1])
 
-    user, chest, has_sub, active_unlocking, cost, rem = await run_db(
+    user, chest, has_sub, active_unlocking, cost, rem, first = await run_db(
         _chest_detail_sync, update.effective_user, chest_id,
     )
     if not chest:
         await query.answer("این جعبه پیدا نشد.", show_alert=True)
         return
 
-    await query.answer()
+    if answer:
+        await query.answer()
     cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
     from game.arena_chests import contents as chest_contents
     box = chest_contents(chest.chest_type, chest.cup_at_drop)
@@ -1718,7 +1731,8 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
         f"{get_emoji(f'chest_{chest.chest_type}', cfg['emoji'])} <b>{cfg['name']}</b> · جایگاه <code>{chest.slot}</code>",
         _ARENA_DIV,
         f"{get_emoji('trophy')} لیگ موقع برد: <b>{lg['name']}</b> (<code>{chest.cup_at_drop:,}</code> کاپ)",
-        f"⏱ زمان باز شدن: <code>{cfg['unlock_hours']}</code> ساعت",
+        f"⏱ زمان باز شدن: <code>{FIRST_CHEST_SECONDS}</code> ثانیه · اولین جعبه‌ته!" if first
+        else f"⏱ زمان باز شدن: <code>{cfg['unlock_hours']}</code> ساعت",
         "",
         "<b>🎁 توی این جعبه:</b>",
         *_chest_content_lines(box),
@@ -1728,12 +1742,18 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
         _ARENA_DIV,
     ]
 
-    rows = []
+    rows, base = [], len(lines)
+    instant = btn("همین الان تمومش کن · رایگان", emoji_key="btn_chest_speedup", style=CONFIRM, callback_data=f"arena_chest_speedup:{chest.id}")
     if chest.status == "ready":
         lines.append(f"وضعیت: {get_emoji('gift')} <b>آماده باز کردن است!</b>")
         rows.append([btn("باز کردن جعبه", emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{chest.id}")])
+    elif first and not active_unlocking:   # the newcomer's one: seconds, or one free tap without a question
+        lines.append(f"وضعیت: {get_emoji('lock')} <b>قفل</b>" if chest.status == "locked" else "وضعیت: ⏳ در حال باز شدن")
+        if chest.status == "locked":
+            rows.append([btn("شروع بازگشایی", emoji_key="btn_chest_start", style=BATTLE, callback_data=f"arena_chest_start:{chest.id}")])
+        rows.append([instant])
     elif chest.status == "unlocking":
-        lines.append(f"وضعیت: ⏳ در حال باز شدن (<code>{_format_remaining(rem)}</code> باقی‌مانده)")
+        lines.append(f"وضعیت: ⏳ در حال باز شدن (<code>{_format_remaining(rem)}</code> باقی‌مانده · ساعت {live.at(rem)})")
         lines.append(f"<blockquote>⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}</blockquote>")
         rows.append([btn("بازگشایی فوری", emoji_key="btn_chest_speedup", style=SHOP, callback_data=f"arena_chest_speedup:{chest.id}")])
     elif chest.status == "queued":
@@ -1755,24 +1775,46 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
     rows.append([back_btn("arena_chests", "بازگشت به جعبه‌ها")])
 
     photo = get_arena_chest_image_path(chest.chest_type, chest.status)
-    await send_screen(update, "\n".join(lines), photo=photo, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    keyboard = InlineKeyboardMarkup(rows)
+    sent = await send_screen(update, "\n".join(lines), photo=photo, parse_mode="HTML", reply_markup=keyboard)
+    if chest.status == "unlocking":
+        rest = lines[base]
+
+        def ticking(clock):
+            lines[base] = rest if clock is None else f"وضعیت: ⏳ در حال باز شدن · <b><code>{clock}</code></b>"
+            return "\n".join(lines), keyboard
+
+        def finished():
+            return (f"🎉 <b>«{cfg['name']}» باز شد!</b>\nبزن ببین توش چیه.", InlineKeyboardMarkup([
+                [btn("باز کردن جعبه", emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{chest.id}")]]))
+
+        live.tick(update, sent, rem, ticking, finished)
 
 
 def _chest_start_sync(tg_user, chest_id: int):
     user, _ = get_or_create_user(tg_user)
-    return start_unlock(user, chest_id)
+    chest = start_unlock(user, chest_id)
+    return chest, seconds_until_ready(chest, user=user)
 
 
 async def arena_chest_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     chest_id = int(query.data.split(":")[1])
     try:
-        await run_db(_chest_start_sync, update.effective_user, chest_id)
+        chest, secs = await run_db(_chest_start_sync, update.effective_user, chest_id)
         await query.answer("🔓 باز کردن جعبه شروع شد!")
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    await arena_chest_detail_callback(update, context)
+    from bot import live
+
+    if secs <= 10:   # the first chest of a newcomer: they watch the lock give way
+        name, total = ARENA_CHEST_TIERS.get(chest.chest_type, {}).get("name", "جعبه"), secs + 1
+        free = InlineKeyboardMarkup([[btn("همین الان تمومش کن · رایگان", emoji_key="btn_chest_speedup", style=CONFIRM,
+                                          callback_data=f"arena_chest_speedup:{chest_id}")]])
+        if not await live.countdown(update, total, lambda left: (live.chest_frame(name, left, total), free)):
+            return
+    await arena_chest_detail_callback(update, context, answer=False)
 
 
 def _chest_queue_sync(tg_user, chest_id: int):
@@ -1804,8 +1846,10 @@ def _chest_speedup_info_sync(tg_user, chest_id: int):
     )
     if not chest:
         raise GameError("این جعبه پیدا نشد.")
-    cost = speedup_diamond_cost(chest, user=user)
+    cost = 0 if chest.status == "ready" else speedup_diamond_cost(chest, user=user)
     cfg = ARENA_CHEST_TIERS.get(chest.chest_type, ARENA_CHEST_TIERS["silver"])
+    if cost == 0 and chest.status != "ready":
+        speedup_with_diamonds(user, chest_id)   # nothing to pay (the newcomer's first one): nothing to ask
     return user, chest, cfg, cost
 
 
@@ -1821,6 +1865,9 @@ async def arena_chest_speedup_callback(update: Update, context: ContextTypes.DEF
         user, chest, cfg, cost = await run_db(_chest_speedup_info_sync, update.effective_user, chest_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
+        return
+    if cost == 0:
+        await arena_chest_open_callback(update, context)
         return
     await query.answer()
     keyboard = InlineKeyboardMarkup([
@@ -1885,10 +1932,13 @@ async def arena_chest_open_callback(update: Update, context: ContextTypes.DEFAUL
         await query.answer(alert_text(exc), show_alert=True)
         return
 
-    await query.answer("🎉 جعبه باز شد!")
+    await query.answer()
     tier = res["tier"]
 
+    from bot import live
     from bot.loot_text import chest_card
+
+    await live.play(update, context, live.chest_open(ARENA_CHEST_TIERS.get(tier, {}).get("name", "جعبه")), key="chest")
 
     footer = ""
     if res.get("next_started"):

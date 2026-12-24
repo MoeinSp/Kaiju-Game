@@ -2359,6 +2359,8 @@ def feedcap_keyboard(creature, caps: dict, maxed: bool) -> InlineKeyboardMarkup:
         if sum(caps.values()) > 0:
             rows.append([btn("تغذیه با همه", emoji_key="btn_feed", style=CONFIRM,
                              callback_data=f"feedcap:all:{cid}")])
+        else:   # no dead end: hunting gives experience too
+            rows.append([btn("شکار", emoji_key="btn_hunt", style=PRIMARY, callback_data="menu:hunt")])
     rows.append([back_btn(f"upg_pick:{cid}")])
     return InlineKeyboardMarkup(rows)
 
@@ -2432,6 +2434,11 @@ async def feedcap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     eaten = sum(result["consumed"].values())
     lvl = f"\n{get_emoji('celebrate')} <b>رسید به سطح <code>{result['new_level']}</code>!</b>" if result["levels"] else ""
     await query.answer(f"🍽 {eaten} تا غذا داده شد · +{result['xp']:,} XP")
+    from bot import live
+
+    plate = "".join(constants.XP_CAPSULES[t]["emoji"] * min(4, n) for t, n in result["consumed"].items() if n)
+    await live.play(update, context, [f"{plate}\n\n😋 <b>{creature.name} داره می‌خوره…</b>"]
+                    + ([f"✨ <b>{creature.name} داره قوی‌تر می‌شه…</b>\n<code>{live.bar(1)}</code>"] if result["levels"] else []), key="feed")
     note = f"<blockquote>🍽 <b><code>{eaten}</code> تا غذا به هیولات دادی</b>\n✨ تجربه: <code>+{result['xp']:,}</code> XP{lvl}</blockquote>\n\n"
     await safe_edit_message_text(query, note + feedcap_text(user, creature, caps, maxed),
                                  parse_mode="HTML", reply_markup=feedcap_keyboard(creature, caps, maxed))
@@ -4253,6 +4260,10 @@ async def hunt_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await query.answer(alert_text(exc), show_alert=True)
         return
 
+    from bot import live
+
+    hp = result["fight"]["hp"]
+    await live.play(update, context, live.fight(creature.name, result["wild_name"], hp[0], hp[1]), key="hunt")
     div = dividers.line()   # two «6-2» lines; the battle report under them uses blank lines
     if result["won"]:
         loot = f"{get_emoji('coin')} <code>+{result['coins']:,}</code>"

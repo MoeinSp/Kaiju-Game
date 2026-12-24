@@ -1,0 +1,26 @@
+<style>
+body{direction:rtl;text-align:center}
+#w{position:relative;width:270px;height:284px;margin:0 auto}
+#d{position:absolute;top:14px;right:0;width:270px;height:270px;transition:transform 5s cubic-bezier(.12,.72,.08,1)}
+#p{position:absolute;top:0;right:121px;z-index:2;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:26px solid #ff4d6d}
+#r{min-height:26px;font-size:1.15em;font-weight:700;margin-top:6px}
+.go{animation:z .5s}@keyframes z{0%{transform:scale(.4)}70%{transform:scale(1.15)}}
+</style>
+<div id="w"><div id="p"></div><div id="d"></div></div><div id="r"></div>
+<script>
+var W=window.TelegramWidget,D={},$=function(i){return document.getElementById(i)};
+try{D=JSON.parse(W.chatData)||{}}catch(e){}
+var L=D.s||[],n=L.length||1,A=360/n,C=['#f5b53d','#7c5cff','#1fb98a','#ff6b5e','#3a9bff','#e255c8'];
+function pt(a,r){a=a*Math.PI/180;return(r*Math.sin(a)).toFixed(1)+' '+(-r*Math.cos(a)).toFixed(1)}
+var h='<svg viewBox="-100 -100 200 200" width="270" height="270"><circle r="99" fill="#2b2140"/>';
+L.forEach(function(t,i){h+='<path d="M0 0L'+pt(i*A-A/2,93)+'A93 93 0 0 1 '+pt(i*A+A/2,93)+'Z" fill="'+C[i%6]+'" stroke="#2b2140" stroke-width="1.2"/>'});
+L.forEach(function(t,i){t=t.split('|');h+='<g transform="rotate('+i*A+')"><text y="-73" text-anchor="middle" font-size="15">'+t[0]+'</text><text y="-59" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">'+(t[1]||'').replace(/[&<>]/g,'')+'</text></g>'});
+$('d').innerHTML=h+'<circle r="17" fill="#2b2140"/><circle r="12" fill="#ffd66b"/></svg>';
+var end=360*7-(D.i||0)*A+((D.j||0)-50)/100*A*.6,done=null;
+try{done=localStorage.getItem('x')}catch(e){}
+function win(){$('r').textContent='🎉 '+(D.w||'');$('r').className='go';if(W.HapticFeedback)W.HapticFeedback.notificationOccurred('success')}
+function fin(){$('d').style.transition='none';$('d').style.transform='rotate('+end+'deg)'}
+if(done){fin();$('r').textContent='🎉 '+(D.w||'')}
+else{$('r').textContent='بچرخ بچرخ…';setTimeout(function(){$('d').style.transform='rotate('+end+'deg)'},120);
+setTimeout(function(){win();try{localStorage.setItem('x','1')}catch(e){}},5300)}
+</script>

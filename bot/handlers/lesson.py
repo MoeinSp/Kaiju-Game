@@ -2,8 +2,9 @@
 
 The loop a newcomer lives in:
   «قدم بعدی» → `step:card` (what to do, in one or two lines) → `step:go` opens the real section with the
-  right button marked 👈 → the moment the step is done, «آفرین!» arrives with the prize, what just
-  opened and the next lesson, whose button goes straight on.
+  right button marked 👈 → the moment the step is done, the result the player is looking at gets a prize
+  button on top (never a new message over it: owner 2026-12-24 «قبل اینکه کاربر بفهمه چیکار کرده») → they
+  tap it when they are ready: «آفرین!», the prize, what just opened and the next lesson.
 The steps are game/story.py's quests, their words are in game/lessons.py. `user_data["lesson"]` only says
 that the player is following one (memory only: after a restart the main card still pays the step).
 """
@@ -12,14 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from types import SimpleNamespace
-
 from telegram import InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes, TypeHandler
 
 from bio_lab.repository import creature_name, get_active_creature, get_or_create_user
-from bot import focus
-from bot.buttons import CONFIRM, NAV, PRIMARY, btn
+from bot import focus, live
+from bot.buttons import CONFIRM, NAV, btn
 from bot.utils import run_db, send_screen
 from game import lessons
 from game.emoji import get_emoji
@@ -41,7 +41,7 @@ def _advance_sync(tg_user) -> dict:
 
     user, _ = get_or_create_user(tg_user)
     creature = get_active_creature(user)
-    claimed, before, helpers = [], user.story_step, []
+    claimed, before, helpers, gear, lab_level = [], user.story_step, [], [], None
     if creature is not None:
         active_upgrades(user)   # a building whose timer ran out counts from now, not from the next visit
         while len(claimed) < MAX_CHAIN:
@@ -50,20 +50,28 @@ def _advance_sync(tg_user) -> dict:
                 break
             claimed.append(res["claimed_quest"])
             helpers += res["claimed_quest"]["helpers"]
+            gear += res["claimed_quest"]["gear"]
             user.refresh_from_db()
-        helpers += story.ensure_helper(user)
+        ready = story.ensure_ready(user)
+        helpers += ready["helpers"]
+        gear += ready["gear"]
+        if claimed and story.bot_guided_step(user) is not None:   # no message of its own during the tutorial
+            from game.notifications import lab_level_news
+
+            lab_level = lab_level_news(user)
     from game.media import get_creature_image_path
 
     return {
+        "gear": [(i.name, i.slot) for i in gear], "lab_level": lab_level,
         "helpers": [(c.name, c.element) for c in helpers], "claimed": claimed, "before": before, "after": user.story_step,
-        "guided": story.bot_guided_step(user), "quest": story.get_active_quest(user),
+        "slots": story.gear_slots(user), "guided": story.bot_guided_step(user), "quest": story.get_active_quest(user),
         "creature": creature_name(creature, mark=False) if creature else None,
         "photo": get_creature_image_path(creature) if creature else None,
     }
 
 
 def _how(quest: dict) -> str:
-    steps = lessons.lesson(quest["title"])["how"] or [quest["desc"]]
+    steps = quest.get("how") or lessons.lesson(quest["title"])["how"] or [quest["desc"]]
     if len(steps) == 1:
         return f"👉 {steps[0]}"
     return "\n".join(f"{n}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP} {s}" for n, s in enumerate(steps, 1))
@@ -77,6 +85,18 @@ def helpers_text(helpers) -> str:
     if len(helpers) == 1:
         return f"🦖 <b>یه کایجوی تازه بهت پیوست!</b>\n{names}"
     return f"🔓 <b>{len(helpers)} کایجوی زندانی رو آزاد کردی و حالا توی تیمتن!</b>\n{names}"
+
+
+def gear_text(gear) -> str:
+    """The items given because the next step needs them: [(name, slot)]."""
+    from game import constants
+
+    return "🎁 <b>اینم هدیه‌ی ما برای همین قدم:</b>\n" + "\n".join(
+        f"• <b>{name}</b> {constants.EQUIPMENT_SLOT_LABELS[slot]}" for name, slot in gear)
+
+
+def _gifts(state: dict) -> list[str]:
+    return [make(state[key]) for key, make in (("helpers", helpers_text), ("gear", gear_text)) if state.get(key)]
 
 
 def _count(quest: dict) -> str:
@@ -99,8 +119,7 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
         f"<blockquote>{_how(quest)}</blockquote>\n"
         f"🎁 جایزه: {quest['reward_text']}"
     )
-    if state.get("helpers"):
-        text = helpers_text(state["helpers"]) + "\n\n" + text
+    text = "\n\n".join(_gifts(state) + [text])
     rows = [_go_row(quest), [btn("منوی اصلی", emoji_key="btn_back", style=NAV, callback_data="menu:me")]]
     if state["guided"] is not None:
         rows.append([btn("بلدم؛ همه‌ی بخش‌ها رو باز کن", emoji_key="btn_confirm", style=NAV, callback_data="step:all")])
@@ -122,8 +141,9 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
         if claimed[1:]:
             parts.append("✅ اینا رو هم انجام داده بودی:\n"
                          + "\n".join(f"• {q['title']}: {q['reward_text']}" for q in claimed[1:]))
-    if state.get("helpers"):
-        parts.append(helpers_text(state["helpers"]))
+    if state.get("lab_level"):
+        parts.append(f"🔬 <b>آزمایشگاهت هم رسید به سطح <code>{state['lab_level']}</code>!</b>")
+    parts += _gifts(state)
     if state["guided"] is not None or state["after"] == lessons.ALL_OPEN:
         opened = lessons.opened_between(state["before"], state["after"])
         if opened:
@@ -139,14 +159,22 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
     return "\n\n".join(parts), state["photo"], InlineKeyboardMarkup(rows)
 
 
-def _follow(context, quest: dict | None, on: bool) -> None:
+def _point(quest: dict, slots) -> tuple:
+    """What to point at; on an equipment step only the categories that still have something to put on."""
+    point = tuple(quest.get("point") or lessons.lesson(quest["title"])["point"])
+    if not slots:
+        return point
+    return tuple(p for p in point if p != r"^inv_cat:") + tuple(rf"^inv_cat:{slot}:all" for slot in slots)
+
+
+def _follow(context, quest: dict | None, on: bool, slots=()) -> None:
     if quest is None:
         context.user_data.pop(KEY, None)
         focus.turn_off()
         return
-    context.user_data[KEY] = {"title": quest["title"], "focus": on}
+    context.user_data[KEY] = {"title": quest["title"], "focus": on, "point": _point(quest, slots), "blocked": quest.get("blocked")}
     if on:
-        focus.turn_on(lessons.lesson(quest["title"])["point"])
+        focus.turn_on(context.user_data[KEY]["point"])
     else:
         focus.turn_off()
 
@@ -161,9 +189,34 @@ async def open_lesson(update: Update, context: ContextTypes.DEFAULT_TYPE, header
         context.user_data.pop(KEY, None)
         await me(update, context)
         return
-    text, photo, keyboard = praise(state, header) if state["claimed"] or header else card(state)
-    await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+    if state["claimed"]:
+        await _show_praise(update, context, state, header)
+    else:
+        text, photo, keyboard = praise(state, header) if header else card(state)
+        await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
     _follow(context, state["quest"], False)
+
+
+def _counting(reward: dict) -> list[str]:
+    """The prize rolling in, before the card that says what it was for."""
+    from game.story import format_reward_text
+
+    def card(share: float) -> str:
+        part = {k: max(1, int(v * share)) for k, v in reward.items() if k in ("coins", "dna", "diamonds")}
+        return f"🎁 <b>جایزه‌ت داره میاد…</b>\n<code>{live.bar(share)}</code>\n\n{format_reward_text(part)}"
+
+    return [card(.3), card(.7)]
+
+
+async def _show_praise(update, context, state: dict, header: str = "") -> None:
+    from bot.handlers.first_fight import burst
+
+    text, photo, keyboard = praise(state, header)
+    await live.play(update, context, _counting(state["claimed"][0]["reward"]), step=0.6)
+    if live.possible(update) and state["guided"] is not None and lessons.opened_between(state["before"], state["after"]):
+        await burst(update, text, photo, keyboard)   # a new part of the game opened: confetti
+    else:
+        await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _open_all_sync(tg_user) -> None:
@@ -202,21 +255,21 @@ async def step_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if state["claimed"] or handler is None:
         await query.answer()
         if state["claimed"]:
-            text, photo, keyboard = praise(state)
-            await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+            await _show_praise(update, context, state)
             _follow(context, quest, False)
         else:
             await private.me(update, context)
         return
-    toast = lessons.lesson(quest["title"])["toast"]
+    toast = quest.get("toast") or lessons.lesson(quest["title"])["toast"]
     await query.answer(f"👈 {toast}" if toast else None)
-    _follow(context, quest, True)
+    _follow(context, quest, True, state["slots"])
     await handler(update, context)
 
 
 # ── before and after every update of a player who is following a lesson ──
 async def _before(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     focus.turn_off()
+    focus.forget()
     following = (context.user_data or {}).get(KEY)
     chat = update.effective_chat
     if not following or chat is None or chat.type != "private":
@@ -225,43 +278,84 @@ async def _before(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if data is None or data.startswith(("menu:me", "menu:hub_", "menu:today", "tdy:", "tour:", "guide:")):
         following["focus"] = False   # walked off on their own: the sections look normal again
     if following["focus"]:
-        focus.turn_on(lessons.lesson(following["title"])["point"])
+        focus.turn_on(following["point"])
+
+
+def _done_sync(tg_user) -> tuple[bool, str | None, str]:
+    """(is the current step done, what still blocks it, the name of its button)"""
+    from game import story
+    from game.buildings import active_upgrades
+
+    user, _ = get_or_create_user(tg_user)
+    if get_active_creature(user) is None:
+        return False, None, ""
+    active_upgrades(user)   # a building whose timer ran out counts from now, not from the next visit
+    quest = story.get_active_quest(user)
+    return (quest["is_done"], quest.get("blocked"), quest["cta_label"]) if quest else (False, None, "")
 
 
 async def _after(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """The step may have just been finished by this tap → «آفرین!» under the result."""
-    if not (context.user_data or {}).get(KEY):
+    """The step may have just been finished by this tap → a prize button on the screen they are looking at. The
+    same when what stood in its way is gone (the missing building stands): a button that leads on."""
+    following = (context.user_data or {}).get(KEY)
+    if not following:
         return
     chat = update.effective_chat
     data = getattr(update.callback_query, "data", None) or ""
     if chat is None or chat.type != "private" or data.startswith("step:"):
         return
-    await _congratulate(update, context)
-    if data.startswith("bld_upgrade:") and context.user_data.get(KEY):   # a first building stands in seconds
-        context.application.create_task(_later(update, context), update=update)
-
-
-async def _later(update, context, seconds: float = 7) -> None:
-    await asyncio.sleep(seconds)
-    if context.user_data.get(KEY):
-        await _congratulate(update, context)
-
-
-async def _congratulate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        state = await run_db(_advance_sync, update.effective_user)
-        if not state["claimed"]:
-            return
-        text, photo, keyboard = praise(state)
-        focus.turn_off()
-        # a new message under the result, never over it: the player still wants to see their loot
-        here = SimpleNamespace(callback_query=None, effective_message=update.effective_message,
-                               effective_chat=update.effective_chat, effective_user=update.effective_user)
-        await send_screen(here, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
-        following = context.user_data.get(KEY) or {}
-        _follow(context, state["quest"], bool(following.get("focus")))
-    except Exception:  # noqa: BLE001 — praise is a nicety; the step itself is already paid
-        logger.exception("lesson praise failed")
+        done, blocked, label = await run_db(_done_sync, update.effective_user)
+        if done:
+            await _offer_prize(update)
+        elif following.get("blocked") and following["focus"] and blocked != following["blocked"]:
+            following["blocked"] = blocked
+            await _offer(update, btn(f"آماده شد! بریم سراغ {label}", emoji_key="btn_next", style=CONFIRM, callback_data="step:go"))
+    except Exception:  # noqa: BLE001 — a nicety: «قدم بعدی» in the menu pays the step too
+        logger.exception("lesson prize button failed")
+
+
+def _with_prize(markup, button=None) -> InlineKeyboardMarkup | None:
+    """The same keyboard with the prize button (or `button`) on top; None = it already leads there."""
+    rows = [list(row) for row in markup.inline_keyboard] if isinstance(markup, InlineKeyboardMarkup) else []
+    kept = []
+    for row in rows:
+        new = []
+        for b in row:
+            if (b.callback_data or "") in ("story_claim", "step:go") or b.callback_data == focus.LESSON_CB and "بازگشت" not in b.text:
+                return None
+            if button or b.callback_data != focus.LESSON_CB:   # «بازگشت به آموزش»: the prize button is the way there now
+                new.append(focus.unmark(b))
+        if new:
+            kept.append(new)
+    return InlineKeyboardMarkup([[button or btn("قدم انجام شد! جایزه‌ت رو بگیر", emoji_key="btn_gift", style=CONFIRM,
+                                                callback_data=focus.LESSON_CB)]] + kept)
+
+
+async def _offer(update: Update, button=None) -> bool:
+    """Hang the button on the screen in front of the player. False = there is none to hang it on."""
+    screen = focus.last()
+    if screen is None:
+        return False
+    sent, markup = screen
+    keyboard = _with_prize(markup, button)
+    if keyboard is None:
+        return True
+    live.stop(sent)
+    try:
+        await sent.edit_reply_markup(reply_markup=keyboard)
+    except TelegramError as exc:
+        return "not modified" in str(exc).lower()
+    return True
+
+
+async def _offer_prize(update: Update) -> None:
+    if await _offer(update):
+        return
+    if live.ENABLED:
+        await asyncio.sleep(2.5)   # nothing to hang it on: let them read first
+    await update.effective_chat.send_message("🎉 <b>آفرین، این قدم رو انجام دادی!</b>", parse_mode="HTML",
+                                             reply_markup=_with_prize(None))
 
 
 def register(application) -> None:

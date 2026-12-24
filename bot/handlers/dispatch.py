@@ -47,7 +47,7 @@ def _panel_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
     from game import story
 
-    story.ensure_helper(user)   # «اولین اعزام» needs an idle kaiju
+    story.ensure_ready(user)   # «اولین اعزام» needs an idle kaiju
     dispatch.prune_old(user)
     missions = [_mission_view(m) for m in dispatch.active_missions(user)]
     level = dispatch.hq_level(user)
@@ -301,14 +301,18 @@ async def dispatch_view_callback(update: Update, context: ContextTypes.DEFAULT_T
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer()
-    state = "✅ برگشته — جایزه آماده‌ست" if m["ready"] else f"⏳ {_fmt_left(m['left'])} تا برگشت"
-    text = "\n".join([
-        f"{m['emoji']} <b>{m['title']}</b>",
-        _DIV,
-        f"🦖 هیولا: <b>{m['creature']}</b>",
-        f"⏱ {state}",
-        f"🎁 جایزه‌ی قطعی: {dispatch.reward_text(m['reward'], with_bonus=False)}",
-    ])
+    from bot import live
+
+    def card(clock=None):
+        left = f"<b><code>{clock}</code></b> تا برگشت" if clock else f"{_fmt_left(m['left'])} تا برگشت · ساعت {live.at(m['left'])}"
+        return "\n".join([
+            f"{m['emoji']} <b>{m['title']}</b>",
+            _DIV,
+            f"🦖 هیولا: <b>{m['creature']}</b>",
+            "✅ برگشته — جایزه آماده‌ست" if m["ready"] else f"⏳ {left}",
+            f"🎁 جایزه‌ی قطعی: {dispatch.reward_text(m['reward'], with_bonus=False)}",
+        ])
+
     rows = []
     if m["ready"]:
         rows.append([btn("دریافت جایزه", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"dsp:collect:{m['id']}")])
@@ -316,7 +320,10 @@ async def dispatch_view_callback(update: Update, context: ContextTypes.DEFAULT_T
         rows.append([btn("برگردوندن", emoji_key="btn_cancel", style=DANGER,
                          callback_data=f"dsp:cancel:{m['id']}")])
     rows.append([back_btn("dsp:home", "بازگشت")])
-    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    keyboard = InlineKeyboardMarkup(rows)
+    sent = await safe_edit_message_text(query, card(), parse_mode="HTML", reply_markup=keyboard)
+    if not m["ready"]:
+        live.tick(update, sent, m["left"], lambda clock: (card(clock), keyboard))
 
 
 async def dispatch_cancel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

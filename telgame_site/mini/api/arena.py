@@ -795,6 +795,8 @@ def _chest_dict(chest, has_sub: bool, other_unlocking: bool, queued_exists: bool
         "id": chest.id, "slot": chest.slot, "tier": chest.chest_type, "name": cfg["name"], "status": chest.status,
         "left": AC.seconds_until_ready(chest), "unlock_hours": cfg["unlock_hours"],
         "speedup_cost": AC.speedup_diamond_cost(chest),
+        # the newcomer's first one: seconds instead of hours, or at once and free
+        "quick": AC.FIRST_CHEST_SECONDS if AC.first_chest(chest.user) else 0,
         "cup": chest.cup_at_drop, "league": constants.league_for_cup(chest.cup_at_drop)["name"],
         # what grant_chest_contents pays for a chest won at that cup
         "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
@@ -837,6 +839,8 @@ def _chests_payload(user) -> dict:
     chests = AC.get_user_chests(user)  # also turns finished timers into «ready» (bot: _chests_panel_sync)
     has_sub = is_subscription_active(user)
     queued = any(c.status == "queued" for c in chests)
+    for c in chests:
+        c.user = user   # their timers ask the player's subscription, relics and first chest: one object for all
     by_slot = {c.slot: c for c in chests}
     slots = []
     for slot in range(1, AC.ARENA_CHEST_MAX_SLOTS + 1):

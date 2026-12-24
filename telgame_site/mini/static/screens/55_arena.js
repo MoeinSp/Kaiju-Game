@@ -415,9 +415,10 @@
   // ───────────────────────── chests ─────────────────────────
   var STATUS = { locked: ["lock", "قفل", "var(--muted)"], unlocking: ["hourglass", "در حال باز شدن", "var(--warn)"], queued: ["list", "در صف", "var(--accent)"], ready: ["gift", "آماده", "var(--good)"] };
 
+  function openTime(c) { return c.quick ? c.quick + " ثانیه" : c.unlock_hours + " ساعت"; }
   function chestLines(c) {
     return '<div class="panel kv mt"><div><span>لیگِ زمان دریافت</span><span>' + K.esc(c.league) + ' <span class="muted">(کاپ ' + K.n(c.cup) + ")</span></span></div>" +
-      "<div><span>زمان بازگشایی</span><span>" + K.n(c.unlock_hours) + " ساعت</span></div>" +
+      "<div><span>زمان بازگشایی</span><span>" + openTime(c) + "</span></div>" +
       "<div><span>طلا و دی‌ان‌ای</span><span>" + K.amounts({ coins: c.coins, dna: c.dna }) + "</span></div>" +
       (c.diamonds && c.diamonds[1] ? '<div><span>الماس</span><span class="t-diamond">' + K.ic("diamond") + " " + K.n(c.diamonds[0]) + " تا " + K.n(c.diamonds[1]) + "</span></div>" : "") +
       (c.dust ? "<div><span>خاکه فلز</span><span>" + K.n(c.dust) + "</span></div>" : "") +
@@ -463,7 +464,7 @@
             var st = STATUS[c.status] || STATUS.locked;
             return '<button class="ar-chest ' + c.status + " t-" + c.tier + '" data-act="chest" data-id="' + c.id + '"><span class="ar-slot num">' + s.slot + "</span>" +
               (c.img ? '<img src="' + c.img + '" alt="">' : K.ic("chest")) + "<b>" + K.esc(c.name) + "</b>" +
-              (c.status === "unlocking" ? '<span class="timer" data-until="' + (data.at + c.left) + '"></span>' : '<span class="ar-st" style="color:' + st[2] + '">' + K.ic(st[0]) + st[1] + (c.status === "locked" ? " · " + K.n(c.unlock_hours) + " ساعت" : "") + "</span>") +
+              (c.status === "unlocking" ? '<span class="timer" data-until="' + (data.at + c.left) + '"></span>' : '<span class="ar-st" style="color:' + st[2] + '">' + K.ic(st[0]) + st[1] + (c.status === "locked" ? " · " + openTime(c) : "") + "</span>") +
               (c.status === "ready" ? '<span class="btn gold sm">' + K.ic("gift") + "باز کن</span>" : "") + "</button>";
           }).join("") + "</div>" +
           '<div class="callout mt">' + K.ic(d.has_sub ? "crown" : "info") + "<div>" + (d.has_sub ? "اشتراک ویژه‌ات فعاله: می‌تونی یه جعبه رو توی صف بذاری تا خودکار بعد از جعبه‌ی فعلی باز بشه." : "با اشتراک ویژه می‌تونی یه جعبه رو توی صف بذاری تا خودکار باز بشه.") + "</div></div>" +
@@ -494,9 +495,11 @@
         var st = STATUS[c.status] || STATUS.locked, btns = "";
         if (c.status === "ready") btns = '<button class="btn gold lg block" data-do="open">' + K.ic("gift") + "باز کردن جعبه</button>";
         else {
-          if (c.can_start) btns += '<button class="btn primary block" data-do="start">' + K.ic("play") + "شروع بازگشایی (" + c.unlock_hours + " ساعت)</button>";
+          if (c.can_start) btns += '<button class="btn primary block" data-do="start">' + K.ic("play") + "شروع بازگشایی (" + openTime(c) + ")</button>";
           else if (c.can_queue) btns += '<button class="btn primary block" data-do="queue">' + K.ic("list") + "بذار توی صف</button>";
-          btns += '<button class="btn block' + (btns ? " mt" : "") + '" data-do="speed">' + K.ic("bolt") + 'بازگشایی فوری<span class="cost t-diamond">' + K.ic("diamond") + K.n(c.speedup_cost) + "</span></button>";
+          btns += c.speedup_cost
+            ? '<button class="btn block' + (btns ? " mt" : "") + '" data-do="speed">' + K.ic("bolt") + 'بازگشایی فوری<span class="cost t-diamond">' + K.ic("diamond") + K.n(c.speedup_cost) + "</span></button>"
+            : '<button class="btn gold block' + (btns ? " mt" : "") + '" data-do="free">' + K.ic("bolt") + "همین الان تمومش کن · رایگان</button>";
         }
         var box = K.sheet((c.img ? '<div class="art"><img src="' + c.img + '&s=l" alt=""></div>' : '<div class="grab"></div>') + '<div class="pad"><div class="ttl">' + K.esc(c.name) + '</div><div class="meta">' +
           K.tag("جایگاه " + K.n(c.slot)) + '<span class="tag" style="color:' + st[2] + '">' + K.ic(st[0]) + st[1] + "</span>" +
@@ -510,6 +513,7 @@
             var what = b.dataset.do;
             if (what === "open") openChest(c, b);
             else if (what === "start") act("arena/chests/start/", { id: c.id }, b, "بازگشایی جعبه شروع شد.").catch(function () {});
+            else if (what === "free") K.api.post("arena/chests/speedup/", { id: c.id, cost: 0 }, b).then(function () { openChest(c, b); }).catch(function () { refresh(); });
             else if (what === "queue") act("arena/chests/queue/", { id: c.id }, b, "جعبه رفت توی صف.").catch(function () {});
             else if (what === "speed") {
               K.confirm({ title: "بازگشایی فوری", icon: "gem", ok: "باز کن", cancel: "نه",
