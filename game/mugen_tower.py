@@ -237,7 +237,6 @@ def top_climbers(limit: int) -> list[dict]:
     return rows
 
 
-@transaction.atomic
 def _duel(player_creature: Creature, floor: int):
     """(winner, log) of this floor: no luck in it, the same kaiju always gets the same answer."""
     return resolve_duel(
@@ -267,6 +266,7 @@ def too_strong(user: User) -> tuple[int, int, int] | None:
     return floor, floor_guardian_power(floor), creature_power(creature, get_equipped_items(creature))
 
 
+@transaction.atomic
 def fight_mugen_floor(user: User, player_creature: Creature) -> dict:
     """Fight the current floor guardian in Mugen Tower."""
     user = User.objects.select_for_update().get(id=user.id)

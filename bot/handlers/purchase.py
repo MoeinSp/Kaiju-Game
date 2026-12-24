@@ -1469,7 +1469,8 @@ async def deliver_receipt_review(
 
     from game import botconfig, ops_hub, origin, outbox
 
-    base_caption = _review_caption(user, req, await run_db(origin.report_html, user.id))
+    # in the DB thread: a gift's caption reads the receiver's row (it broke here on 2026-12-24, receipt undelivered)
+    base_caption = await run_db(lambda: _review_caption(user, req, origin.report_html(user.id)))
     kb = _review_keyboard(user, req)
     owner_ok = False
     try:
