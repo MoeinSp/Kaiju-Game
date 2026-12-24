@@ -468,7 +468,9 @@ def main() -> None:
 
     tour_handlers.register(application)   # «آموزش قدم‌به‌قدم» first-run tour (tour:…)
     from bot.handlers import lesson as lesson_handlers
+    from bot.handlers import first_fight
 
+    first_fight.register(application)   # the egg's hits and the rounds of the first fight (onboarding:egg / round)
     lesson_handlers.register(application)   # «قدم بعدی» as a lesson (step:…)
     from bot.handlers import tutorials as tutorial_handlers
 

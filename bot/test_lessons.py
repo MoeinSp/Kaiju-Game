@@ -86,7 +86,7 @@ class NewcomerTests(TestCase):
         self.assertIn("step:card", first)
         self.assertIn("menu:hunt", first)
         self.assertFalse(first & {"menu:hub_shop", "menu:hub_city", "menu:hub_base", "menu:today", "menu:buildings"})
-        self.guided(8)
+        self.guided(9)
         later = actions(private.creature_keyboard(story.get_active_quest(User.objects.get(id=5001))))
         self.assertTrue({"menu:hub_shop", "menu:hub_base", "menu:today"} <= later)
 

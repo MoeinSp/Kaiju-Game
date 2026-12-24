@@ -356,7 +356,9 @@ def story_claim(request, user, data):
     if not res.get("success"):
         raise GameError(res.get("msg") or "هنوز شرایط این مأموریت کامل نشده.")
     claimed = res["claimed_quest"]
+    helpers = claimed.get("helpers") or []   # the first hunt frees two kaijus
     return {"title": clean(claimed["title"]), "reward": _story_reward(claimed["reward"]),
+            "creatures": creature_list(user, helpers) if helpers else [],
             "next": quest_dict(res.get("next_quest"))}
 
 

@@ -116,6 +116,16 @@ def settled_q() -> Q:
     return Q(started_at__lte=cut) | Q(started_at__isnull=True, created_at__lte=cut)
 
 
+QUIET_START = datetime.timedelta(hours=1)
+
+
+def just_started_q() -> Q:
+    """Players in their first hour (owner 2026-12-24): «انرژیت پره» or «هدیه‌ت منتظرته» in the middle of
+    the tutorial only confused them. They come later, when they call somebody back."""
+    since = timezone.now() - QUIET_START
+    return Q(started_at__gt=since) | Q(started_at__isnull=True, created_at__gt=since)
+
+
 def start_game(user: User) -> None:
     """The player just got their first kaiju: both newcomer shields run from this moment."""
     user.started_at = timezone.now()

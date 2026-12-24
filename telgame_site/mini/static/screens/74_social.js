@@ -622,7 +622,7 @@
      do it on the spot, and then points at the gear where it lives. A beginner hears it only after some
      steps of the story: at the start it was one thing too many. Closed without an answer it comes back
      every 3 days; an answer or the «دیگه نشون نده» tick ends it. */
-  function settled() { var me = K.me || {}; return me.guided != null ? me.guided >= 10 : (me.lab_level || 0) >= 3; }
+  function settled() { var me = K.me || {}; return me.guided != null ? me.guided >= 11 : (me.lab_level || 0) >= 3; }
   var gearNext = false;   // the lobby still owes the player this lesson
   function showGear() {
     gearNext = true;

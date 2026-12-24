@@ -41,7 +41,7 @@ def _advance_sync(tg_user) -> dict:
 
     user, _ = get_or_create_user(tg_user)
     creature = get_active_creature(user)
-    claimed, before = [], user.story_step
+    claimed, before, helpers = [], user.story_step, []
     if creature is not None:
         active_upgrades(user)   # a building whose timer ran out counts from now, not from the next visit
         while len(claimed) < MAX_CHAIN:
@@ -49,11 +49,13 @@ def _advance_sync(tg_user) -> dict:
             if not res.get("success"):
                 break
             claimed.append(res["claimed_quest"])
+            helpers += res["claimed_quest"]["helpers"]
             user.refresh_from_db()
+        helpers += story.ensure_helper(user)
     from game.media import get_creature_image_path
 
     return {
-        "claimed": claimed, "before": before, "after": user.story_step,
+        "helpers": [(c.name, c.element) for c in helpers], "claimed": claimed, "before": before, "after": user.story_step,
         "guided": story.bot_guided_step(user), "quest": story.get_active_quest(user),
         "creature": creature_name(creature, mark=False) if creature else None,
         "photo": get_creature_image_path(creature) if creature else None,
@@ -65,6 +67,16 @@ def _how(quest: dict) -> str:
     if len(steps) == 1:
         return f"👉 {steps[0]}"
     return "\n".join(f"{n}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP} {s}" for n, s in enumerate(steps, 1))
+
+
+def helpers_text(helpers) -> str:
+    """The kaijus that just joined, by name: [(name, element)]."""
+    from game import constants
+
+    names = "\n".join(f"• <b>{name}</b> {constants.element_label(element)}" for name, element in helpers)
+    if len(helpers) == 1:
+        return f"🦖 <b>یه کایجوی تازه بهت پیوست!</b>\n{names}"
+    return f"🔓 <b>{len(helpers)} کایجوی زندانی رو آزاد کردی و حالا توی تیمتن!</b>\n{names}"
 
 
 def _count(quest: dict) -> str:
@@ -87,6 +99,8 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
         f"<blockquote>{_how(quest)}</blockquote>\n"
         f"🎁 جایزه: {quest['reward_text']}"
     )
+    if state.get("helpers"):
+        text = helpers_text(state["helpers"]) + "\n\n" + text
     rows = [_go_row(quest), [btn("منوی اصلی", emoji_key="btn_back", style=NAV, callback_data="menu:me")]]
     if state["guided"] is not None:
         rows.append([btn("بلدم؛ همه‌ی بخش‌ها رو باز کن", emoji_key="btn_confirm", style=NAV, callback_data="step:all")])
@@ -108,6 +122,8 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
         if claimed[1:]:
             parts.append("✅ اینا رو هم انجام داده بودی:\n"
                          + "\n".join(f"• {q['title']}: {q['reward_text']}" for q in claimed[1:]))
+    if state.get("helpers"):
+        parts.append(helpers_text(state["helpers"]))
     if state["guided"] is not None or state["after"] == lessons.ALL_OPEN:
         opened = lessons.opened_between(state["before"], state["after"])
         if opened:

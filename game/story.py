@@ -87,6 +87,12 @@ def _check_building(user: User, building_type: str, target_lvl: int) -> tuple[in
     return cur, target_lvl, cur >= target_lvl
 
 
+def _check_worker(user: User, _target: int = 1) -> tuple[int, int, bool]:
+    from bio_lab.models import CreatureAssignment
+    done = CreatureAssignment.objects.filter(building__owner=user).exists()
+    return int(done), 1, done
+
+
 def _check_equipped(user: User, target: int) -> tuple[int, int, bool]:
     from bio_lab.models import Equipment
     cur = Equipment.objects.filter(owner=user, equipped_on__isnull=False).count()
@@ -170,6 +176,9 @@ STORY_QUESTS: list[dict[str, Any]] = [
     # built before it is harvested: a newcomer owns nothing that produces until this one stands
     _q(2, "جمع‌کننده‌ی طلا", "ساختمون «جمع‌کننده‌ی طلا» رو بساز تا حتی وقتی نیستی طلا جمع بشه.",
        lambda u: _check_building(u, "gold_collector", 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "💰 ساختمان‌ها", "menu:buildings"),
+    # with one of the two kaijus freed in the first hunt (rescue_helpers); added 2026-12-24, migration 0188
+    _q(2, "اولین کارگر", "معدنت خالیه! یکی از کایجوهایی که آزاد کردی رو بذار سر کار تا طلای بیشتری دربیاد.",
+       lambda u: _check_worker(u), {"coins": 2000, "dna": 300}, "👷 ساختمان‌ها", "menu:buildings"),
     _q(2, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
        lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
     _q(2, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند دقیقه طول می‌کشه.",
@@ -335,6 +344,62 @@ def starter_food(user: User) -> bool:
     return True
 
 
+# ── the two kaijus of the first hunt (owner 2026-12-24: «بعد اتک و جایزه چندتا کایجو هدیه بدی، یکی معدن، یکی کاوش») ──
+FIRST_HUNT_TITLE = "اولین شکار"
+HELPER_COUNT = 2
+NEEDS_IDLE = ("اولین کارگر", "اولین اعزام")   # the steps that cannot be done without an idle kaiju
+_SPARE_HELPERS = 3   # at most this many more, one at a time, for a player who used theirs up before such a step
+
+
+def _new_helpers(user: User, count: int) -> list[Creature]:
+    """Common level-1 kaijus of elements the player does not have; the first one fits today's first
+    mission, so the first expedition also shows what a matching element is worth."""
+    import random
+
+    from game import dispatch
+
+    have = set(Creature.objects.filter(owner=user).values_list("element", flat=True))
+    elements = [e for e in constants.ELEMENTS if e not in have] or list(constants.ELEMENTS)
+    random.shuffle(elements)
+    wanted = dispatch.offers_for(user)[0]["element"]
+    elements.sort(key=lambda e: e != wanted)
+    return [Creature.objects.create(owner=user, name=constants.random_species_name(e), element=e, is_active=False)
+            for e in (elements * count)[:count]]
+
+
+def rescue_helpers(user: User) -> list[Creature]:
+    """The kaijus freed by winning the first hunt; once per player, [] afterwards."""
+    from bio_lab.models import DailyActionLog
+
+    with transaction.atomic():
+        User.objects.select_for_update().get(id=user.id)
+        _, first = DailyActionLog.objects.get_or_create(user=user, action="story_helpers", day="once", defaults={"count": 1})
+        return _new_helpers(user, HELPER_COUNT) if first else []
+
+
+def ensure_helper(user: User) -> list[Creature]:
+    """Nobody may get stuck on a step that needs an idle kaiju (players who started before the gift, or
+    fed theirs to another one). Call it where such a screen opens; no query on any other step."""
+    step = getattr(user, "story_step", 0)
+    if step >= len(STORY_QUESTS) or STORY_QUESTS[step]["title"] not in NEEDS_IDLE:
+        return []
+    from game.daily import record_action
+    from game.workers import free_creatures
+
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(id=user.id)
+        quest = STORY_QUESTS[step]
+        if locked.story_step != step or quest["checker"](locked)[2] or free_creatures(locked):
+            return []
+        given = rescue_helpers(locked)
+        if given:
+            return given
+        if _sum_action(locked, "story_helper_spare") >= _SPARE_HELPERS:
+            return []
+        record_action(locked, "story_helper_spare")
+        return _new_helpers(locked, 1)
+
+
 def claim_active_quest(user: User) -> dict[str, Any]:
     """Claims the reward of the active story quest and advances story_step."""
     with transaction.atomic():
@@ -363,6 +428,8 @@ def claim_active_quest(user: User) -> dict[str, Any]:
 
         user.story_step += 1
         user.save()
+        # hatched in the Mini App: the bot's scripted first fight, which frees them there, never happened
+        quest["helpers"] = rescue_helpers(user) if quest["title"] == FIRST_HUNT_TITLE else []
 
         next_q = get_active_quest(user)
         return {

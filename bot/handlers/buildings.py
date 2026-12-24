@@ -91,22 +91,42 @@ def _buildings_sync(tg_user):
     # resolved HERE, in sync context — the keyboard builder runs on the event loop
     # and a lazy query there raises SynchronousOnlyOperation
     rows = [(b, pending_amount(b), is_unlocked(user, b.building_type)) for b in buildings]
-    return rows, upgrading_ids, main_hall_level(user), len(upgrades), slots, user.diamonds, alert_txt
+    from game import story
+
+    story.ensure_helper(user)   # «اولین کارگر» needs an idle kaiju
+    return (*_rows_for(user, rows), upgrading_ids, main_hall_level(user), len(upgrades), slots, user.diamonds, alert_txt)
 
 
-def _buildings_keyboard(building_rows, upgrading_ids, busy_count, slots, diamonds) -> InlineKeyboardMarkup:
+def _rows_for(user, rows) -> tuple[list, dict | None]:
+    """(the rows to list, the newcomer's view or None). Owner 2026-12-24: a beginner sees only the building
+    the current step needs, or the open ones; everybody else gets the locked ones last, by hall level."""
+    from game import lessons, story
+
+    guided = story.bot_guided_step(user)
+    if guided is None:
+        return sorted(rows, key=lambda r: (not r[2], 0 if r[2] else unlock_level_for(r[0].building_type))), None
+    wanted = lessons.BUILDINGS.get(story.STORY_QUESTS[guided]["title"])
+    if wanted:
+        shown = sorted((r for r in rows if r[0].building_type in wanted), key=lambda r: wanted.index(r[0].building_type))
+    else:
+        shown = [r for r in rows if r[2]]
+    return shown, {"step": bool(wanted), "hidden": len(rows) - len(shown)}
+
+
+def _buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slots, diamonds) -> InlineKeyboardMarkup:
     """`building_rows` is [(Building, pending_amount, is_unlocked)] — precomputed
     by _buildings_sync, because working any of it out needs the database."""
     rows = []
     for b, pending, unlocked in building_rows:
         label = constants.BUILDING_LABELS[b.building_type]
         if b.level == 0:
-            state = "ساخته‌نشده" if unlocked else f"سطح {unlock_level_for(b.building_type)} تالار"
+            state = "ساخته‌نشده" if unlocked else f"تالار سطح {unlock_level_for(b.building_type)}"
         else:
             state = f"سطح {b.level}" + (f" (+{pending:,})" if pending else "")
         busy_tag = " (ارتقا)" if b.id in upgrading_ids else ""
-        rows.append([btn(f"{label} — {state}{busy_tag}", emoji_key=f"btn_bld_{b.building_type}", style=LIST, callback_data=f"bld_pick:{b.id}")])
-    if slots < constants.MAX_BUILDER_SLOTS:
+        rows.append([btn(f"{label} — {state}{busy_tag}", emoji_key=f"btn_bld_{b.building_type}" if unlocked else "btn_locked",
+                         style=LIST if unlocked else NAV, callback_data=f"bld_pick:{b.id}")])
+    if slots < constants.MAX_BUILDER_SLOTS and newcomer is None:
         rows.append([btn(
             "خرید کارگر دوم",
             emoji_key="btn_workers",
@@ -116,8 +136,15 @@ def _buildings_keyboard(building_rows, upgrading_ids, busy_count, slots, diamond
     return InlineKeyboardMarkup(rows)
 
 
-def _buildings_text(busy_count, slots, hall_level: int) -> str:
+def _buildings_text(busy_count, slots, hall_level: int, newcomer: dict | None = None) -> str:
     hall = constants.BUILDING_LABELS[constants.MAIN_BUILDING]
+    if newcomer is not None:
+        return "\n".join([
+            f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
+            "━━━━━━━━━━━━━━━━━━━━",
+            "برای این قدم فقط همین لازمه؛ بزن روش:" if newcomer["step"] else "ساختمون‌های بازت اینان؛ بزن روشون:",
+        ] + ([f"\n<blockquote>🔒 {newcomer['hidden']} ساختمون دیگه کم‌کم و با بالا رفتن سطح تالار مِهر باز می‌شن.</blockquote>"]
+             if newcomer["hidden"] else []))
     lines = [
         f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -138,16 +165,16 @@ def _buildings_text(busy_count, slots, hall_level: int) -> str:
 
 
 async def buildings_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    building_rows, upgrading_ids, hall_level, busy_count, slots, diamonds, alert_txt = await run_db(
+    building_rows, newcomer, upgrading_ids, hall_level, busy_count, slots, diamonds, alert_txt = await run_db(
         _buildings_sync, update.effective_user
     )
     from game.media import get_building_image_path
     hall_photo = get_building_image_path("main_hall", hall_level)
     await send_screen(update,
-        alert_txt + _buildings_text(busy_count, slots, hall_level),
+        alert_txt + _buildings_text(busy_count, slots, hall_level, newcomer),
         photo=hall_photo,
         parse_mode="HTML",
-        reply_markup=_buildings_keyboard(building_rows, upgrading_ids, busy_count, slots, diamonds),
+        reply_markup=_buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slots, diamonds),
     )
 
 
@@ -1141,7 +1168,7 @@ def _buy_builder_sync(tg_user):
     slots = builder_slots(user)
     buildings.sort(key=lambda b: (b.building_type != constants.MAIN_BUILDING, b.building_type))
     rows = [(b, pending_amount(b), is_unlocked(user, b.building_type)) for b in buildings]
-    return rows, upgrading_ids, main_hall_level(user), len(upgrades), slots, user.diamonds
+    return (*_rows_for(user, rows), upgrading_ids, main_hall_level(user), len(upgrades), slots, user.diamonds)
 
 
 async def building_buy_builder_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1167,7 +1194,7 @@ async def building_buy_builder_prompt(update: Update, context: ContextTypes.DEFA
 async def building_buy_builder_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     try:
-        building_rows, upgrading_ids, hall_level, busy_count, slots, diamonds = await run_db(
+        building_rows, newcomer, upgrading_ids, hall_level, busy_count, slots, diamonds = await run_db(
             _buy_builder_sync, update.effective_user
         )
     except GameError as exc:
@@ -1176,9 +1203,9 @@ async def building_buy_builder_callback(update: Update, context: ContextTypes.DE
     await query.answer("👷‍♂️ کارگر دوم فعال شد! حالا می‌تونی هم‌زمان دو ساختمون رو ارتقا بدی.", show_alert=True)
     await safe_edit_message_text(
         query,
-        _buildings_text(busy_count, slots, hall_level),
+        _buildings_text(busy_count, slots, hall_level, newcomer),
         parse_mode="HTML",
-        reply_markup=_buildings_keyboard(building_rows, upgrading_ids, busy_count, slots, diamonds),
+        reply_markup=_buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slots, diamonds),
     )
 
 

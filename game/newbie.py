@@ -147,6 +147,8 @@ def collect_reminders() -> list[tuple]:
     hour = timezone.localtime().hour
     if not (REMIND_HOURS[0] <= hour < REMIND_HOURS[1]):
         return []
+    from game.fairplay import just_started_q
+
     today = _today()
     since = (timezone.localdate() - datetime.timedelta(days=REMIND_ACTIVE_DAYS)).isoformat()
     rows = (User.objects.filter(newbie_eligible=True, newbie_day__lt=TOTAL_DAYS, notifications_on=True,
@@ -155,7 +157,10 @@ def collect_reminders() -> list[tuple]:
             .values_list("id", "newbie_day"))
     out = []
     ids = []
+    young = set(User.objects.filter(just_started_q()).values_list("id", flat=True))
     for uid, done in rows:
+        if uid in young:
+            continue
         day = done + 1
         kaiju = DAYS[done].get("creature")
         if kaiju:

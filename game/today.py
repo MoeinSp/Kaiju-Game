@@ -242,6 +242,7 @@ def collect_all(user: User) -> dict:
         res = story.claim_active_quest(user)
     if res.get("success"):
         add(res["claimed_quest"]["reward"])
+        rolls += [{"kind": "creature", "creature": c, "rarity": c.rarity} for c in res["claimed_quest"]["helpers"]]
         base.append(f"🎯 «{res['claimed_quest']['title']}»: {res['reward_text']}")
     if base:
         sections.append(("جایزه‌ها", base))

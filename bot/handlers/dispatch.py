@@ -45,6 +45,9 @@ def _mission_view(mission) -> dict:
 # ── panel ─────────────────────────────────────────────────────────────────────
 def _panel_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
+    from game import story
+
+    story.ensure_helper(user)   # «اولین اعزام» needs an idle kaiju
     dispatch.prune_old(user)
     missions = [_mission_view(m) for m in dispatch.active_missions(user)]
     level = dispatch.hq_level(user)
@@ -140,6 +143,10 @@ def _offer_sync(tg_user, idx, page=0):
     if offer["taken"]:
         raise GameError("این مأموریت رو امروز قبلاً فرستادی.")
     creatures = dispatch.eligible_creatures(user, offer)
+    if not creatures:
+        from game.workers import free_creatures
+
+        offer["idle"] = len(free_creatures(user))   # some are free, only not rare enough
     pages = max(1, (len(creatures) + PICK_PAGE_SIZE - 1) // PICK_PAGE_SIZE)
     page = max(0, min(page, pages - 1))
     chunk = creatures[page * PICK_PAGE_SIZE:(page + 1) * PICK_PAGE_SIZE]
@@ -172,7 +179,10 @@ async def dispatch_offer_callback(update: Update, context: ContextTypes.DEFAULT_
     if dispatch.HQ_REWARD_BONUS[offer["hq_level"]]:
         lines.append(f"🏗 پایگاه اعزام سطح {offer['hq_level']}: +{int(dispatch.HQ_REWARD_BONUS[offer['hq_level']] * 100)}٪ جایزه (حساب شده)")
     rows = []
-    if not total:
+    if not total and offer.get("idle"):
+        lines += ["", f"📌 <b>این مأموریت حداقل یه هیولای {constants.RARITY_LABELS[offer['min_rarity']]} می‌خواد.</b>",
+                  "<i>هیولاهای بیکارت برای مأموریت‌های بدون شرط آماده‌ان؛ برگرد و یکی از اونا رو انتخاب کن.</i>"]
+    elif not total:
         lines += ["", "😕 <b>هیولای بیکارِ مناسبی نداری.</b>",
                   "<i>هیولای فعال و هیولاهای مشغول نمی‌تونن برن؛ یه هیولای دیگه آزاد کن یا از باکس و غار بگیر.</i>"]
     else:

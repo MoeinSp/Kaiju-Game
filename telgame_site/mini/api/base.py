@@ -179,6 +179,12 @@ def _list(user: User) -> dict:
     # main hall first, then the rest — it's the gate everything else waits on
     rows.sort(key=lambda b: (b.building_type != constants.MAIN_BUILDING, b.building_type))
     out = [_building_dict(user, b, upgrades.get(b.id), sh) for b in rows]
+    from game import story
+
+    if story.guided_step(user) is not None:   # a newcomer sees only what is open (owner 2026-12-24)
+        out = [d for d in out if d["state"] != "locked"]
+    else:                                     # stable: the main hall stays first, the locked ones go last
+        out.sort(key=lambda d: (d["state"] == "locked", d["unlock_hall"] if d["state"] == "locked" else 0))
     waiting = {"coins": 0, "dna": 0, "diamonds": 0, "dust": 0}
     for d in out:
         if d.get("pending"):
@@ -196,6 +202,9 @@ def _list(user: User) -> dict:
 
 @endpoint()
 def buildings(request, user):
+    from game import story
+
+    story.ensure_helper(user)
     return _list(user)
 
 

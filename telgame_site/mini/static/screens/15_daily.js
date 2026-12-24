@@ -155,7 +155,10 @@
         busy = false;
         if (last) last.quest = r.next;
         after(r);   // the screen shows the next step behind the reward sheet
-        reveal({ icon: "flag", title: "مأموریت انجام شد!", text: r.title, coins: r.reward.coins, dna: r.reward.dna, diamonds: r.reward.diamonds,
+        var freed = r.creatures || [];
+        if (freed.length) K.invalidate("profile/creatures/");
+        reveal({ icon: "flag", title: "مأموریت انجام شد!", text: r.title + (freed.length ? " · " + K.n(freed.length) + " کایجوی زندانی آزاد شدن و به تیمت پیوستن" : ""),
+                 creatures: freed, fresh: true, coins: r.reward.coins, dna: r.reward.dna, diamonds: r.reward.diamonds,
                  extra: extras(r.reward), button: r.next ? "قدم بعدی" : "عالیه" });
       }, function () { busy = false; });
     });

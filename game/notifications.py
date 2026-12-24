@@ -279,10 +279,13 @@ def collect_due() -> list[tuple[int, str]]:
             "id", "energy", "energy_updated_at", "energy_full_notified",
             "subscription_tier", "subscription_until", "lab_xp", "lab_level_notified")]
         relics.prewarm(r.id for r in rows)
+        from game.fairplay import just_started_q
+
+        started = set(User.objects.filter(just_started_q(), notifications_on=True).values_list("id", flat=True))
         for user in rows:
             current, _ = _synced_energy_and_anchor(user)
             max_en = get_max_energy(user)
-            if current >= max_en and not user.energy_full_notified:
+            if current >= max_en and not user.energy_full_notified and user.id not in started:
                 bar = "■" * 10
                 energy_text = (
                     "⚡️ <b>مخازن انرژی تکمیل شد!</b>\n"

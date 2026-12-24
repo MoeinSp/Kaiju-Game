@@ -1920,10 +1920,10 @@ async def first_hatch_card(update, prefix=""):
     app = tour.app_button("شکستن تخم در مینی‌اپ", style=CONFIRM)
     rows = [[app]] if app else []
     rows.append([btn("شکستن توی چت" if app else "شکستن اولین تخم", emoji_key="btn_hatch",
-                     style=NAV if app else CONFIRM, callback_data="onboarding:hatch")])
+                     style=NAV if app else CONFIRM, callback_data="onboarding:egg:1")])
     text = (prefix + "🥚 <b>از توی غار صدای ضربان میاد…</b>\n\n"
             "یه تخم ترک‌خورده پیدا کردی. اولین کایجوت پشت این پوسته‌ست!\n"
-            + ("<i>توی مینی‌اپ با 3 ضربه بیدارش کن.</i>" if app else "بزن ببین چی ازش بیرون میاد!"))
+            + ("<i>توی مینی‌اپ با 3 ضربه بیدارش کن.</i>" if app else "با 3 ضربه بیدارش کن!"))
     await send_screen(update, text, photo=str(FEATURES_DIR / "first_hatch.png"),
                       reply_markup=InlineKeyboardMarkup(rows))
 
@@ -7628,31 +7628,26 @@ _FIRST_GLOW = {"fire": "🔥 آتشین", "water": "💧 آبی", "earth": "🪨
 
 
 async def onboarding_hatch_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    import asyncio
-
-    from bot.handlers import tour
+    from bot.handlers import first_fight, tour
 
     query = update.callback_query
-    await query.answer("🥚 تخم داره تکون می‌خوره…")
+    await query.answer("🐣 شکست!")
     user, creature, equipped_items = await run_db(_onboarding_hatch_sync, update.effective_user)
     glow = _FIRST_GLOW.get(creature.element, "✨ درخشان")
-    await safe_edit_message_text(query, f"🥚 <b>ترک برداشت!</b> نور {glow} از پوسته بیرون می‌زنه…",
-                                 parse_mode="HTML")
-    await asyncio.sleep(.8)
     from game.media import get_creature_image_path
     photo_path = get_creature_image_path(creature)
     stats = effective_stats(creature, equipped_items)
     app_btn = tour.app_button("باز کردن مینی‌اپ", style=NAV)
     text = (
-        f"🐣 <b>{creature.name}</b> از تخم بیرون اومد!\n"
+        f"🐣 <b>{creature.name} متولد شد!</b>\n"
+        f"پوسته با نوری {glow} منفجر شد و اولین کایجوت زل زد توی چشمات.\n\n"
         f"{constants.element_label(creature.element)}  ·  ❤️ {stats['hp']:,}  ·  ⚔️ {stats['atk']:,}\n\n"
         "از پشت درخت‌ها صدای غرش میاد. وقت اولین شکاره!\n"
-        "<i>با غنیمتش می‌تونی کایجوت رو قوی‌تر کنی.</i>"
     )
-    rows = [[btn("اولین شکار", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]]
+    rows = [[btn("بزن بریم شکار", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]]
     if app_btn:
         rows.append([app_btn])
-    await send_screen(update, text, photo=photo_path, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    await first_fight.burst(update, text, photo_path, InlineKeyboardMarkup(rows), first_fight.FIRE)
 
 
 @transaction.atomic
@@ -7670,57 +7665,48 @@ def _onboarding_hatch_sync(tg_user):
     return user, creature, equipped_items
 
 
-def _onboarding_scout_sync(tg_user):
-    user, _ = get_or_create_user(tg_user)
-    creature = get_active_creature(user)
-    if creature is None or user.onboarding_completed:
-        return None
-    return _creature_power(creature, get_equipped_items(creature))
-
-
 async def onboarding_hunt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """The first opponent: the one thing to learn here is «compare the two powers, then attack»."""
-    from game.media import get_feature_image_path
+    """The first opponent: the one thing to learn here is «compare the two powers, then attack».
+    The rounds of the fight are in bot/handlers/first_fight.py; the last blow is `onboarding:fight`."""
+    from bot.handlers import first_fight
 
     query = update.callback_query
     await query.answer()
-    power = await run_db(_onboarding_scout_sync, update.effective_user)
-    if power is None:   # a kept button after the tutorial
+    fight = await run_db(first_fight.fight_sync, update.effective_user)
+    if fight is None:   # a kept button after the tutorial
         await me(update, context)
         return
-    await send_screen(
-        update,
-        "🌲 <b>اولین شکار!</b>\nیه موجود وحشی از لای درخت‌ها پرید جلوت.\n\n"
-        f"💪 قدرت تو: <code>{power:,}</code>\n"
-        f"👹 قدرت حریف: <code>{max(1, power * 6 // 10):,}</code>\n\n"
-        "<blockquote>💡 قبل از هر حمله این دو تا عدد رو با هم مقایسه کن. الان تو قوی‌تری!</blockquote>",
-        photo=get_feature_image_path("hunt"), parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([
-            [btn("حمله", emoji_key="btn_attack", style=DANGER, callback_data="onboarding:fight")]]),
-    )
+    text, keyboard = first_fight.intro(fight)
+    await send_screen(update, text, photo=fight["photo"], parse_mode="HTML", reply_markup=keyboard)
 
 
 async def onboarding_fight_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from bot.handlers import first_fight
+
     query = update.callback_query
-    await query.answer("⚔️ حمله!")
+    await query.answer("💥 تمومش کردی!")
     user, creature, loot = await run_db(_onboarding_hunt_sync, update.effective_user)
     if loot is None:  # already claimed (replayed button) → just go to the menu
         await me(update, context)
         return
+    from bot.handlers.lesson import helpers_text
     from game.media import get_feature_image_path
-    photo_path = get_feature_image_path("hunt")
+
+    photo_path = await run_db(first_fight.victory_picture, creature) or get_feature_image_path("hunt")
+    freed = helpers_text(loot["helpers"]) + "\n\n" if loot["helpers"] else ""
     text = (
         f"{get_emoji('celebrate')} <b>بردی! این اولین پیروزیته.</b>\n\n"
         f"<blockquote>🎁 غنیمت:\n"
         f"{get_emoji('coin')} طلا: <code>+{loot['coins']:,}</code>\n"
         f"{get_emoji('dna')} دی‌ان‌ای: <code>+{loot['dna']:,}</code>\n"
         f"{get_emoji('diamond')} الماس: <code>+{loot['diamonds']:,}</code></blockquote>\n\n"
+        f"{freed}"
         f"{creature_name(creature)} هم تجربه گرفت و آماده‌ی قوی‌تر شدنه 👇"
     )
     keyboard = InlineKeyboardMarkup([
         [btn("ارتقای سطح کایجو", emoji_key="btn_upgrade", style=CONFIRM, callback_data="onboarding:upgrade")]
     ])
-    await send_screen(update, text, photo=photo_path, parse_mode="HTML", reply_markup=keyboard)
+    await first_fight.burst(update, text, photo_path, keyboard)
 
 
 @transaction.atomic
@@ -7743,6 +7729,9 @@ def _onboarding_hunt_sync(tg_user):
     user.diamonds += loot["diamonds"]
     user.save(update_fields=["coins", "dna_fragments", "diamonds"])
     DailyActionLog.objects.get_or_create(user=user, action="hunt", day="", defaults={"count": 1})
+    from game import story
+
+    loot["helpers"] = [(c.name, c.element) for c in story.rescue_helpers(user)]
     return user, creature, loot
 
 

@@ -43,6 +43,9 @@ LESSONS: dict[str, dict] = {
     "جمع‌کننده‌ی طلا": _l("idle", ["«جمع‌کننده طلا» رو بزن.", "«شروع ساخت» رو بزن؛ چند ثانیه بیشتر طول نمی‌کشه."],
                          "این ساختمون حتی وقتی خوابی برات طلا درمیاره.",
                          (r"^bld_upgrade:", (r"^bld_pick:", "جمع‌کننده طلا")), "«جمع‌کننده طلا» رو بزن و بسازش"),
+    "اولین کارگر": _l("idle", ["«جمع‌کننده طلا» رو بزن و «کارگران» رو باز کن.", "یکی از کایجوهات رو انتخاب کن تا بره سر کار."],
+                     "هر کایجویی که توی معدن کار کنه طلا رو بیشتر می‌کنه؛ قوی‌تر باشه، بیشتر.",
+                     (r"^bld_assign:", r"^bld_workers:", (r"^bld_pick:", "جمع‌کننده طلا")), "«جمع‌کننده طلا» و بعد «کارگران»"),
     "اولین برداشت": _l("idle", ["«جمع‌کننده طلا» رو بزن.", "«جمع‌آوری» رو بزن تا طلاها بیاد توی جیبت.",
                                 "اگه هنوز چیزی جمع نشده، یکی دو تا شکار برو و برگرد."],
                       "هر چند ساعت یه بار سر بزن؛ انبار که پر بشه تولید می‌ایسته.",
@@ -105,27 +108,36 @@ def lesson(title: str) -> dict:
 
 
 # ── what is open when (steps already done → menu actions). Anything not listed opens with the last one.
-ALL_OPEN = 16   # = constants.GUIDED_UNTIL_STEP (a test checks it)
+ALL_OPEN = 17   # = constants.GUIDED_UNTIL_STEP (a test checks it)
 UNLOCK: dict[str, int] = {
     "hunt": 2, "upgrade": 2, "guide": 2,
     "buildings": 4, "collection": 4,
     "today": 5,
-    "wheel": 8, "shop": 8, "biocrate": 8, "diamond_box": 8, "buy_open": 8, "backpack": 8,
-    "social": 8,   # not a menu action: the invite / add-to-group / group-link rows
-    "missions": 9, "login_cal": 9, "profile": 9,
-    "dispatch": 10,
-    "arena": 12,
-    "arena_chests": 13,
+    "wheel": 9, "shop": 9, "biocrate": 9, "diamond_box": 9, "buy_open": 9, "backpack": 9,
+    "social": 9,   # not a menu action: the invite / add-to-group / group-link rows
+    "missions": 10, "login_cal": 10, "profile": 10,
+    "dispatch": 11,
+    "arena": 13,
+    "arena_chests": 14,
+}
+# the only buildings a newcomer sees while a step is about buildings (owner 2026-12-24: the whole list, most
+# of it locked, was confusing). On the other steps: the ones that are open.
+BUILDINGS: dict[str, tuple[str, ...]] = {
+    "تالار مِهر": ("main_hall",),
+    "جمع‌کننده‌ی طلا": ("gold_collector",),
+    "اولین کارگر": ("gold_collector",),
+    "اولین برداشت": ("gold_collector",),
+    "تالار مِهر سطح ۲": ("main_hall", "gold_collector"),
 }
 # the news line when a step opens something: (step, name, one short line)
 OPENS: list[tuple[int, str, str]] = [
     (4, "پایگاه", "ساختمون‌هات اینجان؛ حتی وقتی نیستی برات طلا می‌سازن."),
     (5, "پاداش امروز", "هر جایزه‌ای که آماده‌ست رو یه‌جا بگیر."),
-    (8, "فروشگاه و گردونه", "باکس‌ها، پیشنهادهای روزانه و یه چرخش رایگان در روز."),
-    (9, "مأموریت‌های روزانه", "هر روز چند کار ساده که جایزه می‌دن."),
-    (10, "اعزام", "هیولای بیکار رو بفرست مأموریت."),
-    (12, "آرنا", "وقتشه با بازیکن‌های واقعی بجنگی!"),
-    (13, "جعبه‌های آرنا", "با هر برد یه جعبه می‌گیری."),
+    (9, "فروشگاه و گردونه", "باکس‌ها، پیشنهادهای روزانه و یه چرخش رایگان در روز."),
+    (10, "مأموریت‌های روزانه", "هر روز چند کار ساده که جایزه می‌دن."),
+    (11, "اعزام", "هیولای بیکار رو بفرست مأموریت."),
+    (13, "آرنا", "وقتشه با بازیکن‌های واقعی بجنگی!"),
+    (14, "جعبه‌های آرنا", "با هر برد یه جعبه می‌گیری."),
     (ALL_OPEN, "همه‌ی بخش‌ها", "تجهیزات، رویدادها، اتحاد و بقیه‌ی بازی مال توئه."),
 ]
 

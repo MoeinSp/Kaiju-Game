@@ -19,7 +19,7 @@ class FirstHatchTests(SimpleTestCase):
         self.assertTrue(Path(card["photo"]).is_file())
         keyboard = card["reply_markup"].inline_keyboard
         self.assertEqual(len(keyboard), 1)
-        self.assertEqual(keyboard[0][0].callback_data, "onboarding:hatch")
+        self.assertEqual(keyboard[0][0].callback_data, "onboarding:egg:1")
 
     async def test_recheck_resumes_banner_once_and_keeps_special_invites(self):
         channel = SimpleNamespace(id=5, chat_id=-5, kind="channel")
