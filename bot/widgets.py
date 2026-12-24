@@ -1,17 +1,23 @@
-"""Telegram's own live messages: widgets (Bot API 10.4, November 2026), small pages drawn inside a message.
+"""«پایگاه زنده»: every counter of the base in one message that runs in front of the player; and Telegram's own
+live messages, widgets (Bot API 10.4, November 2026): small pages drawn inside a message.
 
-They are an extra, never the only way: an old or unofficial app cannot draw them. So
-  • «پایگاه زنده» is opened by its own button, and its caption says what to do when nothing is drawn;
-  • the wheel is sent as a widget only to somebody whose app has already PROVED it draws them (a widget asked
-    the bot something: `KEY` in User.coach_seen). Everybody else gets the edited messages of bot/live.py.
+The base is an edited message (bot/live.py), so it works in every Telegram. Widgets are an extra and still OFF:
+on 2026-12-24 Telegram refused even «<b>x</b>» for our bot (INPUT_MEDIA_WIDGET_NOT_ALLOWED; they are «rolling out
+in steps»). Once sendWidget is accepted, KAIJU_WIDGETS=1 in .env turns them on:
+  • «نمای متحرک» under the base, with a caption that says what to do when nothing is drawn;
+  • the turning wheel, only for somebody whose app has already PROVED it draws them (a widget asked the bot
+    something: `KEY` in User.coach_seen). Everybody else keeps the edited one.
 A widget has no network: it shows the state the bot sent, counts on its own, and may ask (`widget_query`)."""
 
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
+import os
 import random
+import time
 from pathlib import Path
 
 from django.utils import timezone
@@ -20,11 +26,13 @@ from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes, TypeHandler
 
 from bio_lab.repository import get_or_create_user
-from bot.buttons import PRIMARY, back_btn, btn
-from bot.utils import run_db
+from bot import live
+from bot.buttons import CONFIRM, NAV, PRIMARY, back_btn, btn
+from bot.utils import run_db, send_screen
 from game.emoji import premiumize_html
 
 logger = logging.getLogger(__name__)
+ENABLED = os.environ.get("KAIJU_WIDGETS") == "1"
 KEY = "widgets"
 UPDATES = ("widget_query", "shared_widget_query")   # PTB 22.8 does not know them: they arrive in Update.api_kwargs
 _DIR = Path(__file__).with_name("widget_html")
@@ -130,7 +138,64 @@ def _supported_sync(tg_user) -> None:
 
 
 def supported(user) -> bool:
-    return KEY in (user.coach_seen or [])
+    return ENABLED and KEY in (user.coach_seen or [])
+
+
+_LINE = {"g": ("coin", "طلا"), "d": ("dna", "دی‌ان‌ای"), "m": ("diamond", "الماس")}
+
+
+def base_text(state: dict, now: float | None = None) -> str:
+    """The base at `now`, counted from the state read once: no query per frame."""
+    from game.emoji import get_emoji
+
+    gone = max(0.0, (time.time() if now is None else now) - state["t"])
+    out = ["📟 <b>پایگاه زنده</b>", f"{get_emoji('coin')} موجودی: <code>{state['c']:,}</code> طلا"]
+    if state.get("o"):
+        out.append(f"✅ <b>جمع شد:</b> {state['o']}")
+    if state["p"]:
+        out.append("\n🏭 <b>آماده‌ی برداشت</b>")
+        for kind, pending, cap, rate in state["p"]:
+            value = min(max(cap, pending), pending + rate * gone / 3600)
+            icon, name = _LINE[kind]
+            out.append(f"{get_emoji(icon)} {name}: <code>{int(value):,}/{cap:,}</code>" + (" · <b>پر شد!</b>" if value >= cap else "")
+                       + f"\n<code>{live.bar(value / max(1, cap))}</code>")
+    energy, top, wait, each = state["e"]
+    if energy < top and gone >= wait:
+        energy, wait = min(top, energy + 1 + int((gone - wait) // each)), each - (gone - wait) % each
+    else:
+        wait -= gone
+    out.append(f"\n{get_emoji('energy')} انرژی: <code>{energy}/{top}</code>"
+               + (f" · بعدی <code>{live.clock(wait)}</code>" if energy < top else " · پر"))
+    if state["q"]:
+        out.append("\n⏳ <b>در حال انجام</b>")
+        for name, left, _whole in state["q"]:
+            left -= gone
+            out.append(f"• {html.escape(name)}: " + (f"<code>{live.clock(left)}</code> · ساعت {live.at(left)}" if left > 0 else "✅ <b>آماده‌ست</b>"))
+    return "\n".join(out)
+
+
+def base_keyboard(state: dict) -> InlineKeyboardMarkup:
+    rows = []
+    if state["p"]:
+        rows.append([btn("جمع‌آوری همه", emoji_key="btn_collect", style=CONFIRM, callback_data="base:collect")])
+    rows.append([btn("بروزرسانی", emoji_key="btn_refresh", style=NAV, callback_data="base:live"),
+                 btn("ساختمون‌ها", emoji_key="btn_buildings", style=PRIMARY, callback_data="menu:buildings")])
+    if ENABLED:
+        rows.append([btn("نمای متحرک", emoji_key="btn_today", style=PRIMARY, callback_data="base:widget")])
+    rows.append([back_btn("menu:me", "منوی اصلی")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def base_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """base:live | base:collect — the counters run for a while, then rest until «بروزرسانی»."""
+    query = update.callback_query
+    collect = query.data == "base:collect"
+    state = json.loads(await run_db(_state_sync, update.effective_user, collect))
+    await query.answer(None if not collect else state.get("o") or "هنوز چیزی جمع نشده.")
+    keyboard = base_keyboard(state)
+    sent = await send_screen(update, base_text(state), parse_mode="HTML", reply_markup=keyboard)
+    live.tick(update, sent, 3600, lambda ticking: (
+        base_text(state) + ("" if ticking else "\n\n<i>برای ادامه‌ی شمارش «بروزرسانی» رو بزن.</i>"), keyboard))
 
 
 async def open_base(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -222,7 +287,8 @@ async def spin(update: Update, context, slices: list[dict], index: int, prize: d
 
 
 def register(application) -> None:
-    application.add_handler(CallbackQueryHandler(open_base, pattern=r"^base:live$"))
+    application.add_handler(CallbackQueryHandler(base_panel, pattern=r"^base:(?:live|collect)$"))
+    application.add_handler(CallbackQueryHandler(open_base, pattern=r"^base:widget$"))
     application.add_handler(TypeHandler(Update, _maybe_query), group=-87)
 
 

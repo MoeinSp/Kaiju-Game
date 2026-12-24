@@ -243,6 +243,18 @@ class NewcomerTests(TestCase):
         v = daily._wheel_view(self.u)
         self.assertFalse({"pct", "weight"} & {k for w in ("daily", "gold") for s in v[w]["slices"] for k in s})
 
+    def test_the_live_base_runs_without_asking_again(self):
+        state = {"t": 1000, "c": 50, "p": [["g", 90, 100, 3600]], "e": [5, 30, 60, 600], "q": [["تالار <مِهر>", 65, 100]]}
+        first, later = widgets.base_text(state, 1000), widgets.base_text(state, 1061)
+        self.assertIn("90/100", first)
+        self.assertIn("1:05", first)
+        self.assertIn("&lt;", first)
+        self.assertIn("100/100", later)
+        self.assertIn("پر شد", later)
+        self.assertIn("6/30", later)
+        self.assertIn("آماده‌ست", widgets.base_text(state, 1066))
+        self.assertNotIn("base:widget", str(widgets.base_keyboard(state)))   # Telegram has not opened widgets to us yet
+
     def test_the_live_base_counts_and_collects(self):
         Building.objects.create(owner=self.u, building_type="gold_collector", level=1,
                                 last_collected_at=timezone.now() - datetime.timedelta(hours=2))
@@ -297,4 +309,7 @@ class NewcomerTests(TestCase):
             await widgets.on_query(up, ctx)
         self.assertEqual([c[0] for c in calls], ["answerWidgetQuery"])
         self.assertIn('"p":', calls[0][1]["data"])
-        self.assertTrue(widgets.supported(await User.objects.aget(id=9001)))
+        player = await User.objects.aget(id=9001)
+        self.assertFalse(widgets.supported(player))   # off until Telegram opens them
+        with patch.object(widgets, "ENABLED", True):
+            self.assertTrue(widgets.supported(player))
