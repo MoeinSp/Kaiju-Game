@@ -62,6 +62,7 @@ def _advance_sync(tg_user) -> dict:
     from game.media import get_creature_image_path
 
     return {
+        "ended": story.ended_chapter(claimed),
         "menu": _menu_sync(user) if claimed and story.bot_guided_step(user) is not None else None,
         "gear": [(i.name, i.slot) for i in gear], "lab_level": lab_level,
         "helpers": [(c.name, c.element) for c in helpers], "claimed": claimed, "before": before, "after": user.story_step,
@@ -111,8 +112,12 @@ def gear_text(gear) -> str:
     """The items given because the next step needs them: [(name, slot)]."""
     from game import constants
 
-    return "🎁 <b>اینم هدیه‌ی ما برای همین قدم:</b>\n" + "\n".join(
+    return "🎁 <b>اینم هدیه‌ی ما برای قدم بعدی:</b>\n" + "\n".join(
         f"• <b>{name}</b> {constants.EQUIPMENT_SLOT_LABELS[slot]}" for name, slot in gear)
+
+
+def chapter_bar(quest: dict) -> str:
+    return f"<code>{_bar(quest['ch_step'] - 1, quest['ch_total'], quest['ch_total'])}</code>"
 
 
 def _gifts(state: dict) -> list[str]:
@@ -131,10 +136,16 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
     """The lesson of the current step."""
     from game.media import get_feature_image_path
 
+    from game import story
+
     quest = state["quest"]
+    intro = ""
+    if story.starts_chapter(quest):
+        intro = (f"📖 <b>{quest['chapter_name']}</b>\n<i>توی این فصل یاد می‌گیری: "
+                 f"{story.CHAPTERS[quest['chapter']][1]}.</i>\n\n")
     text = (
-        f"🎓 <b>قدم {quest['step_num']} از {quest['total_steps']} · {quest['title']}</b>{_count(quest)}\n"
-        f"<code>{_bar(quest['step_num'] - 1, quest['total_steps'])}</code>\n\n"
+        f"{intro}🎓 <b>فصل {quest['chapter']} · قدم {quest['ch_step']} از {quest['ch_total']}: {quest['title']}</b>{_count(quest)}\n"
+        f"{chapter_bar(quest)}\n\n"
         f"{quest['desc']}\n\n"
         f"<blockquote>{_how(quest)}</blockquote>\n"
         f"🎁 جایزه: {quest['reward_text']}"
@@ -163,6 +174,8 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
                          + "\n".join(f"• {q['title']}: {q['reward_text']}" for q in claimed[1:]))
     if state.get("lab_level"):
         parts.append(f"🔬 <b>آزمایشگاهت هم رسید به سطح <code>{state['lab_level']}</code>!</b>")
+    if state["ended"]:
+        return _chapter_end(state, parts)
     parts += _gifts(state)
     if state["guided"] is not None or state["after"] == lessons.ALL_OPEN:
         opened = lessons.opened_between(state["before"], state["after"])
@@ -170,14 +183,38 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
             parts.append("\n".join(f"🔓 <b>باز شد: {name}</b>\n<i>{line}</i>" for _, name, line in opened))
     rows = []
     if quest:
-        parts.append(f"<code>{_bar(quest['step_num'] - 1, quest['total_steps'])}</code>\n"
-                     f"👣 <b>قدم بعدی: {quest['title']}</b>{_count(quest)}\n{_how(quest)}")
+        parts.append(f"{chapter_bar(quest)}\n👣 <b>قدم بعدی: {quest['title']}</b>{_count(quest)}\n{_how(quest)}")
         rows.append(_go_row(quest))
-    elif claimed:
-        parts.append("🏆 <b>همه‌ی قدم‌های آموزش رو تموم کردی!</b> از اینجا به بعد خودت فرمانده‌ای.")
     rows.append([focus.home()])
     keyboard = _home_keyboard(state) if quest and state.get("menu") else InlineKeyboardMarkup(rows)
     return "\n\n".join(parts), state["photo"], keyboard
+
+
+def _chapter_end(state: dict, parts: list[str]) -> tuple[str, str | None, InlineKeyboardMarkup]:
+    """A chapter is over: a real pause with a choice, nothing pushes the player on (owner 2026-12-24)."""
+    from game import story
+
+    ended, quest = state["ended"], state["quest"]
+    name, _, can = story.CHAPTERS[ended]
+    parts.append(f"🎓 <b>فصل {ended} تموم شد؛ {name} رو پشت سر گذاشتی!</b>\n{can}")
+    if state["guided"] is not None or state["after"] == lessons.ALL_OPEN:
+        parts += [f"🔓 <b>باز شد: {title}</b>\n<i>{line}</i>"
+                  for _, title, line in lessons.opened_between(state["before"], state["after"])[-1:]]
+    parts += _gifts(state)
+    rows = []
+    if quest:
+        parts.append(f"📖 <b>{quest['chapter_name']}</b> · <code>{quest['ch_total']}</code> قدم\n"
+                     f"<i>{story.CHAPTERS[quest['chapter']][1]}</i>\n\n"
+                     "همین حالا ادامه می‌دی یا اول یه گشتی توی بازی می‌زنی؟ عجله‌ای نیست؛ این فصل بالای منوی اصلی منتظرت می‌مونه.")
+        rows.append([btn(chapter_label(quest), emoji_key="btn_next", style=CONFIRM, callback_data=focus.LESSON_CB)])
+    rows.append([focus.home()])
+    return "\n\n".join(parts), state["photo"], InlineKeyboardMarkup(rows)
+
+
+def chapter_label(quest: dict) -> str:
+    from game import story
+
+    return f"{'شروع' if story.starts_chapter(quest) else 'ادامه‌ی'} {quest['chapter_name']}"
 
 
 def _point(quest: dict, slots) -> tuple:
@@ -234,8 +271,9 @@ async def _show_praise(update, context, state: dict, header: str = "") -> None:
 
     text, photo, keyboard = praise(state, header)
     await live.play(update, context, _counting(state["claimed"][0]["reward"]), step=0.6)
-    if live.possible(update) and state["guided"] is not None and lessons.opened_between(state["before"], state["after"]):
-        await burst(update, text, photo, keyboard)   # a new part of the game opened: confetti
+    new = state["guided"] is not None and lessons.opened_between(state["before"], state["after"])
+    if live.possible(update) and (state["ended"] or new):
+        await burst(update, text, photo, keyboard)   # a chapter is over or a new part of the game opened: confetti
     else:
         await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
 

@@ -449,7 +449,7 @@
   /* «مسیر یادگیری» (owner 2026-12-11): the story steps as a road, chapter by chapter — done ones ticked,
      the current one glowing with its progress and «برو», the rest waiting. The chapter in play is open;
      the others open on a tap. Learning the game = walking this road. */
-  var CH_ICON = { 1: "egg", 2: "building", 3: "calcheck", 4: "swords", 5: "shield", 6: "bolt", 7: "map", 8: "crown" };
+  var CH_ICON = { 1: "egg", 2: "swords", 3: "shield", 4: "crown" };
   function pathHtml(p) {
     var done = Math.min(p.step, p.total), pct = p.total ? done / p.total : 1;
     var h = '<div class="lp"><div class="lp-head"><span class="lp-hic">' + K.ic("map") + '</span><span class="grow"><b>مسیر یادگیری</b>' +

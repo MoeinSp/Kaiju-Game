@@ -135,20 +135,22 @@ def _check_star(user: User, target_star: int) -> tuple[int, int, bool]:
     return best, target_star, best >= target_star
 
 
-_CH = {
-    1: "فصل ۱: تولد",
-    2: "فصل ۲: پایگاه",
-    3: "فصل ۳: کارهای روزانه",
-    4: "فصل ۴: آرنا",
-    5: "فصل ۵: تجهیزات",
-    6: "فصل ۶: قدرت",
-    7: "فصل ۷: ماجراجویی",
-    8: "فصل ۸: افسانه",
+# The tutorial in four chapters (owner 2026-12-24: 30 steps in one go were tiring). A chapter ends with a choice: the
+# next one, or the main menu, where «شروع فصل …» waits on top. (name, what it teaches, what the player can do after it)
+CHAPTERS: dict[int, tuple[str, str, str]] = {
+    1: ("آموزش مقدماتی", "شکار، غذا دادن و اولین ساختمون‌ها",
+        "شکار کردن رو بلدی، کایجوت داره بزرگ می‌شه و پایگاهت حتی وقتی نیستی برات طلا درمیاره."),
+    2: ("آموزش متوسط", "جایزه‌های روزانه، اعزام و جنگ با بازیکن‌های واقعی توی آرنا",
+        "می‌دونی هر روز از کجا جایزه بگیری و توی آرنا هم حریف بقیه می‌شی."),
+    3: ("آموزش پیشرفته", "تجهیزات، برج موگن و آهنگری",
+        "کایجوت مجهزه، پات به برج موگن باز شده و آهنگری رو هم بلدی."),
+    4: ("آموزش استادی", "غول سرگردان، ادغام، اتحاد و پژوهش",
+        "هر چی یه فرمانده لازم داره رو بلدی. از اینجا به بعد داستان این آزمایشگاه رو خودت می‌نویسی."),
 }
 
 
 def _q(chapter, title, desc, checker, reward, cta_label, cta_callback):
-    return {"chapter": chapter, "chapter_name": _CH[chapter], "title": title, "desc": desc,
+    return {"chapter": chapter, "chapter_name": f"فصل {chapter}: {CHAPTERS[chapter][0]}", "title": title, "desc": desc,
             "checker": checker, "reward": reward, "cta_label": cta_label, "cta_callback": cta_callback}
 
 
@@ -160,7 +162,7 @@ def _q(chapter, title, desc, checker, reward, cta_label, cta_callback):
 # the onboarding flow (bot/handlers/private.py) pays and skips exactly those two.
 # Players who were mid-story when this changed were moved by migration 0100.
 STORY_QUESTS: list[dict[str, Any]] = [
-    # ── فصل ۱: تولد ──
+    # ── فصل 1: مقدماتی ──
     _q(1, "شکستن اولین تخم کایجو", "اولین کایجوی خودت رو از کپسول ژنتیکی متولد کن.",
        lambda u: (1 if Creature.objects.filter(owner=u).exists() else 0, 1, Creature.objects.filter(owner=u).exists()),
        {"coins": 1000, "dna": 200, "diamonds": 20}, "🥚 شکستن تخم", "onboarding:hatch"),
@@ -170,71 +172,69 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_action(u, "feed", 1), {"coins": 1000, "food": ("small", 3)}, "🍖 تغذیه", "menu:feed"),
     _q(1, "کایجو سطح ۲", "با غذا یا ارتقای اندام‌ها، کایجوت رو به سطح ۲ برسون.",
        lambda u: _check_creature_level(u, 2), {"coins": 2000, "dna": 400, "speedup": 15}, "⬆️ ارتقا", "menu:upgrade"),
-    # ── فصل ۲: پایگاه ──
-    _q(2, "تالار مِهر", "تالار مِهر قلبِ پایگاهته؛ سطحش سقفِ بقیه‌ی ساختمون‌هاست.",
+    _q(1, "تالار مِهر", "تالار مِهر قلبِ پایگاهته؛ سطحش سقفِ بقیه‌ی ساختمون‌هاست.",
        lambda u: _check_hall_level(u, 1), {"coins": 2500, "dna": 500, "diamonds": 20}, "🏛 ساختمان‌ها", "menu:buildings"),
     # built before it is harvested: a newcomer owns nothing that produces until this one stands
-    _q(2, "جمع‌کننده‌ی طلا", "ساختمون «جمع‌کننده‌ی طلا» رو بساز تا حتی وقتی نیستی طلا جمع بشه.",
+    _q(1, "جمع‌کننده‌ی طلا", "ساختمون «جمع‌کننده‌ی طلا» رو بساز تا حتی وقتی نیستی طلا جمع بشه.",
        lambda u: _check_building(u, "gold_collector", 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "💰 ساختمان‌ها", "menu:buildings"),
     # with one of the two kaijus freed in the first hunt (rescue_helpers); added 2026-12-24, migration 0188
-    _q(2, "اولین کارگر", "معدنت خالیه! یکی از کایجوهایی که آزاد کردی رو بذار سر کار تا طلای بیشتری دربیاد.",
+    _q(1, "اولین کارگر", "معدنت خالیه! یکی از کایجوهایی که آزاد کردی رو بذار سر کار تا طلای بیشتری دربیاد.",
        lambda u: _check_worker(u), {"coins": 2000, "dna": 300}, "👷 ساختمان‌ها", "menu:buildings"),
-    _q(2, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
+    _q(1, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
        lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
-    _q(2, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند ثانیه طول می‌کشه.",
+    _q(1, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند ثانیه طول می‌کشه.",
        lambda u: _check_hall_level(u, 2), {"coins": 5000, "dna": 1000, "diamonds": 30, "speedup": 30}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
-    # ── فصل ۳: کارهای روزانه ──
-    _q(3, "گردونه‌ی روزانه", "هر روز یه چرخش رایگان داری؛ امروز بچرخونش.",
+    # ── فصل 2: متوسط ──
+    _q(2, "گردونه‌ی روزانه", "هر روز یه چرخش رایگان داری؛ امروز بچرخونش.",
        lambda u: _check_action(u, "wheel_spin", 1), {"coins": 2000, "dna": 300, "food": ("medium", 1)}, "🎡 گردونه", "menu:wheel"),
-    _q(3, "اولین مأموریت روزانه", "هر روز چند مأموریت ساده داری که جایزه می‌دن؛ یکیش رو کامل کن.",
+    _q(2, "اولین مأموریت روزانه", "هر روز چند مأموریت ساده داری که جایزه می‌دن؛ یکیش رو کامل کن.",
        lambda u: _check_daily_missions(u, 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "📋 مأموریت‌ها", "menu:missions"),
-    _q(3, "اولین اعزام", "یه هیولای بیکار رو بفرست مأموریت اعزامی و چند ساعت بعد جایزه‌اش رو بگیر.",
+    _q(2, "اولین اعزام", "یه هیولای بیکار رو بفرست مأموریت اعزامی و چند ساعت بعد جایزه‌اش رو بگیر.",
        lambda u: _check_action(u, "dispatch", 1), {"coins": 3000, "dna": 500, "speedup": 15}, "🧭 اعزام", "menu:dispatch"),
-    _q(3, "۵ بار شکار", "شکار اصلی‌ترین راه طلا و دی‌ان‌ایه؛ ۵ بار شکار برو.",
+    _q(2, "۵ بار شکار", "شکار اصلی‌ترین راه طلا و دی‌ان‌ایه؛ ۵ بار شکار برو.",
        lambda u: _check_hunts(u, 5), {"coins": 4000, "dna": 800, "diamonds": 20}, "🎯 شکار", "menu:hunt"),
-    # ── فصل ۴: آرنا ──
-    _q(4, "ورود به آرنا", "به یه بازیکن واقعی حمله کن؛ برنده بیشتر کاپ و غنیمت می‌بره.",
+    _q(2, "ورود به آرنا", "به یه بازیکن واقعی حمله کن؛ برنده بیشتر کاپ و غنیمت می‌بره.",
        lambda u: _check_arena_battles(u, 1), {"coins": 3000, "dna": 600, "diamonds": 10}, "⚔️ آرنا", "menu:arena"),
-    _q(4, "اولین جعبه‌ی آرنا", "با هر برد توی آرنا یه جعبه می‌گیری؛ یکی رو باز کن.",
+    _q(2, "اولین جعبه‌ی آرنا", "با هر برد توی آرنا یه جعبه می‌گیری؛ یکی رو باز کن.",
        lambda u: _check_arena_chest(u), {"coins": 3500, "dna": 700, "speedup": 30}, "📦 جعبه‌های آرنا", "menu:arena_chests"),
-    _q(4, "کایجو سطح ۳", "کایجوت رو به سطح ۳ برسون.",
+    _q(2, "کایجو سطح ۳", "کایجوت رو به سطح ۳ برسون.",
        lambda u: _check_creature_level(u, 3), {"coins": 3500, "dna": 700, "food": ("medium", 2)}, "⬆️ ارتقا", "menu:upgrade"),
-    _q(4, "۵۰ کاپ", "توی آرنا ببر تا به ۵۰ کاپ برسی. عنصری رو انتخاب کن که بر حریف برتری داره.",
+    _q(2, "۵۰ کاپ", "توی آرنا ببر تا به ۵۰ کاپ برسی. عنصری رو انتخاب کن که بر حریف برتری داره.",
        lambda u: _check_arena_cups(u, 50), {"coins": 5000, "dna": 1000, "diamonds": 30}, "⚔️ آرنا", "menu:arena"),
-    # ── فصل ۵: تجهیزات ──
-    _q(5, "اولین تجهیزات", "یه تجهیزات (سلاح، زره، طلسم یا غلاف) به کایجوت بپوشون.",
+    # ── فصل 3: پیشرفته ──
+    _q(3, "اولین تجهیزات", "یه تجهیزات (سلاح، زره، طلسم یا غلاف) به کایجوت بپوشون.",
        lambda u: _check_equipped(u, 1), {"coins": 4000, "dna": 800, "diamonds": 10}, "🛡 تجهیزات", "menu:inventory"),
-    _q(5, "دو تجهیزات پوشیده", "هر جایگاه خالی یعنی قدرتی که از دست می‌دی؛ دو تجهیزات بپوشون.",
+    _q(3, "دو تجهیزات پوشیده", "هر جایگاه خالی یعنی قدرتی که از دست می‌دی؛ دو تجهیزات بپوشون.",
        lambda u: _check_equipped(u, 2), {"coins": 5000, "dna": 1000, "speedup": 30}, "🛡 تجهیزات", "menu:inventory"),
-    _q(5, "کایجو سطح ۵", "کایجوت رو به سطح ۵ برسون.",
+    _q(3, "کایجو سطح ۵", "کایجوت رو به سطح ۵ برسون.",
        lambda u: _check_creature_level(u, 5), {"coins": 7500, "dna": 1500, "diamonds": 20, "biocrate_tickets": 1}, "⬆️ ارتقا", "menu:upgrade"),
-    # ── فصل ۶: قدرت ──
-    _q(6, "طبقه‌ی ۱ برج موگن", "وارد برج موگن شو و نگهبان طبقه‌ی اول رو شکست بده.",
+    _q(3, "طبقه‌ی ۱ برج موگن", "وارد برج موگن شو و نگهبان طبقه‌ی اول رو شکست بده.",
        lambda u: _check_mugen_floor(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 20}, "🗼 برج موگن", "menu:mugen_tower"),
-    _q(6, "تالار مِهر سطح ۳", "تالار مِهر رو به سطح ۳ برسون تا آهنگری، تالار ادغام و بخش‌های بیشتری باز بشن.",
+    _q(3, "تالار مِهر سطح ۳", "تالار مِهر رو به سطح ۳ برسون تا آهنگری، تالار ادغام و بخش‌های بیشتری باز بشن.",
        lambda u: _check_hall_level(u, 3), {"coins": 10000, "dna": 2000, "diamonds": 40, "speedup": 60}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
-    _q(6, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
+    _q(3, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
        lambda u: _check_forged(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 10}, "🔨 آهنگری", "menu:blacksmith"),
-    # ── فصل ۷: ماجراجویی ──
-    _q(7, "طبقه‌ی ۵ برج موگن", "تا طبقه‌ی ۵ برج موگن بالا برو.",
+    # ── فصل 4: استادی ──
+    _q(4, "طبقه‌ی ۵ برج موگن", "تا طبقه‌ی ۵ برج موگن بالا برو.",
        lambda u: _check_mugen_floor(u, 6), {"coins": 12000, "dna": 2000, "diamonds": 30, "biocrate_tickets": 2}, "🗼 برج موگن", "menu:mugen_tower"),
-    _q(7, "غول سرگردان", "هر روز سر ساعت‌های ثابت یه غول برای کل سرور پیدا می‌شه؛ حداقل یه ضربه بهش بزن.",
+    _q(4, "غول سرگردان", "هر روز سر ساعت‌های ثابت یه غول برای کل سرور پیدا می‌شه؛ حداقل یه ضربه بهش بزن.",
        lambda u: _check_worldboss(u), {"coins": 10000, "dna": 2000, "diamonds": 20}, "👹 غول سرگردان", "menu:worldboss"),
-    _q(7, "دو کایجو", "با باکس‌ها، تخم یا گردونه، حداقل ۲ کایجو داشته باش.",
+    _q(4, "دو کایجو", "با باکس‌ها، تخم یا گردونه، حداقل ۲ کایجو داشته باش.",
        lambda u: _check_creatures_count(u, 2), {"coins": 12000, "dna": 2500, "food": ("large", 1)}, "📦 باکس‌ها", "menu:biocrate"),
-    # ── فصل ۸: افسانه ──
-    _q(8, "اولین ادغام", "دو کایجوی هم‌نام و هم‌ستاره رو ادغام کن تا یه کایجوی ۲ ستاره بگیری.",
+    _q(4, "اولین ادغام", "دو کایجوی هم‌نام و هم‌ستاره رو ادغام کن تا یه کایجوی ۲ ستاره بگیری.",
        lambda u: _check_star(u, 2), {"coins": 15000, "dna": 3000, "diamonds": 40}, "🔮 ادغام", "menu:fusion"),
-    _q(8, "اتحاد", "به یه اتحاد بپیوند یا اتحاد خودت رو بساز؛ رید و جنگ اتحادها منتظرته.",
+    _q(4, "اتحاد", "به یه اتحاد بپیوند یا اتحاد خودت رو بساز؛ رید و جنگ اتحادها منتظرته.",
        lambda u: _check_alliance(u), {"coins": 20000, "dna": 3000, "diamonds": 50, "biocrate_tickets": 3}, "🤝 اتحاد", "menu:alliance_info"),
     # needs the main hall at level 5: it used to stand right after level 3 and blocked everybody (migration 0189)
-    _q(8, "کایجو سطح ۱۰", "یکی از کایجوهات رو به سطح ۱۰ برسون.",
+    _q(4, "کایجو سطح ۱۰", "یکی از کایجوهات رو به سطح ۱۰ برسون.",
        lambda u: _check_creature_level(u, 10), {"coins": 30000, "dna": 5000, "diamonds": 80, "biocrate_tickets": 5}, "⬆️ ارتقا", "menu:upgrade"),
-    _q(8, "اولین پژوهش", "توی آزمایشگاه یه پژوهش شروع کن؛ پژوهش‌ها همه‌ی کایجوهات رو برای همیشه قوی‌تر می‌کنن.",
+    _q(4, "اولین پژوهش", "توی آزمایشگاه یه پژوهش شروع کن؛ پژوهش‌ها همه‌ی کایجوهات رو برای همیشه قوی‌تر می‌کنن.",
        lambda u: _check_research(u), {"coins": 9000, "dna": 1800, "diamonds": 20}, "🔬 پژوهش", "menu:research"),
 ]
 for _i, _q_ in enumerate(STORY_QUESTS):
     _q_["id"] = _i
+    _mates = [i for i, other in enumerate(STORY_QUESTS) if other["chapter"] == _q_["chapter"]]
+    _q_["ch_step"], _q_["ch_total"] = _i - _mates[0] + 1, len(_mates)
 FIRST_CHEST_STEP = next(q["id"] for q in STORY_QUESTS if q["title"] == "اولین جعبه‌ی آرنا")
 
 
@@ -256,6 +256,16 @@ def format_reward_text(reward: dict[str, Any]) -> str:
         cfg = constants.XP_CAPSULES.get(tier, {})
         parts.append(f"{cfg.get('emoji', '🍖')} {count} {cfg.get('label', 'غذا')}")
     return " · ".join(parts)
+
+
+def starts_chapter(quest: dict[str, Any] | None) -> bool:
+    """The first step of chapter 2, 3 or 4: the player chooses when to begin it."""
+    return bool(quest) and quest["chapter"] > 1 and quest["ch_step"] == 1
+
+
+def ended_chapter(claimed: list[dict[str, Any]]) -> int | None:
+    """The last chapter that these just-paid steps finished."""
+    return max((q["chapter"] for q in claimed if q["ch_step"] == q["ch_total"]), default=None)
 
 
 def active_cta_action(user: User) -> str | None:
@@ -284,6 +294,10 @@ def guided_step(user: User, since: tuple[int, int, int] = constants.GUIDED_SINCE
 
     step = int(getattr(user, "story_step", 0) or 0)
     if step >= constants.GUIDED_UNTIL_STEP or not user.created_at or SHOW_ALL_KEY in (user.coach_seen or []):
+        return None
+    from game.lab import lab_level
+
+    if lab_level(user) >= constants.GUIDED_UNTIL_LAB:   # plays freely and leaves chapter 2 for later: nothing stays hidden
         return None
     return step if user.created_at >= timezone.make_aware(datetime.datetime(*since)) else None
 
@@ -364,6 +378,7 @@ def get_active_quest(user: User) -> dict[str, Any] | None:
         "reward_text": format_reward_text(q["reward"]),
         "cta_label": q["cta_label"],
         "cta_callback": q["cta_callback"],
+        "ch_step": q["ch_step"], "ch_total": q["ch_total"],   # inside its chapter: what the player is shown
         "step_num": step + 1,
         "total_steps": len(STORY_QUESTS),
         "guided": bot_guided_step(user),

@@ -117,7 +117,7 @@
     if (!q) return levelGoal(me);
     var ratio = q.target ? Math.min(1, q.cur / q.target) : 0;
     return '<button class="lb-goal' + (q.done ? " done" : "") + '" data-act="quest">' +
-      '<span class="grow"><small class="cut">' + (q.done ? "پاداشت آماده‌ست!" : "هدف بعدی" + (q.total ? " · مرحله " + q.step + " از " + q.total : "")) + "</small>" +
+      '<span class="grow"><small class="cut">' + (q.done ? "پاداشت آماده‌ست!" : (q.chapter > 1 && q.step === 1 ? "فصل " + q.chapter + " آماده‌ست" : "فصل " + q.chapter + " · قدم " + q.step + " از " + q.total)) + "</small>" +
       '<b class="cut">' + K.esc(q.title) + "</b>" +
       '<span class="lb-g-row"><span class="lb-g-bar"><i style="width:' + (ratio * 100).toFixed(1) + '%"></i></span>' +
       '<span class="lb-g-n num">' + K.short(Math.min(q.cur, q.target)) + "/" + K.short(q.target) + "</span>" + rewardChip(q.reward) + "</span></span>" +

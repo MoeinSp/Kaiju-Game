@@ -1312,10 +1312,15 @@ def story_quest_card_text(quest: dict | None) -> str:
         return ""
     # two lines, not five: what to do next and what it pays (the chapter name and the
     # flavour text made the main card scroll; the button under it says where to go)
+    from game import story
+
+    if story.starts_chapter(quest) and not quest["is_done"]:   # a new chapter waits for the player, it does not push
+        return (f"📖 <b>{quest['chapter_name']}</b> آماده‌ست · <code>{quest['ch_total']}</code> قدم\n"
+                f"{story.CHAPTERS[quest['chapter']][1]}\n" + _opens_line(quest))
     progress = f" <code>{quest['cur']}/{quest['target']}</code>" if quest["target"] > 1 else ""
     done = " ✅" if quest["is_done"] else ""
     return (
-        f"🎯 <b>قدم بعدی</b> <code>{quest['step_num']}/{quest['total_steps']}</code>: {quest['title']}{progress}{done}\n"
+        f"🎯 <b>فصل {quest['chapter']} · قدم {quest['ch_step']} از {quest['ch_total']}:</b> {quest['title']}{progress}{done}\n"
         f"🎁 {quest['reward_text']}\n"
         + _opens_line(quest)
     )
@@ -1384,7 +1389,8 @@ def _hub_keyboard(hub_key: str, locked=frozenset(), hide_locked: bool = False,
     rows = [[_mkbtn(s, locked)] for s in buy_specs]
     rows += [[_mkbtn(s, locked) for s in specs[i:i + 2]] for i in range(0, len(specs), 2)]
     if parent is None:
-        more_open = [s for s in _hub_specs(more_key) if s[1] not in locked and lessons.is_open(s[1], guided)]
+        more_open = [s for s in _hub_specs(more_key) if s[1] not in locked and lessons.is_open(s[1], guided)
+                     and (guided is None or s[1] != "guide")]   # «راهنما» stands on the short main menu itself
         has_more = (bool(more_open) if hide_locked or guided is not None else (more_key in _HUBS or bool(moved)))
     else:
         has_more = False
@@ -1431,11 +1437,9 @@ def _newcomer_rows(guided: int, is_owner: bool, locked, today_state: dict | None
     if app:
         rows.append([app])
     if lessons.is_open("social", guided):
-        rows.append([btn("دعوت رفیق", emoji_key="btn_referral", style=CONFIRM, callback_data="menu:referral")])
-        group_link = botconfig.get_group_link()
-        if group_link is not None:
-            rows.append([btn(group_link[1], emoji_key="btn_join_group", style=PRIMARY, url=group_link[0])])
-        rows.append([btn("افزودن به گروه", emoji_key="btn_add_group", style=CONFIRM,
+        # one row: the short menu stays short (the game's own group joins it when everything is open)
+        rows.append([btn("دعوت رفیق", emoji_key="btn_referral", style=CONFIRM, callback_data="menu:referral"),
+                     btn("افزودن به گروه", emoji_key="btn_add_group", style=CONFIRM,
                          url=f"https://t.me/{BOT_USERNAME}?startgroup=true")])
     rows.append([btn("راهنما", emoji_key="btn_help", style=NAV, callback_data="menu:guide")])
     if is_owner:
@@ -1463,7 +1467,11 @@ def creature_keyboard(quest: dict | None = None, is_owner: bool = False, locked=
             cb = quest["cta_callback"]
             if cb.startswith("menu:"):
                 cb = "step:card"   # the lesson of this step, then the section (bot/handlers/lesson.py)
-            rows.append([btn(f"قدم بعدی: {quest['cta_label']}", emoji_key="btn_skill", style=PRIMARY, callback_data=cb)])
+            from bot.handlers.lesson import chapter_label
+            from game.story import starts_chapter
+
+            label = chapter_label(quest) if starts_chapter(quest) else f"قدم بعدی: {quest['cta_label']}"
+            rows.append([btn(label, emoji_key="btn_skill", style=PRIMARY, callback_data=cb)])
 
     from game import today as _today
 
@@ -2144,7 +2152,9 @@ def _story_auto_claim(user) -> str:
     if not res.get("success"):
         return ""
     user.refresh_from_db()
-    return f"🎉 <b>مأموریت «{res['claimed_quest']['title']}» انجام شد!</b>\n🎁 {res['reward_text']}"
+    ended = story.ended_chapter([res["claimed_quest"]])
+    return (f"🎉 <b>مأموریت «{res['claimed_quest']['title']}» انجام شد!</b>\n🎁 {res['reward_text']}"
+            + (f"\n🎓 <b>فصل {ended} تموم شد!</b> {story.CHAPTERS[ended][2]}" if ended else ""))
 
 
 def _today_state_safe(user):

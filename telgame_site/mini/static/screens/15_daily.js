@@ -159,10 +159,10 @@
         if (freed.length) K.invalidate("profile/creatures/");
         var gear = r.items || [];
         if (gear.length) K.invalidate("profile/equipment/");
-        reveal({ icon: "flag", title: "مأموریت انجام شد!", text: r.title + (freed.length > 1 ? " · " + K.n(freed.length) + " کایجوی زندانی آزاد شدن و به تیمت پیوستن" : freed.length ? " · یه کایجوی تازه بهت پیوست" : "") +
+        reveal({ icon: "flag", title: r.chapter_done ? "فصل " + r.chapter_done.n + " تموم شد!" : "مأموریت انجام شد!", text: r.title + (r.chapter_done ? " · " + r.chapter_done.text : "") + (freed.length > 1 ? " · " + freed.length + " کایجوی زندانی آزاد شدن و به تیمت پیوستن" : freed.length ? " · یه کایجوی تازه بهت پیوست" : "") +
                    (gear.length ? " · برای قدم بعدی هم تجهیزات هدیه گرفتی" : ""),
                  creatures: freed, items: gear, fresh: true, coins: r.reward.coins, dna: r.reward.dna, diamonds: r.reward.diamonds,
-                 extra: extras(r.reward), button: r.next ? "قدم بعدی" : "عالیه" });
+                 extra: extras(r.reward), button: r.chapter_done && r.next ? "ادامه" : r.next ? "قدم بعدی" : "عالیه" });
       }, function () { busy = false; });
     });
   }
@@ -176,7 +176,7 @@
           root.innerHTML = '<div class="panel pad dy-chapter"><div class="flex between"><b>' + K.esc(q.chapter_name) + '</b><span class="sm muted">قدم ' + K.n(q.step) + " از " + K.n(q.total) + "</span></div>" +
             K.bar((q.step - 1) / Math.max(1, q.total), "gold", "thick") + "</div>" +
             '<div class="mt"></div>' + questCard(q, true) +
-            '<div class="callout mt">' + K.ic("info") + "<span>" + (q.done ? "این قدم رو انجام دادی؛ پاداشت رو بگیر تا قدم بعدی باز بشه." : "هر قدم که تموم بشه پاداشش رو می‌گیری و قدم بعدی باز می‌شه.") + "</span></div>";
+            '<div class="callout mt">' + K.ic("info") + "<span>" + (!q.done && q.chapter > 1 && q.step === 1 ? "این شروع یه فصل تازه‌ست. هر وقت خواستی شروعش کن؛ همین‌جا منتظرت می‌مونه." : q.done ? "این قدم رو انجام دادی؛ پاداشت رو بگیر تا قدم بعدی باز بشه." : "هر قدم که تموم بشه پاداشش رو می‌گیری و قدم بعدی باز می‌شه.") + "</span></div>";
         }
         draw(d.quest);
         K.on(root, "dy-missions", function () { K.replace("dy_missions"); });

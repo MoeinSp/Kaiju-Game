@@ -114,12 +114,10 @@ UNLOCK: dict[str, int] = {
     "hunt": 2, "upgrade": 2, "guide": 2,
     "buildings": 4, "collection": 4,
     "today": 5,
+    # chapter 1 done (story.CHAPTERS): the everyday sections, all at once; the rest after chapter 2
     "wheel": 9, "shop": 9, "biocrate": 9, "diamond_box": 9, "buy_open": 9, "backpack": 9,
-    "social": 9,   # not a menu action: the invite / add-to-group / group-link rows
-    "missions": 10, "login_cal": 10, "profile": 10,
-    "dispatch": 11,
-    "arena": 13,
-    "arena_chests": 14,
+    "missions": 9, "login_cal": 9, "profile": 9, "dispatch": 9, "arena": 9, "arena_chests": 9, "inventory": 9,
+    "social": 9,   # not a menu action: the invite / add-to-group row
 }
 # the only buildings a newcomer sees while a step is about buildings (owner 2026-12-24: the whole list, most
 # of it locked, was confusing). On the other steps: the ones that are open.
@@ -134,12 +132,8 @@ BUILDINGS: dict[str, tuple[str, ...]] = {
 OPENS: list[tuple[int, str, str]] = [
     (4, "پایگاه", "ساختمون‌هات اینجان؛ حتی وقتی نیستی برات طلا می‌سازن."),
     (5, "پاداش امروز", "هر جایزه‌ای که آماده‌ست رو یه‌جا بگیر."),
-    (9, "فروشگاه و گردونه", "باکس‌ها، پیشنهادهای روزانه و یه چرخش رایگان در روز."),
-    (10, "مأموریت‌های روزانه", "هر روز چند کار ساده که جایزه می‌دن."),
-    (11, "اعزام", "هیولای بیکار رو بفرست مأموریت."),
-    (13, "آرنا", "وقتشه با بازیکن‌های واقعی بجنگی!"),
-    (14, "جعبه‌های آرنا", "با هر برد یه جعبه می‌گیری."),
-    (ALL_OPEN, "همه‌ی بخش‌ها", "تجهیزات، رویدادها، اتحاد و بقیه‌ی بازی مال توئه."),
+    (9, "بخش‌های اصلی بازی", "آرنا، تجهیزات، فروشگاه، گردونه و مأموریت‌ها توی منوی اصلی منتظرتن."),
+    (ALL_OPEN, "همه‌ی بخش‌ها", "رویدادها، اتحاد و بقیه‌ی بازی مال توئه."),
 ]
 
 

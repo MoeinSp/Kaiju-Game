@@ -1649,7 +1649,8 @@ CAVE_SHELL_DUST = {"common": 30, "rare": 60, "epic": 120, "legendary": 200, "myt
 # when the story («قدم بعدی») reaches the step that needs it (telgame_site/mini/static/core.js
 # K.GUIDE). From GUIDED_UNTIL_STEP completed steps on, everything is shown. Older players never.
 GUIDED_SINCE = (2026, 12, 11)
-GUIDED_UNTIL_STEP = 17
+GUIDED_UNTIL_STEP = 17   # = the end of the tutorial's chapter 2 (game/story.py CHAPTERS)
+GUIDED_UNTIL_LAB = 7     # …or this lab level, for a player who does not follow the chapters
 BOT_GUIDED_SINCE = (2026, 12, 23)   # the bot's private menu does the same (game/lessons.py UNLOCK)
 
 # ── Daily prize wheel: one free spin/day (capped via ENERGY_CAPS below), a

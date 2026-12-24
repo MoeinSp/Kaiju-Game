@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import json
 import zlib
+import re
 from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -293,6 +294,63 @@ class NewcomerTests(TestCase):
         self.assertIn("menu:guide", data)
         self.assertNotIn("menu:tournament", data)
         self.assertLess(len(data), 10)
+
+    def test_four_chapters_in_a_row(self):
+        numbers = [q["chapter"] for q in story.STORY_QUESTS]
+        self.assertEqual(numbers, sorted(numbers))
+        self.assertEqual(set(numbers), set(story.CHAPTERS))
+        self.assertEqual([numbers.count(n) for n in (1, 2, 3, 4)], [9, 8, 6, 7])
+        self.assertEqual(numbers.index(3), constants.GUIDED_UNTIL_STEP)   # everything is open after chapter 2
+        self.assertEqual(numbers.index(2), lessons.UNLOCK["arena"])        # the main sections after chapter 1
+
+    def _new(self):
+        now = timezone.now()
+        User.objects.filter(id=9001).update(created_at=now, started_at=now)
+
+    def test_a_chapter_ends_with_a_choice(self):
+        self._new()
+        self.go("تالار مِهر سطح ۲")
+        Building.objects.update_or_create(owner=self.u, building_type=constants.MAIN_BUILDING, defaults={"level": 2})
+        state = lesson._advance_sync(SimpleNamespace(id=9001, username="a", first_name="ا"))
+        self.assertEqual(state["ended"], 1)
+        text, _, keyboard = lesson.praise(state)
+        self.assertIn("فصل 1 تموم شد", text)
+        self.assertLess(len(re.sub(r"<[^>]+>", "", text)), 1000)   # a photo caption
+        self.assertEqual([b.callback_data for row in keyboard.inline_keyboard for b in row], ["step:card", "menu:me"])
+        self.assertIn("شروع فصل 2", keyboard.inline_keyboard[0][0].text)
+
+    def test_the_next_chapter_waits_on_top_of_the_main_menu(self):
+        from bot.handlers import private
+
+        self._new()
+        self.go("گردونه‌ی روزانه")
+        quest = story.get_active_quest(self.u)
+        self.assertIn("آماده‌ست", private.story_quest_card_text(quest))
+        keyboard = private.creature_keyboard(quest)
+        self.assertIn("شروع فصل 2", keyboard.inline_keyboard[0][0].text)
+        self.assertLessEqual(len(keyboard.inline_keyboard), 8)
+        data = str(keyboard)
+        for hub in ("hub_battle", "hub_creature", "hub_base", "hub_shop", "hub_city"):
+            self.assertIn(f"menu:{hub}", data)
+        self.go("اولین اعزام")
+        self.assertIn("قدم بعدی", private.creature_keyboard(story.get_active_quest(self.u)).inline_keyboard[0][0].text)
+
+    def test_the_main_menu_says_that_the_chapter_is_over(self):
+        from bot.handlers import private
+
+        self._new()
+        self.go("تالار مِهر سطح ۲")
+        Building.objects.update_or_create(owner=self.u, building_type=constants.MAIN_BUILDING, defaults={"level": 2})
+        self.assertIn("فصل 1 تموم شد", private._story_auto_claim(self.u))
+
+    def test_free_players_get_everything_at_lab_seven(self):
+        from game import lab
+
+        self._new()
+        self.go("گردونه‌ی روزانه")
+        self.assertEqual(story.bot_guided_step(self.u), 9)
+        self.u.lab_xp = lab.xp_for_level(constants.GUIDED_UNTIL_LAB)
+        self.assertIsNone(story.bot_guided_step(self.u))
 
     def test_waiting_for_the_lab_is_free_play(self):
         self.go("تالار مِهر سطح ۳")

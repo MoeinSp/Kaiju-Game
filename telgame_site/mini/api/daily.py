@@ -88,7 +88,7 @@ def quest_dict(quest: dict | None) -> dict | None:
         "id": quest["id"], "chapter": quest["chapter"], "chapter_name": clean(quest["chapter_name"]),
         "title": clean(quest["title"]), "desc": clean(quest["desc"]),
         "cur": min(quest["cur"], quest["target"]), "target": quest["target"], "done": bool(quest["is_done"]),
-        "step": quest["step_num"], "total": quest["total_steps"],
+        "step": quest["ch_step"], "total": quest["ch_total"],   # inside the chapter
         "reward": _story_reward(reward),
         "cta": cb[5:] if cb.startswith("menu:") else None, "cta_label": clean(quest["cta_label"]),
     }
@@ -361,7 +361,14 @@ def story_claim(request, user, data):
     return {"title": clean(claimed["title"]), "reward": _story_reward(claimed["reward"]),
             "items": [item_dict(i) for i in claimed.get("gear") or []],   # given for the next step
             "creatures": creature_list(user, helpers) if helpers else [],
-            "next": quest_dict(res.get("next_quest"))}
+            "chapter_done": _chapter_done(claimed), "next": quest_dict(res.get("next_quest"))}
+
+
+def _chapter_done(claimed: dict) -> dict | None:
+    from game import story
+
+    n = story.ended_chapter([claimed])
+    return {"n": n, "name": story.CHAPTERS[n][0], "text": story.CHAPTERS[n][2]} if n else None
 
 
 # ── wheel ─────────────────────────────────────────────────────────────────────
