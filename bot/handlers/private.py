@@ -7213,6 +7213,7 @@ async def vault_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"{get_emoji('vault')} <b>خزانه و دخل تولید پایگاه</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"{wallet_line(user)}",
+        *([f"🏦 داخل بانک: <code>{user.bank_gold:,}</code> طلا"] if user.bank_gold else []),
         "",
         "━━━━━━━━━━━━━━━━━━━━",
         f"{get_emoji('biocrate')} <b>موجودی مخازن آماده برداشت:</b>",

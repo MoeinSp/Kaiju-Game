@@ -305,7 +305,8 @@
   }
   function bankBlock(k) {
     var h = '<div class="panel pad mt"><div class="flex between"><span class="muted">موجودی بانک</span><b class="num">' + K.n(k.gold) + ' <span class="muted">/ ' + K.n(k.cap) + "</span></b></div>" +
-      '<div class="sm muted mt">طلای آزاد: ' + K.n(k.wallet || 0) + " · برداشت امروز: " + K.n(k.left) + " از " + K.n(k.daily) + " مانده</div>";
+      '<div class="sm muted mt">طلای آزاد: ' + K.n(k.wallet || 0) + " · سقف برداشت امروز: " + K.n(k.daily - k.left) + " از " + K.n(k.daily) + " استفاده شده</div>";
+    if (k.gold > 0 && k.left <= 0) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>طلات سر جاشه و توی بانک امنه؛ سقف برداشت ساعت 12 شب دوباره باز می‌شه.</span></div>";
     if (k.notice > 0) h += '<div class="callout good mt">' + K.ic("coin") + (k.notice_days > 1
       ? "طی " + K.n(k.notice_days) + " روز، <b>" + K.n(k.notice) + "</b> طلا به موجودی شما اضافه شد."
       : "<b>" + K.n(k.notice) + "</b> طلا به موجودی شما اضافه شد.") + "</div>";

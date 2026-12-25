@@ -253,7 +253,7 @@ def withdraw_to_wallet(user, level: int) -> int:
     if amount <= 0:
         if int(user.bank_gold or 0) <= 0:
             raise GameError("بانک خالی است.")
-        raise GameError("سقف برداشت امروز تمام شده. فردا دوباره می‌توانی برداشت کنی.")
+        raise GameError("سقف برداشت امروزت پر شده. طلات توی بانک امنه و از 12 شب دوباره می‌تونی برداری.")
     return withdraw_amount(user, level, amount)
 
 
@@ -314,6 +314,15 @@ def snapshot(user, level: int) -> dict:
         "notice": int(getattr(user, "bank_interest_notice", 0) or 0),
         "notice_days": int(getattr(user, "bank_interest_notice_days", 0) or 0),
     }
+
+
+def withdraw_lines(info: dict) -> list[str]:
+    """What can come out today. «0 از سقف امروز 0» read like lost gold (a player's report, 2026-12-25)."""
+    lines = [f"قابل برداشت الان: <code>{info['withdraw_now']:,}</code>",
+             f"سقف برداشت امروز: <code>{info['daily'] - info['left']:,}</code> از <code>{info['daily']:,}</code> استفاده شده"]
+    if info["gold"] > 0 and info["left"] <= 0:
+        lines.append("🔒 طلات سر جاشه و توی بانک امنه؛ سقف برداشت ساعت 12 شب دوباره باز می‌شه.")
+    return lines
 
 
 def pay_seller_from_earned(buyer, seller, price: int, *, seller_level: int) -> None:

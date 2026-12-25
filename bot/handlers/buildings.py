@@ -488,11 +488,13 @@ def _building_detail_text(view: dict, ticking: str | None = None) -> str:
         lines.append("<blockquote>" + dispatch.hq_perks_text(building.level) + "</blockquote>")
     bank = view.get("bank")
     if bank:
+        from game.bank import withdraw_lines
+
         lines.append(
             f"🏦 موجودی بانک: <code>{bank['gold']:,}</code> / <code>{bank['cap']:,}</code>\n"
             f"طلای آزاد: <code>{bank['wallet']:,}</code>\n"
             f"قابل واریز: <code>{bank['deposit_left']:,}</code>\n"
-            f"قابل برداشت: <code>{bank['withdraw_now']:,}</code> از سقف امروز <code>{bank['left']:,}</code>\n"
+            + "\n".join(withdraw_lines(bank)) + "\n"
         )
         if bank["young"]:
             lines.append(f"🆕 سقف دریافت بانک تا یک هفته: <code>{bank['receive_left']:,}</code> طلای مانده‌ی امروز")
@@ -1275,12 +1277,14 @@ def _bank_text(level, info) -> str:
             "🏦 <b>بانک طلا</b>\n\n"
             "هنوز ساخته نشده. از «ساختمان‌ها» بسازش؛ با تالار مِهر سطح ۲ باز می‌شود."
         )
+    from game.bank import withdraw_lines
+
     lines = [
         "🏦 <b>بانک طلا</b>",
         f"موجودی بانک: <code>{info['gold']:,}</code> / <code>{info['cap']:,}</code>",
         f"طلای آزاد: <code>{info['wallet']:,}</code>",
         f"قابل واریز: <code>{info['deposit_left']:,}</code>",
-        f"قابل برداشت: <code>{info['withdraw_now']:,}</code> از سقف امروز <code>{info['left']:,}</code>",
+        *withdraw_lines(info),
         "",
     ]
     from game.bank import interest_notice_text
@@ -1361,7 +1365,7 @@ def _bank_nothing_left(info: dict | None, direction: str) -> str | None:
         return "طلای آزادی برای واریز نداری." if info["wallet"] <= 0 else "بانک پر است و جای خالی ندارد."
     if info["withdraw_now"] > 0:
         return None
-    return "بانکت خالی است." if info["gold"] <= 0 else "سقف برداشت امروزت تمام شده. فردا دوباره می‌توانی برداشت کنی."
+    return "بانکت خالی است." if info["gold"] <= 0 else "سقف برداشت امروزت پر شده. طلات توی بانک امنه و از 12 شب دوباره می‌تونی برداری."
 
 
 def _in_group(update) -> bool:
