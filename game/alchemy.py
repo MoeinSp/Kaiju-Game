@@ -5,7 +5,10 @@ game/blackmarket.py for admin/settle only.
 
 Rewards: creature / equipment / mats / 1-day buff / diamonds — tables per ticket.
 
-Reopened 2026-12-21 with the owner's balance. What comes out is always 1★ / level 1 and never above
+The 6-seal with six mythic KAIJU brings a mythic kaiju for sure, 1★ or by luck 2★ (owner, 2026-12-25).
+Mythic gear, alone or among them, and the smaller seals keep the tables below.
+
+Reopened 2026-12-21 with the owner's balance. What comes out is otherwise 1★ / level 1 and never above
 mythic (a full 6-seal used to give a 5★ kaiju): stars and levels stay the business of fusion and the
 forge. Titan and cosmic gear neither comes out nor goes in. Six slots need about five mythic pieces.
 Diamonds fall once a day; after that their share goes to the other prizes. «صبر طلایی» counts the
@@ -82,6 +85,9 @@ BAND_ORDER = [b[0] for b in BANDS]
 PITY_SIZE = 6
 PITY_GOAL = 5
 PITY_MIN_FILL = 0.70
+# this seal with only mythic kaiju → a mythic kaiju for sure; the chance, in percent, that it has two stars
+SURE_SIZE = 6
+SURE_TWO_STARS = 70
 DIAMOND_ACTION = "alchemy_diamond"   # DailyActionLog: diamonds were won today
 BANNED_INPUTS = ("titan", "cosmic")
 
@@ -225,6 +231,10 @@ def shared_element(inputs: list[AlchemyInput]) -> str | None:
     return el if el and not constants.is_premium_element(el) else None
 
 
+def sure_mythic(size: int, inputs: list[AlchemyInput]) -> bool:
+    return size == SURE_SIZE and bool(inputs) and all(i.kind == "creature" and i.rarity == "mythic" for i in inputs)
+
+
 def score_creature(creature: Creature, team_ids=()) -> AlchemyInput:
     raw = _creature_raw(creature)
     return AlchemyInput(
@@ -334,6 +344,9 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
     score = normalize_score(raw_total, size)
     fill = score_fill(score, size)
     loot = loot_preview(size, score, fill, diamonds=diamonds_left(user))
+    sure = sure_mythic(size, inputs)
+    if sure:
+        loot["sure"] = {"stars1": 100 - SURE_TWO_STARS, "stars2": SURE_TWO_STARS}
     band = band_for_score(100 * fill)
     cost = dna_cost_for(size)
     return {
@@ -348,7 +361,8 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
         "loot": loot,
         "dna_cost": cost,
         "dna_have": int(user.dna_fragments or 0),
-        "pity_counts": pity_counts(size, fill),
+        "sure": sure,
+        "pity_counts": not sure and pity_counts(size, fill),   # a certain mythic neither fills nor empties it
         "element": shared_element(inputs),
         "tickets": ticket_balance(user),
     }
@@ -481,8 +495,8 @@ def loot_preview(size: int, score: float, fill: float | None = None, diamonds: b
     }
 
 
-def _make_creature(user: User, rarity: str, element: str | None = None) -> Creature:
-    """A 1★ level-1 kaiju, whatever burned for it."""
+def _make_creature(user: User, rarity: str, element: str | None = None, stars: int = 1) -> Creature:
+    """A level-1 kaiju, whatever burned for it."""
     mult = constants.RARITY_STAT_MULTIPLIER.get(rarity, 1.0)
     element = element or constants.random_element()
     return Creature.objects.create(
@@ -490,7 +504,7 @@ def _make_creature(user: User, rarity: str, element: str | None = None) -> Creat
         name=constants.random_species_name(element),
         element=element,
         rarity=rarity,
-        star_level=1,
+        star_level=stars,
         base_hp=round(constants.STARTER_BASE_HP * mult),
         base_atk=round(constants.STARTER_BASE_ATK * mult),
         base_def=round(constants.STARTER_BASE_DEF * mult),
@@ -518,7 +532,8 @@ def grant_alchemy_rewards(
     user: User, size: int, score: float, inputs: list[AlchemyInput], band: str,
 ) -> dict:
     fill = score_fill(score, size)
-    kind = _pick_weighted(_blend_tables(size, fill, diamonds_left(user)))
+    sure = sure_mythic(size, inputs)
+    kind = "unit_mythic" if sure else _pick_weighted(_blend_tables(size, fill, diamonds_left(user)))
     lines: list[str] = []
     out: dict = {
         "kind": "alchemy",
@@ -530,12 +545,13 @@ def grant_alchemy_rewards(
     }
 
     if kind.startswith("unit_"):
-        slot, rarity = _unit_rarity(kind, size, fill)
+        slot, rarity = ("creature", "mythic") if sure else _unit_rarity(kind, size, fill)
         if slot == "creature":
-            c = _make_creature(user, rarity, shared_element(inputs))
+            stars = 2 if sure and random.random() * 100 < SURE_TWO_STARS else 1
+            c = _make_creature(user, rarity, shared_element(inputs), stars)
             out["creature"] = c
             out["primary"] = {"kind": "creature", "rarity": rarity}
-            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} «{c.name}»")
+            lines.append(f"هیولای {constants.RARITY_LABELS.get(rarity, rarity)} «{c.name}»" + (" · 2 ستاره" if stars == 2 else ""))
         else:
             item = roll_equipment(user, rarity)
             out["equipment"] = item
@@ -577,9 +593,9 @@ def pity_counts(size: int, fill: float) -> bool:
     return size == PITY_SIZE and fill >= PITY_MIN_FILL
 
 
-def _advance_pity(user: User, size: int, fill: float, reward: dict) -> None:
+def _advance_pity(user: User, counts: bool, reward: dict) -> None:
     """«صبر طلایی»: count a 6-seal rite (the caller holds the player's row) and pay when it fills."""
-    if not pity_counts(size, fill):
+    if not counts:
         return
     if (reward.get("primary") or {}).get("rarity") == "mythic":
         points = 0
@@ -639,7 +655,7 @@ def perform(user: User, size: int, picks: list[dict]) -> dict:
 
     band = prev["band"]
     reward = grant_alchemy_rewards(user, size, prev["score"], prev["inputs"], band)
-    _advance_pity(user, size, prev["fill"], reward)
+    _advance_pity(user, prev["pity_counts"], reward)
     return {
         "score": prev["score"],
         "raw_total": prev["raw_total"],

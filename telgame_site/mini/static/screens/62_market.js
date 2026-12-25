@@ -31,8 +31,8 @@
       K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">فقط مُهر سیمرغ با کوره‌ی حداقل ' + K.n(d.pity_min) + '% پر: اگه ' + K.n(d.pity_goal) + ' بار پشت‌سرهم اساطیری نیاد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
   }
   function oddsRows(L) {
-    return [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["هیولا یا تجهیز ضعیف‌تر", L.weak_chance_pct, "var(--muted)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
-            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]].filter(function (r) { return r[1] || r[0] !== "هیولا یا تجهیز ضعیف‌تر"; }).map(function (r) {
+    return (L.sure ? '<p class="mk-el">' + K.ic("crown") + "جایزه‌ی قطعی: یه هیولای اساطیری</p>" : "") + (L.sure ? [["اساطیری 1 ستاره", L.sure.stars1, "var(--mythic)"], ["اساطیری 2 ستاره", L.sure.stars2, "var(--gold)"]] : [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["هیولا یا تجهیز ضعیف‌تر", L.weak_chance_pct, "var(--muted)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
+            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]]).filter(function (r) { return r[1] || r[0] !== "هیولا یا تجهیز ضعیف‌تر"; }).map(function (r) {
       return '<div class="mk-odd" style="--c:' + r[2] + '"><span>' + K.esc(r[0]) + '</span><i><i style="width:' + Math.max(2, r[1]) + '%"></i></i><b class="num">' + r[1] + "%</b></div>";
     }).join("");
   }
@@ -110,7 +110,7 @@
         top.classList.toggle("hot", f > .6); top.classList.toggle("ready", full);
         root.querySelector(".mk-info").innerHTML = prev ? oddsRows(prev.loot) + (prev.element ? '<p class="mk-el">' + K.ic("spark") + "همه هم‌عنصرن: هیولای جایزه از عنصر " + K.esc(prev.element) + " میاد.</p>" : "") +
             (prev.pity_on ? '<p class="xs muted center">' + (prev.pity_counts ? "این آیین برای صبر طلایی حساب می‌شه." : "برای صبر طلایی حساب نمی‌شه؛ کوره باید حداقل " + K.n(prev.pity_min) + "% پر باشه.") + "</p>" : "")
-          : '<p class="sm muted center">' + (full ? "در حال محاسبه…" : K.n(size - picks.length) + " قربانی دیگه بذار تا شانس‌ها رو ببینی.") + "</p>";
+          : '<p class="sm muted center">' + (full ? "در حال محاسبه…" : K.n(size - picks.length) + " قربانی دیگه بذار تا شانس‌ها رو ببینی.") + "</p>" + (size === 6 ? '<p class="xs muted center">هر 6 قربانی هیولای اساطیری باشن، جایزه حتماً هیولای اساطیریه.</p>' : "");
         var go = root.querySelector('[data-act="fire"]'), poor = d.dna < d.dna_costs[size];
         go.disabled = !prev || poor || busy;
         go.innerHTML = K.ic("flame") + (poor ? "DNA کم داری" : "آتش بزن") + '<span class="cost">' + K.ic("dna") + K.n(d.dna_costs[size]) + "</span>";
@@ -148,7 +148,7 @@
         if (r.buff) extra.push(K.ic("spark") + K.esc(r.buff));
         if (r.pity_on) extra.push(K.ic("star", "f") + "صبر طلایی " + K.n(r.pity) + " / " + K.n(r.pity_goal));
         var top = (r.creature || r.item || {}).rarity;
-        return K.reward({ icon: "flask", title: top === "mythic" ? "اساطیری!" : "کوره جواب داد", text: (r.creature ? "هیولای «" + r.creature.name + "» گرفتی." : r.item ? "تجهیز «" + r.item.name + "» گرفتی." : "") + (r.pity_paid ? " صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : ""),
+        return K.reward({ icon: "flask", title: top === "mythic" ? "اساطیری!" : "کوره جواب داد", text: (r.creature ? "هیولای «" + r.creature.name + "»" + (r.creature.star > 1 ? " 2 ستاره" : "") + " گرفتی." : r.item ? "تجهیز «" + r.item.name + "» گرفتی." : "") + (r.pity_paid ? " صبر طلایی پر شد: یه اساطیری به انتخاب خودت داری." : ""),
           creatures: r.creature ? [r.creature] : [], items: r.item ? [r.item] : [], diamonds: r.diamonds, extra: extra, button: r.pity_paid ? "انتخاب اساطیری" : "عالیه" });
       }
       function fire(el) {

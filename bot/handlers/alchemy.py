@@ -142,6 +142,7 @@ def _picker_text(size: int, tab: str, items, picks: list[dict], page: int, dna: 
         f"🧬 هزینه: <code>{cost:,}</code> (موجودی <code>{dna:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
         "<i>روی هر آیتم بزن تا انتخاب بشه. امتیاز کنار اسمش نوشته شده.</i>",
+        *(["<i>هر 6 قربانی هیولای اساطیری باشن، جایزه حتماً هیولای اساطیریه.</i>"] if size == alch.SURE_SIZE else []),
     ]
     if not items:
         lines.append("")
@@ -283,6 +284,22 @@ def _preview_sync(tg_user, size: int, picks: list[dict]):
     return alch.preview(user, size, picks)
 
 
+def _odds_lines(loot: dict) -> list[str]:
+    sure = loot.get("sure")
+    if sure:
+        return ["<b>جایزه‌ی قطعی: یه هیولای اساطیری</b>",
+                f"⭐️ 1 ستاره: <code>{sure['stars1']}%</code>", f"⭐️ 2 ستاره: <code>{sure['stars2']}%</code>"]
+    return [
+        "<b>شانس تقریبی جایزه (همین پرشدگی):</b>",
+        f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
+        *([f"🥚 هیولا یا تجهیز ضعیف‌تر: <code>{loot['weak_chance_pct']}%</code>"] if loot.get("weak_chance_pct") else []),
+        f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
+        f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
+        ("💎 الماس: امروز گرفتی، از فردا دوباره" if loot.get("diamonds_today") else
+         f"💎 الماس ({loot['diamonds_range'][0]} تا {loot['diamonds_range'][1]}): <code>{loot.get('diamonds_chance_pct', 0)}%</code>"),
+    ]
+
+
 async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     size = int(context.user_data.get(_SIZE_KEY) or 0)
     picks = list(_picks(context))
@@ -302,19 +319,13 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"🧬 هزینه: <code>{prev['dna_cost']:,}</code> دی‌ان‌ای "
         f"(موجودی <code>{prev['dna_have']:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<b>شانس تقریبی جایزه (همین پرشدگی):</b>",
-        f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
-        *([f"🥚 هیولا یا تجهیز ضعیف‌تر: <code>{loot['weak_chance_pct']}%</code>"] if loot.get("weak_chance_pct") else []),
-        f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
-        f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
-        ("💎 الماس: امروز گرفتی، از فردا دوباره" if loot.get("diamonds_today") else
-         f"💎 الماس ({loot['diamonds_range'][0]} تا {loot['diamonds_range'][1]}): <code>{loot.get('diamonds_chance_pct', 0)}%</code>"),
+        *_odds_lines(loot),
         "━━━━━━━━━━━━━━━━━━━━",
         "<b>ورودی‌ها (می‌سوزند):</b>",
     ]
     for inp in prev["inputs"]:
         lines.append(f"• +{inp.raw_score:.1f} {inp.label} <i>({inp.detail})</i>")
-    if size == alch.PITY_SIZE:
+    if size == alch.PITY_SIZE and not prev["sure"]:
         lines.append("\n🌟 " + ("این آیین برای صبر طلایی حساب می‌شه." if prev["pity_counts"] else
                                 f"برای صبر طلایی حساب نمی‌شه؛ کوره باید حداقل <code>{alch.PITY_MIN_FILL:.0%}</code> پر باشه."))
     if prev.get("element"):
@@ -348,7 +359,7 @@ def _prize_lines(reward: dict) -> list[str]:
     creature, item, mats = reward.get("creature"), reward.get("equipment"), reward.get("mats") or {}
     if creature is not None:
         lines = [drop_line(creature.rarity, creature),
-                 f"{constants.element_label(creature.element)} · ⭐️ 1 ستاره · سطح <code>1</code>"]
+                 f"{constants.element_label(creature.element)} · ⭐️ {creature.star_level} ستاره · سطح <code>1</code>"]
     elif item is not None:
         slot = constants.EQUIPMENT_SLOT_LABELS.get(item.slot, item.slot)
         lines = [drop_line(item.rarity, item=item), f"{slot} · سطح <code>1</code>"]

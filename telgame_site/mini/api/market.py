@@ -157,7 +157,7 @@ def preview(request, user, data):
         "band": prev["band"],
         "power": prev.get("power"),
         "fill": prev.get("fill"),
-        "pity_on": size == alch.PITY_SIZE, "pity_counts": prev["pity_counts"], "pity_min": round(100 * alch.PITY_MIN_FILL),
+        "pity_on": size == alch.PITY_SIZE and not prev["sure"], "pity_counts": prev["pity_counts"], "pity_min": round(100 * alch.PITY_MIN_FILL),
         "dna_cost": prev["dna_cost"],
         "dna_have": prev["dna_have"],
         "loot": loot,

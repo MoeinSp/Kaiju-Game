@@ -112,7 +112,43 @@ class AlchemyTests(TestCase):
         self.assertEqual([al.pity_counts(6, .69), al.pity_counts(6, .7), al.pity_counts(4, 1)], [False, True, False])
 
     def strong(self, n):
-        return [self.kaiju("mythic", star_level=3) for _ in range(n)]
+        """A furnace over 70% whose victims are not all mythic kaiju."""
+        return [self.kaiju("mythic", star_level=3) for _ in range(n - 1)] + self.gear("mythic")
+
+    def test_six_mythic_kaiju_bring_a_mythic_kaiju(self):
+        """Owner 2026-12-25, the 6-seal only: never a lower rarity, gear or materials; one star, by luck two."""
+        from bot.handlers.alchemy import _odds_lines, _prize_lines
+
+        random.seed(3)
+        User.objects.filter(pk=self.u.pk).update(alchemy_pity=3, alchemy_ticket_6=400, dna_fragments=10**9)
+        stars = Counter()
+        for _ in range(150):
+            out = al.perform(self.u, 6, self.picks(*[self.kaiju("mythic") for _ in range(6)]))
+            got = out["reward"]["creature"]
+            self.assertEqual((got.rarity, got.level, out["pity_counts"]), ("mythic", 1, False))
+            self.assertIn(f"{got.star_level} ستاره", "\n".join(_prize_lines(out["reward"])))
+            stars[got.star_level] += 1
+        self.assertEqual(set(stars), {1, 2})
+        self.assertAlmostEqual(stars[2] / 1.5, al.SURE_TWO_STARS, delta=12)
+        self.u.refresh_from_db()
+        self.assertEqual(self.u.alchemy_pity, 3)
+        loot = al.preview(self.u, 6, self.picks(*[self.kaiju("mythic") for _ in range(6)]))["loot"]
+        self.assertEqual(loot["sure"], {"stars1": 30, "stars2": 70})
+        self.assertNotIn("خرده", "".join(_odds_lines(loot)))
+
+    def test_other_seals_and_victims_keep_the_old_tables(self):
+        for victims in ([self.kaiju("mythic") for _ in range(2)], [self.kaiju("mythic") for _ in range(4)], self.gear("mythic", 6),
+                        [self.kaiju("mythic") for _ in range(5)] + self.gear("mythic"), [self.kaiju("mythic") for _ in range(5)] + [self.kaiju("legendary")]):
+            prev = al.preview(self.u, len(victims), self.picks(*victims))
+            self.assertFalse(prev["sure"] or "sure" in prev["loot"])
+        slots = set()
+        for _ in range(60):   # mythic gear may still bring either
+            with patch.object(al, "_blend_tables", return_value=[("unit_mythic", 100.0)]):
+                out = al.grant_alchemy_rewards(self.u, 6, 30, al.resolve_inputs(self.u, self.picks(*self.gear("mythic", 6))), "C")
+            slots.add("creature" if out.get("creature") else "equip")
+            if out.get("creature"):
+                self.assertEqual(out["creature"].star_level, 1)
+        self.assertEqual(slots, {"creature", "equip"})
 
     def test_golden_patience_counts_the_top_seal_only(self):
         with patch.object(al, "_blend_tables", return_value=[("unit_weak", 100.0)]), \
