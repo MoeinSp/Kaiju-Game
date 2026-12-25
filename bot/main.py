@@ -462,8 +462,10 @@ def main() -> None:
     battlepass.register(application)
     codex.register(application)
     referral.register(application)
+    from bot.handlers import comeback as comeback_handlers
     from bot.handlers import newbie as newbie_handlers
 
+    comeback_handlers.register(application)   # «هدیه‌ی برگشت» (cbk:…)
     newbie_handlers.register(application)   # «تقویم تازه‌وارد» (nb:…)
     from bot.handlers import tour as tour_handlers
 

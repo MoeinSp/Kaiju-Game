@@ -106,7 +106,18 @@ def stats(request):
     except ValueError:
         n = 30
     data = stats_mod.build(n, fresh=request.GET.get("fresh") == "1")
-    return render(request, "panel/stats.html", {"page": "stats", "data": data, "periods": stats_mod.PERIODS})
+    from game import comeback
+
+    return render(request, "panel/stats.html", {"page": "stats", "data": data, "periods": stats_mod.PERIODS, "comeback": comeback.stats()})
+
+
+@staff_member_required(login_url="panel:login")
+def comeback_switch(request):
+    from game import comeback
+
+    if request.method == "POST":
+        comeback.switch(request.POST.get("on") == "1")
+    return redirect(reverse("panel:stats") + "#s-retention")
 
 
 @staff_member_required(login_url="panel:login")

@@ -1478,6 +1478,8 @@ def creature_keyboard(quest: dict | None = None, is_owner: bool = False, locked=
     newbie_day = newbie_day or (today_state or {}).get("newbie")
     if newbie_day:   # «تقویم تازه‌وارد» — today's gift is waiting (game/newbie.py)
         rows.append([btn(f"🎁 هدیه‌ی روز {newbie_day} از ۷", emoji_key="btn_confirm", style=CONFIRM, callback_data="nb:open")])
+    if (today_state or {}).get("comeback"):
+        rows.append([btn("هدیه‌ی برگشت", emoji_key="btn_gift", style=CONFIRM, callback_data="cbk:claim")])
     guided = (quest or {}).get("guided")
     if guided is not None:
         return symmetric_markup(rows + _newcomer_rows(guided, is_owner, locked, today_state))

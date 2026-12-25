@@ -119,6 +119,7 @@ SOURCE_LABELS = {
     "exchange_in": "مبادله دی‌ان‌ای→طلا",
     "exchange_out": "مبادله طلا→دی‌ان‌ای",
     "referral": "دعوت دوستان",
+    "comeback": "هدیه‌ی برگشت",
     "battlepass": "پاس ماهانه",
     "achievement": "دستاورد",
     "admin": "اعطای ادمین",

@@ -2065,6 +2065,7 @@ class BotConfig(models.Model):
     zibal_callback_base = models.CharField(max_length=256, default="", blank=True)
     # exclusive skins for real money (game/skin_sales.py): open?, and the day the weekly release began
     skin_sale_on = models.BooleanField(default=False)
+    comeback_on = models.BooleanField(default=True)   # «هدیه‌ی برگشت» messages (game/comeback.py)
     skin_sale_start = models.DateField(null=True, blank=True)
     # the season pass (game/battlepass.py): the first season with day-by-day tiers and a skin at the end
     # ("" = every season), the owner's own choice of a season's three skins, and who gets one
@@ -2559,3 +2560,15 @@ class StoryStep(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "step"], name="uq_story_step")]
+
+
+class ComebackGift(models.Model):
+    """«هدیه‌ی برگشت» of a player who was away for a week (game/comeback.py). At most one waits per player."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    sent_at = models.DateTimeField(null=True, blank=True, db_index=True)   # the last message about it
+    sent = models.PositiveIntegerField(default=0)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    rarity = models.CharField(max_length=16, blank=True, default="")   # what came out of the egg
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user"], condition=models.Q(claimed_at=None), name="uq_comeback_waiting")]

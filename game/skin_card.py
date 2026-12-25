@@ -622,6 +622,38 @@ def render_prize(art: str, text: str) -> str:
     return _save("skin_prize_", (art, text), paint)
 
 
+def render_comeback(creature) -> str:
+    """«هدیه‌ی برگشت»: the player's own kaiju, whole, and the lucky egg waiting under it."""
+    import os
+
+    from game.media import DROPS_DIR, KAIJU_DIR, get_creature_image_path
+
+    path = get_creature_image_path(creature, bare=True)
+    art = os.path.relpath(path, KAIJU_DIR).replace(os.sep, "/")[: -len(".jpg")]
+    high = 1300
+
+    def paint():
+        from PIL import Image, ImageDraw, ImageFilter
+
+        canvas = _canvas(art, "#ffc23d", high, high - 190)
+        # the egg in a round golden window
+        d, cx, cy = 280, W // 2, high - 350
+        with Image.open(DROPS_DIR / "drop_egg.jpg") as src:
+            egg = src.convert("RGB").crop((150, 0, 1010, 860)).resize((d, d), Image.Resampling.LANCZOS)
+        glow_ = Image.new("L", (W // 4, high // 4))
+        ImageDraw.Draw(glow_).ellipse(((cx - 200) // 4, (cy - 200) // 4, (cx + 200) // 4, (cy + 200) // 4), fill=210)
+        canvas.paste(Image.new("RGB", canvas.size, "#ffb52e"), (0, 0), glow_.filter(ImageFilter.GaussianBlur(9)).resize(canvas.size, Image.Resampling.BICUBIC))
+        mask = Image.new("L", (d * 2, d * 2))
+        ImageDraw.Draw(mask).ellipse((0, 0, d * 2 - 1, d * 2 - 1), fill=255)
+        canvas.paste(egg, (cx - d // 2, cy - d // 2), mask.resize((d, d), Image.Resampling.LANCZOS))
+        ImageDraw.Draw(canvas).ellipse((cx - d // 2 - 5, cy - d // 2 - 5, cx + d // 2 + 5, cy + d // 2 + 5), outline="#ffe39a", width=8)
+        _title(canvas, f"{creature.name} منتظرته!", high - 150, "#ffc23d")
+        _gold_text(canvas, "یه تخم شانسی برات نگه داشته", high - 66, 52)
+        return canvas
+
+    return _save("comeback_", (art, creature.name, _mtime(art)), paint)
+
+
 def render_hall(cells: list[dict], group: str) -> str:
     """«تالار اسکین»: the exclusives of a group's members, framed on one wall.
     `cells`: [{key, name, lab, serial, count}], up to six."""

@@ -15,7 +15,7 @@ from __future__ import annotations
 from django.db import transaction
 
 from bio_lab.models import ArenaChest, Building, DispatchMission, User
-from game import constants
+from game import comeback, constants
 from game.creature import GameError
 
 EVENTS_HALL_REQ = 3  # the «رویدادهای ویژه» section (and its daily reward) opens here
@@ -122,6 +122,7 @@ def state(user: User, full: bool = True) -> dict:
         "festival": festival.theme() if festival.active_key() else None,
         "rule": events.rule_line(),
         "serum_lab": _serum_lab_built(user),
+        "comeback": comeback.waiting(user),   # «هدیه‌ی برگشت» not taken yet
         "newbie": _newbie_day(user),   # «تقویم تازه‌وارد»: the day whose gift is waiting today, else None   # «آزمایشگاه سرم» beside «شهر» on the main menu
     }
 
