@@ -185,7 +185,11 @@ def _video(user, key: str, last: dict) -> tuple:
 
 
 async def _turn(update: Update, user, key: str, last: dict) -> bool:
-    """The turning wheel, for as long as it needs → was it shown? Only decoration: if it can't be shown, the result comes at once."""
+    """The turning wheel, for as long as it needs → was it shown? Only decoration: if it can't be shown (or the player switched it off), the result comes at once."""
+    from bot import live
+
+    if await live.off(update, "wheel"):
+        return False
     try:
         async with asyncio.timeout(8):
             async with _drawing:

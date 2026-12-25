@@ -108,13 +108,13 @@
     K.invalidate("profile/creatures/");
     var my = (c && c.my) || {}, o = (c && c.opponent) || {};
     function pct(s) { return s && s.max_hp ? Math.round(100 * s.hp / s.max_hp) : 0; }
-    K.abilityDuel(r.ability, { won: r.won, fight: { rounds: 3, mult: 1, hp: [pct(r.me), pct(r.foe)], max_hp: [r.me.max_hp > 1 ? r.me.max_hp : 0, r.foe.max_hp > 1 ? r.foe.max_hp : 0], crits: [0, 0] },
+    K.abilityDuel(r.ability, { fx: "a_arena", won: r.won, fight: { rounds: 3, mult: 1, hp: [pct(r.me), pct(r.foe)], max_hp: [r.me.max_hp > 1 ? r.me.max_hp : 0, r.foe.max_hp > 1 ? r.foe.max_hp : 0], crits: [0, 0] },
              me: { name: my.name || r.me.name, img: my.img, element: my.element }, foe: { name: o.creature || r.foe.name, img: o.img, element: o.element || r.opponent.element } })
       .then(function () { result(r); });
   }
   function result(r) {
     K.result({
-      won: r.won, sub: (r.won ? "حریف: " : "باختی به ") + r.opponent.label, img: r.me && r.me.img,
+      fx: "a_arena", won: r.won, sub: (r.won ? "حریف: " : "باختی به ") + r.opponent.label, img: r.me && r.me.img,
       coins: r.won ? r.coins + r.plunder.coins + r.league.coins : 0, dna: r.won ? r.dna + r.plunder.dna + r.league.dna : 0, cup: r.cup_delta,
       extra: r.won && r.chest ? [K.ic("chest") + "<span>" + K.esc(r.chest.name) + "</span>"] : []
     });

@@ -139,6 +139,7 @@
     wave.animate([{transform:"scale(.25)",opacity:.94},{transform:"scale("+(1+step*.67)+")",opacity:0}],{duration:550,easing:"ease-out"}).onfinish=function(){wave.remove();};
   }
   K.crackEgg = function (o) {
+    if (K.fxOff("a_hatch")) return Promise.resolve(o.first ? false : undefined);   // as if «رد کن» was tapped
     return new Promise(function (resolve) {
       var rc = o.cls || "", taps = 0, done = false;
       var ov = document.createElement("div");

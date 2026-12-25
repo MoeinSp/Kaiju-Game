@@ -8,7 +8,7 @@
     purse: '<path d="M4 7.500h14.500a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18z"/><path d="M4 7.500 15 4v3.500M20 12h-4.500a1.800 1.800 0 0 0 0 3.600H20"/>'
   });
   function noop() {}
-  function calm() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  function calm() { return K.fxOff("a_wheel") || !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
   function toman(n) { return K.n(n) + " <small>تومان</small>"; }
   function art(name) { return K.asset("img/summon_" + name + ".webp"); }
   function xy(r, i, of) { var a = i * 2 * Math.PI / of; return "left:" + (50 + r * Math.sin(a)).toFixed(2) + "%;top:" + (50 - r * Math.cos(a)).toFixed(2) + "%"; }

@@ -630,7 +630,9 @@ async def breeding_hatch_callback(update: Update, context: ContextTypes.DEFAULT_
     # «لحظه‌ی شکستن تخم»: the creature is already rolled and saved; the caption cracks the egg in
     # three beats (no buttons meanwhile, so nothing can be double-tapped), then the reveal
     label = constants.RARITY_LABELS[child.rarity]
-    for beat in (
+    from bot import live
+
+    for beat in () if await live.off(update, "hatch") else (
         "🥚 <b>تخم داره تکون می‌خوره…</b>",
         "🐣 <b>ترک برداشت!</b>\n<i>یه چیزی داره از توش بیرون میاد…</i>",
         f"🐣💥 <b>داره می‌شکنه!</b>\nیه نور {_GLOW.get(child.rarity, '✨')} از ترک‌ها بیرون می‌زنه…",

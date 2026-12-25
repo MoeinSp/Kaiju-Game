@@ -93,6 +93,28 @@ def _room() -> bool:
     return True
 
 
+_FX = {"chest": "box", "mugen": "tower"}   # a show's key → its switch in «تنظیمات» (game/fx.py), where they differ
+
+
+async def off(update, name: str) -> bool:
+    """The player switched this animation (or long message) off."""
+    return await _off_for(getattr(getattr(update, "effective_user", None), "id", None), name)
+
+
+async def _off_for(user_id, name: str) -> bool:
+    from bot.utils import run_db
+    from game import fx
+
+    name = _FX.get(name, name)
+    if user_id is None or name not in fx.SWITCHES:
+        return False
+    try:
+        return await run_db(fx.is_off, user_id, name)
+    except Exception:  # noqa: BLE001 — a preference that can't be read never stops the game
+        logger.warning("animation switch", exc_info=True)
+        return False
+
+
 def message_of(update):
     query = getattr(update, "callback_query", None)
     return getattr(query, "message", None)
@@ -105,9 +127,10 @@ def possible(update) -> bool:
                 and getattr(getattr(message, "chat", None), "type", None) == "private")
 
 
-async def play(update, context, frames: list[str], *, step: float = 0.9, key: str = "") -> None:
-    """Show `frames` one after another on the tapped message. The caller then sends the result."""
-    if not frames or not possible(update):
+async def play(update, context, frames: list[str], *, step: float = 0.9, key: str = "", fx: str = "") -> None:
+    """Show `frames` one after another on the tapped message. The caller then sends the result. `fx` = the switch
+    of a show without a `key`."""
+    if not frames or not possible(update) or await off(update, fx or key):
         return
     if key:
         seen = context.user_data.setdefault("live_seen", {})
@@ -127,8 +150,8 @@ async def play(update, context, frames: list[str], *, step: float = 0.9, key: st
 
 async def countdown(update, seconds: float, render) -> bool:
     """Second by second to zero on the tapped message; `render(left)` → (text, keyboard). True = ran to the
-    end, False = the player tapped something on it meanwhile (their screen is already there)."""
-    if not possible(update):
+    end (or switched off), False = the player tapped something on it meanwhile (their screen is already there)."""
+    if not possible(update) or await off(update, "timer"):
         return True
     show, end = Show(message_of(update)), time.monotonic() + seconds
     try:
@@ -150,12 +173,14 @@ def tick(update, sent, seconds: float, render, done=None) -> None:
     if (not ENABLED or seconds <= 0 or message is None or len(_tickers) >= MAX_TICKERS
             or getattr(getattr(message, "chat", None), "type", None) != "private"):
         return
-    task = asyncio.create_task(_tick(message, seconds, render, done))
+    task = asyncio.create_task(_tick(message, seconds, render, done, getattr(getattr(update, "effective_user", None), "id", None)))
     _tickers.add(task)
     task.add_done_callback(_tickers.discard)
 
 
-async def _tick(message, seconds, render, done) -> None:
+async def _tick(message, seconds, render, done, user_id=None) -> None:
+    if await _off_for(user_id, "timer"):
+        return
     show, now = Show(message), time.monotonic()
     end, stop = now + seconds, now + TICK_FOR
     try:

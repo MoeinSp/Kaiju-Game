@@ -117,6 +117,7 @@ _PRIVATE_COMMANDS = [
     BotCommand("start", "شروع بازی"),
     BotCommand("menu", "منوی اصلی"),
     BotCommand("help", "راهنما"),
+    BotCommand("setting", "تنظیمات انیمیشن‌ها و اعلان‌ها"),
     BotCommand("transfer", "انتقال اکانت"),
 ]   # /ops_status still works for the owner; it is just not in everyone's menu (owner 2026-12-11)
 _GROUP_COMMANDS = [
@@ -518,6 +519,9 @@ def main() -> None:
     skins_admin.register(application)
     purchase.register(application)
     exchange.register(application)
+    from bot.handlers import settings as settings_handlers
+
+    settings_handlers.register(application)   # /setting, «تنظیمات»
     casino.register(application)
     titles.register(application)
     mugen_tower.register(application)

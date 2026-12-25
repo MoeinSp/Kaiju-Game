@@ -45,6 +45,7 @@
      o: {title, text, creature, chips:[html], items:[item], button} → Promise (resolves when closed) */
   // Run only after fusion succeeds. The existing reward sheet owns all follow-up actions.
   K.fusionShow = function (a,b,child) {
+    if (K.fxOff("a_fusion")) return Promise.resolve();
     var n=Math.max(2,Math.min(5,Number(child.star)||2)), sound="fusion_"+n;
     // Times in ms, matched to the downbeat and individual notes in fusion_N.mp3.
     var duration=[4000,6000,8500,12000][n-2],impact=[1650,2950,4500,6400][n-2];

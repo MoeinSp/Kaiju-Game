@@ -60,6 +60,7 @@ def me(request, user):
         "active": creature_dict(active) if active else None,
         "badges": hub_badges(user),
         "coach": list(user.coach_seen or []),   # coach marks already shown (05_fx.js K.coach)
+        "fx_off": list(user.fx_off or []),      # animations switched off in «تنظیمات» (game/fx.py)
         "guided": guided_step(user),            # «حالت تازه‌کار»: story steps done, or None = show everything
     }
     from telgame_site.mini.guide import lesson_out

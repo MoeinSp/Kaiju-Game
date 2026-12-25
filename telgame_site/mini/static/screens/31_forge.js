@@ -3,7 +3,7 @@
   "use strict";
   const clamp=x=>Math.max(0,Math.min(1,x)),tau=2*Math.PI;
   K.forgeShow=async function(before,after,result){
-    if(document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    if(document.hidden||K.fxOff("a_forge")||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
     const cosmic=after.rarity==="cosmic",ascend=result.kind!=="forge",won=result.success!==false;
     const tier=cosmic?"کیهانی":"تایتان";
     const beats=ascend?(cosmic?[520,1240,1850,2360,2770,3100,3360]:[580,1270,1840,2340]):[350,850,1220];

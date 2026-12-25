@@ -178,7 +178,7 @@
       '<figcaption>'+K.esc(w.name || (side==="me"?"کایجوی من":"حریف"))+'</figcaption></figure>';
   }
   K.abilityDuel = function(state, fight) {
-    if (!state) return K.duel(fight);
+    if (!state || K.fxOff("a_ability")) return K.duel(fight);
     return new Promise(function(resolve) {
       const dialog=document.createElement("dialog");
       dialog.className="ab-stage";

@@ -245,9 +245,9 @@
           result = r; K.invalidate("profile/creatures/");
           draw();
           var first = K.me && K.me.lesson && !K.me.lesson.done && K.me.lesson.first;   // the first hunt, opened from the menu
-          K.abilityDuel(r.ability, { won: r.won, fight: r.fight, play: first || null, me: { name: r.me && r.me.name, img: r.me && r.me.img, element: r.me && r.me.element },
+          K.abilityDuel(r.ability, { won: r.won, fight: r.fight, play: first || null, fx: "a_hunt", me: { name: r.me && r.me.name, img: r.me && r.me.img, element: r.me && r.me.element },
                    foe: { name: r.enemy.name, img: r.enemy.img, element: r.enemy.element } }).then(function () {
-            K.result({ won: r.won, sub: (r.won ? "شکارت: " : "حریف: ") + (r.enemy.name || ""), img: r.me && r.me.img,
+            K.result({ fx: first ? "" : "a_hunt", won: r.won, sub: (r.won ? "شکارت: " : "حریف: ") + (r.enemy.name || ""), img: r.me && r.me.img,
                        coins: r.won ? r.coins : 0, dna: r.won ? r.dna : 0, xp: r.won ? r.xp : 0, auto: r.won ? 2200 : 1800 });
           });
         }).catch(staleMaybe);

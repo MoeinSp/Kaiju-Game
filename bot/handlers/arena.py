@@ -1339,6 +1339,7 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
     await live.play(update, context, live.fight(result.get("attacker_creature_name") or "کایجوی تو",
                                                 result.get("defender_creature_name") or "موجود حریف", *ends), key="arena")
     div = dividers.line()   # two «6-2» lines; the report in the quote uses blank lines
+    report = "" if await live.off(update, "log") else f"{div}\n<blockquote>{result['log_text']}</blockquote>"
 
     if result["won"]:
         cup_sign = f"+{result['cup_delta']}" if result['cup_delta'] > 0 else str(result['cup_delta'])
@@ -1349,8 +1350,7 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
             f"{get_emoji('coin')} طلا: <code>+{loot_gold:,}</code>\n"
             f"{get_emoji('dna')} دی‌ان‌ای: <code>+{loot_dna:,}</code>\n"
             f"{get_emoji('trophy')} تغییر کاپ: <code>{cup_sign}</code> <i>(کاپ جدید: <code>{result['new_cup']:,}</code>)</i>\n"
-            f"{div}\n"
-            f"<blockquote>{result['log_text']}</blockquote>"
+            + report
         )
     else:
         cup_str = str(result['cup_delta'])
@@ -1359,8 +1359,7 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
             f"{div}\n"
             f"🏆 تغییر کاپ: <code>{cup_str}</code> <i>(کاپ جدید: <code>{result['new_cup']:,}</code>)</i>\n"
             f"{WEAK_FIGHTER_LOST + chr(10) if result.get('weak_loss') else ''}"
-            f"{div}\n"
-            f"<blockquote>{result['log_text']}</blockquote>"
+            + report
         )
 
     keyboard = InlineKeyboardMarkup([

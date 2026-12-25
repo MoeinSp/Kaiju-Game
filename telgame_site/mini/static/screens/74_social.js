@@ -593,6 +593,8 @@
 
   // ───────────────────────── settings ─────────────────────────
   var CAT_ICON = { timers: "clock", attacks: "swords", events: "flag", reminders: "gift" };
+  var FX_ICON = { hunt: "claw", arena: "swords", ability: "bolt", tower: "podium", boss: "skull", log: "doc", box: "chest", hatch: "egg", fusion: "dna",
+                  wheel: "wheel", feed: "heart", forge: "furnace", timer: "clock", fly: "star" };
   function sw(key, on, disabled) {
     return '<button class="so-switch' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-act="notify" data-key="' + K.esc(key) + '"' + (disabled ? " disabled" : "") + "><i></i></button>";
   }
@@ -657,6 +659,7 @@
     render: function (root, params, ctx) {
       return K.api.get("social/settings/").then(function (d) {
         root.innerHTML = '<div class="h2" style="margin-top:6px">' + K.ic("star") + 'کیفیت بازی</div><p class="note so-qn">برای گوشی تو <bdi><b>' + LEVELS[K.quality.best][0] + "</b></bdi> پیشنهاد می‌شه.</p>" + levelCards() +
+          '<div class="h2">' + K.ic("sliders") + 'انیمیشن‌ها</div><div id="so-fx"></div>' +
           '<div class="h2">' + K.ic("bell") + 'اعلان‌ها</div><div id="so-notif"></div>' +
           '<div class="h2">' + K.ic("flask") + 'اسم آزمایشگاه</div><div id="so-name"></div>' +
           // sound lives on this phone only (05_fx.js K.sfx), so it needs no request
@@ -685,6 +688,28 @@
           el.classList.toggle("on", K.perfOn());
           el.setAttribute("aria-checked", String(K.perfOn()));
         });
+        var fxEl = root.querySelector("#so-fx"), fxTab = "app";
+        function fxSwitch(key, on, label) {
+          return '<button class="so-switch' + (on ? " on" : "") + '" role="switch" aria-label="' + K.esc(label) + '" aria-checked="' + !!on + '" data-act="fx" data-key="' + key + '"><i></i></button>';
+        }
+        function drawFx() {
+          var p = d.fx.filter(function (x) { return x.key === fxTab; })[0];
+          fxEl.innerHTML = '<div class="seg">' + d.fx.slice().reverse().map(function (x) {
+              return '<button data-act="fxtab" data-t="' + x.key + '" class="' + (x.key === fxTab ? "on" : "") + '">' + K.esc(x.title) + "</button>"; }).join("") + "</div>" +
+            '<div class="panel list mt"><div><span class="ic" style="color:' + (p.on ? "var(--good)" : "var(--bad)") + '">' + K.ic("sliders") + '</span><span class="t">همه با هم<small>' + K.n(p.on) + " از " + K.n(p.of) + " روشنه</small></span>" + fxSwitch(p.key, p.on === p.of, "همه") + "</div></div>" +
+            '<div class="panel list mt">' + p.items.map(function (i) {
+              return '<div><span class="ic t-accent">' + K.ic(FX_ICON[i.key.replace(/^a_/, "")] || "star") + '</span><span class="t">' + K.esc(i.title) + "<small>" + K.esc(i.desc) + "</small></span>" + fxSwitch(i.key, i.on, i.title) + "</div>";
+            }).join("") + '</div><p class="note">خاموش که باشه، نتیجه همون لحظه می‌آد و هیچ جایزه‌ای کم نمی‌شه' + (fxTab === "app" ? "؛ فقط دوئل ابیلیتی جایزه‌ی اضافه داره" : "") + ".</p>";
+        }
+        K.on(root, "fxtab", function (el) { fxTab = el.dataset.t; K.haptic(); drawFx(); });
+        K.on(root, "fx", function (el) {
+          if (saving) return; saving = true;
+          var on = !el.classList.contains("on");
+          el.classList.toggle("on", on); K.haptic();
+          K.api.post("social/settings/fx/", { key: el.dataset.key, on: on }).then(function (r) {
+            saving = false; d.fx = r.fx; if (K.me) K.me.fx_off = r.fx_off; if (ctx.alive()) drawFx();
+          }, function () { saving = false; if (ctx.alive()) drawFx(); });
+        });
         var notif = root.querySelector("#so-notif"), nameEl = root.querySelector("#so-name"), saving = false;
 
         function drawNotif() {
@@ -701,7 +726,7 @@
             '<button class="btn primary" data-act="rename">' + K.ic("edit") + "تغییر اسم</button></div></div>" +
             '<p class="note">اسم آزمایشگاه باید یکتا باشه. هزینه‌ی تغییر اسم هر بار بیشتر می‌شه.</p>';
         }
-        drawNotif(); drawName();
+        drawFx(); drawNotif(); drawName();
 
         K.on(root, "tour", function () { K.tourAgain = true; K.go("home"); });
         K.on(root, "sound", function (el) {
@@ -739,5 +764,5 @@
   // ───────────────────────── entry points ─────────────────────────
   K.hub("more", { id: "alliance", title: "اتحاد", sub: "اعضا، خزانه، جنگ و جدول‌ها", icon: "users", color: "var(--water)", go: "so_alliance", order: 40 });
   K.hub("more", { id: "guide", title: "راهنما", sub: "همه‌چیز درباره‌ی بازی", icon: "doc", color: "var(--good)", go: "so_guide", order: 90 });
-  K.hub("more", { id: "settings", title: "تنظیمات", sub: "کیفیت بازی، اعلان‌ها و صدا", icon: "sliders", color: "var(--muted)", go: "so_settings", order: 95 });
+  K.hub("more", { id: "settings", title: "تنظیمات", sub: "انیمیشن‌ها، کیفیت بازی، اعلان‌ها و صدا", icon: "sliders", color: "var(--muted)", go: "so_settings", order: 95 });
 })(window.K);

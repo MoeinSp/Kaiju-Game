@@ -126,7 +126,7 @@
             lock = false;
             var res = r.result;
             if (res.won) {
-              K.result({
+              K.result({ fx: "a_tower",
                 won: true,
                 title: "مرحله‌ی " + K.n(res.stage) + " فتح شد!" + (res.is_boss ? " 👑" : ""),
                 sub: res.cleared_all ? "کل دانجن رو فتح کردی — سیاه‌چال باز شد!" :
@@ -142,7 +142,7 @@
                 K.n(res.stage) + "</b><br>قدرت تیمت " + K.n(r.team_power) + " بود و قدرت دشمن " +
                 K.n(r.enemy_power) + ". تیم رو قوی‌تر کن و دوباره بیا.</div></div>";
               paint(r, note);
-              K.result({ won: false, title: "شکست", sub: "قدرت دشمن بیشتر بود." });
+              K.result({ fx: "a_tower", won: false, title: "شکست", sub: "قدرت دشمن بیشتر بود." });
             }
           }).catch(function () { lock = false; });
         });

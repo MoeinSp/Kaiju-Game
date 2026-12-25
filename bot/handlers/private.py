@@ -4316,7 +4316,10 @@ async def hunt_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             [back_btn("menu:hub_battle", "بازگشت به نبرد")],
         ]
     )
-    body = f"{reward_line}\n{div}\n{result['log_text']}"
+    if await live.off(update, "log"):
+        body = f"{reward_line}\n{div}\n⚔️ {creature.name} در برابر {result['wild_name']}"
+    else:
+        body = f"{reward_line}\n{div}\n{result['log_text']}"
     await safe_edit_message_text(
         query,
         body,
@@ -6829,7 +6832,6 @@ def _profile_sync(tg_user):
 
 def _profile_text_and_keyboard(user, stats) -> tuple[str, InlineKeyboardMarkup]:
     rename_cost = constants.lab_rename_cost(user.lab_renames)
-    notif_label = "اعلان‌ها: فعال" if user.notifications_on else "اعلان‌ها: خاموش"
     from game import ui
 
     lines = [
@@ -6854,7 +6856,7 @@ def _profile_text_and_keyboard(user, stats) -> tuple[str, InlineKeyboardMarkup]:
     rows = [
         [btn("لقب‌ها", emoji_key="btn_titles", style=NAV, callback_data="menu:titles")],
         [btn("تغییر نام", emoji_key="btn_edit", style=SHOP, callback_data="lab_rename")],
-        [btn(notif_label, emoji_key="btn_settings", style=NAV, callback_data="notif:menu")],
+        [btn("تنظیمات", emoji_key="btn_settings", style=NAV, callback_data="fx:h")],
         [btn("راهنمای بازی", emoji_key="btn_report", style=NAV, callback_data="guide:home")],
         [back_btn("menu:me", "بازگشت به منوی اصلی")],
     ]
@@ -6890,7 +6892,7 @@ def _notif_menu_sync(tg_user, toggle: str | None = None):
             rows.append([btn(f"{title}: {'روشن ✅' if on else 'خاموش ❌'}", style=NAV, callback_data=f"notif:t:{key}")])
     else:
         lines.append("<i>همه‌ی اعلان‌ها خاموشه؛ هیچ پیامی از ربات نمی‌گیری.</i>")
-    rows.append([back_btn("menu:profile", "بازگشت")])
+    rows.append([back_btn("fx:h", "بازگشت به تنظیمات")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -7447,6 +7449,12 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
         from bot.handlers.friends import toggle_invites
 
         await toggle_invites(update, context, norm_text in ("تف روشن", "تف روشن کن", "باز کردن تف", "بازکردن تف"))
+        return True
+
+    from bot.handlers import settings
+
+    if norm_text in settings.WORDS:
+        await settings.panel(update, context)
         return True
 
     if norm_text in ("لیسام", "لیس هام"):

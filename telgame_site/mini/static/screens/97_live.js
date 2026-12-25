@@ -119,7 +119,7 @@
     active: function () { return !!fly; },
     take: function (name, params) {
       drop();
-      if (reduced || !FLY[name] || !tapped || Date.now() - tapped.at > 1500 || !params) return;
+      if (reduced || K.fxOff("a_fly") || !FLY[name] || !tapped || Date.now() - tapped.at > 1500 || !params) return;
       var el = tapped.el, id = el.dataset.creature || el.dataset.equip || el.dataset.id;
       if (String(params.id) !== String(id)) return;
       var img = el.querySelector("img"), box = el.classList.contains("lb-hero") ? el.querySelector(".lb-pic") : el;
@@ -128,7 +128,7 @@
     },
     leave: function (name, params) {
       drop();
-      if (reduced || !FLY[name] || !params) return;
+      if (reduced || K.fxOff("a_fly") || !FLY[name] || !params) return;
       var art = document.querySelector("#view .hero > .art"), img = art && art.querySelector("img"), from = img && look(art, img);
       if (visible(from)) arm({ from: from, back: true, id: params.id });
     },

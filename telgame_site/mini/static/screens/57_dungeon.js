@@ -236,7 +236,7 @@
         if (d.finish) {
           root.innerHTML = finishHtml(d.finish); window.scrollTo(0, 0);
           var fl = d.finish.loot || {};
-          if (d.finish.status === "won" || d.finish.status === "lost") K.result({
+          if (d.finish.status === "won" || d.finish.status === "lost") K.result({ fx: "a_tower",
             won: d.finish.status === "won" && !d.finish.endless,
             title: d.finish.endless ? "طبقه‌ی " + K.n(d.finish.floor) : d.finish.status === "won" ? "باس شکست خورد!" : "تیمت از پا افتاد",
             sub: d.finish.endless ? (d.finish.new_record ? "رکورد جدید این هفته!" : "سفرت توی بی‌انتها تموم شد.") : "",

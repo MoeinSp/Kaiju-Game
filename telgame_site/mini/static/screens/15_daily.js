@@ -496,7 +496,7 @@
             touch("wheel", waiting() - 1);
             if (r.creatures.length) K.invalidate("profile/creatures/");
             if (r.items.length) K.invalidate("profile/equipment/");
-            var i = r.index, deg = 360 * 6 - i * STEP + (Math.random() - 0.5) * STEP * 0.6, quick = reduced(), spinMs = quick ? 300 : 5000;
+            var i = r.index, deg = 360 * 6 - i * STEP + (Math.random() - 0.5) * STEP * 0.6, quick = reduced() || K.fxOff("a_wheel"), spinMs = quick ? 300 : 5000;
             if (btn) btn.disabled = true;
             wrap.classList.add("spin");
             disc.style.transform = "rotate(" + deg.toFixed(1) + "deg)";

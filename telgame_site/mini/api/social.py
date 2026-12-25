@@ -11,7 +11,7 @@ from django.db import transaction
 
 from bio_lab.models import Alliance, User
 from bio_lab.repository import display_name, lab_name_taken, lock_row
-from game import constants
+from game import constants, fx
 from telgame_site.mini.core import GameError, asset_img, clean, endpoint, need_int, need_str
 
 # Mirrors bot.handlers.private.SECTION_HALL_REQ for the boards of this module (importing
@@ -478,6 +478,8 @@ def _settings_dict(user) -> dict:
     return {
         "notifications_on": user.notifications_on,
         "categories": [{"key": k, "title": clean(t), "desc": clean(d), "on": k not in off} for k, (t, d) in cats.items()],
+        "fx": fx.view(user),
+        "fx_off": list(user.fx_off or []),
         "lab_name": user.lab_name,
         "rename_cost": cost,
         "rename_free": cost == 0,
@@ -509,6 +511,16 @@ def settings_notify(request, user, data):
             (off.discard if on else off.add)(key)
             user.notify_off = ",".join(sorted(off))
             user.save(update_fields=["notify_off"])
+    return _settings_dict(user)
+
+
+@endpoint("POST")
+def settings_fx(request, user, data):
+    """{key: a switch of game/fx.py or "bot" / "app" for all of that place, on: bool}"""
+    on = data.get("on")
+    if not isinstance(on, bool):
+        raise GameError("درخواست ناقصه.")
+    fx.change(user, need_str(data, "key", choices=(*fx.PLACES, *fx.SWITCHES)), on)
     return _settings_dict(user)
 
 
@@ -577,5 +589,6 @@ routes = [
     ("guide/search/", guide_search),
     ("settings/", settings_panel),
     ("settings/notify/", settings_notify),
+    ("settings/fx/", settings_fx),
     ("settings/rename/", settings_rename),
 ]

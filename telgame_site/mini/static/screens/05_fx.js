@@ -9,6 +9,8 @@
   "use strict";
 
   // reward key → [resource-bar class, icon]
+  /* «تنظیمات»: the scenes this player switched off (game/fx.py keys; the bot's panel changes the same list) */
+  K.fxOff = function (key) { return !!(K.me && K.me.fx_off && K.me.fx_off.indexOf(key) >= 0); };
   var KIND = { coins: ["coin", "coin"], dna: ["dna", "dna"], diamonds: ["gem", "gem"], energy: ["energy", "energy"], cup: ["cup", "cup"] };
   var hudIn = document.getElementById("hud-in");
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -97,7 +99,7 @@
   /* fly every reward pill found inside `box` (classes t-coin / t-dna / t-diamond / t-energy / t-cup) */
   var PILL_KEY = { "t-coin": "coins", "t-dna": "dna", "t-diamond": "diamonds", "t-gem": "diamonds", "t-energy": "energy", "t-cup": "cup" };
   function flyFrom(box, amounts) {
-    if (!box) { rollAll(); return; }
+    if (!box || K.fxOff("a_fly")) { rollAll(); return; }
     var flown = {};
     Array.prototype.forEach.call(box.querySelectorAll("[data-fly], .it"), function (el) {
       var key = el.dataset.fly; if (!key) for (var c in PILL_KEY) if (el.classList.contains(c)) key = PILL_KEY[c];
@@ -599,7 +601,7 @@ function playCue(key){
   var baseReward = K.reward;
   K.reward = function (o) {
     var top = topOf(o);
-    if (reduced || !o || (o.icon !== "chest" && top < 2)) return showReward(o, top);
+    if (reduced || K.fxOff("a_box") || !o || (o.icon !== "chest" && top < 2)) return showReward(o, top);
     var scene = chestScene(o, top);
     if (K.cover) K.cover(scene);
     return scene.then(function () { return showReward(o, top); });
@@ -621,7 +623,15 @@ function playCue(key){
   /* ── K.result: the full-screen «پیروزی / شکست» ── */
   var LOOT = [["coins", "coin"], ["dna", "dna"], ["diamonds", "gem"], ["energy", "energy"], ["cup", "cup"]];
   K.result = function (o) {
-    o = o || {}; hold++;
+    o = o || {};
+    if (o.fx && K.fxOff(o.fx)) {   // the page under it already tells the whole story: one line is enough
+      var got = [["coins", "طلا"], ["dna", "دی‌ان‌ای"], ["diamonds", "الماس"], ["xp", "XP"], ["cup", "کاپ"]].filter(function (l) { return Number(o[l[0]]); })
+        .map(function (l) { return (o[l[0]] > 0 ? "+" : "") + Number(o[l[0]]).toLocaleString("en-US") + " " + l[1]; }).join(" · ");
+      K.haptic(o.won ? "ok" : "hit");
+      K.toast((o.title || (o.won ? "پیروزی!" : "شکست")) + (got ? " " + got : ""), o.won ? "ok" : "bad");
+      return Promise.resolve();
+    }
+    hold++;
     var won = !!o.won, loot = "";
     LOOT.forEach(function (l) {
       var v = Number(o[l[0]]) || 0; if (!v) return;
@@ -692,7 +702,7 @@ function playCue(key){
      With «reduce motion» the fight is still shown, without the shaking and the flashes. */
   K.duel = function (o) {
     var f = o && o.fight;
-    if (!f || !f.hp) return Promise.resolve();
+    if (!f || !f.hp || (o.fx && !o.play && K.fxOff(o.fx))) return Promise.resolve();
     var won = !!o.won, play = won && o.play ? o.play : null, maxHp = f.max_hp || [0, 0], crits = f.crits || [0, 0];
     var ends = [won ? Math.max(4, f.hp[0]) : 0, won ? 0 : Math.max(4, f.hp[1])];   // the loser always falls
     var turns = Math.min(3, Math.max(2, f.rounds || 3)), hits = [];

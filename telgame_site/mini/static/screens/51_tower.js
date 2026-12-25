@@ -75,7 +75,7 @@
           if (r.won) {
             note = "";
             draw();
-            K.result({ won: true, title: "طبقه‌ی " + r.floor + " فتح شد!", sub: r.guardian.name + " شکست خورد. " + (d.done ? "برج رو کامل فتح کردی!" : "طبقه‌ی " + r.next_floor + " باز شد.") + (r.levels ? " هیولات رسید به سطح " + r.level + "!" : ""),
+            K.result({ fx: "a_tower", won: true, title: "طبقه‌ی " + r.floor + " فتح شد!", sub: r.guardian.name + " شکست خورد. " + (d.done ? "برج رو کامل فتح کردی!" : "طبقه‌ی " + r.next_floor + " باز شد.") + (r.levels ? " هیولات رسید به سطح " + r.level + "!" : ""),
               coins: r.rewards.coins, dna: r.rewards.dna, diamonds: r.rewards.diamonds, xp: r.rewards.xp,
               extra: r.rewards.tickets ? [K.ic("ticket") + '<span class="num">+' + r.rewards.tickets + "</span> بلیط"] : [], button: "ادامه‌ی صعود", levelup: !!r.levels });
           } else {
@@ -83,7 +83,7 @@
               "قدرت " + K.esc(before.name) + " " + K.n(r.player_power) + " بود و قدرت نگهبان " + K.n(r.guardian.power) + ". هیولات رو قوی‌تر کن، یا با عنصری برو که بهش برتری داره، و دوباره بیا." +
               (r.levels ? "<br>هیولات رسید به سطح " + K.n(r.level) + "." : "") + "</span></div>" + HU.log(r.log);
             draw();
-            K.result({ won: false, title: "شکست", sub: "نگهبان طبقه‌ی " + K.n(r.floor) + " قوی‌تر بود (" + K.n(r.guardian.power) + " در برابر " + K.n(r.player_power) + ")." });
+            K.result({ fx: "a_tower", won: false, title: "شکست", sub: "نگهبان طبقه‌ی " + K.n(r.floor) + " قوی‌تر بود (" + K.n(r.guardian.power) + " در برابر " + K.n(r.player_power) + ")." });
           }
         }).catch(function () { lock = false; });
       });

@@ -83,7 +83,7 @@ async def wheel_spin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     await query.answer()
     on = [s for s in v[prize["wheel"]]["slices"] if not s["off"]]
-    if widgets_ok and live.possible(update) and prize["label"] in [s["label"] for s in on]:
+    if widgets_ok and live.possible(update) and not await live.off(update, "wheel") and prize["label"] in [s["label"] for s in on]:
         from bot import widgets
 
         text, keyboard = _render(v, prize)
@@ -93,7 +93,7 @@ async def wheel_spin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # v is the wheel AFTER the spin (its amounts are the same, its «off» slices may not be): find the prize by name
     if prize["label"] not in labels:
         labels.append(prize["label"])
-    await live.play(update, context, live.wheel(labels, labels.index(prize["label"])))
+    await live.play(update, context, live.wheel(labels, labels.index(prize["label"])), fx="wheel")
     if prize["big"] and live.possible(update):
         from bot.handlers.first_fight import burst
         from game.media import get_feature_image_path

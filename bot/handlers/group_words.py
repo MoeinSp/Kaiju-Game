@@ -1967,6 +1967,12 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if serum_word is not None:
         await serum_handlers.group_word(update, context, *serum_word)
         return
+    # «تنظیمات»: the sender's own switches (bot/handlers/settings.py)
+    from bot.handlers import settings
+
+    if norm in settings.WORDS:
+        await settings.panel(update, context)
+        return
     # «ثبت پایگاه», «قفل پایگاه», «اتحاد گروه», «لیگ گروه‌ها», «جنگ اتحاد», «چالش گروه» (bot/handlers/growth.py)
     from bot.handlers import growth
 
