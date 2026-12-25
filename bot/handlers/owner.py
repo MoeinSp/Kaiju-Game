@@ -1937,6 +1937,7 @@ def _user_info_text(data: dict) -> str:
         f"{get_emoji('profile')} <b>{display_name(user)}</b>  (<code>{user.id}</code>)",
         f"{get_emoji('coin')} {user.coins:,}   {get_emoji('dna')} {user.dna_fragments:,}   "
         f"{get_emoji('diamond')} {user.diamonds:,}   {get_emoji('energy')} {energy}/{max_energy}",
+        f"{get_emoji('wallet')} کیف پول: <code>{user.store_credit_toman:,}</code> تومان",
         f"🔥 استریک: <b>{user.login_streak}</b> روز   {get_emoji('alliance')} اتحاد: <b>{alliance_name}</b>",
         # don't wrap get_emoji() inside <b> — nested <tg-emoji> has made Telegram drop the reply
         f"🚫 وضعیت: {banned_txt}   📅 عضویت: <code>{joined_txt}</code>",
@@ -1974,6 +1975,10 @@ def _user_manage_keyboard(target_id: int, is_banned: bool) -> InlineKeyboardMark
                 btn(f"{get_emoji('coin')} کسر طلا", style=DANGER, callback_data=f"admin_deduct:{target_id}:coins"),
                 btn(f"{get_emoji('dna')} کسر دی‌ان‌ای", style=DANGER, callback_data=f"admin_deduct:{target_id}:dna"),
                 btn(f"{get_emoji('diamond')} کسر الماس", style=DANGER, callback_data=f"admin_deduct:{target_id}:diamonds"),
+            ],
+            [
+                btn(f"{get_emoji('wallet')} شارژ کیف پول", style=CONFIRM, callback_data=f"admin_grant:{target_id}:wallet"),
+                btn(f"{get_emoji('wallet')} کسر کیف پول", style=DANGER, callback_data=f"admin_deduct:{target_id}:wallet"),
             ],
             [btn(f"{get_emoji('energy')} شارژ کامل منابع", emoji_key="btn_charge", style=CONFIRM, callback_data=f"admin_charge:{target_id}")],
             [
@@ -5324,8 +5329,8 @@ def _parse_pack_line(text: str):
             "price_toman": price, "discount_percent": discount}
 
 
-_RESOURCE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس"}
-_RESOURCE_EMOJI_KEYS = {"coins": "coin", "dna": "dna", "diamonds": "diamond"}
+_RESOURCE_LABELS = {"coins": "طلا", "dna": "دی‌ان‌ای", "diamonds": "الماس", "wallet": "تومان اعتبار کیف پول"}
+_RESOURCE_EMOJI_KEYS = {"coins": "coin", "dna": "dna", "diamonds": "diamond", "wallet": "wallet"}
 
 
 def _is_signed_int(value: str) -> bool:
@@ -5376,17 +5381,31 @@ def _balance_lines_for(user, resources) -> list[str]:
     field = {"coins": "coins", "dna": "dna_fragments", "diamonds": "diamonds"}
     out = []
     for res in resources:
+        if res == "wallet":
+            out.append(f"{get_emoji('wallet')} موجودی فعلی کیف پول: <b>{user.store_credit_toman:,}</b> تومان")
+            continue
         val = getattr(user, field[res])
         out.append(f"{get_emoji(_RESOURCE_EMOJI_KEYS[res])} موجودی فعلی {_RESOURCE_LABELS[res]}: <b>{val}</b>")
     return out
 
 
-async def _notify_recipient(context, user, reward_bits: list[str], balance_lines: list[str]) -> bool:
+def _wallet_dm(user, amount: int) -> str:
+    return "\n".join([
+        f"{get_emoji('wallet')} <b>کیف پولت شارژ شد!</b>",
+        "",
+        f"{display_name(user)} عزیز، <code>{amount:,}</code> تومان به کیف پولت اضافه شد.",
+        f"موجودی الان: <code>{user.store_credit_toman:,}</code> تومان",
+        "",
+        "موقع خرید از فروشگاه، اگه موجودیت به کل مبلغ برسه، دکمه‌ی «پرداخت از کیف پول» رو می‌بینی.",
+    ])
+
+
+async def _notify_recipient(context, user, reward_bits: list[str], balance_lines: list[str], text: str = "") -> bool:
     """DM the recipient their reward. Returns False if the user has blocked/not-started
     the bot (never fatal to the admin action)."""
     try:
         await context.bot.send_message(
-            chat_id=user.id, text=_recipient_reward_dm(user, reward_bits, balance_lines), parse_mode="HTML"
+            chat_id=user.id, text=text or _recipient_reward_dm(user, reward_bits, balance_lines), parse_mode="HTML"
         )
         return True
     except TelegramError:
@@ -5476,7 +5495,8 @@ async def admin_op_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                                                      "resource": op["resource"]}
             await query.answer()
             label = _RESOURCE_LABELS[op["resource"]]
-            await query.message.reply_text(f"✏️ مقدار جدید {label} رو بفرست:")
+            await query.message.reply_text(
+                "✏️ مبلغ جدید رو به تومان بفرست:" if op["resource"] == "wallet" else f"✏️ مقدار جدید {label} رو بفرست:")
         return
 
     if verb == "confirm":
@@ -5487,13 +5507,15 @@ async def admin_op_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             try:
                 user, _ = await run_db(func, op["target_id"], op["resource"], op["amount"])
             except GameError as exc:
-                await safe_edit_message_text(query, str(exc))
+                await safe_edit_message_text(query, str(exc), reply_markup=InlineKeyboardMarkup([
+                    [back_btn(f"admin_uinfo:{op['target_id']}", "بازگشت به کاربر")]]))
                 return
             label = _RESOURCE_LABELS[op["resource"]]
             bal_lines = _balance_lines_for(user, [op["resource"]])
             if op["kind"] == "grant":
                 reward = f"{op['amount']:,} {label}"
-                dmed = await _notify_recipient(context, user, [reward], bal_lines)
+                dmed = await _notify_recipient(context, user, [reward], bal_lines,
+                                               _wallet_dm(user, op["amount"]) if op["resource"] == "wallet" else "")
                 confirm = _admin_op_confirm(user, f"اعطا شد ({reward})", bal_lines)
                 if not dmed:
                     confirm += f"\n\n<i>{get_emoji('warning')} پیام به کاربر نرسید (بات رو استارت نزده یا بلاک کرده).</i>"
@@ -5804,6 +5826,9 @@ async def admin_grant_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "grant", "target_id": target_id, "resource": resource}
     await query.answer()
     label = _RESOURCE_LABELS[resource]
+    if resource == "wallet":
+        await safe_edit_message_text(query, "🟢 چند تومان به کیف پولش اضافه کنم؟ مثلاً <code>50,000</code>", parse_mode="HTML")
+        return
     await safe_edit_message_text(query, f"🟢 چقدر {label} اعطا کنم؟ یه عدد مثبت بفرست:", parse_mode="HTML")
 
 
@@ -5816,6 +5841,9 @@ async def admin_deduct_callback(update: Update, context: ContextTypes.DEFAULT_TY
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "deduct", "target_id": target_id, "resource": resource}
     await query.answer()
     label = _RESOURCE_LABELS[resource]
+    if resource == "wallet":
+        await safe_edit_message_text(query, "🟠 چند تومان از کیف پولش کم کنم؟ مثلاً <code>50,000</code>", parse_mode="HTML")
+        return
     await safe_edit_message_text(query, f"🟠 چقدر {label} کسر کنم؟ یه عدد مثبت بفرست:", parse_mode="HTML")
 
 
@@ -6605,6 +6633,7 @@ async def capture_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     if action in ("grant", "deduct"):
+        text = text.replace(",", "").replace("٬", "").replace("،", "")
         if not text.isdigit() or int(text) <= 0:
             context.user_data[AWAITING_ADMIN_KEY] = awaiting
             await message.reply_text(f"{get_emoji('warning')} یه عدد مثبت بفرست.", parse_mode="HTML")

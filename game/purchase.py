@@ -1237,8 +1237,9 @@ def _pay_with_store_credit(req_id: int, user_id: int | None) -> dict:
         raise GameError("کیف پول رو نمی‌شه با خودش شارژ کرد.")
     store_credit.spend_credit(req.user_id, price, req_id=req.id)
     # «wallet»: money the player had put in themselves. It was counted as a sale then, so the sales
-    # sums (REAL_SALES) and the invite commission leave this order out.
-    req.payment_method = "wallet" if StoreCreditLedger.objects.filter(user_id=req.user_id, reason="topup").exists() else "credit"
+    # sums (REAL_SALES) and the invite commission leave this order out. The owner's own charges too: a gift is no sale.
+    req.payment_method = "wallet" if StoreCreditLedger.objects.filter(
+        user_id=req.user_id, reason__in=("topup", "admin_adjust"), amount_toman__gt=0).exists() else "credit"
     req.status = "pending"
     req.save(update_fields=["payment_method", "status"])
     return approve(req.id)

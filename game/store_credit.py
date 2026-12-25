@@ -13,6 +13,8 @@ from django.db.models import F
 from bio_lab.models import StoreCreditLedger, User
 from game.creature import GameError
 
+MAX_BALANCE = 1_000_000_000   # a typing guard for the owner's own charges
+
 
 def balance(user: User) -> int:
     return max(0, int(getattr(user, "store_credit_toman", 0) or 0))
@@ -95,6 +97,21 @@ def spend_credit(user: User | int, amount_toman: int, *, req_id: int | None = No
     User.objects.filter(id=uid).update(store_credit_toman=F("store_credit_toman") - amount)
     locked.refresh_from_db(fields=["store_credit_toman"])
     return balance(locked)
+
+
+@transaction.atomic
+def admin_adjust(user: User, delta_toman: int) -> int:
+    """The owner adds to (or, negative, takes from) a player's wallet. Returns the new balance."""
+    locked = User.objects.select_for_update().get(id=user.id)
+    have, delta = balance(locked), int(delta_toman)
+    if have + delta < 0:
+        raise GameError(f"موجودی کیف پولش فقط {have:,} تومانه.")
+    if have + delta > MAX_BALANCE:
+        raise GameError(f"موجودی کیف پول نمی‌تونه از {MAX_BALANCE:,} تومان بیشتر بشه.")
+    StoreCreditLedger.objects.create(user_id=user.id, amount_toman=delta, reason="admin_adjust")
+    User.objects.filter(id=user.id).update(store_credit_toman=have + delta)
+    user.store_credit_toman = have + delta
+    return have + delta
 
 
 @transaction.atomic

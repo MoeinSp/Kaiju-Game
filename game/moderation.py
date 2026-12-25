@@ -22,6 +22,11 @@ _MAX_BALANCE = 2_000_000_000  # stays inside a 32-bit IntegerField
 
 
 def _adjust_resource(identifier: str, resource: str, amount: int, sign: int) -> tuple[User, int]:
+    if resource == "wallet" and amount > 0:   # real money (toman), with its own ledger
+        from game import store_credit
+
+        user = find_user_or_raise(identifier)
+        return user, store_credit.admin_adjust(user, sign * amount)
     if resource not in GRANT_RESOURCE_FIELDS:
         raise GameError("نوع منبع نامعتبره. باید coins، dna یا diamonds باشه.")
     if amount <= 0:
