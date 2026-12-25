@@ -644,6 +644,12 @@ def ensure_ready(user: User) -> dict[str, list]:
     return {"helpers": ensure_helper(user) + ensure_pair(user), "gear": ensure_gear(user)}
 
 
+def log_steps(user: User, *steps: int) -> None:
+    from bio_lab.models import StoryStep
+
+    StoryStep.objects.bulk_create([StoryStep(user=user, step=s) for s in steps], ignore_conflicts=True)
+
+
 def claim_active_quest(user: User) -> dict[str, Any]:
     """Claims the reward of the active story quest and advances story_step."""
     with transaction.atomic():
@@ -672,6 +678,7 @@ def claim_active_quest(user: User) -> dict[str, Any]:
 
         user.story_step += 1
         user.save()
+        log_steps(user, user.story_step)
         # hatched in the Mini App: the bot's scripted first fight, which frees them there, never happened
         quest["helpers"] = rescue_helpers(user) if quest["title"] == FIRST_HUNT_TITLE else []
         ready = ensure_ready(user)   # what the NEXT step needs

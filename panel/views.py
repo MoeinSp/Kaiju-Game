@@ -852,8 +852,19 @@ def ads_panel(request):
         request.GET.get("kind") or "",
         request.GET.get("view") or "live",
     )
+    from panel.tutorial import chapters_of
+
+    for r in page["reports"]:
+        r["chapters"] = chapters_of(r.pop("users"))
     page.update({"page": "ads", "api_url": ads.api_endpoint()})
     return render(request, "panel/ads.html", page)
+
+
+@staff_member_required(login_url="panel:login")
+def tutorial_panel(request):
+    from panel import tutorial
+
+    return render(request, "panel/tutorial.html", {"page": "ads", **tutorial.compare(request.GET)})
 
 
 # --- prize sizes (game/rewards.py) -----------------------------------------

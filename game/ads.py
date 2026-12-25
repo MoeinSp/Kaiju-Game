@@ -412,6 +412,7 @@ def campaign_report(campaign: AdCampaign, now=None) -> dict:
 
     return {
         "campaign": campaign,
+        "users": [row.user for row in arrivals],
         "kind_label": KIND_LABELS.get(campaign.kind, campaign.kind),
         "link": start_link(campaign),
         "api_url": api_endpoint() if campaign.kind in API_KINDS else "",

@@ -60,7 +60,7 @@
 {% endblock %}
 {% block content %}
 <h2>جذب و تبلیغ</h2>
-<p class="lead">روی هر ردیف بزن تا جزئیات، لینک و ویرایشش باز شود. با زدن سرستون‌ها مرتب می‌شود.</p>
+<p class="lead">روی هر ردیف بزن تا جزئیات، لینک و ویرایشش باز شود. با زدن سرستون‌ها مرتب می‌شود. <a href="{% url 'panel:tutorial' %}">مقایسه‌ی آموزش</a></p>
 
 <div class="ads-sum">
   <div class="stat"><div class="n">{{ totals.today|num }}</div><div class="l">بازیکن جدید امروز</div></div>
@@ -185,7 +185,9 @@
       <div class="stat"><div class="n">{{ r.median_lab }}</div><div class="l">میانه سطح</div></div>
       <div class="stat"><div class="n">{{ r.buyers }}</div><div class="l">خریدار · {{ r.revenue|num }} تومان</div></div>
       <div class="stat"><div class="n">{{ r.banned }}</div><div class="l">مسدود</div></div>
+      {% for x in r.chapters %}<div class="stat"><div class="n">{{ x.n }} <small>{{ x.pct }}٪</small></div><div class="l">آموزش: فصل {{ x.chapter }} تموم</div></div>{% endfor %}
     </div>
+    <p class="hint"><a href="{% url 'panel:tutorial' %}?b={{ c.id }}">بازیکن‌های این تبلیغ توی آموزش کجا موندن؟ (و مقایسه با یه تبلیغ دیگه)</a></p>
 
     <div class="grid" style="margin-bottom:12px">
       <div class="stat">

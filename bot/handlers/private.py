@@ -7827,6 +7827,7 @@ def _onboarding_upgrade_sync(tg_user):
         user.coins += skipped["coins"]
         user.dna_fragments += skipped["dna"]
         user.diamonds += skipped["diamonds"]
+        story.log_steps(user, *range(user.story_step + 1, 3))
         user.story_step = 2
         from game.creature import add_capsules
 

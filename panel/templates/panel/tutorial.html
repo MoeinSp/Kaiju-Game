@@ -1,0 +1,106 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}مقایسه‌ی آموزش — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .tc{--a:#94a3b8; --b:#4f8ff7}
+  .tc-form{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); align-items:end}
+  .tc-side{border:1px solid var(--line); border-top:3px solid var(--c); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:10px}
+  .tc-side b{font-size:14px}
+  .tc-side label{display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:var(--ink-2); flex:1 1 120px; min-width:0}
+  .tc-side select,.tc-side input{width:100%}
+  .tc-days{display:flex; gap:10px; flex-wrap:wrap}
+  .tc-days[hidden]{display:none}
+  .tc i.dot{display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--c); margin-inline-end:6px}
+  .tc-t td.n,.tc-t th.n{text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums}
+  .tc-t th.n{white-space:normal}
+  .tc-t td small{display:block; white-space:normal; color:var(--muted); font-size:12px; font-weight:400}
+  .tc-t .up{color:#7ee2a0; font-weight:700} .tc-t .down{color:#ff9a9a; font-weight:700} .tc-t .same{color:var(--muted)}
+  .tc-steps{display:grid; gap:5px; margin-top:12px}
+  .tc-step{display:grid; grid-template-columns:minmax(0,170px) minmax(0,1fr); gap:10px; align-items:center}
+  .tc-step.first{margin-top:12px}
+  .tc-step>span{font-size:12.5px; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .tc-bar{display:grid; grid-template-columns:minmax(0,1fr) 46px; gap:8px; align-items:center; font-size:11px; color:var(--ink-2); font-variant-numeric:tabular-nums; line-height:1.15}
+  .tc-bar em{display:block; height:8px; border-radius:0 0 0 0; border-start-end-radius:4px; border-end-end-radius:4px; background:var(--c); min-width:2px}
+  .tc-two{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+  .tc-two .card{margin:0}
+  @media (max-width:760px){ .tc-step{grid-template-columns:minmax(0,104px) minmax(0,1fr)} .tc-t td,.tc-t th{padding:10px 4px; font-size:13px} .tc .scroll td.n{max-width:74px} }
+</style>
+{% endblock %}
+{% block content %}
+{% localize off %}
+<div class="tc">
+<h2>مقایسه‌ی آموزش</h2>
+<p class="lead">دو تبلیغ، یا دو بازه‌ی تاریخ رو کنار هم بذار و ببین بازیکن‌های کدوم بیشتر جلو رفتن. اولش قبل و بعد از آموزش جدید رو نشون می‌ده.</p>
+
+<form method="get" class="card" id="tc-form">
+  <div class="tc-form">
+    {% for s in sides %}
+    <div class="tc-side" style="--c:var(--{{ s.side }})">
+      <b><i class="dot"></i>گروه {% if s.side == "a" %}اول{% else %}دوم{% endif %}</b>
+      <label>کیا؟
+        <select name="{{ s.side }}" data-days="tc-days-{{ s.side }}">
+          <option value="">همه‌ی تازه‌واردهای یه بازه‌ی تاریخ</option>
+          {% for c in campaigns %}<option value="{{ c.id }}"{% if s.campaign.id == c.id %} selected{% endif %}>تبلیغ: {{ c.name }} ({{ c.people|num }} نفر)</option>{% endfor %}
+        </select>
+      </label>
+      <div class="tc-days" id="tc-days-{{ s.side }}"{% if s.campaign %} hidden{% endif %}>
+        <label>از<input type="date" name="{{ s.side }}_from" value="{{ s.from }}"></label>
+        <label>تا<input type="date" name="{{ s.side }}_to" value="{{ s.to }}"></label>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="row" style="margin-top:14px"><button class="blue">مقایسه کن</button><a href="{% url 'panel:tutorial' %}">قبل و بعد از آموزش جدید</a><a href="{% url 'panel:ads' %}">برگشت به جذب و تبلیغ</a></div>
+</form>
+
+{% if small %}<div class="card"><b>هنوز زوده برای نتیجه‌ی قطعی.</b><p class="hint" style="margin:6px 0 0">یکی از گروه‌ها کمتر از {{ small_n }} بازیکن داره که 1 روز از ورودشون گذشته باشه.</p></div>{% endif %}
+
+<div class="card">
+  <div class="scroll"><table class="tc-t">
+    <thead><tr><th></th>{% for s in sides %}<th class="n" style="--c:var(--{{ s.side }})"><i class="dot"></i>{{ s.label }}</th>{% endfor %}<th class="n">فرق</th></tr></thead>
+    <tbody>
+      <tr><td>بازیکن جدید<small>درصدها از کساییه که 1 روز از ورودشون گذشته</small></td>{% for s in sides %}<td class="n"><b>{{ s.m.total|num }}</b><small>{{ s.m.n|num }} نفر توی حساب</small></td>{% endfor %}<td></td></tr>
+      {% for g in groups %}
+      <tr><td colspan="4"><b>{{ g.title }}</b>{% if g.note %}<small>{{ g.note }}</small>{% endif %}</td></tr>
+      {% for r in g.rows %}
+      <tr><td>{{ r.label }}{% if r.sub %}<small>{{ r.sub }}</small>{% endif %}</td>
+        <td class="n">{% if r.a is None %}—{% else %}{{ r.a }}%<small>از {{ r.a_n|num }}</small>{% endif %}</td>
+        <td class="n">{% if r.b is None %}—{% else %}{{ r.b }}%<small>از {{ r.b_n|num }}</small>{% endif %}</td>
+        <td class="n">{% if r.diff is None %}<span class="same">—</span>{% elif not r.sure %}<span class="same"><bdi dir="ltr">{{ r.diff_text }}</bdi><small>شاید اتفاقی</small></span>{% else %}<span class="{% if r.diff > 0 %}up{% else %}down{% endif %}"><bdi dir="ltr">{{ r.diff_text }}</bdi><small>{% if r.diff > 0 %}بهتر{% else %}بدتر{% endif %}</small></span>{% endif %}</td></tr>
+      {% endfor %}{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint" style="margin-bottom:0">«شاید اتفاقی» یعنی با این تعداد بازیکن، این فرق ممکنه شانسی باشه. پیشروی قدیمی‌ها (قبل از 24 دسامبر) کمی کمتر از واقعیت ثبت شده، چون هر بار سر زدن به منو فقط یه مرحله حساب می‌شد.</p>
+</div>
+
+<div class="card">
+  <h3>چند درصد به هر مرحله رسیدن</h3>
+  <p class="hint">{% for s in sides %}<span style="--c:var(--{{ s.side }}); margin-inline-end:16px"><i class="dot"></i>{{ s.label }}</span>{% endfor %}</p>
+  <div class="tc-steps">
+    {% for s in steps %}{% ifchanged s.chapter %}<div class="tc-step first"><span><b>فصل {{ s.chapter }}</b></span></div>{% endifchanged %}
+    <div class="tc-step" title="{{ s.title }}"><span>{{ s.n }}. {{ s.title }}</span><div>
+      <div class="tc-bar" style="--c:var(--a)"><em style="width:{{ s.a }}%"></em>{{ s.a }}%</div>
+      <div class="tc-bar" style="--c:var(--b)"><em style="width:{{ s.b }}%"></em>{{ s.b }}%</div>
+    </div></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="tc-two">
+  {% for s in sides %}
+  <div class="card" style="--c:var(--{{ s.side }})">
+    <h3><i class="dot"></i>بیشتر کجا ول کردن؟</h3>
+    <p class="hint">{{ s.label }} · کسایی که {{ gone_days }} روزه نیومدن و این مرحله رو تموم نکردن</p>
+    {% if s.m.stops %}<table class="tc-t">{% for x in s.m.stops %}<tr><td>{{ x.step }}. {{ x.title }}</td><td class="n">{{ x.n|num }} نفر</td><td class="n">{{ x.pct }}%</td></tr>{% endfor %}</table>{% else %}<p class="hint">هنوز کسی ول نکرده.</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+</div>
+{% endlocalize %}
+<script>
+  document.querySelectorAll("#tc-form select").forEach(function (s) {
+    s.onchange = function () { document.getElementById(s.dataset.days).hidden = !!s.value; };
+  });
+</script>
+{% endblock %}

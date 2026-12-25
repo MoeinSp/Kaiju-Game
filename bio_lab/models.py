@@ -2548,3 +2548,14 @@ class SkinShowVote(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["show", "voter_id"], name="uq_skin_show_vote")]
+
+
+class StoryStep(models.Model):
+    """When a player finished each tutorial step (game/story.py): `step` = how many were done then. Kept from
+    2026-12-25 on, so the panel can compare what two ads' players reached in the same time (panel/tutorial.py)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    step = models.PositiveSmallIntegerField()
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "step"], name="uq_story_step")]
