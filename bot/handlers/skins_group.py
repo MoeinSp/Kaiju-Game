@@ -108,7 +108,7 @@ def _card(user, creature, key: str | None = None, main_app: bool = False) -> tup
     if key and not item["owned"]:
         sale = item.get("sale") or {}
         if item["exclusive"]:
-            lines.append(f"\n«{item['name']}» انحصاریه" + (f": <code>{sale['price']:,}</code> تومان" if sale.get("open") else " و الان فروشی نیست") + ".")
+            lines.append(f"\n«{item['name']}» انحصاریه" + (f"؛ با «گردونه اسکین» از <code>{sale['spin']:,}</code> الماس" if sale.get("open") else " و الان فروشی نیست") + ".")
         elif item["price"]:
             lines.append(f"\n«{item['name']}»: از کپسول اسکین، یا با <code>{item['price']:,}</code> {get_emoji('diamond')}")
         else:
@@ -180,11 +180,11 @@ def _shop(user, main_app: bool = False) -> tuple[str, InlineKeyboardMarkup, str]
     for key in st["fresh"]:
         slug = skin_sales.slug_of(key)
         cards.append({"key": key, "name": skins.EXCLUSIVES[slug], "species": skins.NAMES[slug],
-                      "line": "مال توئه" if key in mine else f"از {PRICES[0]:,} تومان"})
+                      "line": "مال توئه" if key in mine else f"از {PRICES[0]:,} الماس"})
         buttons.append(btn(skins.EXCLUSIVES[slug], emoji_key="btn_skin", style=PRIMARY, url=app_link(f"skins_{key}", main_app)))
     lines = [f"{get_emoji('creature')} <b>ویترین این هفته</b>",
              "سه اسکین انحصاری تازه، با شماره‌ی مخصوص خودت و برای همیشه.",
-             f"با «گردونه اسکین» از <code>{PRICES[0]:,}</code> تومان بچرخون؛ حداکثر با چرخش <code>{len(PRICES)}</code> قطعاً می‌گیریش."]
+             f"با «گردونه اسکین» از <code>{PRICES[0]:,}</code> الماس بچرخون؛ حداکثر با چرخش <code>{len(PRICES)}</code> قطعاً می‌گیریش."]
     if st["next_in"] is not None:
         lines.append(f"سه‌تای بعدی: {_left(st['next_in'])} دیگه")
     lines.append("\n<i>فقط ظاهره و قدرت نمی‌ده.</i>")

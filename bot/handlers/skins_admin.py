@@ -1,4 +1,4 @@
-"""Admin «اسکین‌های انحصاری»: the real-money sale (game/skin_sales.py, game/skin_wheel.py) and the skin
+"""Admin «اسکین‌های انحصاری»: the sale (game/skin_sales.py, game/skin_wheel.py) and the skin
 at the end of every season pass (game/battlepass.py)."""
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
@@ -19,9 +19,9 @@ def _panel_sync(action: str | None = None) -> tuple[str, bool]:
     sold = {k: n - gifts.get(k, 0) for k, n in copies.items()}
     lines = ["🎭 <b>اسکین‌های انحصاری</b>", _DIV,
              "وضعیت فروش: " + ("✅ <b>باز</b>" if st["on"] else "⛔️ <b>بسته</b>"),
-             f"💳 فقط با گردونه: چرخش <b>{skin_wheel.PRICES[0]:,}</b> تا <b>{skin_wheel.PRICES[-1]:,}</b> تومان",
+             f"💳 فقط با گردونه: چرخش <b>{skin_wheel.PRICES[0]:,}</b> تا <b>{skin_wheel.PRICES[-1]:,}</b> الماس",
              f"🛒 داده‌شده در کل: <b>{sum(sold.values()):,}</b> (پاس و خرید قدیمی: <b>{max(0, sum(sold.values()) - spins['done']):,}</b>، گردونه: <b>{spins['done']:,}</b>)",
-             f"🌀 گردونه: <b>{spins['players']:,}</b> نفر، <b>{spins['paid']:,}</b> تومان چرخش، <b>{spins['n'] - spins['done']:,}</b> نیمه‌کاره"]
+             f"🌀 گردونه: <b>{spins['players']:,}</b> نفر، <b>{spins['diamonds']:,}</b> الماس چرخش (قبلاً <b>{spins['paid']:,}</b> تومان)، <b>{spins['n'] - spins['done']:,}</b> نیمه‌کاره"]
     if gifts:
         lines.append(f"🎟 داده‌شده از پاس: <b>{sum(gifts.values()):,}</b>")
     if st["on"]:

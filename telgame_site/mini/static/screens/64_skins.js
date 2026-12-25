@@ -10,7 +10,7 @@
 
   var TONE = { shadow: "shadow", cyber: "cyber", undead: "undead", divine: "divine", cosmic: "cosmic" };
   function noop() {}
-  function toman(n) { return K.n(n) + " <small>تومان</small>"; }
+  function gems(n) { return K.n(n) + " <small>الماس</small>"; }
 
   function capsule(d) {
     var c = d.capsule, full = c.ready > 0, dots = "";
@@ -30,7 +30,7 @@
   /* the window: this week's exclusives, one whole picture at a time */
   function poster(x) {
     return '<button class="sk-post' + (x.owned ? " owned" : "") + '" data-act="room" data-key="' + x.key + '" style="--g:' + K.skinGlow(x.key) + '"><span class="pic"><img decoding="async" src="' + K.sized(x.img, "l") + '" alt="">' + K.skinFx(x.key, 12) +
-      (x.owned ? K.serialTag(x.serial) : '<span class="sk-new">تازه</span>') + "</span>" + cut(x.name) + "<small>انحصاری " + K.esc(x.species) + (x.sold ? " · " + K.n(x.sold) + " نفر دارنش" : "") + "</small><em>" + (x.owned ? "مال توئه" : "از " + toman(x.spin)) + "</em></button>";
+      (x.owned ? K.serialTag(x.serial) : '<span class="sk-new">تازه</span>') + "</span>" + cut(x.name) + "<small>انحصاری " + K.esc(x.species) + (x.sold ? " · " + K.n(x.sold) + " نفر دارنش" : "") + "</small><em>" + (x.owned ? "مال توئه" : "از " + gems(x.spin)) + "</em></button>";
   }
   function soonHtml(d) {
     var s = d.sale;
@@ -44,7 +44,7 @@
   }
   function card(x) {
     return '<button class="sk-card' + (x.owned ? " owned" : "") + '" data-act="room" data-key="' + x.key + '" style="--g:' + K.skinGlow(x.key) + '"><span class="pic"><img loading="lazy" decoding="async" src="' + K.sized(x.img, "m") + '" alt="">' + (x.owned ? K.serialTag(x.serial) : "") + "</span>" +
-      cut(x.name) + "<small>" + K.esc(x.species) + "</small><em>" + (x.owned ? "مال توئه" : x.open ? "از " + toman(x.spin) : "فروشی نیست") + "</em></button>";
+      cut(x.name) + "<small>" + K.esc(x.species) + "</small><em>" + (x.owned ? "مال توئه" : x.open ? "از " + gems(x.spin) : "فروشی نیست") + "</em></button>";
   }
 
   /* the album: a page per kaiju, a sticker per skin; the missing ones are grey places to fill */

@@ -117,28 +117,34 @@ def wear(request, user, data):
 
 
 def _wheel(user, key) -> dict:
-    from game import botconfig
-
-    botconfig.refresh_cache()
     st = skin_wheel.state(user, key)
     row = SkinUnlock.objects.filter(user=user, key=key).first()
-    return {**st, "img": _art(key), "serial": row.serial or 0 if row else 0,
-            "ready": bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()}
+    return {**st, "img": _art(key), "serial": row.serial or 0 if row else 0, "pick": [{**o, "img": _art(o["key"]) if o["key"] else ""} for o in st["pick"]]}
 
 
 @endpoint()
 def wheel(request, user):
-    return _wheel(user, request.GET.get("key") or "")
+    return _wheel(user, request.GET.get("key") or skin_wheel.first(user))
+
+
+def _regular(got: dict) -> dict:
+    k = got["regular"]
+    return {**got, "regular": {"key": k, "name": skins.CATALOGS[skins.slug_of(k)][k][0], "species": skins.NAMES[skins.slug_of(k)], "img": _art(k)} if k else None}
+
+
+@endpoint("POST")
+def wheel_pick(request, user, data):
+    """The prize «به انتخاب خودت»: the skin the player chose."""
+    key = need_str(data, "key")
+    got = skin_wheel.pick(user, key, data.get("skin") or "")
+    return {**_regular(got), "state": _wheel(User.objects.get(pk=user.pk), key)}
 
 
 @endpoint("POST")
 def wheel_spin(request, user, data):
     key = need_str(data, "key")
-    got = skin_wheel.spin(user, key, need_int(data, "n", 0, len(skin_wheel.PRICES)))
-    if got["regular"]:
-        k = got["regular"]
-        got["regular"] = {"key": k, "name": skins.CATALOGS[skins.slug_of(k)][k][0], "species": skins.NAMES[skins.slug_of(k)], "img": _art(k)}
-    return {**got, "state": _wheel(User.objects.get(pk=user.pk), key)}
+    got = skin_wheel.spin(user, key, need_int(data, "n", 0, len(skin_wheel.PRICES)), price=need_int(data, "price", 0) if "price" in data else 0)
+    return {**_regular(got), "state": _wheel(User.objects.get(pk=user.pk), key)}
 
 
 @endpoint("POST")
@@ -157,24 +163,8 @@ def wheel_open(request, user, data):
             "state": _wheel(User.objects.get(pk=user.pk), key)}
 
 
-@endpoint("POST")
-def wheel_charge(request, user, data):
-    """Fill the wallet for the next spins → the store's pay sheet."""
-    from game import botconfig, purchase
-    from telgame_site.mini.api.shop import _pay_info
-
-    botconfig.refresh_cache()
-    card, _holder = botconfig.get_buy_card()
-    if not card and not botconfig.zibal_ready():
-        raise GameError("پرداخت فعلاً فعال نیست — کارت یا درگاه بانکی ثبت نشده.")
-    req = skin_wheel.charge(user, need_str(data, "key"), need_int(data, "spins", 1, len(skin_wheel.PRICES)))
-    if card:
-        purchase.deliver_receipt_card(user.id, req)
-    return _pay_info(req, user)
-
-
 def hub_badges(user) -> dict:
     return {"skins": skin_capsule.progress(user)["ready"]}
 
 
-routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/charge/", wheel_charge), ("wheel/open/", wheel_open)]
+routes = [("", gallery), ("room/", room), ("share/", share), ("capsule/", capsule), ("wear/", wear), ("wheel/", wheel), ("wheel/spin/", wheel_spin), ("wheel/pick/", wheel_pick), ("wheel/open/", wheel_open)]

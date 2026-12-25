@@ -2394,5 +2394,5 @@ def render_bar(current: int, total: int, width: int = 10) -> str:
     return "■" * filled + "□" * (width - filled)
 
 
-# «گردونه‌ی اسکین» (game/skin_wheel.py): Tomans of the first … eighth spin, the owner's (2026-12-23)
-SKIN_SPIN_PRICES = (39_000, 59_000, 79_000, 99_000, 119_000, 139_000, 159_000, 179_000)
+# «گردونه‌ی اسکین» (game/skin_wheel.py): diamonds of the first … eighth spin, the owner's (2026-12-25; Tomans before)
+SKIN_SPIN_PRICES = (50, 100, 150, 250, 350, 450, 550, 700)

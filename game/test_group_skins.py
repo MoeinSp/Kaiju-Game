@@ -29,6 +29,15 @@ class SkinCardTests(TestCase):
         )
         SkinUnlock.objects.create(user=self.u, buyer_id=self.u.pk, key="almasgoon_exclusive", paid=0, serial=1)
 
+    def test_an_exclusive_on_the_wheel_can_be_looked_at(self):
+        from game import skin_sales
+
+        skin_sales.set_open(True)
+        homa = Creature.objects.create(owner=self.u, name="هما", element="electric", rarity="common", level=3)
+        text = skins_group._card(self.u, homa, "homa_exclusive")[0]
+        self.assertIn("<code>50</code> الماس", text)
+        self.assertNotIn("تومان", text)
+
     def test_card_offers_the_owned_exclusive_and_wearing_sticks(self):
         text, keyboard, _photo = skins_group._card(self.u, self.c)
         self.assertIn("سلطانِ سکوت", text)

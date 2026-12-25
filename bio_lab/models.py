@@ -534,8 +534,10 @@ class SkinWheel(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     key = models.CharField(max_length=32)
-    won = models.JSONField(default=list)      # [[place, Toman paid, what came out], ...] in order
-    paid = models.PositiveIntegerField(default=0)
+    won = models.JSONField(default=list)      # [[place, price, what came out], ...] in order
+    paid = models.PositiveIntegerField(default=0)       # Tomans, before 2026-12-25
+    diamonds = models.PositiveIntegerField(default=0)   # diamonds spent since then
+    pick = models.BooleanField(default=False)   # a regular skin of the player's choice is waiting
     done = models.BooleanField(default=False)   # the skin came out of it
     updated = models.DateTimeField(auto_now=True)
 
