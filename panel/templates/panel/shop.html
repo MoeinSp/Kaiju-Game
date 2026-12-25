@@ -1,0 +1,191 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}فروشگاه — پنل Kaiju Legends{% endblock %}
+{% block head %}
+<style>
+  .sh-grid{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .sh-grid label{display:flex; flex-direction:column; gap:6px; color:var(--ink-2); font-size:13px}
+  .sh-grid input,.sh-grid select{width:100%}
+  .sh-grid small{color:var(--muted); font-size:12px}
+  .sh-check{display:flex; align-items:center; gap:8px; font-size:13.5px; padding:4px 0; cursor:pointer}
+  .sh-check input{width:17px; height:17px; flex:none}
+  .sh-t td{vertical-align:top}
+  .sh-t td small{display:block; color:var(--muted); font-size:12px; margin-top:3px; max-width:340px}
+  .sh-t .nowrap{white-space:nowrap}
+  .sh-t form{display:inline}
+  .sh-t .row button,.sh-t .row a.b{padding:4px 11px; font-size:13px}
+  .sh-t a.b{display:inline-flex; background:var(--panel-3); color:var(--ink); border:1px solid var(--line-2); border-radius:10px; font-weight:600}
+  .sh-c{display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-top:8px}
+  .sh-c b{flex:1 0 100%; font-size:13.5px}
+  .sh-c label{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--ink-2); flex:1 1 130px; min-width:0}
+  .sh-c input,.sh-c select{width:100%}
+  .sh-c button{padding:6px 12px}
+  .sh-add{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  .card h3.sh-h{margin-top:22px}
+</style>
+{% endblock %}
+{% block content %}
+{% localize off %}
+<h2>فروشگاه و قیمت‌ها</h2>
+<p class="lead">قیمت طلا، الماس و دی‌ان‌ای، پک‌های خرید و آیتم‌ها و افرها. همون چیزهاییه که توی پنل ادمین ربات هم هست؛ هر کدوم رو عوض کنی، اون یکی هم عوض می‌شه.</p>
+
+<div class="card">
+  <h3>قیمت مقدار آزاد</h3>
+  <p class="hint">وقتی بازیکن خودش مقدار رو انتخاب می‌کنه. 0 یعنی فروخته نشه.</p>
+  <form method="post" id="sh-prices">
+    {% csrf_token %}<input type="hidden" name="action" value="prices">
+    <div class="sh-grid">
+      {% for r in prices %}
+      <label>{{ r.unit|num }} {{ r.label }} (تومان)
+        <input name="{{ r.key }}" value="{{ r.value }}" inputmode="decimal" dir="ltr" required>
+      </label>
+      {% endfor %}
+      <label>حداقل مبلغ خرید (تومان)
+        <input name="minimum" value="{{ minimum }}" inputmode="numeric" dir="ltr">
+        <small>بسته‌ی آماده‌ای که ارزون‌تر از این بشه، توی فروشگاه دیده نمی‌شه.</small>
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="blue">ذخیره‌ی قیمت‌ها</button></div>
+  </form>
+</div>
+
+<div class="card" id="packs">
+  <h3>پک‌های خرید</h3>
+  {% if packs %}
+  <div class="scroll"><table class="sh-t">
+    <thead><tr><th>پک</th><th>محتوا</th><th>قیمت (تومان)</th><th></th></tr></thead>
+    <tbody>
+    {% for k in packs %}
+    <tr>
+      <td>{{ k.emoji }} <b>{{ k.title }}</b><small><span class="pill {% if k.active %}on{% else %}off{% endif %}">{% if k.active %}روشن{% else %}خاموش{% endif %}</span></small></td>
+      <td>{{ k.contents }}</td>
+      <td class="nowrap">{{ k.price|num }}{% if k.discount %}<small>برچسب {{ k.discount }}٪ تخفیف</small>{% endif %}</td>
+      <td><div class="row">
+        <a class="b" href="?pack={{ k.id }}#pack-form">ویرایش</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ k.id }}"><button name="action" value="pack_toggle">{% if k.active %}خاموش{% else %}روشن{% endif %}</button></form>
+        <form method="post" onsubmit="return confirm('این پک پاک بشه؟ برگشت نداره.')">{% csrf_token %}<input type="hidden" name="id" value="{{ k.id }}"><button name="action" value="pack_delete" class="red">حذف</button></form>
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">هنوز پکی نساختی.</p>{% endif %}
+
+  <h3 class="sh-h" id="pack-form">{% if p.id %}ویرایش پک «{{ p.title }}»{% else %}پک جدید{% endif %}</h3>
+  <form method="post" action="#pack-form">
+    {% csrf_token %}<input type="hidden" name="action" value="pack"><input type="hidden" name="id" value="{{ p.id }}">
+    <div class="sh-grid">
+      <label>عنوان<input name="title" maxlength="64" required value="{{ p.title|default:'' }}"></label>
+      <label>ایموجی<input name="emoji" maxlength="8" value="{{ p.emoji|default:'🎁' }}"></label>
+      <label>طلا<input name="coins" inputmode="numeric" dir="ltr" data-n value="{{ p.coins|default:'' }}"></label>
+      <label>الماس<input name="diamonds" inputmode="numeric" dir="ltr" data-n value="{{ p.diamonds|default:'' }}"></label>
+      <label>دی‌ان‌ای<input name="dna" inputmode="numeric" dir="ltr" data-n value="{{ p.dna|default:'' }}"></label>
+      <label>قیمت نهایی (تومان)<input name="price_toman" inputmode="numeric" dir="ltr" data-n required value="{{ p.price_toman|default:'' }}"></label>
+      <label>برچسب تخفیف (٪)<input name="discount_percent" inputmode="numeric" dir="ltr" value="{{ p.discount_percent|default:'' }}" placeholder="0"><small>فقط نمایشیه؛ قیمت نهایی رو عوض نمی‌کنه.</small></label>
+      <label>ترتیب<input name="sort_order" inputmode="numeric" dir="ltr" value="{{ p.sort_order|default_if_none:'' }}"></label>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="blue">{% if p.id %}ذخیره‌ی پک{% else %}ساخت پک{% endif %}</button>{% if p.id %}<a href="{% url 'panel:shop' %}#packs">انصراف</a>{% endif %}</div>
+  </form>
+</div>
+
+<div class="card" id="items">
+  <h3>آیتم‌ها و افرهای فروشگاه</h3>
+  {% if items %}
+  <div class="scroll"><table class="sh-t">
+    <thead><tr><th>آیتم</th><th>محتوا</th><th>قیمت</th><th></th></tr></thead>
+    <tbody>
+    {% for r in items %}
+    <tr>
+      <td>{{ r.row.emoji }} <b>{{ r.row.title }}</b><small><span class="pill {% if r.row.is_active %}on{% else %}off{% endif %}">{% if r.row.is_active %}روشن{% else %}خاموش{% endif %}</span> {{ r.where }}{% if r.row.is_offer %} · پیشنهاد ویژه{% endif %}</small></td>
+      <td>{{ r.contents }}</td>
+      <td class="nowrap">{{ r.price }}</td>
+      <td><div class="row">
+        <a class="b" href="?item={{ r.row.id }}#item-form">ویرایش</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.row.id }}"><button name="action" value="item_toggle">{% if r.row.is_active %}خاموش{% else %}روشن{% endif %}</button></form>
+        <form method="post" onsubmit="return confirm('این آیتم پاک بشه؟ برگشت نداره.')">{% csrf_token %}<input type="hidden" name="id" value="{{ r.row.id }}"><button name="action" value="item_delete" class="red">حذف</button></form>
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">هنوز آیتمی نساختی.</p>{% endif %}
+
+  <h3 class="sh-h" id="item-form">{% if i.id %}ویرایش «{{ i.title }}»{% else %}آیتم جدید{% endif %}</h3>
+  <form method="post" action="#item-form" id="sh-item">
+    {% csrf_token %}<input type="hidden" name="action" value="item"><input type="hidden" name="id" value="{{ i.id }}"><input type="hidden" name="contents">
+    <div class="sh-grid">
+      <label>عنوان<input name="title" maxlength="64" required value="{{ i.title|default:'' }}"></label>
+      <label>ایموجی<input name="emoji" maxlength="8" value="{{ i.emoji|default:'🎁' }}"></label>
+      <label>قیمت (تومان)<input name="price_toman" inputmode="numeric" dir="ltr" data-n value="{{ i.price_toman|default:'' }}"><small>یا تومان، یا طلا و الماس.</small></label>
+      <label>قیمت (الماس)<input name="price_diamonds" inputmode="numeric" dir="ltr" data-n value="{{ i.price_diamonds|default:'' }}"></label>
+      <label>قیمت (طلا)<input name="price_coins" inputmode="numeric" dir="ltr" data-n value="{{ i.price_coins|default:'' }}"></label>
+      <label>کجا نشون داده بشه؟<select name="offer_cadence">{% for k, label in cadences %}<option value="{{ k }}"{% if k == i.offer_cadence %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>هر نفر در هر نوبت چند بار؟<input name="offer_period_limit" inputmode="numeric" dir="ltr" value="{{ i.offer_period_limit|default:1 }}"><small>فقط برای افر روزانه و هفتگی</small></label>
+      <label>هر نفر کلاً چند بار؟<input name="max_per_user" inputmode="numeric" dir="ltr" value="{{ i.max_per_user|default:'' }}" placeholder="نامحدود"></label>
+      <label>توضیح<input name="description" maxlength="256" value="{{ i.description|default:'' }}"></label>
+      <label>ترتیب<input name="sort_order" inputmode="numeric" dir="ltr" value="{{ i.sort_order|default_if_none:'' }}"></label>
+    </div>
+
+    <h3 class="sh-h">محتوا</h3>
+    <div id="sh-list"></div>
+    <div class="sh-add"><select id="sh-kind"></select><button type="button" id="sh-plus">افزودن محتوا</button></div>
+
+    <h3 class="sh-h">پیشنهاد ویژه</h3>
+    <label class="sh-check"><input type="checkbox" name="is_offer" value="1"{% if i.is_offer %} checked{% endif %}>توی مینی‌اپ به‌عنوان پیشنهاد ویژه بالا بیاد</label>
+    <div class="sh-grid">
+      <label>پایان (به وقت تهران)<input type="datetime-local" name="offer_ends_at" value="{{ i.offer_ends_at|default:'' }}"><small>خالی = بی‌پایان</small></label>
+      <label>برچسب تخفیف (٪)<input name="offer_discount" inputmode="numeric" dir="ltr" value="{{ i.offer_discount|default:'' }}" placeholder="0"><small>فقط نمایشیه.</small></label>
+      <label>عکس<select name="offer_art"><option value="">خودکار</option>{% for k, label in arts %}<option value="{{ k }}"{% if k == i.offer_art %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="blue">{% if i.id %}ذخیره‌ی آیتم{% else %}ساخت آیتم{% endif %}</button>{% if i.id %}<a href="{% url 'panel:shop' %}#items">انصراف</a>{% endif %}</div>
+  </form>
+</div>
+{% endlocalize %}
+{{ kinds|json_script:"sh-kinds" }}
+{{ contents|json_script:"sh-contents" }}
+<script>
+(function () {
+  var read = function (id) { return JSON.parse(document.getElementById(id).textContent); };
+  var kinds = read("sh-kinds"), rows = read("sh-contents"), form = document.getElementById("sh-item");
+  var list = document.getElementById("sh-list"), pick = document.getElementById("sh-kind");
+  var kindOf = function (t) { return kinds.filter(function (k) { return k.type === t; })[0]; };
+  function el(tag, props, kids) {
+    var n = Object.assign(document.createElement(tag), props || {});
+    (kids || []).forEach(function (k) { n.append(k); });
+    return n;
+  }
+  function draw() {
+    list.replaceChildren.apply(list, rows.map(function (row, at) {
+      var kind = kindOf(row.type);
+      var fields = kind ? kind.fields.map(function (f) {
+        var input;
+        if (f[2]) {
+          input = el("select", {}, f[2].map(function (c) { return el("option", { value: c[0], textContent: c[1] }); }));
+          input.value = row[f[0]] == null ? "" : String(row[f[0]]);
+        } else {
+          input = el("input", { value: row[f[0]] == null ? "" : row[f[0]], dir: f[0] === "name" ? "auto" : "ltr" });
+          if (f[0] !== "name") input.inputMode = "numeric";
+        }
+        input.oninput = function () { row[f[0]] = input.value; };
+        return el("label", { textContent: f[1] }, [input]);
+      }) : [el("small", { textContent: "این مورد فقط قابل حذفه." })];
+      var del = el("button", { type: "button", textContent: "حذف" });
+      del.onclick = function () { rows.splice(at, 1); draw(); };
+      return el("div", { className: "sh-c" }, [el("b", { textContent: kind ? kind.label : row.type })].concat(fields, [del]));
+    }));
+  }
+  kinds.forEach(function (k) { pick.append(el("option", { value: k.type, textContent: k.label })); });
+  document.getElementById("sh-plus").onclick = function () {
+    var kind = kindOf(pick.value), row = { type: kind.type };
+    kind.fields.forEach(function (f) { row[f[0]] = f[2] && !f[2].some(function (c) { return c[0] === String(f[3]); }) ? f[2][0][0] : f[3]; });
+    rows.push(row); draw();
+  };
+  form.onsubmit = function () { form.elements.contents.value = JSON.stringify(rows); };
+  document.querySelectorAll("[data-n]").forEach(function (n) {
+    var show = function () { var v = n.value.replace(/[^\d۰-۹]/g, "").replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); }); n.value = v ? Number(v).toLocaleString("en-US") : ""; };
+    n.addEventListener("input", show); show();
+  });
+  draw();
+})();
+</script>
+{% endblock %}

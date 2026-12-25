@@ -88,6 +88,7 @@ def create_pending(
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
     gift_to = _validate_gift_to(user, gift_to)
+    botconfig.refresh_cache()   # the price may have been changed in the other process (bot / site)
     prices = botconfig.get_buy_prices()
     coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
     for res, amount in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):
@@ -182,7 +183,7 @@ def _pack_to_dict(p, sale=None) -> dict:
         "original": v["original"],
         "sale_percent": v["sale_percent"],
         "sale_reason": v["sale_reason"],
-        "list_price": v["list_price"],
+        "list_price": v["list_price"], "own_discount": p.discount_percent,   # what the owner set, without a running sale
         "active": p.active,
         "sort_order": p.sort_order,
         "contents": pack_contents_summary(p),

@@ -581,6 +581,8 @@ def main() -> None:
         from game.theme import refresh_theme_caches
         from bot.utils import run_db
         await run_db(refresh_theme_caches)
+        from game import botconfig
+        await run_db(botconfig.refresh_cache)   # prices and packs edited in the web panel
 
     if application.job_queue:
         application.job_queue.run_repeating(theme_cache_sync_job, interval=120, first=10)

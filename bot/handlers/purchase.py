@@ -509,6 +509,7 @@ def _custom_preview_sync(tg_user, coins, dna, diamonds) -> dict:
     user, _ = get_or_create_user(tg_user)
     if user.receipt_blocked:
         raise GameError("⛔ دسترسی تو به ثبت رسید خرید مسدود شده. با پشتیبانی در تماس باش.")
+    botconfig.refresh_cache()   # the web panel may have changed the price
     prices = botconfig.get_buy_prices()
     coins, dna, diamonds = max(0, int(coins)), max(0, int(dna)), max(0, int(diamonds))
     for res, amount in (("coins", coins), ("dna", dna), ("diamonds", diamonds)):

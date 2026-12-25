@@ -837,11 +837,12 @@ _ITEMSHOP_HELP = (
 
 def _itemshop_list_sync():
     from bio_lab.models import ShopItem
+    from game import itemshop
 
     items = list(ShopItem.objects.order_by("-is_active", "-created_at"))
     return [{
         "id": it.id, "title": it.title, "emoji": it.emoji or f"{get_emoji('shop_item')}",
-        "price": it.price_display(), "contents": it.contents_summary(), "active": it.is_active,
+        "price": itemshop.price_text(it), "contents": itemshop.content_summary(json.loads(it.contents_json or "[]")), "active": it.is_active,
     } for it in items]
 
 
@@ -859,11 +860,11 @@ async def itemshop_manage_panel(update: Update, context: ContextTypes.DEFAULT_TY
     if not items:
         lines.append("<i>هنوز آیتمی نساختی.</i>")
     for it in items:
-        state = f"{get_emoji('poison')}" if it["active"] else "🔴"
-        lines.append(f"\n{state} {it['emoji']} <b>{it['title']}</b> — {it['price']}\n   <i>{it['contents']}</i>")
+        state = "🟢" if it["active"] else "🔴"
+        lines.append(f"\n{state} {it['emoji']} <b>{html.escape(it['title'])}</b> — {it['price']}\n   <i>{it['contents']}</i>")
         rows.append([
             btn(f"{get_emoji('edit')} ویرایش", style=CONFIRM, callback_data=f"sitem_edit:{it['id']}"),
-            btn(("🔴 غیرفعال" if it["active"] else f"{get_emoji('poison')} فعال"),
+            btn("🔴 غیرفعال" if it["active"] else "🟢 فعال",
                 style=ADMIN, callback_data=f"sitem_toggle:{it['id']}"),
             btn(f"{get_emoji('delete')} حذف", style=DANGER, callback_data=f"sitem_del:{it['id']}"),
         ])
@@ -1547,7 +1548,18 @@ async def itemshop_delete_callback(update: Update, context: ContextTypes.DEFAULT
         return
     from game import itemshop
 
-    await run_db(itemshop.delete_item, int(query.data.split(":")[1]))
+    verb, item_id = query.data.split(":")
+    if verb == "sitem_del":   # ask first: a deleted item is gone
+        await query.answer()
+        await safe_edit_message_text(
+            query, f"{get_emoji('delete')} <b>حذف آیتم</b>\nمطمئنی؟ این کار برگشت‌ناپذیره.", parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup([
+                [btn("🗑 بله، حذف کن", style=DANGER, callback_data=f"sitem_delok:{item_id}")],
+                [back_btn("admin_menu:itemshop", "انصراف")],
+            ]),
+        )
+        return
+    await run_db(itemshop.delete_item, int(item_id))
     await query.answer("حذف شد.")
     await itemshop_manage_panel(update, context)
 
@@ -5184,9 +5196,9 @@ _PACK_HELP = (
 
 
 def _pack_line(p: dict) -> str:
-    state = f"{get_emoji('poison')}" if p["active"] else "🔴"
+    state = "🟢" if p["active"] else "🔴"
     disc = f" · 🔥{p['discount']}٪" if p["discount"] > 0 else ""
-    return (f"{state} {p['emoji']} <b>{p['title']}</b> — {p['price']:,} ت{disc}\n"
+    return (f"{state} {p['emoji']} <b>{html.escape(p['title'])}</b> — {p['price']:,} ت{disc}\n"
             f"   <i>{p['contents']}</i>")
 
 
@@ -5205,7 +5217,7 @@ async def packs_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         lines.append(_pack_line(p))
         rows.append([
             btn(f"{get_emoji('edit')} ویرایش", style=ADMIN, callback_data=f"pack_edit:{p['id']}"),
-            btn(("🔴 غیرفعال" if p["active"] else f"{get_emoji('poison')} فعال"), style=NAV, callback_data=f"pack_toggle:{p['id']}"),
+            btn("🔴 غیرفعال" if p["active"] else "🟢 فعال", style=NAV, callback_data=f"pack_toggle:{p['id']}"),
             btn(f"{get_emoji('delete')} حذف", style=DANGER, callback_data=f"pack_del:{p['id']}"),
         ])
     rows.append([back_btn("admin_menu:buy_link", "بازگشت به تنظیمات خرید")])
@@ -5238,7 +5250,7 @@ async def pack_edit_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     context.user_data[AWAITING_ADMIN_KEY] = {"action": "pack_edit", "pack_id": pack_id}
     await query.answer()
-    template = f"{p['title']} | {p['coins']} | {p['dna']} | {p['diamonds']} | {p['price']} | {p['discount']}"
+    template = f"{p['title']} | {p['coins']} | {p['dna']} | {p['diamonds']} | {p['list_price']} | {p['own_discount']}"
     await query.message.reply_text(
         f"{get_emoji('edit')} <b>ویرایش پک</b>\n\nخط زیر رو کپی کن، مقدارها رو عوض کن و بفرست:\n"
         f"<code>{html.escape(template)}</code>\n\n"
@@ -7613,7 +7625,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(itemshop_builder_callback, pattern=r"^ish:"))
     application.add_handler(CallbackQueryHandler(itemshop_edit_callback, pattern=r"^sitem_edit:\d+$"))
     application.add_handler(CallbackQueryHandler(itemshop_toggle_callback, pattern=r"^sitem_toggle:\d+$"))
-    application.add_handler(CallbackQueryHandler(itemshop_delete_callback, pattern=r"^sitem_del:\d+$"))
+    application.add_handler(CallbackQueryHandler(itemshop_delete_callback, pattern=r"^sitem_del(ok)?:\d+$"))
     application.add_handler(CallbackQueryHandler(autobackup_set_callback, pattern=r"^autobk_set:\d+$"))
     application.add_handler(CallbackQueryHandler(autobackup_custom_start, pattern=r"^autobk_custom$"))
     application.add_handler(CallbackQueryHandler(autobackup_dest_here_callback, pattern=r"^autobk_dest_here$"))

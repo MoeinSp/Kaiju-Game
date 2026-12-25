@@ -294,6 +294,7 @@ def add_catalog_item(title: str, emoji: str, contents: list[dict], cost: int, cu
     import time
 
     from bio_lab.models import DailyShopItem
+    from game.itemshop import plain_emoji
 
     _ensure_catalog()
     if not contents:
@@ -301,7 +302,7 @@ def add_catalog_item(title: str, emoji: str, contents: list[dict], cost: int, cu
     key = f"custom_{int(time.time())}_{DailyShopItem.objects.count() + 1}"
     order = (DailyShopItem.objects.count() + 1)
     return DailyShopItem.objects.create(
-        key=key, emoji=(emoji or "🎁")[:8], title=(title or "آیتم")[:64],
+        key=key, emoji=plain_emoji(emoji), title=(title or "آیتم")[:64],
         contents_json=json.dumps(contents, ensure_ascii=False),
         cost=max(0, int(cost)), currency=currency if currency in _VALID_CURRENCIES else "coins",
         sort_order=order,

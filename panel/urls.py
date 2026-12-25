@@ -37,6 +37,7 @@ urlpatterns = [
     path("channels/", views.channels, name="channels"),
     path("ads/", views.ads_panel, name="ads"),
     path("rewards/", views.rewards_panel, name="rewards"),
+    path("shop/", views.shop_panel, name="shop"),
     path("discounts/", views.discounts_panel, name="discounts"),
     path("auctions/", views.auctions, name="auctions"),
 ]

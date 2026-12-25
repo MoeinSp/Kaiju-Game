@@ -955,6 +955,61 @@ def discounts_panel(request):
     })
 
 
+@staff_member_required(login_url="panel:login")
+def shop_panel(request):
+    """Prices of the free amount, packs and shop items: the same rows the bot's admin menu edits."""
+    from bio_lab.models import PurchasePack, ShopItem
+    from game import botconfig, itemshop, purchase
+    from panel import shop
+
+    typed = {}
+    if request.method == "POST":
+        action, pk = _post_action(request), _int(request, "id")
+        try:
+            if action == "prices":
+                shop.save_prices(request.POST)
+                messages.success(request, "قیمت‌ها ذخیره شد. مینی‌اپ همین الان، ربات تا 2 دقیقه‌ی دیگه.")
+            elif action == "pack":
+                messages.success(request, f"پک «{shop.save_pack(pk, request.POST)['title']}» ذخیره شد.")
+            elif action == "pack_toggle":
+                p = purchase.toggle_pack(pk)
+                messages.success(request, f"پک «{p['title']}» {'روشن' if p['active'] else 'خاموش'} شد.")
+            elif action == "pack_delete":
+                purchase.delete_pack(pk)
+                messages.success(request, "پک پاک شد.")
+            elif action == "item":
+                item = shop.save_item(pk, request.POST, _local_dt(request.POST.get("offer_ends_at")))
+                messages.success(request, f"آیتم «{item.title}» ذخیره شد.")
+            elif action == "item_toggle":
+                messages.success(request, "آیتم روشن شد." if itemshop.toggle_item(pk) else "آیتم خاموش شد.")
+            elif action == "item_delete":
+                itemshop.delete_item(pk)
+                messages.success(request, "آیتم پاک شد.")
+            return redirect("panel:shop")
+        except GameError as exc:
+            messages.error(request, str(exc))
+            if action not in ("pack", "item"):
+                return redirect("panel:shop")
+            typed[action] = {**request.POST.dict(), "id": pk}   # show the form again with what was typed
+
+    pack = typed.get("pack") or PurchasePack.objects.filter(pk=request.GET.get("pack") if (request.GET.get("pack") or "").isdigit() else 0).values().first() or {"id": 0}
+    item = typed.get("item")
+    if item is None:
+        item = ShopItem.objects.filter(pk=request.GET.get("item") if (request.GET.get("item") or "").isdigit() else 0).values().first() or {"id": 0, "offer_period_limit": 1}
+        ends = item.get("offer_ends_at")
+        item["offer_ends_at"] = timezone.localtime(ends).strftime("%Y-%m-%dT%H:%M") if ends else ""
+        item["contents"] = item.pop("contents_json", "[]")
+    try:
+        contents = json.loads(item.get("contents") or "[]")
+    except ValueError:
+        contents = []
+    return render(request, "panel/shop.html", {
+        "page": "shop", "prices": shop.prices(), "minimum": botconfig.get_buy_min(), "packs": purchase.list_all_packs(), "p": pack,
+        "items": shop.items(), "i": item, "contents": contents, "kinds": shop.content_kinds(), "cadences": shop.CADENCES,
+        "arts": shop.ART_LABELS.items(),
+    })
+
+
 # --- black market auctions -------------------------------------------------
 
 

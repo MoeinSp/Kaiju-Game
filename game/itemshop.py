@@ -145,6 +145,14 @@ OFFER_FIELDS = ("is_offer", "offer_ends_at", "offer_discount", "offer_art")
 OFFER_ARTS = ("gold_5", "gold_4", "hub_chests", "hub_boxes", "hub_vip", "hub_energy", "hub_fusion", "hub_shop", "hub_dungeon", "hub_pass")
 
 
+def plain_emoji(text: str | None) -> str:
+    """An item's emoji as one short plain glyph. The bot's builder starts from a `<tg-emoji …>` tag,
+    which is longer than the column: PostgreSQL refused the whole item."""
+    import re
+
+    return re.sub(r"<[^>]*>?", "", str(text or "")).strip()[:8] or "🎁"
+
+
 def _offer_fields(draft: dict) -> dict:
     import datetime
 
@@ -190,7 +198,7 @@ def active_offers(user: User) -> list[dict]:
 
 def create_item_from_draft(draft: dict) -> ShopItem:
     return ShopItem.objects.create(
-        title=draft["title"][:64], emoji=draft.get("emoji", "🎁"),
+        title=draft["title"][:64], emoji=plain_emoji(draft.get("emoji")),
         price_coins=draft.get("price_coins", 0), price_diamonds=draft.get("price_diamonds", 0),
         price_toman=draft.get("price_toman", 0),
         contents_json=json.dumps(draft["contents"], ensure_ascii=False),
@@ -205,7 +213,7 @@ def update_item_from_draft(item_id: int, draft: dict) -> ShopItem:
     if item is None:
         raise GameError("این آیتم دیگه وجود نداره.")
     item.title = draft["title"][:64]
-    item.emoji = draft.get("emoji", "🎁")
+    item.emoji = plain_emoji(draft.get("emoji"))
     item.price_coins = draft.get("price_coins", 0)
     item.price_diamonds = draft.get("price_diamonds", 0)
     item.price_toman = draft.get("price_toman", 0)
