@@ -133,7 +133,7 @@ class AlchemyTests(TestCase):
         self.u.refresh_from_db()
         self.assertEqual(self.u.alchemy_pity, 3)
         loot = al.preview(self.u, 6, self.picks(*[self.kaiju("mythic") for _ in range(6)]))["loot"]
-        self.assertEqual(loot["sure"], {"stars1": 30, "stars2": 70})
+        self.assertEqual(loot["sure"], {"stars1": 70, "stars2": 30})
         self.assertNotIn("خرده", "".join(_odds_lines(loot)))
 
     def test_other_seals_and_victims_keep_the_old_tables(self):

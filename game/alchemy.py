@@ -87,7 +87,7 @@ PITY_GOAL = 5
 PITY_MIN_FILL = 0.70
 # this seal with only mythic kaiju → a mythic kaiju for sure; the chance, in percent, that it has two stars
 SURE_SIZE = 6
-SURE_TWO_STARS = 70
+SURE_TWO_STARS = 30
 DIAMOND_ACTION = "alchemy_diamond"   # DailyActionLog: diamonds were won today
 BANNED_INPUTS = ("titan", "cosmic")
 
