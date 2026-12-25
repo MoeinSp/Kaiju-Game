@@ -22,7 +22,9 @@ from game import constants, skin_sales, skins
 from game.creature import GameError
 
 PRICES = constants.SKIN_SPIN_PRICES
-SKIN_WEIGHT = 0.4        # every side prize weighs 1
+# the skin's chance, in percent, on the first … eighth spin: rare early, so exclusives stay rare now that
+# diamonds pay for them (owner, 2026-12-25); three of four circles run to the last spin
+SKIN_CHANCES = (0.3, 0.5, 1, 1.5, 3, 6, 15, 100)
 SKIN = 0                 # the skin's place in the circle (the top)
 ALL_OWNED = 40           # shards for the regular skin of a player who has all of this kaiju's
 # (icon, amount, unit, full text, what itemshop.grant_contents gives | None = this module's own)
@@ -46,8 +48,13 @@ ART = ("skin", "chest_magic", "shard1", "chest", "regular", "pick", "chest_gold"
 
 def chance(n: int) -> float:
     """The skin's chance, in percent, on the spin after `n` spins."""
-    left = len(PRICES) - 1 - n
-    return 100 * SKIN_WEIGHT / (SKIN_WEIGHT + left)
+    return SKIN_CHANCES[n]
+
+
+def _weights(left: list[int]) -> list[float]:
+    """The skin's chance for this spin; the side prizes still in the circle share the rest evenly."""
+    skin = chance(len(CELLS) - len(left))
+    return [skin if i == SKIN else (100 - skin) / (len(left) - 1) for i in left]
 
 
 def _missing(user: User, key: str) -> dict[str, float]:
@@ -174,7 +181,7 @@ def spin(user: User, key: str, n: int, rng=None, price: int | None = None) -> di
     user.diamonds -= price
     user.save(update_fields=["diamonds"])
     left = [i for i in range(len(CELLS)) if i not in {w[0] for w in row.won}]
-    cell = rng.choices(left, [SKIN_WEIGHT if i == SKIN else 1 for i in left])[0]
+    cell = rng.choices(left, _weights(left))[0]
     out = {"cell": cell, "text": CELLS[cell][3], "price": price, "skin": cell == SKIN, "serial": 0, "regular": None, "pick": False}
     gift = CELLS[cell][4]
     if cell == SKIN:

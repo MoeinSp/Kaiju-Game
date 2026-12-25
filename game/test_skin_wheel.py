@@ -69,19 +69,22 @@ class WheelTests(TestCase):
             w.spin(self.u, KEY, 8)
 
     def test_real_odds(self):
-        rng, first, spent = random.Random(5), 0, 0
+        rng, at, spent = random.Random(5), [0] * 8, 0
         for _ in range(20_000):
             left = list(range(8))
             for n in range(8):
-                cell = rng.choices(left, [w.SKIN_WEIGHT if i == w.SKIN else 1 for i in left])[0]
+                cell = rng.choices(left, w._weights(left))[0]
                 spent += w.PRICES[n]
                 if cell == w.SKIN:
-                    first += n == 0
+                    at[n] += 1
                     break
                 left.remove(cell)
-        self.assertAlmostEqual(first / 200, w.chance(0), delta=.6)
-        self.assertAlmostEqual(spent / 20_000, 1_626, delta=40)
-        self.assertEqual([round(w.chance(n), 1) for n in range(8)], [5.4, 6.2, 7.4, 9.1, 11.8, 16.7, 28.6, 100])
+        self.assertAlmostEqual(at[0] / 200, w.chance(0), delta=.2)
+        self.assertAlmostEqual(sum(at[:5]) / 200, 6.2, delta=.7)
+        self.assertAlmostEqual(at[7] / 200, 75, delta=1.5)      # most circles run to the last spin
+        self.assertAlmostEqual(spent / 20_000, 2_315, delta=30)
+        self.assertEqual([w.chance(n) for n in range(8)], sorted(w.SKIN_CHANCES))
+        self.assertEqual(w.chance(7), 100)
 
     def test_no_diamonds_no_spin_and_an_old_screen_pays_nothing(self):
         self.gems(49)
