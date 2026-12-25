@@ -346,7 +346,7 @@ def preview(user: User, size: int, picks: list[dict]) -> dict:
     loot = loot_preview(size, score, fill, diamonds=diamonds_left(user))
     sure = sure_mythic(size, inputs)
     if sure:
-        loot["sure"] = {"stars1": 100 - SURE_TWO_STARS, "stars2": SURE_TWO_STARS}
+        loot["sure"] = True
     band = band_for_score(100 * fill)
     cost = dna_cost_for(size)
     return {
@@ -493,6 +493,21 @@ def loot_preview(size: int, score: float, fill: float | None = None, diamonds: b
         "weak_chance_pct": int(round(pct.get("unit_weak", 0))),
         "dna_cost": dna_cost_for(size),
     }
+
+
+def prize_rows(loot: dict) -> list[list[str]]:
+    """What may come out, as [kind, text]: the players see no chance anywhere (owner, 2026-12-25)."""
+    if loot.get("sure"):
+        return [["unit", "حتماً یه هیولای اساطیری، 1 یا 2 ستاره"]]
+    low, high = loot["diamonds_range"]
+    rows = [
+        ("unit", loot["unit_tip"], loot["unit_chance_pct"]),
+        ("weak", "هیولا یا تجهیز ضعیف‌تر", loot["weak_chance_pct"]),
+        ("mats", "خرده و خاکه", loot["mats_chance_pct"]),
+        ("buff", "بوست 1 روزه", loot["buff_chance_pct"]),
+        ("diamonds", f"{low} تا {high} الماس", loot["diamonds_chance_pct"]),
+    ]
+    return [[kind, text] for kind, text, may in rows if may > 0]
 
 
 def _make_creature(user: User, rarity: str, element: str | None = None, stars: int = 1) -> Creature:

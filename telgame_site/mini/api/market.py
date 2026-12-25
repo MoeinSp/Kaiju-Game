@@ -70,7 +70,7 @@ def panel(request, user):
         "unopened": _unopened(user),
         "pity": int(user.alchemy_pity or 0), "pity_goal": alch.PITY_GOAL, "pity_min": round(100 * alch.PITY_MIN_FILL),
         # what a full bar can bring, for the seal cards
-        "odds": {k: alch.loot_preview(k, alch.TICKET_SCORE_CAP[k], 1.0, diamonds=alch.diamonds_left(user)) for k in alch.TICKET_SIZES},
+        "prizes": {k: alch.prize_rows(alch.loot_preview(k, alch.TICKET_SCORE_CAP[k], 1.0, diamonds=alch.diamonds_left(user))) for k in alch.TICKET_SIZES},
         "picks_waiting": _picks_waiting(user), "overflow": alch.OVERFLOW_GOLD,
     }
 
@@ -148,7 +148,6 @@ def preview(request, user, data):
     alch.assert_alchemy_open()
     size, norm = _picks(data)
     prev = alch.preview(user, size, norm)
-    loot = prev.get("loot") or {}
     return {
         "size": prev["size"],
         "score": prev["score"],
@@ -160,7 +159,7 @@ def preview(request, user, data):
         "pity_on": size == alch.PITY_SIZE and not prev["sure"], "pity_counts": prev["pity_counts"], "pity_min": round(100 * alch.PITY_MIN_FILL),
         "dna_cost": prev["dna_cost"],
         "dna_have": prev["dna_have"],
-        "loot": loot,
+        "prizes": alch.prize_rows(prev["loot"]), "sure": prev["sure"],
         "element": constants.ELEMENT_WORDS.get(prev["element"], "") if prev["element"] else "",
         "inputs": [_input_dict(i) for i in prev["inputs"]],
     }

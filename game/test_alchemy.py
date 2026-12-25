@@ -117,7 +117,7 @@ class AlchemyTests(TestCase):
 
     def test_six_mythic_kaiju_bring_a_mythic_kaiju(self):
         """Owner 2026-12-25, the 6-seal only: never a lower rarity, gear or materials; one star, by luck two."""
-        from bot.handlers.alchemy import _odds_lines, _prize_lines
+        from bot.handlers.alchemy import _prize_lines, _prize_list
 
         random.seed(3)
         User.objects.filter(pk=self.u.pk).update(alchemy_pity=3, alchemy_ticket_6=400, dna_fragments=10**9)
@@ -133,8 +133,21 @@ class AlchemyTests(TestCase):
         self.u.refresh_from_db()
         self.assertEqual(self.u.alchemy_pity, 3)
         loot = al.preview(self.u, 6, self.picks(*[self.kaiju("mythic") for _ in range(6)]))["loot"]
-        self.assertEqual(loot["sure"], {"stars1": 70, "stars2": 30})
-        self.assertNotIn("خرده", "".join(_odds_lines(loot)))
+        self.assertEqual(al.prize_rows(loot), [["unit", "حتماً یه هیولای اساطیری، 1 یا 2 ستاره"]])
+        self.assertNotIn("خرده", "".join(_prize_list(loot)))
+
+    def test_no_screen_shows_a_chance(self):
+        from bot.handlers.alchemy import _prize_list
+        from game import guide
+
+        for size in al.TICKET_SIZES:
+            for fill in (.2, .6, 1.0):
+                for diamonds in (True, False):
+                    loot = al.loot_preview(size, 10, fill, diamonds)
+                    self.assertNotRegex("".join(_prize_list(loot)), "[%٪]")
+                    self.assertEqual("diamonds" in [k for k, _ in al.prize_rows(loot)], diamonds and loot["diamonds_chance_pct"] > 0)
+        rows = dict(next(v for v in vars(guide).values() if isinstance(v, dict) and "blackmarket" in v)["blackmarket"][3])
+        self.assertNotRegex(rows["🎁 جایزه‌ها"] + rows["👑 شش هیولای اساطیری"], "[%٪]")
 
     def test_other_seals_and_victims_keep_the_old_tables(self):
         for victims in ([self.kaiju("mythic") for _ in range(2)], [self.kaiju("mythic") for _ in range(4)], self.gear("mythic", 6),

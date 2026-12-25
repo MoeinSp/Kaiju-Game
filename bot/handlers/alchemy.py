@@ -284,20 +284,17 @@ def _preview_sync(tg_user, size: int, picks: list[dict]):
     return alch.preview(user, size, picks)
 
 
-def _odds_lines(loot: dict) -> list[str]:
-    sure = loot.get("sure")
-    if sure:
-        return ["<b>جایزه‌ی قطعی: یه هیولای اساطیری</b>",
-                f"⭐️ 1 ستاره: <code>{sure['stars1']}%</code>", f"⭐️ 2 ستاره: <code>{sure['stars2']}%</code>"]
-    return [
-        "<b>شانس تقریبی جایزه (همین پرشدگی):</b>",
-        f"🎁 {loot.get('unit_tip', 'هیولا/تجهیز')}: <code>{loot.get('unit_chance_pct', 0)}%</code>",
-        *([f"🥚 هیولا یا تجهیز ضعیف‌تر: <code>{loot['weak_chance_pct']}%</code>"] if loot.get("weak_chance_pct") else []),
-        f"🪙 خرده/خاکه: <code>{loot.get('mats_chance_pct', 0)}%</code>",
-        f"✨ بوست ۱روزه: <code>{loot.get('buff_chance_pct', 0)}%</code>",
-        ("💎 الماس: امروز گرفتی، از فردا دوباره" if loot.get("diamonds_today") else
-         f"💎 الماس ({loot['diamonds_range'][0]} تا {loot['diamonds_range'][1]}): <code>{loot.get('diamonds_chance_pct', 0)}%</code>"),
-    ]
+_PRIZE_ICON = {"unit": "🎁", "weak": "🥚", "mats": "🪙", "buff": "✨", "diamonds": "💎"}
+
+
+def _prize_list(loot: dict) -> list[str]:
+    """What may come out; no chances (owner, 2026-12-25)."""
+    rows = [f"{_PRIZE_ICON[kind]} {text}" for kind, text in alch.prize_rows(loot)]
+    if loot.get("sure"):
+        return ["<b>جایزه:</b>", *rows]
+    return ["<b>یکی از این‌ها درمیاد:</b>", *rows,
+            *(["💎 الماس: امروز گرفتی، از فردا دوباره"] if loot.get("diamonds_today") else []),
+            "<i>هر چی کوره پرتر باشه، جایزه‌ی بهتر راحت‌تر درمیاد.</i>"]
 
 
 async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -319,7 +316,7 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"🧬 هزینه: <code>{prev['dna_cost']:,}</code> دی‌ان‌ای "
         f"(موجودی <code>{prev['dna_have']:,}</code>)",
         "━━━━━━━━━━━━━━━━━━━━",
-        *_odds_lines(loot),
+        *_prize_list(loot),
         "━━━━━━━━━━━━━━━━━━━━",
         "<b>ورودی‌ها (می‌سوزند):</b>",
     ]

@@ -30,10 +30,10 @@
     return '<div class="panel pad mk-pity"><div class="flex between"><b>' + K.ic("star", "f") + ' صبر طلایی</b><span class="num">' + d.pity + " / " + d.pity_goal + "</span></div>" +
       K.bar(d.pity / d.pity_goal, "gold", "thick") + '<p class="xs muted">فقط مُهر سیمرغ با کوره‌ی حداقل ' + K.n(d.pity_min) + '% پر: اگه ' + K.n(d.pity_goal) + ' بار پشت‌سرهم اساطیری نیاد، یه هیولای اساطیری به انتخاب خودت می‌گیری.</p></div>';
   }
-  function oddsRows(L) {
-    return (L.sure ? '<p class="mk-el">' + K.ic("crown") + "جایزه‌ی قطعی: یه هیولای اساطیری</p>" : "") + (L.sure ? [["اساطیری 1 ستاره", L.sure.stars1, "var(--mythic)"], ["اساطیری 2 ستاره", L.sure.stars2, "var(--gold)"]] : [[L.unit_tip, L.unit_chance_pct, "var(--mythic)"], ["هیولا یا تجهیز ضعیف‌تر", L.weak_chance_pct, "var(--muted)"], ["خاکه و خرده", L.mats_chance_pct, "var(--gold)"],
-            ["بوست یک‌روزه", L.buff_chance_pct, "var(--good)"], [L.diamonds_today ? "الماس (امروز گرفتی)" : "الماس " + L.diamonds_range[0] + " تا " + L.diamonds_range[1], L.diamonds_chance_pct, "var(--diamond)"]]).filter(function (r) { return r[1] || r[0] !== "هیولا یا تجهیز ضعیف‌تر"; }).map(function (r) {
-      return '<div class="mk-odd" style="--c:' + r[2] + '"><span>' + K.esc(r[0]) + '</span><i><i style="width:' + Math.max(2, r[1]) + '%"></i></i><b class="num">' + r[1] + "%</b></div>";
+  var PRIZE = { unit: ["crown", "var(--mythic)"], weak: ["egg", "var(--muted)"], mats: ["dust", "var(--gold)"], buff: ["spark", "var(--good)"], diamonds: ["diamond", "var(--diamond)"] };
+  function prizeRows(rows) {   // what may come out; no chances (owner)
+    return rows.map(function (r) {
+      return '<div class="mk-odd" style="--c:' + PRIZE[r[0]][1] + '">' + K.ic(PRIZE[r[0]][0]) + "<span>" + K.esc(r[1]) + "</span></div>";
     }).join("");
   }
 
@@ -50,7 +50,7 @@
             var have = d.tickets[n] || 0, poor = d.dna < d.dna_costs[n];
             return '<div class="panel mk-card' + (have ? "" : " none") + '" style="--c:' + TONE[n] + '"><div class="mk-row">' + seal(n) +
               '<div class="grow"><b>' + word(d, n) + '</b><small>' + K.n(n) + " قربانی · " + K.ic("dna") + K.n(d.dna_costs[n]) + '</small></div><span class="mk-have"><b class="num">' + have + '</b><small>از ' + K.n(d.caps[n]) + "</small></span></div>" +
-              '<details><summary>شانس جایزه با کوره‌ی پر</summary>' + oddsRows(d.odds[n]) + '<p class="xs muted">هیولا یک ستاره و سطح 1، تجهیز هم سطح 1. الماس فقط روزی یه بار.</p>' + "</details>" +
+              '<details><summary>جایزه‌ها با کوره‌ی پر</summary>' + prizeRows(d.prizes[n]) + '<p class="xs muted">هیولا یک ستاره و سطح 1، تجهیز هم سطح 1. الماس فقط روزی یه بار.</p>' + "</details>" +
               '<button class="btn block ' + (have && !poor ? "primary" : "") + '" data-act="rite" data-size="' + n + '"' + (have ? "" : " disabled") + ">" +
               K.ic("flame") + (have ? (poor ? "DNA کم داری" : "شروع آیین") : "مُهر نداری") + "</button></div>";
           }).join("") + patience(d);
@@ -108,9 +108,9 @@
         top.querySelector(".mk-pct").textContent = Math.round(f * 100) + "%";
         top.style.setProperty("--f", f.toFixed(3));
         top.classList.toggle("hot", f > .6); top.classList.toggle("ready", full);
-        root.querySelector(".mk-info").innerHTML = prev ? oddsRows(prev.loot) + (prev.element ? '<p class="mk-el">' + K.ic("spark") + "همه هم‌عنصرن: هیولای جایزه از عنصر " + K.esc(prev.element) + " میاد.</p>" : "") +
+        root.querySelector(".mk-info").innerHTML = prev ? (prev.sure ? "" : '<p class="xs muted">یکی از این‌ها درمیاد؛ کوره هر چی پرتر، جایزه بهتر:</p>') + prizeRows(prev.prizes) + (prev.element ? '<p class="mk-el">' + K.ic("spark") + "همه هم‌عنصرن: هیولای جایزه از عنصر " + K.esc(prev.element) + " میاد.</p>" : "") +
             (prev.pity_on ? '<p class="xs muted center">' + (prev.pity_counts ? "این آیین برای صبر طلایی حساب می‌شه." : "برای صبر طلایی حساب نمی‌شه؛ کوره باید حداقل " + K.n(prev.pity_min) + "% پر باشه.") + "</p>" : "")
-          : '<p class="sm muted center">' + (full ? "در حال محاسبه…" : K.n(size - picks.length) + " قربانی دیگه بذار تا شانس‌ها رو ببینی.") + "</p>" + (size === 6 ? '<p class="xs muted center">هر 6 قربانی هیولای اساطیری باشن، جایزه حتماً هیولای اساطیریه.</p>' : "");
+          : '<p class="sm muted center">' + (full ? "در حال محاسبه…" : K.n(size - picks.length) + " قربانی دیگه بذار تا جایزه‌ها رو ببینی.") + "</p>" + (size === 6 ? '<p class="xs muted center">هر 6 قربانی هیولای اساطیری باشن، جایزه حتماً هیولای اساطیریه.</p>' : "");
         var go = root.querySelector('[data-act="fire"]'), poor = d.dna < d.dna_costs[size];
         go.disabled = !prev || poor || busy;
         go.innerHTML = K.ic("flame") + (poor ? "DNA کم داری" : "آتش بزن") + '<span class="cost">' + K.ic("dna") + K.n(d.dna_costs[size]) + "</span>";
