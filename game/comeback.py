@@ -118,19 +118,46 @@ def mute(user: User) -> None:
         User.objects.filter(id=user.id).update(notify_off=",".join(sorted(off)))
 
 
+SETTLED = 3   # days after taking the gift before we judge whether the player really came back
+
+
 def stats(days: int = 30) -> dict:
-    """For the web panel: how many were written to, came back and took the gift."""
-    rows = ComebackGift.objects.filter(sent_at__gte=timezone.now() - datetime.timedelta(days=days))
-    told = back = taken = messages = mythic = 0
-    for sent_at, sent, claimed, rarity, last in rows.values_list("sent_at", "sent", "claimed_at", "rarity", "user__last_active_day"):
-        told += 1
-        messages += sent
-        taken += claimed is not None
-        mythic += rarity == "mythic"
-        back += claimed is not None or (last or "") >= timezone.localtime(sent_at).date().isoformat()
-    pct = lambda n: round(100 * n / told, 1) if told else 0   # noqa: E731
-    return {"on": enabled(), "days": days, "told": told, "messages": messages, "back": back, "back_pct": pct(back),
-            "taken": taken, "taken_pct": pct(taken), "mythic": mythic}
+    """For the reports (web panel and the bot's «ماندگاری» tab): who was written to, came back, took the gift, and
+    whether those who took it really play. The day of taking is not counted; each gift taken at least `SETTLED` days
+    ago is one of `playing` (played in the last 3 days), `again` (played for a while, gone now), `grabbed` (never
+    played after that day)."""
+    today = timezone.localdate()
+    recent = (today - datetime.timedelta(days=SETTLED - 1)).isoformat()
+    since = timezone.now() - datetime.timedelta(days=days)
+    rows = list(ComebackGift.objects.filter(sent_at__gte=since).order_by("sent_at", "id")
+                .values_list("id", "user_id", "sent_at", "sent", "claimed_at", "rarity", "user__last_active_day"))
+    iso = lambda at: timezone.localtime(at).date().isoformat()   # noqa: E731
+    played: dict[int, set] = {}
+    if rows:
+        users = ComebackGift.objects.filter(sent_at__gte=since).values("user_id")
+        for uid, day in ActivityHour.objects.filter(user_id__in=users, day__gte=iso(since)).values_list("user_id", "day").distinct():
+            played.setdefault(uid, set()).add(day)
+    latest = {r[1]: r[0] for r in rows}
+    n = dict.fromkeys(("told", "messages", "back", "taken", "mythic", "early", "settled", "playing", "again", "grabbed"), 0)
+    for pk, uid, sent_at, sent, claimed, rarity, last in rows:
+        on = played.get(uid, set())
+        n["told"] += 1
+        n["messages"] += sent
+        n["mythic"] += rarity == "mythic"
+        n["back"] += claimed is not None or max(on | {last or ""}) >= iso(sent_at)
+        if claimed is None:
+            continue
+        n["taken"] += 1
+        if (today - timezone.localtime(claimed).date()).days < SETTLED:
+            n["early"] += 1
+            continue
+        n["settled"] += 1
+        after = {d for d in on if d > iso(claimed)}
+        # a newer gift means they left after this one, whatever they do now
+        n["playing" if after and max(after) >= recent and latest[uid] == pk else "again" if after else "grabbed"] += 1
+    pct = lambda a, b: round(100 * n[a] / n[b], 1) if n[b] else 0   # noqa: E731
+    return {**n, "on": enabled(), "days": days, "back_pct": pct("back", "told"), "taken_pct": pct("taken", "told"),
+            **{f"{k}_pct": pct(k, "settled") for k in ("playing", "again", "grabbed")}}
 
 
 def picture(kaiju: Creature | None) -> str | None:

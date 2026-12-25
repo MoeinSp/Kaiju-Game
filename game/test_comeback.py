@@ -112,6 +112,28 @@ class Cycle(TestCase):
         self.client.post(reverse("panel:comeback_switch"), {"on": "0"})
         self.assertFalse(comeback.enabled())
 
+    def test_who_really_came_back(self):
+        from bot.handlers.admin_stats import retention_text
+        from game import admin_stats
+
+        now, today = timezone.now(), timezone.localdate()
+        ago = lambda n: (today - timedelta(days=n)).isoformat()   # noqa: E731
+        # player: (gift taken N days ago or None, days played, by days ago)
+        for uid, (taken, days) in {1: (5, [5, 4, 1]), 2: (6, [6, 5, 4]), 3: (5, [5]), 4: (1, [1, 0]), 5: (None, [3]), 6: (None, []), 7: (4, [4, 2])}.items():
+            player(uid, 9)
+            ComebackGift.objects.create(user_id=uid, sent=1, sent_at=now - timedelta(days=7), claimed_at=None if taken is None else now - timedelta(days=taken))
+            ActivityHour.objects.bulk_create(ActivityHour(user_id=uid, day=ago(d), hour=h) for d in days for h in (1, 2))
+        got = comeback.stats()
+        self.assertEqual([got[k] for k in ("told", "back", "taken", "early", "settled", "playing", "again", "grabbed")], [7, 6, 5, 1, 4, 2, 1, 1])
+        self.assertEqual((got["taken_pct"], got["playing_pct"], got["grabbed_pct"]), (71.4, 50.0, 25.0))
+        # taken, left, written to again: the first gift did not keep them although they play today
+        ComebackGift.objects.create(user_id=1, sent=1, sent_at=now - timedelta(hours=1))
+        got = comeback.stats()
+        self.assertEqual((got["playing"], got["again"]), (1, 2))
+        text = retention_text(admin_stats.retention())
+        self.assertIn("هدیه رو گرفتن: <b>5</b>", text)
+        self.assertLess(len(text), 4096)
+
     def test_texts(self):
         player(1, 7)
         text, kb = screen.render(comeback.open_gift(1))

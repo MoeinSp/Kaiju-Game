@@ -126,6 +126,24 @@ def trend_text(t: dict) -> str:
     return "\n".join(lines)
 
 
+def comeback_lines(c: dict) -> list[str]:
+    """«هدیه‌ی برگشت»: how many took it, and whether those really play (game/comeback.stats)."""
+    out = [DIV, f"🎁 <b>هدیه‌ی برگشت</b> <i>({c['days']} روز اخیر{'' if c['on'] else ' · خاموشه'})</i>"]
+    if not c["told"]:
+        return out + ["هنوز برای کسی فرستاده نشده."]
+    out += [f"پیام گرفتن: <b>{c['told']:,}</b> نفر",
+            f"برگشتن: <b>{c['back']:,}</b> نفر ({c['back_pct']}٪)",
+            f"هدیه رو گرفتن: <b>{c['taken']:,}</b> نفر ({c['taken_pct']}٪)"]
+    if c["settled"]:
+        out += [f"\nاز <b>{c['settled']:,}</b> نفری که حداقل 3 روز پیش گرفتن:",
+                f"✅ واقعاً برگشتن و بازی می‌کنن: <b>{c['playing']:,}</b> ({c['playing_pct']}٪)",
+                f"👋 چند روز بازی کردن و رفتن: <b>{c['again']:,}</b> ({c['again_pct']}٪)",
+                f"💨 فقط هدیه رو گرفتن: <b>{c['grabbed']:,}</b> ({c['grabbed_pct']}٪)"]
+    if c["early"]:
+        out.append(f"⏳ <b>{c['early']:,}</b> نفر تازه گرفتن، هنوز زوده قضاوت کنیم.")
+    return out
+
+
 def retention_text(r: dict) -> str:
     funnel = r["funnel"]
     total = funnel[0][1] or 1
@@ -152,6 +170,7 @@ def retention_text(r: dict) -> str:
         lines.append(f"از <b>{r['prev7']:,}</b> نفرِ فعال هفته‌ی قبل: <b>{r['kept']:,}</b> موندن "
                      f"({100 * r['kept'] / r['prev7']:.0f}٪) · <b>{r['lost']:,}</b> نیومدن")
     lines.append(f"➕ این هفته <b>{r['came']:,}</b> نفر جدید یا برگشتی اومدن")
+    lines += ["", *comeback_lines(r["comeback"])]
     lines += ["", DIV, "📊 <b>پراکندگی سطح آزمایشگاه</b>"]
     bmax = max((v for _l, v in r["buckets"]), default=0)
     for label, v in r["buckets"]:

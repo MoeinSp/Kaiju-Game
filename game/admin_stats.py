@@ -139,7 +139,7 @@ def trend(n: int = 14) -> dict:
 # ── 2. retention ──────────────────────────────────────────────────────────────
 def retention(cohorts: int = 10) -> dict:
     from bio_lab.models import User
-    from game import lab
+    from game import comeback, lab
 
     today = _today()
     out = []
@@ -186,6 +186,7 @@ def retention(cohorts: int = 10) -> dict:
         "cohorts": out, "d1": wavg("d1"), "d3": wavg("d3"), "d7": wavg("d7"),
         "funnel": funnel, "recent": ragg, "buckets": buckets,
         "prev7": len(prev7), "kept": len(prev7 & last7), "lost": len(lost), "came": len(back),
+        "comeback": comeback.stats(),
     }
 
 
