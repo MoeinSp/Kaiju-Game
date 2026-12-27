@@ -712,7 +712,7 @@
             var dMax = Math.min(dl, Math.floor(m.metal_dust / d.dust_per_shard)), sMax = Math.min(sl, Math.floor(m.star_shards / d.shards_per_core));
             h += conv("dust", "mdust", "mshard", "خاکه ← خرده", K.n(d.dust_per_shard) + " خاکه = 1 خرده", "امروز " + K.frac(d.dust_daily - dl, d.dust_daily) + " تبدیل", dMax, dl) +
                  conv("shard", "mshard", "mcore", "خرده ← هسته", K.n(d.shards_per_core) + " خرده = 1 هسته", "این هفته " + K.frac(d.core_weekly - sl, d.core_weekly) + " تبدیل", sMax, sl) +
-                 '<p class="note">سقف تبدیل خاکه هر روز و سقف ساخت هسته هر هفته از نو پر می‌شه.</p>';
+                 '<p class="note">سقف تبدیل خاکه هر شب ساعت 00:00 ریست می‌شه (' + K.esc(m.day_resets) + ' دیگه) و سقف ساخت هسته هر شنبه (' + K.esc(m.week_resets) + ' دیگه).</p>';
           }
           root.innerHTML = h;
         }

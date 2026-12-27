@@ -1114,6 +1114,9 @@ def _melt_craft_render(mats: dict) -> tuple[str, InlineKeyboardMarkup]:
         _RCY_DIV,
         f"{constants.EQUIP_DUST_PER_SHARD} خاکه = 1 خرده (امروز: <code>{mats['dust_converts_left']}</code> باقی)",
         f"{constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (این هفته: <code>{mats['shard_converts_left']}</code> باقی)",
+        "",
+        f"⏳ ریست سقف خاکه: <code>{mats['day_resets']}</code> دیگه",
+        f"⏳ ریست سقف هسته (هر شنبه): <code>{mats['week_resets']}</code> دیگه",
     ])
     ready = mats["dust_ready"]
     rows = [

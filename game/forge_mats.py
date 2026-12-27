@@ -7,8 +7,11 @@ admin/season grants only in phase 1.
 
 from __future__ import annotations
 
+import datetime
+
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from bio_lab.models import ForgeMaterials, User
 from bio_lab.repository import lock_row
@@ -32,6 +35,7 @@ def snapshot(user: User) -> dict:
         # shards this dust can become right now (today's cap included)
         "dust_ready": min(_dust_left(row), row.metal_dust // constants.EQUIP_DUST_PER_SHARD),
         "shard_converts_left": _shard_left(row),
+        "day_resets": resets_in(), "week_resets": resets_in(week=True),
         "mythic_melts_left": mythic_melts_left(row),
     }
 
@@ -43,9 +47,20 @@ def _today() -> str:
 
 
 def _week() -> str:
-    from game.season import week_key
+    """The cores' week starts on Saturday, as players count it (owner, 2026-12-27); its label is that Saturday."""
+    today = timezone.localdate()
+    return (today - datetime.timedelta(days=(today.weekday() + 2) % 7)).isoformat()
 
-    return week_key()
+
+def resets_in(week: bool = False) -> str:
+    """How long until the daily (or weekly) cap opens again: «2 روز و 5 ساعت»."""
+    now = timezone.localtime()
+    days = 7 - (now.weekday() + 2) % 7 if week else 1
+    end = timezone.make_aware(datetime.datetime.combine(now.date() + datetime.timedelta(days=days), datetime.time.min))
+    minutes = max(1, int((end - now).total_seconds()) // 60)
+    d, h, m = minutes // 1440, minutes % 1440 // 60, minutes % 60
+    parts = [f"{n} {word}" for n, word in ((d, "روز"), (h, "ساعت"), (m, "دقیقه")) if n]
+    return " و ".join(parts[:2])
 
 
 def _refresh_caps(row: ForgeMaterials) -> list[str]:
@@ -187,7 +202,7 @@ def convert_dust_to_shard(user: User, times: int = 1) -> dict:
     if left <= 0:
         raise GameError(
             f"سقف تبدیل امروز پر شده "
-            f"(حداکثر {constants.EQUIP_DUST_TO_SHARD_DAILY} بار در روز)."
+            f"(حداکثر {constants.EQUIP_DUST_TO_SHARD_DAILY} بار در روز).\n{resets_in()} دیگه دوباره باز می‌شه."
         )
     times = min(times, left)
     cost = times * constants.EQUIP_DUST_PER_SHARD
@@ -209,7 +224,7 @@ def convert_dust_to_shard(user: User, times: int = 1) -> dict:
 
 @transaction.atomic
 def convert_shard_to_core(user: User, times: int = 1) -> dict:
-    """25 shards → 1 core, capped at EQUIP_SHARD_TO_CORE_WEEKLY per ISO week."""
+    """25 shards → 1 core, capped at EQUIP_SHARD_TO_CORE_WEEKLY per week (from Saturday)."""
     times = max(1, int(times))
     lock_row(user)
     row = ForgeMaterials.objects.select_for_update().filter(user_id=user.pk).first()
@@ -222,7 +237,8 @@ def convert_shard_to_core(user: User, times: int = 1) -> dict:
     if left <= 0:
         raise GameError(
             f"سقف تبدیل این هفته پر شده "
-            f"(حداکثر {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار در هفته)."
+            f"(حداکثر {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار در هفته).\n"
+            f"هر شنبه ساعت 00:00 ریست می‌شه؛ {resets_in(week=True)} دیگه."
         )
     times = min(times, left)
     cost = times * constants.EQUIP_SHARDS_PER_CORE

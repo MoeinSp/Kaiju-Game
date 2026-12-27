@@ -219,7 +219,7 @@ CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
              f"خاکه‌ی فلز: از ذوب تجهیزات، سیاه‌چال، صندوق آرنا و جنگ، ورود روزانه.\n"
              f"خرده‌ی ستاره: از سیاه‌چال، غول سرگردان، ذوب اساطیری، یا {constants.EQUIP_DUST_PER_SHARD} خاکه = 1 خرده "
              f"(روزی {constants.EQUIP_DUST_TO_SHARD_DAILY} بار).\n"
-             f"هسته‌ی ستاره: {constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (هفته‌ای {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار)، "
+             f"هسته‌ی ستاره: {constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (هفته‌ای {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار، از شنبه)، "
              "یا شانسی از سیاه‌چال کابوس.\n"
              "تکه‌ی کیهان: فقط از فروشگاه و هدیه‌های ویژه."),
             ("🔱 ساختن تایتان",
