@@ -870,13 +870,14 @@ _BUILDING_WORDS: dict[str, str] = {
     "ادغام": "fusion_lab",
     "بانک": "trade_hall",
     "بانک طلا": "trade_hall",
-    "آزمایشگاه": "research_lab",
     "آزمایشگاه پژوهش": "research_lab",
     "آزمایشگاه تحقیقات": "research_lab",
     "پایگاه اعزام": "dispatch_hq",
     "ساختمان اعزام": "dispatch_hq",
-    "آزمایشگاه سرم": "serum_lab",
 }
+# the message is normalized (آ → ا), so the words have to be as well; «آزمایشگاه» alone is the menu and
+# «آزمایشگاه سرم» its shelves (group_words.py)
+_BUILDING_WORDS = {normalize(word): kind for word, kind in _BUILDING_WORDS.items()}
 
 
 def building_type_for_word(text: str) -> str | None:

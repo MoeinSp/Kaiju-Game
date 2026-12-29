@@ -179,6 +179,9 @@ class HubTests(TestCase):
 
         for w in ("پایگاه", "آزمایشگاه", "ازمایشگاه"):
             self.assertEqual(keywords.match(w), "lab")
+            self.assertIsNone(keywords.building_type_for_word(keywords.normalize(w)))
+        for w in ("آزمایشگاه پژوهش", "آزمایشگاه تحقیقات"):
+            self.assertEqual(keywords.building_type_for_word(keywords.normalize(w)), "research_lab")
         tg = SimpleNamespace(id=7401, username="h", first_name="ه")
         with self.assertRaises(group_hub.GameError):
             group_hub._sync(tg)
@@ -205,3 +208,15 @@ class HubTests(TestCase):
         finally:
             gates.forget_hub(-5, 9)
         self.assertIsNone(_hub_keyboard(query, None))
+
+    def test_a_stranger_cannot_use_the_card(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        from bot.handlers import group_hub
+
+        query = SimpleNamespace(data="ghub:bank:7401", answer=AsyncMock(), message=SimpleNamespace(chat=SimpleNamespace(id=-5), message_id=9))
+        update = SimpleNamespace(callback_query=query, effective_user=SimpleNamespace(id=7402))
+        asyncio.run(group_hub.callback(update, None))
+        self.assertTrue(query.answer.call_args.kwargs["show_alert"])
+        self.assertIsNone(gates.hub_owner(query.message))
