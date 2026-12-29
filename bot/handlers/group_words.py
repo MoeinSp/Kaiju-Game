@@ -342,7 +342,7 @@ _CMD_CATS: dict[str, dict] = {
         ("گردونه", "گردونه‌ی روزانه (رایگان)"),
         ("فال هیولا", "فال روزانه با جایزه (رایگان)"),
         ("تف‌بازی", "سه بازی دونفره، فکری و خنده‌دار (ریپلای = دعوت همون نفر)"),
-        ("جایزه", "جایزه‌ی هر ۵ دقیقه («کایجو» هم)"),
+        ("جایزه", "جایزه‌ی هر ۵ دقیقه («کایجو» هم می‌ده و پایگاهت رو باز می‌کنه)"),
         ("ماموریت", "مأموریت‌های روزانه"),
         ("صرافی", "طلا↔دی‌ان‌ای و تجهیزات↔بلیط (یا «مبادله» / «تبدیل»)"),
         ("تبدیل دی‌ان‌ای به طلا", "مستقیم سراغ مقدار · «تبدیل طلا به دی‌ان‌ای» برعکسش"),
@@ -1761,6 +1761,22 @@ def _format_mmss(seconds: int) -> str:
     return f"{minutes}:{secs:02d}"
 
 
+def _prize_text(result: dict) -> str:
+    kind = result["kind"]
+    if kind == "speedup":
+        return f"⏱ <b>کارت سرعت:</b> +<code>{constants.speedup_plain_label(result['minutes'])}</code>"
+    if kind == "jackpot":
+        return f"{get_emoji('coin')} <b>جک‌پات بزرگ:</b> <code>+{result['amount']:,}</code> طلا"
+    if kind == "coins":
+        return f"{get_emoji('coin')} <b>طلا:</b> <code>+{result['amount']:,}</code>"
+    if kind == "dna":
+        return f"{get_emoji('dna')} <b>دی‌ان‌ای:</b> <code>+{result['amount']:,}</code>"
+    if kind == "food":
+        cfg = constants.XP_CAPSULES.get(result.get("food_tier") or "small", {})
+        return f"{cfg.get('emoji', '🍖')} <b>غذای هیولا:</b> <b>{cfg.get('label', 'حیوون')}</b> (+<code>{cfg.get('xp', 0):,}</code> XP)"
+    return f"{get_emoji('diamond')} <b>الماس:</b> <code>+{result['amount']:,}</code>"
+
+
 def _reward_text(user, result: dict) -> str:
     div = "━━━━━━━━━━━━━━━━━━━━"
     if not result["ok"]:
@@ -1776,21 +1792,7 @@ def _reward_text(user, result: dict) -> str:
             f"<code>{_format_mmss(result['next_wait'])}</code> دیگه دوباره «جایزه» یا «کایجو» بفرست."
         )
 
-    kind = result["kind"]
-    if kind == "speedup":
-        prize = f"⏱ <b>کارت سرعت:</b> +<code>{constants.speedup_plain_label(result['minutes'])}</code>"
-    elif kind == "jackpot":
-        prize = f"{get_emoji('coin')} <b>جک‌پات بزرگ:</b> <code>+{result['amount']:,}</code> طلا"
-    elif kind == "coins":
-        prize = f"{get_emoji('coin')} <b>طلا:</b> <code>+{result['amount']:,}</code>"
-    elif kind == "dna":
-        prize = f"{get_emoji('dna')} <b>دی‌ان‌ای:</b> <code>+{result['amount']:,}</code>"
-    elif kind == "food":
-        cfg = constants.XP_CAPSULES.get(result.get("food_tier") or "small", {})
-        prize = (f"{cfg.get('emoji', '🍖')} <b>غذای هیولا:</b> <b>{cfg.get('label', 'حیوون')}</b> (+<code>{cfg.get('xp', 0):,}</code> XP)")
-    else:
-        prize = f"{get_emoji('diamond')} <b>الماس:</b> <code>+{result['amount']:,}</code>"
-
+    prize = _prize_text(result)
     lines = [
         f"{get_emoji('gift')} <b>صندوق پاداش باز شد!</b>",
         f"👤 بازیکن: <b>{lab_mention(user)}</b>",
@@ -2108,10 +2110,11 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await delegates[action](update, context)
         return
 
-    if action == "lab":   # «پایگاه» / «آزمایشگاه»: the ten most used sections on one card
+    brand = action == "reward" and norm in keywords.BRAND_WORDS
+    if action == "lab" or brand:   # «پایگاه» / «آزمایشگاه» / «کایجو»: the ten most used sections on one card
         from bot.handlers import group_hub
 
-        await group_hub.word(update, context)
+        await group_hub.word(update, context, reward=brand)
         return
 
     if action == "reward":

@@ -1,4 +1,4 @@
-"""«پایگاه» / «آزمایشگاه» in a group: the ten things people do most, on one card (owner 2026-12-30).
+"""«پایگاه» / «آزمایشگاه» / «کایجو» in a group: the ten things people do most, on one card (owner 2026-12-30).
 
 Everything opens in place, on the same message: the group gets one card, not one per section. While a
 section stands on that message every keyboard gets a «منوی پایگاه» row (bot/gates.py keeps which
@@ -29,6 +29,21 @@ BUTTONS = {
 _CARDS = ("creature", "upgrade", "hunt", "arena", "mine", "box")   # drawn by group_words._render
 
 
+def _claim_sync(tg_user, chat) -> tuple[dict, str]:
+    """«کایجو» still hands over the 5-minute reward, as one line on the card."""
+    from bot.handlers import group_words
+
+    _sync(tg_user)   # raises for a player without a kaiju, before anything is paid
+    _user, result = group_words._reward_sync(tg_user, chat)
+    if not result["ok"]:
+        line = f"🎁 جایزه‌ی بعدی: <code>{group_words._format_mmss(result['seconds_left'])}</code> دیگه"
+    elif not result.get("won"):
+        line = "🎁 این‌بار جایزه‌ای نبود!"
+    else:
+        line = f"🎁 {group_words._prize_text(result)}"
+    return _sync(tg_user), line
+
+
 def _sync(tg_user) -> dict:
     from bot.handlers.group import creature_powers
     from game.arena import group_shield_remaining_seconds, shield_remaining_seconds
@@ -51,7 +66,7 @@ def _hours(seconds: int) -> str:
     return f"<code>{seconds // 3600}</code> ساعت" if seconds >= 3600 else f"<code>{max(1, seconds // 60)}</code> دقیقه"
 
 
-def card(d: dict) -> tuple[str, InlineKeyboardMarkup]:
+def card(d: dict, reward: str = "") -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"🏰 <b>{d['name']}</b>",
         f"🔬 سطح <code>{d['lab']}</code> · {get_emoji('trophy')} کاپ <code>{d['cup']:,}</code>",
@@ -63,6 +78,8 @@ def card(d: dict) -> tuple[str, InlineKeyboardMarkup]:
     shields = [f"{name} {_hours(left)}" for name, left in zip(("آرنا", "گروه"), d["shields"]) if left > 0]
     if shields:
         lines.append(f"🛡 سپر: {' · '.join(shields)}")
+    if reward:
+        lines += ["", reward]
     keys = list(BUTTONS)
     rows = [[btn(BUTTONS[k][0], emoji_key=BUTTONS[k][1], style=BUTTONS[k][2], callback_data=f"ghub:{k}:{d['id']}") for k in keys[i:i + 2]]
             for i in range(0, len(keys), 2)]
@@ -75,13 +92,17 @@ def _photo(d: dict) -> str | None:
     return get_building_image_path(constants.MAIN_BUILDING, max(d["hall"], 1))
 
 
-async def word(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def word(update: Update, context: ContextTypes.DEFAULT_TYPE, reward: bool = False) -> None:
+    line = ""
     try:
-        data = await run_db(_sync, update.effective_user)
+        if reward:
+            data, line = await run_db(_claim_sync, update.effective_user, update.effective_chat)
+        else:
+            data = await run_db(_sync, update.effective_user)
     except GameError as exc:
         await update.effective_message.reply_text(alert_text(exc, 3500))
         return
-    text, keyboard = card(data)
+    text, keyboard = card(data, line)
     sent = await send_screen(update, text, photo=_photo(data), parse_mode="HTML", reply_markup=keyboard)
     gates.remember_hub(update.effective_chat.id, getattr(sent, "message_id", None), update.effective_user.id)
 

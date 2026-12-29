@@ -159,7 +159,7 @@ KEYWORD_DEFS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         "profile",
         "منوی اصلی توی گروه",
         (
-            "«پایگاه» یا «آزمایشگاه» رو بفرست؛ 10 بخش مهم بازی با دکمه باز می‌شن.",
+            "«پایگاه»، «آزمایشگاه» یا «کایجو» رو بفرست؛ 10 بخش مهم بازی با دکمه باز می‌شن.",
             "🔬 سطح آزمایشگاه، عددِ پیشرفت کلی توئه — جدا از سطح هیولاها.",
             "با هر کاری که می‌کنی بالا می‌ره: شکار، آرنا، مأموریت، ترکیب و تکمیل ساختمون.",
             "جدول رتبه‌بندی هم بر اساس همین سطحه، نه قدرت هیولا.",
@@ -641,8 +641,9 @@ KEYWORD_SECTIONS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
 
 # Extra brand triggers that map onto an existing action but aren't shown in the
 # help list (they'd bloat it). Saying the game's name should always get a friendly
-# response: «کایجو»/«kaiju» claim the recurring reward (so the brand word itself is
-# rewarding), while «ربات» and the full name open the help card.
+# response: in a group «کایجو»/«kaiju» open the «پایگاه» card and hand over the recurring
+# reward with it (BRAND_WORDS), while «ربات» and the full name open the help card.
+BRAND_WORDS = {"کایجو", "kaiju"}
 ALIASES: dict[str, str] = {
     "کایجو": "reward",
     "kaiju": "reward",

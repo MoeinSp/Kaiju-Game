@@ -194,6 +194,24 @@ class HubTests(TestCase):
         for _, key, _ in group_hub.BUTTONS.values():
             self.assertIn(key, button_emoji.BUTTON_EMOJI_DEFS)
 
+    def test_the_brand_word_opens_it_and_still_pays_the_reward(self):
+        from bot.handlers import group_hub
+        from game import keywords
+
+        for w in ("کایجو", "Kaiju"):
+            self.assertIn(keywords.normalize(w), keywords.BRAND_WORDS)
+            self.assertEqual(keywords.match(w), "reward")
+        tg, chat = SimpleNamespace(id=7403, username="k", first_name="ک"), SimpleNamespace(id=-77, title="گ", type="supergroup")
+        with self.assertRaises(group_hub.GameError):
+            group_hub._claim_sync(tg, chat)
+        self.assertIsNone(User.objects.get(id=7403).reward_ready_at)   # nothing paid without a kaiju
+        group_start._hatch_sync(tg)
+        data_, first = group_hub._claim_sync(tg, chat)
+        self.assertIn("🎁", first)
+        self.assertNotIn("بعدی", first)
+        self.assertIn(first, group_hub.card(data_, first)[0])
+        self.assertIn("جایزه‌ی بعدی", group_hub._claim_sync(tg, chat)[1])
+
     def test_a_section_keeps_the_way_back(self):
         from telegram import InlineKeyboardMarkup
 
