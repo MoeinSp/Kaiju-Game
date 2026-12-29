@@ -130,9 +130,9 @@ async def perk_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await safe_edit_message_text(
         query,
         f"{b['emoji']} <b>ارتقای {b['title']}</b> به سطح <b>{b['level'] + 1}</b>\n\n"
-        f"<blockquote>نتیجه: {b['next_effect']}\n"
+        f"نتیجه: {b['next_effect']}\n"
         f"💰 هزینه از خزانه: <code>{b['cost']:,}</code> طلا\n"
-        f"🏦 خزانه‌ی فعلی: <code>{info['treasury']:,}</code> طلا</blockquote>\n\n"
+        f"🏦 خزانه‌ی فعلی: <code>{info['treasury']:,}</code> طلا\n\n"
         "تأیید می‌کنی؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
@@ -173,10 +173,10 @@ async def war_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     lines = [
         "⚔️ <b>جنگ هفتگی اتحادها</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>هر فعالیتِ اعضا امتیاز جنگ می‌ده. آخر هفته خزانه‌ی اتحاد اول "
+        f"هر فعالیتِ اعضا امتیاز جنگ می‌ده. آخر هفته خزانه‌ی اتحاد اول "
         f"<b>{view['bonus']:,} طلا</b> جایزه می‌گیره و <b>هر عضو فعالش هم به اندازه‌ی قدرت خودش طلا</b> (سهم تو: <b>{view['member_gold']:,}</b>)!\n"
         f"<i>عضو فعال: کسی که اون هفته حداقل {view['active_min']} امتیاز جنگ آورده "
-        f"یا توی یه جنگ یک‌روزه شرکت کرده.</i></blockquote>",
+        f"یا توی یه جنگ یک‌روزه شرکت کرده.</i>",
         "",
     ]
     medals = ["🥇", "🥈", "🥉"]
@@ -253,11 +253,11 @@ def _war1d_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     if view is None:
         lines = [
             "🔥 <b>جنگ یک‌روزه‌ی اتحادها</b>",
-            "<blockquote>یه حریف هم‌قدرت پیدا می‌شه و ۲۴ ساعت باهاش می‌جنگید. "
+            "یه حریف هم‌قدرت پیدا می‌شه و ۲۴ ساعت باهاش می‌جنگید. "
             "امتیاز شروع فقط یه بخش کوچیک از قدرت اتحاده — <b>بقیه‌شو باید اعضا با «شرکت» بسازن</b>. "
             "پس هر چی اعضای بیشتری بیان، شانس بردتون بیشتره!\n\n"
             "🎁 هر کسی که شرکت کنه پاداش می‌گیره و اعضای تیم برنده پاداش خیلی بیشتری می‌گیرن.\n"
-            f"📦 جعبه: برنده‌ها {_chests('win')} · مساوی {_chests('draw')} · بازنده‌ها {_chests('lose')}</blockquote>",
+            f"📦 جعبه: برنده‌ها {_chests('win')} · مساوی {_chests('draw')} · بازنده‌ها {_chests('lose')}",
         ]
         rows = _chest_rows(data)
         if data["is_leader"]:
@@ -342,8 +342,8 @@ async def war_start_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await safe_edit_message_text(
         query,
         "⚔️ <b>شروع جنگ اتحاد؟</b>\n\n"
-        "<blockquote>یه اتحاد هم‌قدرت پیدا می‌شه و <b>۲۴ ساعت</b> باهاش می‌جنگید. "
-        "بعد از شروع، جنگ قابل لغو نیست و به همه‌ی اعضا خبر داده می‌شه.</blockquote>",
+        "یه اتحاد هم‌قدرت پیدا می‌شه و <b>۲۴ ساعت</b> باهاش می‌جنگید. "
+        "بعد از شروع، جنگ قابل لغو نیست و به همه‌ی اعضا خبر داده می‌شه.",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
             btn("بله، شروع کن", emoji_key="btn_confirm", style=BATTLE, callback_data="ally_war_go"),
@@ -471,16 +471,16 @@ def _boosts_render(info: dict) -> tuple[str, InlineKeyboardMarkup]:
         low = t["upto"] + 1
     lines = [
         f"✨ <b>بوست‌های اتحاد {info['name']}</b>",
-        f"<blockquote>💰 خزانه: <b>{info['treasury']:,}</b> طلا\n"
+        f"💰 خزانه: <b>{info['treasury']:,}</b> طلا\n"
         f"👥 با <b>{members}</b> عضو، هر خرید <b>{info['cost']:,}</b> طلا از خزانه و <b>+{info['hours']} ساعت</b> به تایمر اضافه می‌کنه "
         f"(حتی اگه فعاله؛ سقف باقی‌مانده {max_days} روز).\n"
-        "فقط رهبر و قائم‌مقام می‌خرن؛ اثرش برای همه‌ی اعضای واجد شرایطه.</blockquote>",
+        "فقط رهبر و قائم‌مقام می‌خرن؛ اثرش برای همه‌ی اعضای واجد شرایطه.",
     ]
     if tier_lines:
         lines.append(
-            "<blockquote expandable>📊 <b>قیمت بر اساس تعداد اعضا</b>\n" + "\n".join(tier_lines) + "\n"
+            "📊 <b>قیمت بر اساس تعداد اعضا</b>\n" + "\n".join(tier_lines) + "\n"
             "اگه بعد از خرید اعضا زیاد بشن و قیمت بره بالا، زمان باقی‌مونده به همون نسبت کم می‌شه "
-            "و به رهبر و قائم‌مقام خبر داده می‌شه. کم شدن اعضا زمانی اضافه نمی‌کنه.</blockquote>"
+            "و به رهبر و قائم‌مقام خبر داده می‌شه. کم شدن اعضا زمانی اضافه نمی‌کنه."
         )
     if info["joined_today"]:
         lines.append(
@@ -553,10 +553,10 @@ async def boost_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await safe_edit_message_text(
         query,
         f"{head}\n\n"
-        f"<blockquote>{b['desc']}\n"
+        f"{b['desc']}\n"
         f"{time_line}\n"
         f"💰 هزینه از خزانه: <code>{b['cost']:,}</code> طلا\n"
-        f"🏦 خزانه‌ی فعلی: <code>{info['treasury']:,}</code> طلا</blockquote>\n\n"
+        f"🏦 خزانه‌ی فعلی: <code>{info['treasury']:,}</code> طلا\n\n"
         "تأیید می‌کنی؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[

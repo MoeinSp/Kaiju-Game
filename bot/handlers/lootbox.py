@@ -313,8 +313,8 @@ def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
     return "\n".join([
         f"{cfg['label']}",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
-        f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}{hall_note}</blockquote>",
+        f"💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
+        f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}{hall_note}",
         "",
         "<i>برای دیدن درصدها و جزئیات، دکمهٔ راهنما رو بزن.</i>",
     ])
@@ -370,8 +370,8 @@ def _biocrate_ticket_note(tier: str, tickets: int) -> str:
     if tickets <= 0:
         return ""
     return (
-        f"\n\n<blockquote>🎟 موجودی بلیط: <code>{tickets:,}</code>\n"
-        "در ابتدا بلیط‌ها مصرف می‌شوند و برای باقیمانده طلا و دی‌ان‌ای کسر خواهد شد.</blockquote>"
+        f"\n\n🎟 موجودی بلیط: <code>{tickets:,}</code>\n"
+        "در ابتدا بلیط‌ها مصرف می‌شوند و برای باقیمانده طلا و دی‌ان‌ای کسر خواهد شد."
     )
 
 
@@ -560,14 +560,14 @@ def _diamond_box_cost_line(tier: str, is_free: bool = False) -> str:
     if tier in ("bronze", "silver"):
         if is_free:
             return (
-                f"<blockquote>{get_emoji('diamond')} هزینه: <b>رایگان! 🎁</b> "
-                "(۱ بار در روز — آماده باز کردن)</blockquote>"
+                f"{get_emoji('diamond')} هزینه: <b>رایگان! 🎁</b> "
+                "(۱ بار در روز — آماده باز کردن)"
             )
         return (
-            f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس "
-            "<i>(رایگان امروز مصرف شده)</i></blockquote>"
+            f"{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس "
+            "<i>(رایگان امروز مصرف شده)</i>"
         )
-    return f"<blockquote>{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس</blockquote>"
+    return f"{get_emoji('diamond')} هزینه: <code>{cfg['cost_diamonds']:,}</code> الماس"
 
 
 def _diamond_box_detail_text(tier: str, is_free: bool = False, pity_left: int | None = None) -> str:
@@ -729,7 +729,7 @@ async def diamond_box_buy_callback(update: Update, context: ContextTypes.DEFAULT
     lines = [
         f"{get_emoji('diamond_box')} <b>خرید و باز کردن {cfg['label']}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>💰 هزینه: <code>{cost:,}</code> الماس {get_emoji('diamond')}</blockquote>",
+        f"💰 هزینه: <code>{cost:,}</code> الماس {get_emoji('diamond')}",
         "",
         "آیا از خرید و باز کردن این جعبه مطمئن هستید؟",
     ]
@@ -768,8 +768,8 @@ async def diamond_box_bulk_callback(update: Update, context: ContextTypes.DEFAUL
     lines = [
         f"{get_emoji('diamond_box')} <b>خرید بسته‌ای {cfg['label']}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>📦 تعداد: <code>{BULK_PAY} + ۱ رایگان 🎁</code> (۱۱ جعبه)\n"
-        f"💰 مجموع هزینه: <code>{cost:,}</code> الماس {get_emoji('diamond')}</blockquote>",
+        f"📦 تعداد: <code>{BULK_PAY} + ۱ رایگان 🎁</code> (۱۱ جعبه)\n"
+        f"💰 مجموع هزینه: <code>{cost:,}</code> الماس {get_emoji('diamond')}",
         "",
         "آیا از خرید بسته‌ای این جعبه مطمئن هستید؟",
     ]

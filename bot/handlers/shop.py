@@ -217,10 +217,10 @@ async def _render_shop_confirm(query, title: str, emoji: str, price: int, curren
     lines = [
         f"{get_emoji('diamond')} <b>تأیید خرید</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>آیتم: {emoji} <b>{title}</b>\n"
+        f"آیتم: {emoji} <b>{title}</b>\n"
         f"تعداد: <code>{count:,} عدد</code>\n"
         f"مبلغ پرداختی: <code>{price:,} {cur_label}</code>\n"
-        f"موجودی الماس شما: <code>{diamonds:,} الماس</code></blockquote>",
+        f"موجودی الماس شما: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "آیا برای انجام این خرید اطمینان داری؟",
     ]
@@ -391,10 +391,10 @@ async def handle_custom_qty_buy(update: Update, context: ContextTypes.DEFAULT_TY
         lines = [
             f"{get_emoji('diamond')} <b>تأیید خرید</b>",
             "━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>آیتم: {emoji} <b>{title}</b>\n"
+            f"آیتم: {emoji} <b>{title}</b>\n"
             f"تعداد: <code>{qty:,} عدد</code>\n"
             f"مبلغ پرداختی: <code>{tot_price:,} الماس</code>\n"
-            f"موجودی شما: <code>{diamonds:,} الماس</code></blockquote>",
+            f"موجودی شما: <code>{diamonds:,} الماس</code>",
             "━━━━━━━━━━━━━━━━━━━━",
             "آیا از انجام این خرید اطمینان داری؟",
         ]
@@ -458,12 +458,12 @@ def _shield_render(diamonds: int, shield_secs: int) -> tuple[str, InlineKeyboard
         f"📌 وضعیت فعلی:\n{status}",
         f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>تا وقتی <b>{al}</b> داری کسی نمی‌تونه در آرنا بهت حمله کنه.\n"
+        f"تا وقتی <b>{al}</b> داری کسی نمی‌تونه در آرنا بهت حمله کنه.\n"
         f"هر حملهٔ آرنای خودت <code>{constants.SHIELD_ATTACK_COST_HOURS} ساعت</code> از {al} کم می‌کنه.\n"
         f"بعد از تموم شدنش، تا <code>{constants.ARENA_GUARD_MAX_MINUTES} دقیقه</code> "
         f"اگه توی آرنا فعال باشی (۵ دقیقهٔ اخیر) حفاظ موقت داری.\n"
         f"این از <b>{constants.GROUP_SHIELD_LABEL}</b> کاملاً جداست.\n"
-        "خریدها روی هم جمع می‌شوند.</blockquote>",
+        "خریدها روی هم جمع می‌شوند.",
     ]
     rows = []
     for tier, cfg in constants.SHIELD_SHOP_TIERS.items():
@@ -482,9 +482,9 @@ async def shield_shop_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     text = (
         f"{sh} <b>خرید حفاظت</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>{constants.ARENA_SHIELD_EMOJI} <b>{constants.ARENA_SHIELD_LABEL}:</b> جلوی غارت آرنا\n"
+        f"{constants.ARENA_SHIELD_EMOJI} <b>{constants.ARENA_SHIELD_LABEL}:</b> جلوی غارت آرنا\n"
         f"{constants.GROUP_SHIELD_EMOJI} <b>{constants.GROUP_SHIELD_LABEL}:</b> جلوی «اتک» گروهی\n"
-        "اینا دو تا حفاظ جدا هستن؛ یکی جاشون یکی دیگه رو نمی‌گیره.</blockquote>\n"
+        "اینا دو تا حفاظ جدا هستن؛ یکی جاشون یکی دیگه رو نمی‌گیره.\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "کدام را می‌خواهید؟"
     )
@@ -527,10 +527,10 @@ async def shield_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     lines = [
         f"{get_emoji('def')} <b>تأیید خرید {constants.ARENA_SHIELD_LABEL}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>نوع: <b>{cfg['label']}</b>\n"
+        f"نوع: <b>{cfg['label']}</b>\n"
         f"مدت زمان: <code>{cfg['hours']} ساعت</code>\n"
         f"هزینه: <code>{cfg['diamonds']} الماس</code>\n"
-        f"موجودی الماس شما: <code>{diamonds:,} الماس</code></blockquote>",
+        f"موجودی الماس شما: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "آیا تأیید می‌کنی؟",
     ]
@@ -615,9 +615,10 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         lines = [
             "🛍 <b>خرید بسته‌ی ویژه</b>",
             "━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>📦 بسته: {item.emoji} <b>{item.title}</b>\n"
+            f"📦 بسته: {item.emoji} <b>{item.title}</b>\n"
             f"🎁 محتویات: <i>{itemshop.content_summary(json.loads(item.contents_json))}</i>\n"
-            f"💰 قیمت: <b>{item.price_toman:,} تومان</b></blockquote>",
+            f"💰 قیمت: <b>{item.price_toman:,} تومان</b>",
+            "",
             "پرداخت کارت‌به‌کارته: کارت رو می‌بینی، واریز می‌کنی و عکس رسید رو همین‌جا می‌فرستی.",
         ]
         keyboard = InlineKeyboardMarkup([[
@@ -636,10 +637,10 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         lines = [
             f"🛍 <b>تأیید خرید آیتم ویژه</b>",
             f"━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>📦 آیتم: {item.emoji} <b>{item.title}</b>\n"
+            f"📦 آیتم: {item.emoji} <b>{item.title}</b>\n"
             f"🎁 محتویات: <i>{itemshop.content_summary(contents)}</i>\n"
             f"💰 قیمت: <b>{itemshop.price_text(item)}</b>\n"
-            f"💎 موجودی الماس: <code>{diamonds:,} الماس</code></blockquote>",
+            f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
             "━━━━━━━━━━━━━━━━━━━━",
             "آیا از خرید این آیتم اطمینان داری؟",
         ]
@@ -771,9 +772,9 @@ async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
     lines = [
         f"{get_emoji('diamond')} <b>تأیید خرید {title}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>🧬 هیولا: <b>{offer['name']}</b> ({label} · {el})\n"
+        f"🧬 هیولا: <b>{offer['name']}</b> ({label} · {el})\n"
         f"💰 قیمت: <code>{offer['price']:,} الماس</code>\n"
-        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code></blockquote>",
+        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "آیا از خرید این کایجو اطمینان داری؟",
     ]
@@ -810,7 +811,7 @@ async def gem_kaiju_do_buy_callback(update: Update, context: ContextTypes.DEFAUL
         f"✅ <b>{title} خریده شد!</b>\n"
         f"🧬 <b>{c.name}</b> ({constants.RARITY_LABELS[c.rarity]}) به کلکسیونت اضافه شد.\n"
         f"💎 هزینه: <code>{result['price']:,}</code> الماس\n\n"
-        f"<blockquote>از «🗂 کلکسیون» می‌تونی فعالش کنی یا برای فیوژن استفاده کنی.</blockquote>\n\n"
+        f"از «🗂 کلکسیون» می‌تونی فعالش کنی یا برای فیوژن استفاده کنی.\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n" + text,
         parse_mode="HTML",
         reply_markup=keyboard,
@@ -838,10 +839,10 @@ def _gshield_render(diamonds: int, shield_secs: int) -> tuple[str, InlineKeyboar
         f"{status}",
         f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>تا وقتی <b>{gl}</b> داری، کسی نمی‌تونه توی گروه با «اتک» بهت حمله کنه.\n"
+        f"تا وقتی <b>{gl}</b> داری، کسی نمی‌تونه توی گروه با «اتک» بهت حمله کنه.\n"
         f"هر «اتک» خودت <code>{constants.GROUP_SHIELD_ATTACK_COST_HOURS} ساعت</code> از {gl} کم می‌کنه "
         f"(حفاظ رایگان ۱۲ ساعته با یک حمله تمام می‌شه).\n"
-        f"این از <b>{constants.ARENA_SHIELD_LABEL}</b> کاملاً جداست و ارزون‌تره.</blockquote>",
+        f"این از <b>{constants.ARENA_SHIELD_LABEL}</b> کاملاً جداست و ارزون‌تره.",
     ]
     rows = []
     for tier, cfg in constants.GROUP_SHIELD_SHOP_TIERS.items():
@@ -878,10 +879,10 @@ async def group_shield_buy_callback(update: Update, context: ContextTypes.DEFAUL
     lines = [
         f"{get_emoji('def')} <b>تأیید خرید {constants.GROUP_SHIELD_LABEL}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>نوع: <b>{cfg['label']}</b>\n"
+        f"نوع: <b>{cfg['label']}</b>\n"
         f"⏱ مدت زمان: <code>{cfg['hours']} ساعت</code>\n"
         f"💰 هزینه: <code>{cfg['diamonds']:,} الماس</code>\n"
-        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code></blockquote>",
+        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "آیا از خرید این حفاظ اطمینان داری؟",
     ]
@@ -943,7 +944,7 @@ def _gold_shop_render(coins: int, diamonds: int) -> tuple[str, InlineKeyboardMar
         f"💰 موجودی طلا: <code>{coins:,}</code>",
         f"💎 موجودی الماس: <code>{diamonds:,}</code>",
         "",
-        "<blockquote>بسته‌های بزرگ‌تر تخفیف بیشتری دارند و به‌صرفه‌تر هستند.</blockquote>",
+        "بسته‌های بزرگ‌تر تخفیف بیشتری دارند و به‌صرفه‌تر هستند.",
     ]
     rows = []
     for i, pack in enumerate(shop.GOLD_PACKS):
@@ -987,9 +988,9 @@ async def gold_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [
         f"{get_emoji('coin')} <b>تأیید خرید طلا با الماس</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>🎁 دریافتی: <code>+{pack['gold']:,} طلا</code>\n"
+        f"🎁 دریافتی: <code>+{pack['gold']:,} طلا</code>\n"
         f"💎 پرداختی: <code>{pack['diamonds']:,} الماس</code>\n"
-        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code></blockquote>",
+        f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         "آیا از تبدیل الماس به طلا اطمینان داری؟",
     ]

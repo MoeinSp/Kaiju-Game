@@ -28,7 +28,7 @@ def _view_sync(tg_user, which: str | None = None) -> tuple[dict, dict | None, bo
 def _prizes(slices: list[dict]) -> str:
     """What is on the wheel, the big ones first; never how likely each is (owner 2026-12-24)."""
     rows = [f"{get_emoji(_KIND_EMOJI_KEY.get(s['kind'], 'gift'))} {s['label']}" for s in sorted(slices, key=lambda s: not s.get("big")) if not s["off"]]
-    return "<blockquote expandable>" + "\n".join(rows) + "</blockquote>"
+    return "\n".join(" · ".join(rows[i:i + 2]) for i in range(0, len(rows), 2))
 
 
 def _render(v: dict, prize: dict | None) -> tuple[str, InlineKeyboardMarkup]:

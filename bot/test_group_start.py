@@ -220,3 +220,24 @@ class HubTests(TestCase):
         asyncio.run(group_hub.callback(update, None))
         self.assertTrue(query.answer.call_args.kwargs["show_alert"])
         self.assertIsNone(gates.hub_owner(query.message))
+
+
+class NoQuotesTests(TestCase):
+    """Owner 2026-12-30: quote blocks break the layout and clash with the Premium emoji."""
+
+    def test_no_text_of_the_bot_has_a_quote(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        root = Path(settings.BASE_DIR)
+        found = [str(p) for top in ("bot", "game", "bio_lab") for p in (root / top).rglob("*.py")
+                 if "<blockquote" in p.read_text(encoding="utf-8") and p.name not in ("ui.py", "test_group_start.py")]
+        self.assertEqual(found, [])
+
+    def test_a_quote_written_in_the_panel_becomes_plain_lines(self):
+        from game.ui import unquote
+
+        self.assertEqual(unquote("الف\n<blockquote expandable>ب\nپ</blockquote>\nت"), "الف\nب\nپ\nت")
+        self.assertEqual(unquote("الف<blockquote>ب</blockquote>ت"), "الف\nب\nت")
+        self.assertEqual(unquote("<blockquote>ب</blockquote>"), "ب")

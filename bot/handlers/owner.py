@@ -641,9 +641,9 @@ def _autobackup_panel_markup(hours: int, dest_id) -> tuple[str, InlineKeyboardMa
         "💾 <b>بکاپ خودکار دیتابیس</b>\n\n"
         f"⏱ بازه: {status}\n"
         f"📍 مقصد: {dest_label}\n\n"
-        "<blockquote>هر بازه یه نسخه‌ی فشرده از کل دیتابیس ساخته و به مقصد فرستاده می‌شه. "
+        "هر بازه یه نسخه‌ی فشرده از کل دیتابیس ساخته و به مقصد فرستاده می‌شه. "
         "می‌تونی بازه‌ی دلخواه بذاری، مقصد رو به یه گروه/کانال تغییر بدی، همین حالا بکاپ بگیری، "
-        "یا از یه فایل بکاپ بازیابی کنی.</blockquote>"
+        "یا از یه فایل بکاپ بازیابی کنی."
     )
     labels = {0: "🚫 خاموش", 6: "6 ساعت", 12: "12 ساعت", 24: "24 ساعت", 48: "48 ساعت"}
     rows = [[btn((f"{get_emoji('confirm')} " if h == hours else "") + labels[h], style=(CONFIRM if h == hours else ADMIN),
@@ -789,9 +789,9 @@ async def cheat_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     rows, total_users = await run_db(_cheat_report_sync)
     lines = [
         "🕵 <b>چیت‌یاب — جایزه‌گیرهای امروز</b>",
-        f"<blockquote>بیشترین دفعاتِ گرفتن «جایزه»/«کایجو» در امروز. "
+        f"بیشترین دفعاتِ گرفتن «جایزه»/«کایجو» در امروز. "
         f"کول‌داون حالا سراسریه، پس عدد خیلی بالا = مشکوک.\n"
-        f"👥 کل کاربرها: {total_users}</blockquote>",
+        f"👥 کل کاربرها: {total_users}",
     ]
     keyboard_rows = []
     if not rows:
@@ -818,7 +818,7 @@ async def cheat_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 _ITEMSHOP_HELP = (
     f"{get_emoji('shop_item')} <b>افزودن آیتم به فروشگاه</b>\n\n"
     "آیتم رو توی این قالب بفرست (هر خط یه چیز):\n"
-    "<blockquote>خط 1: عنوان (می‌تونه با ایموجی شروع شه)\n"
+    "خط 1: عنوان (می‌تونه با ایموجی شروع شه)\n"
     "خط 2: قیمت — مثل «قیمت: 19000 جم» یا «قیمت: 5000 طلا 50 جم»\n"
     "خط‌های بعد: محتوا، هرکدوم یکی:\n"
     "  • الماس 100\n"
@@ -830,7 +830,7 @@ _ITEMSHOP_HELP = (
     "  • اشتراک طلایی 30 روز\n"
     "  • اشتراک نقره‌ای 7 روز\n"
     "  • بال (یا زره/شاخ/دم/چشم/نیش/پنجه) [اختیاری: افسانه‌ای 5 ستاره]\n"
-    "  • موجود [اختیاری: افسانه‌ای 5 ستاره عنصر آتش]</blockquote>\n\n"
+    "  • موجود [اختیاری: افسانه‌ای 5 ستاره عنصر آتش]\n\n"
     "<i>هر خط رو که نخواستی ننویس. دکمه‌ی «➕ ساخت آیتم/پک» همین کار رو بدون متن هم انجام می‌ده.</i>"
 )
 
@@ -2164,7 +2164,7 @@ def _delete_creature_confirm_text(creature, owner_name: str) -> str:
     return (
         f"{get_emoji('warning')} مطمئنی می‌خوای <b>{creature.name}</b> (<code>#{creature.id}</code>, "
         f"مال {owner_name}) رو حذف کنی؟\n\n"
-        "<blockquote>این کار غیرقابل‌برگشته و لاگ‌های رید/نبرد مرتبط باهاش هم پاک می‌شن.</blockquote>"
+        "این کار غیرقابل‌برگشته و لاگ‌های رید/نبرد مرتبط باهاش هم پاک می‌شن."
     )
 
 
@@ -2234,10 +2234,10 @@ def _reset_confirm_text(user, creature_count: int) -> str:
     return (
         f"{get_emoji('warning')} مطمئنی می‌خوای بازیِ <b>{display_name(user)}</b> "
         f"(<code>{user.id}</code>) رو <b>کامل ریست</b> کنی؟\n\n"
-        f"<blockquote>همه‌ی پیشرفتش پاک می‌شه: {creature_count} موجود، ساختمون‌ها، تجهیزات، "
+        f"همه‌ی پیشرفتش پاک می‌شه: {creature_count} موجود، ساختمون‌ها، تجهیزات، "
         "کاپ، سطح آزمایشگاه، کارت‌ها، کل تاریخچه، جایزه‌های جوین کانال، و <b>عضویت توی لینک دعوت</b> "
         "(هم دعوت‌هایی که کرده هم دعوت‌شدنش) — یعنی همه‌چیزِ مربوط به این ایدی. بعدش دقیقاً مثل یه بازیکن "
-        "کاملاً تازه شروع می‌کنه: اسم آزمایشگاه، تخم اول و آموزش هم از نو. این کار غیرقابل‌برگشته.</blockquote>"
+        "کاملاً تازه شروع می‌کنه: اسم آزمایشگاه، تخم اول و آموزش هم از نو. این کار غیرقابل‌برگشته."
         + (f"\n\n💳 توی کیف پولش <code>{user.store_credit_toman:,}</code> تومن داره که اون هم پاک می‌شه."
            if user.store_credit_toman else "")
     )
@@ -2347,7 +2347,7 @@ def _axfer_preview_text(info: dict) -> str:
         f"{get_emoji('coin')} <code>{info['coins']:,}</code> · "
         f"{get_emoji('dna')} <code>{info['dna']:,}</code> · "
         f"{get_emoji('diamond')} <code>{info['diamonds']:,}</code>\n\n"
-        "<blockquote>همه‌ی پیشرفت مبدأ به آیدی جدید می‌چسبه. آیدی قدیمی بعدش اکانت نداره.</blockquote>\n"
+        "همه‌ی پیشرفت مبدأ به آیدی جدید می‌چسبه. آیدی قدیمی بعدش اکانت نداره.\n"
         + (
             "برای ادامه باید یه تأیید تایپی سخت بدی."
             if info.get("overwrite_dest") else
@@ -2367,9 +2367,9 @@ def _axfer_token_card(info: dict) -> str:
         f"لینک:\n<code>{html.escape(info['link'])}</code>\n\n"
         f"⏰ معتبر تا: <b>{html.escape(info['expires_label'])}</b> "
         f"(ساعت تهران)\n\n"
-        "<blockquote>این لینک رو به خریدار بده. با باز کردنش اکانت می‌چسبه به "
+        "این لینک رو به خریدار بده. با باز کردنش اکانت می‌چسبه به "
         "تلگرام جدیدش. یک‌بارمصرفه؛ بعد از مصرف یا انقضا دیگه کار نمی‌کنه. "
-        "ساخت توکن جدید، قبلی رو باطل می‌کنه.</blockquote>"
+        "ساخت توکن جدید، قبلی رو باطل می‌کنه."
     )
 
 
@@ -2544,7 +2544,7 @@ async def admin_axfer_confirm_callback(update: Update, context: ContextTypes.DEF
             f"🦖{info.get('dest_creatures', 0)} · کاپ {info.get('dest_cup', 0):,}\n\n"
             f"برای اجرای انتقال، دقیقاً این عبارت رو بفرست:\n"
             f"<code>{html.escape(phrase)}</code>\n\n"
-            "<blockquote>با این کار کل پیشرفت مقصد برای همیشه پاک می‌شه. برگشت‌ناپذیره.</blockquote>\n"
+            "با این کار کل پیشرفت مقصد برای همیشه پاک می‌شه. برگشت‌ناپذیره.\n"
             "<i>/cancel برای لغو</i>",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
@@ -4020,8 +4020,8 @@ async def button_emoji_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "اینجا ایموجی پرمیومی که <b>روی خودِ دکمه‌ها</b> نشون داده می‌شه رو تنظیم می‌کنی — "
         "جدا از «🎨 ایموجی متن‌ها» که برای متن پیام‌هاست.\n",
         f"<b>الان {s_cnt} از {tot} دکمه ایموجی پرمیوم داره.</b>",
-        "\n<blockquote>هر دکمه فقط <b>یک</b> ایموجی می‌گیره که قبل از متنش می‌شینه. "
-        "روی کلاینت‌های خیلی قدیمی ممکنه نمایش داده نشه، برای همین ایموجی معمولی هم توی متن دکمه می‌مونه.</blockquote>",
+        "\nهر دکمه فقط <b>یک</b> ایموجی می‌گیره که قبل از متنش می‌شینه. "
+        "روی کلاینت‌های خیلی قدیمی ممکنه نمایش داده نشه، برای همین ایموجی معمولی هم توی متن دکمه می‌مونه.",
     ]
     if update.callback_query:
         await safe_edit_message_text(update.callback_query, "\n".join(lines), parse_mode="HTML", reply_markup=_btn_emoji_category_keyboard())
@@ -4273,8 +4273,9 @@ def _autogift_view() -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"{get_emoji('gift')} <b>شارژ همگانی خودکار</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>هر چند روز یک‌بار، به <b>همه‌ی کاربران</b> خودکار طلا و دی‌ان‌ای داده می‌شه. "
-        "بی‌صداست: هیچ پیامی برای کسی فرستاده نمی‌شه.</blockquote>",
+        "هر چند روز یک‌بار، به <b>همه‌ی کاربران</b> خودکار طلا و دی‌ان‌ای داده می‌شه. "
+        "بی‌صداست: هیچ پیامی برای کسی فرستاده نمی‌شه.",
+        "",
         f"وضعیت: <b>{'روشن ✅' if cfg.enabled else 'خاموش ❌'}</b>",
         f"⏱ هر <b>{cfg.interval_days}</b> روز",
         f"{get_emoji('coin')} طلا: <code>{cfg.coins:,}</code> · {get_emoji('dna')} دی‌ان‌ای: <code>{cfg.dna:,}</code>"
@@ -4541,7 +4542,7 @@ def _gift_all_confirm_text(draft: dict) -> str:
         f"اعلان به بازیکن‌ها: <b>{'بله ✅' if notify else 'نه (فقط شارژ)'}</b>",
     ]
     if note:
-        lines.append(f"متن اضافه:\n<blockquote>{html.escape(note)}</blockquote>")
+        lines.append(f"متن اضافه:\n{html.escape(note)}")
     lines.append("<i>به همه‌ی کاربران اضافه می‌شه. برگشت‌پذیر نیست.</i>")
     return "\n".join(lines)
 
@@ -5713,12 +5714,12 @@ async def admin_givek_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         "▫️ <code>mythic 100 5 1 الماس‌گون</code>\n"
         "▫️ <code>mythic 100 5 1 اخگرزاد</code>\n"
         "▫️ <code>legendary 80 4 1 کریستال</code>\n\n"
-        "<blockquote>🔮 <b>کریستال:</b> زبرجد، یشم‌تن، بلورزاد، درخشنده، الماس‌گون\n"
+        "🔮 <b>کریستال:</b> زبرجد، یشم‌تن، بلورزاد، درخشنده، الماس‌گون\n"
         "⚛️ <b>پلاسما:</b> اخگرزاد، شهاب‌شکن، تندرمهر، آذرخش‌تن، شعله‌سای\n"
         "🔥 <b>آتش:</b> سیمرغ، اژدهاک، آذرگشسب، ضحاک، فرنبغ\n"
         "💧 <b>آب:</b> اپم‌نپات، آناهیتا، تیشتر، کرکس دریا، ماهی‌ور\n"
         "🪨 <b>خاک:</b> کرکدان، البرزکوه، اسپندارمذ، گاوبرمایه، سنگ‌دیو\n"
-        "⚡ <b>برق:</b> بهرام، وایو، هما، رخش، شهباز</blockquote>",
+        "⚡ <b>برق:</b> بهرام، وایو، هما، رخش، شهباز",
         parse_mode="HTML",
     )
 
@@ -5741,12 +5742,12 @@ async def admin_givekmax_callback(update: Update, context: ContextTypes.DEFAULT_
         "▫️ <code>mythic 1 الماس‌گون</code>\n"
         "▫️ <code>mythic 1 اخگرزاد</code>\n"
         "▫️ <code>mythic 1 کریستال</code>\n\n"
-        "<blockquote>🔮 <b>کریستال:</b> زبرجد، یشم‌تن، بلورزاد، درخشنده، الماس‌گون\n"
+        "🔮 <b>کریستال:</b> زبرجد، یشم‌تن، بلورزاد، درخشنده، الماس‌گون\n"
         "⚛️ <b>پلاسما:</b> اخگرزاد، شهاب‌شکن، تندرمهر، آذرخش‌تن، شعله‌سای\n"
         "🔥 <b>آتش:</b> سیمرغ، اژدهاک، آذرگشسب، ضحاک، فرنبغ\n"
         "💧 <b>آب:</b> اپم‌نپات، آناهیتا، تیشتر، کرکس دریا، ماهی‌ور\n"
         "🪨 <b>خاک:</b> کرکدان، البرزکوه، اسپندارمذ، گاوبرمایه، سنگ‌دیو\n"
-        "⚡ <b>برق:</b> بهرام، وایو، هما، رخش، شهباز</blockquote>\n"
+        "⚡ <b>برق:</b> بهرام، وایو، هما، رخش، شهباز\n\n"
         "<i>سطح، ستاره و تمامی اعضا خودکار به سقف نهایی ارتقا می‌یابند.</i>",
         parse_mode="HTML",
     )
@@ -5965,8 +5966,8 @@ def _dshop_home_sync():
 def _dshop_home_render(days, energy_cost) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         "🛒 <b>مدیریت شاپ روزانه</b>",
-        "<blockquote>شاپ رو برای <b>امروز، فردا و پس‌فردا</b> جدا تنظیم کن. برنامه هر 3 روز "
-        "تکرار می‌شه؛ روزی که تنظیم نکنی، همون چیزی که 3 روز قبل بود می‌مونه.</blockquote>",
+        "شاپ رو برای <b>امروز، فردا و پس‌فردا</b> جدا تنظیم کن. برنامه هر 3 روز "
+        "تکرار می‌شه؛ روزی که تنظیم نکنی، همون چیزی که 3 روز قبل بود می‌مونه.",
         "",
         f"⚡ <b>هزینه شارژ کامل انرژی:</b> {energy_cost} 💎",
     ]
@@ -6017,8 +6018,8 @@ def _dshop_day_render(draft: dict) -> tuple[str, InlineKeyboardMarkup]:
     active_n = sum(1 for s in draft["states"] if s["active"])
     lines = [
         f"🗓 <b>تنظیم شاپ {label}</b>",
-        f"<blockquote>روی قیمتِ هر آفر بزن تا عوضش کنی، و با 🟢/🔴 روشن/خاموشش کن. "
-        f"الان <b>{active_n}</b> آفر فعاله. آخرش «تأیید» رو بزن تا ذخیره شه.</blockquote>",
+        f"روی قیمتِ هر آفر بزن تا عوضش کنی، و با 🟢/🔴 روشن/خاموشش کن. "
+        f"الان <b>{active_n}</b> آفر فعاله. آخرش «تأیید» رو بزن تا ذخیره شه.",
     ]
     rows = []
     for s in draft["states"]:
@@ -6051,9 +6052,9 @@ def _dshop_price_render(draft: dict, key: str) -> tuple[str, InlineKeyboardMarku
     cur_limit = int(s.get("limit", 0) or 0)
     lines = [
         f"💰 <b>قیمت «{s['title']}»</b>",
-        f"<blockquote>قیمت فعلی: <b>{s['cost']:,}</b> {cur}\n"
+        f"قیمت فعلی: <b>{s['cost']:,}</b> {cur}\n"
         f"سقف خرید فعلی: <b>{_limit_label(cur_limit)}</b>\n"
-        "یکی از قیمت‌های زیر رو بزن یا دلخواه بده:</blockquote>",
+        "یکی از قیمت‌های زیر رو بزن یا دلخواه بده:",
     ]
     rows = []
     row = []
@@ -6131,8 +6132,8 @@ async def dailyshop_builder_callback(update: Update, context: ContextTypes.DEFAU
         await safe_edit_message_text(
             query,
             f"{get_emoji('delete')} <b>حذف دائمی آیتم از کاتالوگ شاپ روزانه</b>\n\n"
-            "<blockquote>کدوم آیتم برای همیشه حذف بشه؟ از همه‌ی روزها هم پاک می‌شه و "
-            "دیگه برنمی‌گرده.</blockquote>",
+            "کدوم آیتم برای همیشه حذف بشه؟ از همه‌ی روزها هم پاک می‌شه و "
+            "دیگه برنمی‌گرده.",
             parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
         )
         return
@@ -6273,8 +6274,8 @@ async def dailyshop_builder_callback(update: Update, context: ContextTypes.DEFAU
         await safe_edit_message_text(
             query,
             f"📋 <b>کپی کامل شاپ «{shop.DAY_LABELS[cur]}» به کدوم روز؟</b>\n\n"
-            "<blockquote>همه‌ی آفرها با قیمت و سقف خریدشون به اون روز کپی و ذخیره می‌شن "
-            "(محتوای فعلی اون روز جایگزین می‌شه).</blockquote>",
+            "همه‌ی آفرها با قیمت و سقف خریدشون به اون روز کپی و ذخیره می‌شن "
+            "(محتوای فعلی اون روز جایگزین می‌شه).",
             parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
         )
         return
@@ -7228,10 +7229,10 @@ async def blackmarket_manage_panel(
     if not _is_admin(update):
         return
     from game import blackmarket
-    
+
     only_active = (view_mode != "history")
     auctions = await run_db(blackmarket.admin_list_auctions, only_active)
-    
+
     header_title = "🏛 <b>مزایده‌های فعال و جاری بازار سیاه</b>" if only_active else "📜 <b>تاریخچه مزایده‌های گذشته بازار سیاه</b>"
     lines = [
         header_title,
@@ -7239,7 +7240,7 @@ async def blackmarket_manage_panel(
         "<i>در این بخش می‌توانید مزایده‌های فعال را مدیریت کنید، زمان آن‌ها را تمدید نمایید یا مزایده‌های جدید بسازید.</i>\n",
     ]
     rows = []
-    
+
     if not auctions:
         if only_active:
             lines.append("<i>در حال حاضر هیچ مزایده فعالی ثبت نشده است. با دکمه زیر یک مزایده جدید اضافه کنید.</i>")
@@ -7256,21 +7257,21 @@ async def blackmarket_manage_panel(
             deadline_str = blackmarket.format_persian_deadline(a.ends_at)
             rem_secs = max(0, (a.ends_at - now).total_seconds())
             rem_str = blackmarket.format_time_remaining(rem_secs) if is_active else "به پایان رسیده"
-            
+
             lines.append(
                 f"🏷 <b>{a.title}</b> (شناسه: <code>#{a.id}</code>)\n"
                 f"  📊 وضعیت: {status_tag}\n"
                 f"  {cur_emoji} بالاترین پیشنهاد: <code>{a.current_bid:,}</code> {cur_label} ({bidder})\n"
                 f"  ⏳ مهلت: <code>{deadline_str}</code> (باقیمانده: {rem_str})\n"
             )
-            
+
             row = []
             if is_active:
                 row.append(btn("➕ ۱۲ ساعت", style=PRIMARY, callback_data=f"bm_adm_ext:{a.id}:12"))
                 row.append(btn("➕ ۲۴ ساعت", style=PRIMARY, callback_data=f"bm_adm_ext:{a.id}:24"))
             row.append(btn(f"🗑 حذف #{a.id}", style=DANGER, callback_data=f"bm_adm_del_conf:{a.id}"))
             rows.append(row)
-            
+
     rows.append([btn("➕ مزایده‌ی آماده", style=CONFIRM, callback_data="admin_menu:bm_presets")])
     if only_active:
         # explicit key: the word «قبلی» made this one infer as the «صفحه قبلی» button
@@ -7279,7 +7280,7 @@ async def blackmarket_manage_panel(
         rows.append([btn("🟢 بازگشت به مزایده‌های فعال", style=NAV, callback_data="bm_adm_view:active")])
     rows.append([btn("⚡ تسویه‌ی فوری", style=PRIMARY, callback_data="bm_adm_settle")])
     rows.append([back_btn("admin_menu:admin_home", "بازگشت به پنل ادمین")])
-    
+
     text = "\n".join(lines)
     if update.callback_query:
         await safe_edit_message_text(update.callback_query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
@@ -7430,7 +7431,7 @@ async def blackmarket_admin_action_callback(update: Update, context: ContextType
             f"💰 <b>بالاترین پیشنهاد:</b> {cur_emoji} <code>{auc.current_bid:,}</code> {cur_label}\n"
             f"👤 <b>پیشنهاد‌دهنده برتر:</b> <b>{bidder}</b>\n"
             f"⏳ <b>مهلت پایان:</b> <code>{deadline_str}</code>\n\n"
-            "<blockquote>⚠️ <b>هشدار:</b> در صورت حذف، این مزایده بلافاصله متوقف شده و مبلغ ثبت‌شده فوراً به حساب بازیکن پیشنهاددهنده بازگردانده می‌شود.</blockquote>\n"
+            "⚠️ <b>هشدار:</b> در صورت حذف، این مزایده بلافاصله متوقف شده و مبلغ ثبت‌شده فوراً به حساب بازیکن پیشنهاددهنده بازگردانده می‌شود.\n\n"
             "آیا از حذف این مزایده اطمینان کامل دارید؟"
         )
         c_rows = [

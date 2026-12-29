@@ -49,7 +49,7 @@ def creature_prices_text() -> str:
             f"{_fa(star)}★ <b>{_fa(constants.creature_transfer_cost(star, rarity))}</b>"
             for star in sorted(constants.CREATURE_TRANSFER_STAR_COST)
         )
-        lines.append(f"{constants.RARITY_LABELS[rarity]}\n<blockquote>{stars}</blockquote>")
+        lines.append(f"{constants.RARITY_LABELS[rarity]}\n{stars}")
     return "\n".join(lines)
 
 

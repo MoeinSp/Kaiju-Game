@@ -33,8 +33,8 @@ def _panel_sync(tg_user):
 def _render(tiers, coins, diamonds, free_used) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"{get_emoji('casino')} <b>کازینو</b>",
-        f"<blockquote>{get_emoji('coin')} {coins:,} طلا · {get_emoji('diamond')} {diamonds:,} الماس\n"
-        "یه میز رو انتخاب کن. هر میز یه جدول جایزه‌ی خودش رو داره — شانسیه، ممکنه ببری یا ببازی.</blockquote>",
+        f"{get_emoji('coin')} {coins:,} طلا · {get_emoji('diamond')} {diamonds:,} الماس\n"
+        "یه میز رو انتخاب کن. هر میز یه جدول جایزه‌ی خودش رو داره — شانسیه، ممکنه ببری یا ببازی.",
     ]
     rows = []
     for t in tiers:
@@ -83,8 +83,8 @@ async def casino_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     photo = get_feature_image_path("casino")
     await send_screen(
         update,
-        f"{cfg['label']}\n<blockquote>{cfg['desc']}\n{cost_line}{bal_line}\n\n"
-        "شانسیه — ممکنه جایزه‌ی بزرگ ببری یا هیچی گیرت نیاد. آیا مطمئن هستید؟</blockquote>",
+        f"{cfg['label']}\n{cfg['desc']}\n{cost_line}{bal_line}\n\n"
+        "شانسیه — ممکنه جایزه‌ی بزرگ ببری یا هیچی گیرت نیاد. آیا مطمئن هستید؟",
         photo=photo,
         parse_mode="HTML",
         reply_markup=keyboard,

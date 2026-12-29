@@ -20,8 +20,8 @@ def _panel_sync(tg_user):
 def _render(st: dict) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"📖 <b>دانشنامه‌ی هیولاها</b> ({st['discovered']}/{st['total']})",
-        "<blockquote>هر گونه‌ای که یه‌بار داشته باشی برای همیشه اینجا ثبت می‌شه. "
-        "با کامل‌کردن دسته‌ها و کل دانشنامه جایزه بگیر.</blockquote>",
+        "هر گونه‌ای که یه‌بار داشته باشی برای همیشه اینجا ثبت می‌شه. "
+        "با کامل‌کردن دسته‌ها و کل دانشنامه جایزه بگیر.",
     ]
     for grp in st["elements"]:
         tick = f" {get_emoji('confirm')}" if grp["complete"] else ""

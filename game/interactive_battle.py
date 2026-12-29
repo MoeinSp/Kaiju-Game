@@ -215,7 +215,7 @@ def render_battle_card(battle: InteractiveBattle) -> str:
 
     if battle.log:
         tail = battle.log.strip().split("\n")[-6:]
-        lines.append("<blockquote>" + "\n".join(tail) + "</blockquote>")
+        lines.append("\n".join(tail))
         lines.append("━━━━━━━━━━━━━━━━━━━━")
 
     if battle.status == "active":

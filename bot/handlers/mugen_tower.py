@@ -36,8 +36,8 @@ def _render_mugen_text(view: dict) -> str:
         return "\n".join([
             f"{get_emoji('mugen')} <b>برج موگن (無限の塔) — فتح کامل</b>",
             "━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>{get_emoji('celebrate')} همه‌ی <code>{mugen_tower.TOWER_TOP_FLOOR}</code> طبقه رو فتح کردی!\n"
-            "این آخرین طبقه‌ی برجه — اسمت توی «برترین فاتحان» ثبت شده.</blockquote>",
+            f"{get_emoji('celebrate')} همه‌ی <code>{mugen_tower.TOWER_TOP_FLOOR}</code> طبقه رو فتح کردی!\n"
+            "این آخرین طبقه‌ی برجه — اسمت توی «برترین فاتحان» ثبت شده.",
         ])
 
     c_name = c.name if c else "بدون موجود فعال"
@@ -114,7 +114,7 @@ async def mugen_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     await safe_edit_message_text(
         query,
         f"{get_emoji('mugen')} <b>انتخاب هیولا برای صعود در برج موگن:</b>\n"
-        "<blockquote>یکی از کایجوهای خود را انتخاب کنید تا موجود فعال شما در نبردهای برج شود.</blockquote>",
+        "یکی از کایجوهای خود را انتخاب کنید تا موجود فعال شما در نبردهای برج شود.",
         parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -201,9 +201,9 @@ async def mugen_fight_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             f"{get_emoji('celebrate')} <b>پیروزی در طبقه <code>{res['floor']}</code> برج موگن!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             f"{get_emoji('battle')} <b>{res['guardian_name']}</b> با قدرت شکست خورد!\n\n"
-            f"<blockquote>{get_emoji('gift')} <b>غنائم دریافتی:</b>\n"
+            f"{get_emoji('gift')} <b>غنائم دریافتی:</b>\n"
             + "\n".join(rew_lines)
-            + "</blockquote>\n\n"
+            + "\n\n"
             + ("🏆 <b>برج موگن رو کامل فتح کردی!</b>" if mugen_tower.tower_done(res["next_floor"])
                else f"🔓 <b>طبقه <code>{res['next_floor']}</code> باز شد!</b>")
         )
@@ -211,7 +211,7 @@ async def mugen_fight_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         text = (
             f"💀 <b>شکست در طبقه <code>{res['floor']}</code>!</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "<blockquote><i>نگهبان برج بسیار قدرتمند بود. هیولای خود را ارتقا داده و دوباره تلاش کنید!</i></blockquote>"
+            "<i>نگهبان برج بسیار قدرتمند بود. هیولای خود را ارتقا داده و دوباره تلاش کنید!</i>"
         )
 
     rows = [[btn("ادامه صعود", emoji_key="btn_mugen", style=BATTLE, callback_data="mugen:panel")]]

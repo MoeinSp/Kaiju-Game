@@ -102,13 +102,13 @@ def _render(d: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
             rows.append([btn("عوض‌کردن هیولا", emoji_key="btn_swap", style=BATTLE, callback_data="tour:pick:0")])
             rows.append([btn("انصراف از جام", emoji_key="btn_cancel", style=DANGER, callback_data="tour:leave")])
         else:
-            lines.append("<blockquote>رایگانه. با بازیکن‌های هم‌سطح خودت توی یه گروه ۸ نفره می‌افتی؛ "
-                         "حتی بازیکن ضعیف‌تر هم می‌تونه قهرمان گروهش بشه.</blockquote>")
+            lines.append("رایگانه. با بازیکن‌های هم‌سطح خودت توی یه گروه ۸ نفره می‌افتی؛ "
+                         "حتی بازیکن ضعیف‌تر هم می‌تونه قهرمان گروهش بشه.")
             rows.append([btn("ثبت‌نام (رایگان)", emoji_key="btn_confirm", style=CONFIRM, callback_data="tour:join")])
     else:
-        lines.append("<blockquote>هر هفته یه جام حذفی بین بازیکن‌های هم‌سطح. پنجشنبه و جمعه ثبت‌نام کن، "
-                     "جمعه‌شب سه دور بازی می‌شه و قهرمان هر گروه جایزه می‌گیره.</blockquote>")
-        lines.append(f"⏳ ثبت‌نام جام بعدی: <b>{_fmt(d['next_reg_in'])}</b> دیگه")
+        lines.append("هر هفته یه جام حذفی بین بازیکن‌های هم‌سطح. پنجشنبه و جمعه ثبت‌نام کن، "
+                     "جمعه‌شب سه دور بازی می‌شه و قهرمان هر گروه جایزه می‌گیره.")
+        lines.append(f"\n⏳ ثبت‌نام جام بعدی: <b>{_fmt(d['next_reg_in'])}</b> دیگه")
     lines.append(_DIV)
     lines += _PRIZE_LINES
     if d.get("unopened"):

@@ -68,7 +68,7 @@ def _circle(user, key: str):
     else:
         prizes = "\n".join(("✅ <s>" if c["won"] else "• ") + (f"<b>خود اسکین «{st['name']}»</b>" if c["skin"] else c["text"]) + ("</s>" if c["won"] else "") for c in st["cells"])
         lines += ["این چرخش قطعاً خود اسکینه!" if st["sure"] else f"حداکثر با <code>{st['of'] - st['n']}</code> چرخش، خود اسکین قطعاً مال توئه.",
-                  f"الماس تو: <code>{st['balance']:,}</code>", "", "<b>جایزه‌های گردونه:</b>", f"<blockquote expandable>{prizes}</blockquote>"]
+                  f"الماس تو: <code>{st['balance']:,}</code>", "", "<b>جایزه‌های گردونه:</b>", f"{prizes}"]
     return "\n".join(lines), InlineKeyboardMarkup(_chest_rows(st) + _spin_rows(st) + [_foot()]), skin_card.render_wheel(st)
 
 
@@ -150,7 +150,7 @@ def _result(user, key: str, got: list[dict]):
     last, st = got[-1], skin_wheel.state(User.objects.get(pk=user.pk), key)
     side = "\n".join(f"• {g['text']}" for g in got if not g["skin"])
     if last["skin"]:
-        text = f"{get_emoji('trophy')} <b>«{st['name']}» مال تو شد!</b>\nنسخه‌ی شماره <code>{last['serial']}</code>" + (f"\n\nتوی راه اینا رو هم گرفتی:\n<blockquote expandable>{side}</blockquote>" if side else "")
+        text = f"{get_emoji('trophy')} <b>«{st['name']}» مال تو شد!</b>\nنسخه‌ی شماره <code>{last['serial']}</code>" + (f"\n\nتوی راه اینا رو هم گرفتی:\n{side}" if side else "")
         photo = skin_card.render_share(st["name"], st["species"], st["name"], key, serial=last["serial"], lab=lab_plain(user), rare="از گردونه‌ی اسکین")
     else:
         text = (f"{get_emoji('gift')} <b>از گردونه دراومد:</b>\n{side}\n\n"

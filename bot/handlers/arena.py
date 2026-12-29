@@ -333,8 +333,8 @@ async def arena_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     rows.append([back_btn("arena_swap_back", "بازگشت به حریف")])
     await safe_edit_message_text(
         query,
-        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\n<blockquote>حریف عوض نمی‌شه؛ فقط موجودِ خودت. "
-        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.</blockquote>",
+        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\nحریف عوض نمی‌شه؛ فقط موجودِ خودت. "
+        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.",
         parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -1007,7 +1007,7 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
         *([result["defense_note"], ""] if result.get("defense_note") else []),
         f"👤 حریف: <b>{result['opponent_label']}</b>{opp_alliance}",
         f"{get_emoji('opponent_creature', '👹')} موجود حریف: <b>{def_name}</b>{elem_tag}",
-        f"<blockquote>{hp_line_a}\n{hp_line_b}</blockquote>",
+        f"{hp_line_a}\n{hp_line_b}",
         div,
     ]
     cup_delta_val = result["cup_delta"]
@@ -1246,7 +1246,6 @@ async def arena_revenge_callback(update: Update, context: ContextTypes.DEFAULT_T
     lines = [
         f"{get_emoji('battle')} <b>انتقام از {attacker_name}</b>",
         _ARENA_DIV,
-        "<blockquote>"
         f"{get_emoji('power')} قدرت حریف: <code>{opp_power:,}</code>\n"
         f"{get_emoji('power')} قدرت شما: <code>{my_power:,}</code>\n"
         f"{get_emoji('energy')} هزینه نبرد: <code>{constants.ARENA_ATTACK_ENERGY_COST}</code> انرژی",
@@ -1255,7 +1254,6 @@ async def arena_revenge_callback(update: Update, context: ContextTypes.DEFAULT_T
         lines.append(f"{get_emoji('coin')} غنیمت قابل بازپس‌گیری: <code>{log.loot_gold:,}</code>")
     if getattr(log, "loot_dna", 0):
         lines.append(f"{get_emoji('dna')} دی‌ان‌ای: <code>{log.loot_dna:,}</code>")
-    lines.append("</blockquote>")
     serum = getattr(user, "_serum_rage", None)
     serum_locked = _serums.arena_target_blocks_rage(vs_cup)
     if serum_locked and serum:
@@ -1338,8 +1336,8 @@ async def arena_revenge_attack_callback(update: Update, context: ContextTypes.DE
     ends = [100 * max(0, s["hp"]) / max(1, s["max_hp"]) for s in sides] if all(sides) else [100, 0] if result["won"] else [0, 100]
     await live.play(update, context, live.fight(result.get("attacker_creature_name") or "کایجوی تو",
                                                 result.get("defender_creature_name") or "موجود حریف", *ends), key="arena")
-    div = dividers.line()   # two «6-2» lines; the report in the quote uses blank lines
-    report = "" if await live.off(update, "log") else f"{div}\n<blockquote>{result['log_text']}</blockquote>"
+    div = dividers.line()   # two «6-2» lines; the report uses blank lines
+    report = "" if await live.off(update, "log") else f"{div}\n{result['log_text']}"
 
     if result["won"]:
         cup_sign = f"+{result['cup_delta']}" if result['cup_delta'] > 0 else str(result['cup_delta'])
@@ -1753,15 +1751,15 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
         rows.append([instant])
     elif chest.status == "unlocking":
         lines.append(f"وضعیت: ⏳ در حال باز شدن (<code>{_format_remaining(rem)}</code> باقی‌مانده · ساعت {live.at(rem)})")
-        lines.append(f"<blockquote>⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}</blockquote>")
+        lines.append(f"⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}")
         rows.append([btn("بازگشایی فوری", emoji_key="btn_chest_speedup", style=SHOP, callback_data=f"arena_chest_speedup:{chest.id}")])
     elif chest.status == "queued":
         lines.append("وضعیت: 📋 <b>در صف بازگشایی</b> (بعد از اتمام جعبه فعلی خودکار باز می‌شود)")
-        lines.append(f"<blockquote>⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}</blockquote>")
+        lines.append(f"⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}")
         rows.append([btn("بازگشایی فوری", emoji_key="btn_chest_speedup", style=SHOP, callback_data=f"arena_chest_speedup:{chest.id}")])
     else:  # locked
         lines.append(f"وضعیت: {get_emoji('lock')} <b>قفل</b> (نیازمند <code>{cfg['unlock_hours']}</code> ساعت زمان)")
-        lines.append(f"<blockquote>⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}</blockquote>")
+        lines.append(f"⚡ <b>هزینه بازگشایی فوری:</b> <code>{cost}</code> الماس {get_emoji('diamond')}")
         if not active_unlocking:
             rows.append([btn("شروع بازگشایی", emoji_key="btn_chest_start", style=BATTLE, callback_data=f"arena_chest_start:{chest.id}")])
         else:
@@ -1879,10 +1877,9 @@ async def arena_chest_speedup_callback(update: Update, context: ContextTypes.DEF
     await safe_edit_message_text(
         query,
         f"⚡ <b>باز کردن فوری {cfg['name']} (جایگاه <code>{chest.slot}</code>)</b>\n\n"
-        "<blockquote>"
         f"{get_emoji('diamond')} <b>هزینه:</b> <code>{cost}</code> الماس\n"
         f"💎 <b>موجودی شما:</b> <code>{user.diamonds}</code> الماس"
-        "</blockquote>\n\n"
+        "\n\n"
         "<i>آیا از باز کردن فوری این جعبه با الماس مطمئن هستید؟</i>",
         parse_mode="HTML",
         reply_markup=keyboard,

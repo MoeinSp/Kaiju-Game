@@ -117,14 +117,12 @@ async def _reply_error(message, exc, owner_id: int) -> None:
         else:
             caption = (
                 f"{str(exc)}\n\n"
-                f"<blockquote>"
                 f"👑 <b>مزایای اشتراک نقره‌ای:</b>\n"
                 f"⚡️ سقف انرژی ۲ برابر (۶۰ به جای ۳۰)\n"
                 f"📋 باز شدن خودکار جعبه‌های آرنا\n"
                 f"🏹 +۲۵٪ غنیمت شکار خودکار\n"
                 f"🥈 نشان پرمیوم نقره‌ای\n"
                 f"💰 قیمت: ۱۰۰ هزار تومان"
-                f"</blockquote>"
             )
             markup = energy_refill_markup(owner_id, is_group=True, origin="ghunt", cost=cost, quote=quote)
         await message.reply_text(caption, parse_mode="HTML", reply_markup=markup)
@@ -359,7 +357,7 @@ async def _reply_transfer_error(message, exc) -> None:
             f"{_RULE}\n"
             f"این انتقال <code>{exc.cost}</code> {get_emoji('diamond')} لازم داره، "
             f"ولی گیرنده الان فقط <code>{exc.have}</code> تا داره.\n"
-            "<blockquote>گیرنده اول باید الماس تهیه کنه — از معدن الماس، گردونه‌ی شانس یا خرید درون‌بازی.</blockquote>",
+            "گیرنده اول باید الماس تهیه کنه — از معدن الماس، گردونه‌ی شانس یا خرید درون‌بازی.",
             parse_mode="HTML", reply_markup=keyboard,
         )
     else:
@@ -601,8 +599,8 @@ async def transfer_free_ask_callback(update: Update, context: ContextTypes.DEFAU
     await safe_edit_message_text(
         query,
         "🔓 <b>آزاد کردن کایجو</b>\n"
-        "<blockquote>این کایجو از کارِ فعلیش (معدن) آزاد می‌شه و تولیدِ جمع‌شده‌ش توی معدن می‌مونه. "
-        "بعدش انتقال ادامه پیدا می‌کنه.</blockquote>\nتأیید می‌کنی؟",
+        "این کایجو از کارِ فعلیش (معدن) آزاد می‌شه و تولیدِ جمع‌شده‌ش توی معدن می‌مونه. "
+        "بعدش انتقال ادامه پیدا می‌کنه.\n\nتأیید می‌کنی؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
             btn("تأیید و ادامه", emoji_key="btn_confirm", style=CONFIRM,
@@ -1215,7 +1213,8 @@ def _raid_card(data: dict, owner_id: int) -> tuple[str, InlineKeyboardMarkup]:
         "",
         f"🦖 موجود تو: <b>{creature_name(creature)}</b> · {constants.element_label(creature.element)}",
         f"💪 قدرت: <code>{data['power']:,}</code>",
-        f"<blockquote>{match}</blockquote>",
+        f"{match}",
+        "",
         f"{get_emoji('energy')} هزینه: <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>)",
         f"🔁 اتک باقی‌مونده‌ی امروز: <code>{data['left']}</code> از <code>{RAID_DAILY_ATTACKS}</code>",
     ])
@@ -1268,8 +1267,8 @@ async def raid_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             rows.append([btn("بازگشت", emoji_key="btn_back", style=NAV, callback_data=f"raidswap:{owner_id}:0")])
             text = (f"🔄 <b>کدوم موجود بره جلوی {boss.name}؟</b>\n"
                     f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>\n"
-                    "<blockquote>از بهترین به ضعیف‌ترین چیده شدن. عدد «+٪» یعنی عنصرش به باس برتری داره و بیشتر آسیب می‌زنه.\n"
-                    "موجودی که انتخاب کنی، موجود فعالت می‌شه.</blockquote>")
+                    "از بهترین به ضعیف‌ترین چیده شدن. عدد «+٪» یعنی عنصرش به باس برتری داره و بیشتر آسیب می‌زنه.\n"
+                    "موجودی که انتخاب کنی، موجود فعالت می‌شه.")
             keyboard = InlineKeyboardMarkup(rows)
     except (RaidError, GameError) as exc:
         await query.answer(alert_text(exc), show_alert=True)
@@ -1299,17 +1298,17 @@ def _raid_attack_view(creature, boss, dmg, defeated, completed_missions, reward_
     dna_e = get_emoji("dna", "🧬")
     atk_e = get_emoji("raid_attacks_left", "🔁")
 
-    # one rule under the title; the boss block is a quote, so it needs no rules around it
+    # one rule under the title; the boss block stands between blank lines
     lines = [
         "🗡 <b>گزارش نبرد با باس</b>",
         _RULE,
         f"🦅 مهاجم: <b>{creature_name(creature)}</b>",
         f"💥 آسیب وارده: <code>{dmg:,}</code> DMG",
-        "<blockquote>"
+        "",
         f"{boss_e} باس: <b>{boss.name}</b> (سطح <code>{boss.level}</code>)\n"
         f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>{_raid_element_note(creature, boss)}\n"
-        f"{hp_e} سلامت: {_pct_bar(hp, boss.max_hp)} (<code>{hp:,}</code>/<code>{boss.max_hp:,}</code> HP)"
-        "</blockquote>",
+        f"{hp_e} سلامت: {_pct_bar(hp, boss.max_hp)} (<code>{hp:,}</code>/<code>{boss.max_hp:,}</code> HP)",
+        "",
         f"🎁 پاداش: {coin_e} <code>+{coin_gain:,}</code> · {dna_e} <code>+{dna_gain:,}</code>",
         f"{atk_e} اتک باقیمانده امروز: <code>{attacks_left}</code>/<code>{RAID_DAILY_ATTACKS}</code>",
         f"{get_emoji('energy')} انرژی باقیمانده: <code>{energy_left}</code>",
@@ -1590,10 +1589,8 @@ def _pvp_tired_text(seconds_left: int) -> str:
         "تازه از یه نبرد گروهی برگشته و هنوز نفس نگرفته.\n"
         "تا وقتی استراحتش تموم نشه نمی‌تونی دوباره به کسی توی گروه حمله کنی.\n\n"
         f"⏳ زمان تا اتک بعدی: <b>{wait}</b>\n\n"
-        "<blockquote>"
         "هر ۵ دقیقه فقط یه اتک گروهی به بازیکن‌ها.\n"
         "اتک به باس رید جداست و این محدودیت روش اعمال نمی‌شه."
-        "</blockquote>"
     )
 
 
@@ -2020,8 +2017,8 @@ async def gatk_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     rows.append([btn("بازگشت", emoji_key="btn_back", style=NAV, callback_data=f"gatk_swap_pick:{attacker_id}:{target_id}:0")])
     await safe_edit_message_text(
         query,
-        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\n<blockquote>حریف عوض نمی‌شه؛ فقط موجودِ خودت. "
-        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.</blockquote>",
+        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\nحریف عوض نمی‌شه؛ فقط موجودِ خودت. "
+        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.",
         parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -2315,12 +2312,11 @@ async def pvp_attack_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             query,
             f"{constants.GROUP_SHIELD_EMOJI} <b>توجه: {constants.GROUP_SHIELD_LABEL} فعال است</b>\n"
             f"{_RULE}\n"
-            f"<blockquote>"
             f"مدت باقی‌ماندهٔ {constants.GROUP_SHIELD_LABEL}: <code>{_fmt_shield_hm(shield_secs)}</code>\n"
             f"با این حمله <code>{constants.GROUP_SHIELD_ATTACK_COST_HOURS}</code> ساعت از "
             f"<b>{constants.GROUP_SHIELD_LABEL}</b> کسر می‌شود "
             f"(به {constants.ARENA_SHIELD_LABEL} کاری ندارد)."
-            f"</blockquote>\n\n"
+            f"\n\n"
             "آیا مایل به ادامه حمله هستید؟",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
@@ -2654,10 +2650,10 @@ def _seat_button(empty: bool) -> list:
 def guardian_rules() -> str:
     """How somebody becomes the guardian: the same few lines wherever it is asked."""
     return ("❓ <b>محافظ چطور انتخاب می‌شه؟</b>\n"
-            "<blockquote>1. فقط با «تسخیر»؛ ربات خودش کسی رو محافظ نمی‌کنه.\n"
+            "1. فقط با «تسخیر»؛ ربات خودش کسی رو محافظ نمی‌کنه.\n"
             "2. جایگاه خالی: اولین نفری که «تسخیر» بزنه، بدون جنگ.\n"
             "3. جایگاه پر: باید محافظ رو شکست بدی.\n"
-            "4. جایگاه وقتی خالی می‌شه که محافظ «استعفا» بده، از گروه بره یا محافظ یه گروه دیگه بشه.</blockquote>")
+            "4. جایگاه وقتی خالی می‌شه که محافظ «استعفا» بده، از گروه بره یا محافظ یه گروه دیگه بشه.")
 
 
 async def guardian(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2749,11 +2745,9 @@ def _guardian_report_text(report: dict, won: bool) -> str:
         f"🛡 مدافع: <b>{b['name']}</b> · {constants.element_label(b['element'])}",
         f"⚖️ وضعیت عنصرها: <i>{elem_status}</i>",
         _RULE,
-        "<blockquote>"
         "📊 وضعیت سلامت مبارزان:\n"
         f"{hp_line(a)}\n"
-        f"{hp_line(b)}"
-        "</blockquote>",
+        f"{hp_line(b)}",
         _RULE,
         f"{get_emoji('trophy')} پیروز میدان: <b>{report['winner'].name}</b> · در {report['rounds']} راند",
         result_line,
@@ -2857,8 +2851,8 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             f"{get_emoji('guardian')} <b>سیستم حقوق و پاداش محافظ گروه</b>\n"
             f"{_RULE}\n"
             f"این گروه در حال حاضر <b>محافظی ندارد</b>!\n\n"
-            f"<blockquote>⏰ <b>زمان واریز:</b> حقوق محافظ هر روز ساعت <code>18:00</code> (۶ عصر) به صورت خودکار واریز می‌شود.\n"
-            f"⚔️ <i>جایگاه خالیه: اولین نفری که «<b>تسخیر</b>» بزنه، بدون جنگ محافظ می‌شه و حقوق می‌گیره.</i></blockquote>",
+            f"⏰ <b>زمان واریز:</b> حقوق محافظ هر روز ساعت <code>18:00</code> (۶ عصر) به صورت خودکار واریز می‌شود.\n"
+            f"⚔️ <i>جایگاه خالیه: اولین نفری که «<b>تسخیر</b>» بزنه، بدون جنگ محافظ می‌شه و حقوق می‌گیره.</i>",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([_seat_button(True), *add_group_kb.inline_keyboard]),
         )
@@ -2880,11 +2874,11 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         f"{get_emoji('guardian')} <b>سیستم خودکار حقوق محافظ گروه</b>\n"
         f"{_RULE}\n"
         f"⏰ <b>زمان واریز:</b> هر روز رأس ساعت <code>18:00</code> (۶ عصر)\n\n"
-        f"<blockquote>{role_note}\n"
+        f"{role_note}\n"
         f"🦅 <b>هیولای نگهبان:</b> <b>{guardian_name}</b> (سطح <code>{level}</code>)\n"
         f"{get_emoji('coin')} حقوق تخمینی امروز: <code>{coins:,}</code> طلا\n"
         f"{get_emoji('dna')} پاداش تخمینی دی‌ان‌ای: <code>+{dna:,}</code>\n\n"
-        f"⚔️ <i>اگر می‌خواهید حقوق ساعت ۱۸ به شما برسد، با ارسال کلمه «<b>تسخیر</b>» محافظ فعلی را شکست دهید!</i></blockquote>"
+        f"⚔️ <i>اگر می‌خواهید حقوق ساعت ۱۸ به شما برسد، با ارسال کلمه «<b>تسخیر</b>» محافظ فعلی را شکست دهید!</i>"
     )
     await update.message.reply_text(text, parse_mode="HTML", reply_markup=add_group_kb)
 
@@ -2929,19 +2923,19 @@ async def guardian_daily_payout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"{get_emoji('guardian')} <b>واریز خودکار حقوق محافظ گروه</b>\n"
                 f"{_RULE}\n"
                 f"⏰ ساعت ۱۸:۰۰ و زمان واریز حقوق محافظان فرا رسید!\n\n"
-                f"<blockquote>👑 <b>محافظ شایسته:</b> <b>{user_name}</b>\n"
+                f"👑 <b>محافظ شایسته:</b> <b>{user_name}</b>\n"
                 f"🦅 <b>هیولای نگهبان:</b> <b>{c_name}</b>\n"
                 f"{get_emoji('coin')} حقوق واریز شده: <code>+{coins:,}</code> طلا\n"
                 f"{get_emoji('dna')} پاداش دی‌ان‌ای: <code>+{dna:,}</code>\n\n"
-                f"✨ <i>پاداش نگهبانی هر روز ساعت ۱۸:۰۰ به صورت خودکار واریز می‌شود. با ارسال «تسخیر» برای فردا آماده شوید!</i></blockquote>"
+                f"✨ <i>پاداش نگهبانی هر روز ساعت ۱۸:۰۰ به صورت خودکار واریز می‌شود. با ارسال «تسخیر» برای فردا آماده شوید!</i>"
             )
         else:
             text = (
                 f"{get_emoji('guardian')} <b>حقوق محافظ گروه</b>\n"
                 f"{_RULE}\n"
                 f"👑 <b>محافظ فعلی:</b> <b>{user_name}</b>\n\n"
-                f"<blockquote>⚠️ این کاربر سهمیه حقوق روزانه خود را امروز قبلاً از گروه دیگری دریافت کرده است.\n"
-                f"(هر کاربر روزانه فقط از ۱ گروه می‌تواند حقوق دریافت کند)</blockquote>\n\n"
+                f"⚠️ این کاربر سهمیه حقوق روزانه خود را امروز قبلاً از گروه دیگری دریافت کرده است.\n"
+                f"(هر کاربر روزانه فقط از ۱ گروه می‌تواند حقوق دریافت کند)\n\n"
                 f"<i>حقوق محافظ هر روز ساعت ۱۸:۰۰ به صورت خودکار محاسبه و واریز می‌شود.</i>"
             )
 

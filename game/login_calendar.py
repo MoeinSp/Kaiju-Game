@@ -184,11 +184,9 @@ def format_calendar_html(
         lines += [intro, ""]
 
     lines += [
-        "<blockquote>"
         "هر روز که بیای، جایزهٔ همون روز مال توئه.\n"
         "یه روز نیای، از <b>روز ۱</b> شروع می‌شه.\n"
-        "بعد از روز ۳۰، دوره از نو شروع می‌شه."
-        "</blockquote>",
+        "بعد از روز ۳۰، دوره از نو شروع می‌شه.",
         "",
         f"پیشرفت: <b>{progress}</b> از <b>{LOGIN_CALENDAR_DAYS}</b>",
         f"<code>{render_bar(progress, LOGIN_CALENDAR_DAYS, 12)}</code>",

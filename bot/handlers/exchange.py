@@ -51,10 +51,10 @@ def _leave_row(in_group: bool):
 def _home_render(oid: int, coins: int, dna: int, in_group: bool) -> tuple[str, InlineKeyboardMarkup]:
     text = (
         f"{get_emoji('coin')} <b>مبادله‌ی طلا و دی‌ان‌ای</b>\n"
-        f"<blockquote>موجودی: {get_emoji('coin')} <b>{coins:,}</b> طلا · "
+        f"موجودی: {get_emoji('coin')} <b>{coins:,}</b> طلا · "
         f"{get_emoji('dna')} <b>{dna:,}</b> دی‌ان‌ای\n"
         f"نرخ: هر <b>{exchange.GOLD_PER_DNA_BUY}</b> طلا = ۱ دی‌ان‌ای · "
-        f"هر ۱ دی‌ان‌ای = <b>{exchange.GOLD_PER_DNA_SELL}</b> طلا</blockquote>\n\n"
+        f"هر ۱ دی‌ان‌ای = <b>{exchange.GOLD_PER_DNA_SELL}</b> طلا\n\n"
         "کدوم رو می‌خوای تبدیل کنی؟"
     )
     rows = [
@@ -82,8 +82,8 @@ def _amount_render(oid: int, direction: str, coins: int, dna: int, in_group: boo
         rate_line = f"هر ۱ دی‌ان‌ای، <b>{exchange.GOLD_PER_DNA_BUY}</b> طلا می‌خواد."
     lines = [
         f"🔄 <b>{title}</b>",
-        f"<blockquote>{rate_line}\n"
-        f"موجودی: {get_emoji('coin')} <b>{coins:,}</b> طلا · {get_emoji('dna')} <b>{dna:,}</b> دی‌ان‌ای</blockquote>",
+        f"{rate_line}\n"
+        f"موجودی: {get_emoji('coin')} <b>{coins:,}</b> طلا · {get_emoji('dna')} <b>{dna:,}</b> دی‌ان‌ای",
         "",
         prompt,
     ]
@@ -113,8 +113,8 @@ def build_confirm(oid: int, pack: dict, coins: int, dna: int) -> tuple[str, Inli
                 f"<b>{pack['dna']:,}</b> {get_emoji('dna')} دی‌ان‌ای می‌دی.")
     text = (
         f"{get_emoji('refresh')} <b>تأیید مبادله</b>\n"
-        f"<blockquote>{deal}\n\n"
-        f"موجودی فعلی: {coins:,} طلا · {dna:,} دی‌ان‌ای</blockquote>"
+        f"{deal}\n\n"
+        f"موجودی فعلی: {coins:,} طلا · {dna:,} دی‌ان‌ای"
     )
     rows = [[
         btn("تأیید مبادله", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"exchgo:{d}:{pack['dna']}:{oid}"),

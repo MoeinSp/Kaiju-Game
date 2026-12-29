@@ -24,11 +24,11 @@ def offer_text(offer: dict) -> str:
         "ولی <b>تیم حمله‌ت پره</b> و توی آرنا و سیاه‌چال فقط اعضای تیم می‌جنگن.",
         "",
         f"👇 <b>کی بره بیرون تا «{name}» بیاد جاش؟</b>",
-        "<blockquote>⚔️ <b>تیم حمله:</b> خودت باهاش می‌جنگی.",
+        "⚔️ <b>تیم حمله:</b> خودت باهاش می‌جنگی.",
     ]
     if offer["defense"] is not None:
         lines.append("🛡 <b>تیم دفاع:</b> وقتی بهت حمله کنن ازت دفاع می‌کنه.")
-    lines[-1] += "</blockquote>"
+    lines[-1] += ""
     return "\n".join(lines)
 
 

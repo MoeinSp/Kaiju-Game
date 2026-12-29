@@ -339,7 +339,7 @@ def _install_premium_glyph_hook(application: Application) -> None:
 
     def base(html: str) -> str:
         # Premium emoji first, then the «6-2» divider (it counts the emoji already there)
-        return emojify(premiumize_html(html))
+        return emojify(premiumize_html(ui.unquote(html)))
 
     def polished(html: str, limit: int) -> str:
         out = ui.polish(html)

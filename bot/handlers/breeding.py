@@ -138,13 +138,13 @@ def _parent_a_render(candidates: list, filt: str = "all", page: int = 0) -> tupl
     text = (
         "🕳 <b>غار هیولا — جفت بفرست</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>دو هیولای آزاد رو بفرست توی غار. اول جفت‌گیری می‌کنن، بعد یه <b>تخم</b> "
+        "دو هیولای آزاد رو بفرست توی غار. اول جفت‌گیری می‌کنن، بعد یه <b>تخم</b> "
         "می‌ذارن و آزاد می‌شن؛ تخم جدا رشد می‌کنه تا سر باز کنه.\n\n"
         "قوانین رده‌ی تخم:\n"
         "▫️ هم‌رده: <code>۶۰٪</code> همان رده / <code>۴۰٪</code> پایین‌تر\n"
         "▫️ متفاوت‌رده: شانس رده‌ی بالاتر <code>۲۵٪</code> تا <code>۶٪</code> (هرچی فاصله بیشتر، کمتر)\n"
         "▫️ نوزاد کریستال/پلاسما: شانس رده‌ی بالاتر نصف\n"
-        "رده هرگز بالاتر از والدین نمی‌رود.</blockquote>\n"
+        "رده هرگز بالاتر از والدین نمی‌رود.\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "<b>والد اول رو انتخاب کن:</b> <i>(با تب نایابی جدا کن)</i>"
     )
@@ -219,7 +219,7 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
         for idx, j in enumerate(jobs, 1):
             job_num = f" #{idx}" if max_jobs > 1 or len(jobs) > 1 else ""
             lines.append(f"💞 <b>جفت‌گیری در غار{job_num}</b>")
-            lines.append(f"<blockquote>والد اول: <b>{j['parent_a_name']}</b>\nوالد دوم: <b>{j['parent_b_name']}</b></blockquote>")
+            lines.append(f"والد اول: <b>{j['parent_a_name']}</b>\nوالد دوم: <b>{j['parent_b_name']}</b>")
             if j.get("pity"):
                 lines.append(_pity_line(j["pity"]))
             if j["ready"]:
@@ -300,45 +300,45 @@ def _cave_guide_text() -> str:
         "📖 <b>راهنمای غار هیولا</b>",
         div,
         "🥚 <b>فرایند جفت‌گیری</b>",
-        "<blockquote>دو هیولای آزاد رو انتخاب می‌کنی؛ جفت‌گیری انجام می‌شه (والدین بعد از تخم‌گذاری آزاد می‌شن) و یک تخم جدید به دست میاد که بعد از رشد، می‌شکنیش.</blockquote>",
+        "دو هیولای آزاد رو انتخاب می‌کنی؛ جفت‌گیری انجام می‌شه (والدین بعد از تخم‌گذاری آزاد می‌شن) و یک تخم جدید به دست میاد که بعد از رشد، می‌شکنیش.",
         "",
         "🎲 <b>فرمول رده‌ی تخم</b>",
-        "<blockquote>رده‌ی نوزاد هیچ‌وقت بالاتر از والدین نمی‌ره:\n"
+        "رده‌ی نوزاد هیچ‌وقت بالاتر از والدین نمی‌ره:\n"
         "▫️ والدین هم‌رده: <code>60%</code> همان رده / <code>40%</code> یک رده پایین‌تر\n"
         "▫️ والدین متفاوت‌رده: شانس رده‌ی بالاتر به فاصله‌ی دو والد بستگی داره — "
         "1 رده فاصله <code>25%</code>، 2 رده <code>15%</code>، 3 رده <code>10%</code>، 4 رده <code>6%</code>؛ "
         "وگرنه رده‌ی پایین‌تر.\n"
         "▫️ نوزاد کریستال یا پلاسما: شانس رده‌ی بالاتر <b>نصف</b> می‌شه (مثلاً <code>60%</code> ← <code>30%</code>).\n"
-        "▫️ نژاد نوزاد: 50/50 نژاد یکی از والدین.</blockquote>",
+        "▫️ نژاد نوزاد: 50/50 نژاد یکی از والدین.",
         "",
         "🎯 <b>شمارنده‌ی شانس</b>",
-        "<blockquote>▫️ فقط برای والدین هم‌رده: هر بار تخم رده‌ی بالا درنیاد، شمارنده‌ی همون رده یکی پر می‌شه.\n"
+        "▫️ فقط برای والدین هم‌رده: هر بار تخم رده‌ی بالا درنیاد، شمارنده‌ی همون رده یکی پر می‌شه.\n"
         f"▫️ وقتی <code>{constants.CAVE_PITY_MISSES}</code> بار پشت‌هم درنیومد، تخم بعدیِ همون رده <b>حتماً</b> رده‌ی بالا درمیاد.\n"
-        "▫️ هر رده شمارنده‌ی خودش رو داره.</blockquote>",
+        "▫️ هر رده شمارنده‌ی خودش رو داره.",
         "",
         "⏱ <b>زمان‌بندی و محدودیت‌ها</b>",
-        f"<blockquote>▫️ مدت جفت‌گیری: <code>{lo}</code> تا <code>{hi}</code> ساعت (بسته به نایابی)\n"
+        f"▫️ مدت جفت‌گیری: <code>{lo}</code> تا <code>{hi}</code> ساعت (بسته به نایابی)\n"
         "▫️ ظرفیت: 1 جفت همزمان (با اشتراک طلایی 2 جفت)\n"
-        "▫️ مدت رشد تخم: <code>10 دقیقه</code> تا <code>1 ساعت</code></blockquote>",
+        "▫️ مدت رشد تخم: <code>10 دقیقه</code> تا <code>1 ساعت</code>",
         "",
         "🔥 <b>گرم کردن غار</b>",
-        f"<blockquote>▫️ هر بار <code>{warm_h}</code> ساعت از زمان جفت‌گیری کم می‌کنه و رایگانه.\n"
-        f"▫️ روزی <code>{constants.CAVE_WARM_DAILY}</code> بار، با <code>{gap_h}</code> ساعت فاصله بین هر دو بار.</blockquote>",
+        f"▫️ هر بار <code>{warm_h}</code> ساعت از زمان جفت‌گیری کم می‌کنه و رایگانه.\n"
+        f"▫️ روزی <code>{constants.CAVE_WARM_DAILY}</code> بار، با <code>{gap_h}</code> ساعت فاصله بین هر دو بار.",
         "",
         "🧬 <b>هزینه دی‌ان‌ای</b> <i>(بر اساس ترکیب نایابی والدین)</i>",
-        f"<blockquote>{dna_lines}</blockquote>",
+        f"{dna_lines}",
         "",
         "💎 <b>فوری‌کردن</b>",
-        f"<blockquote>▫️ نرخ پایه: حدود <code>{gem_rate}</code> الماس برای هر ساعت.\n"
-        "هرچی زمان کمتری مونده باشه، ارزون‌تر حساب می‌شه.</blockquote>",
+        f"▫️ نرخ پایه: حدود <code>{gem_rate}</code> الماس برای هر ساعت.\n"
+        "هرچی زمان کمتری مونده باشه، ارزون‌تر حساب می‌شه.",
         "",
         "⚙️ <b>پوسته‌ی تخم</b>",
-        f"<blockquote>هر تخمی که بشکنه خاکه‌ی فلز هم می‌ده: {shell}</blockquote>",
+        f"هر تخمی که بشکنه خاکه‌ی فلز هم می‌ده: {shell}",
         "",
         "🐣 <b>مشخصات نوزاد</b>",
-        "<blockquote>▫️ سطح اولیه: <code>سطح 1</code> و <code>1⭐</code>\n"
+        "▫️ سطح اولیه: <code>سطح 1</code> و <code>1⭐</code>\n"
         "▫️ نوزاد هیچ قابلیتی به ارث نمی‌بره و رشدش از صفره.\n"
-        "▫️ لغو جفت‌گیری دی‌ان‌ای رو برنمی‌گردونه.</blockquote>",
+        "▫️ لغو جفت‌گیری دی‌ان‌ای رو برنمی‌گردونه.",
         div,
     ])
 
@@ -477,16 +477,16 @@ async def breeding_pick_b_callback(update: Update, context: ContextTypes.DEFAULT
     text = (
         f"🕳 <b>فرستادن به غار هیولا</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>🧬 والدین انتخابی:\n"
+        f"🧬 والدین انتخابی:\n"
         f"▫️ {parent_a.name} ({constants.RARITY_LABELS[parent_a.rarity]})\n"
-        f"▫️ {parent_b.name} ({constants.RARITY_LABELS[parent_b.rarity]})</blockquote>\n"
+        f"▫️ {parent_b.name} ({constants.RARITY_LABELS[parent_b.rarity]})\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"{odds_lines}\n\n"
         f"⏱ زمان جفت‌گیری: <code>{_format_remaining(info['mating_minutes'] * 60)}</code>\n"
         f"🥚 زمان رشد تخم: <code>{_format_remaining(info['hatch_minutes'] * 60)}</code>\n"
         f"{get_emoji('dna')} هزینه: <code>{info['dna']:,} دی‌ان‌ای</code>\n"
         f"💼 موجودی شما: <code>{user.dna_fragments:,} دی‌ان‌ای</code>\n\n"
-        f"<blockquote>{get_emoji('egg')} <i>رده‌ی تخم فقط به رده‌ی والدین بستگی داره و هیچ‌وقت ازشون بالاتر نمی‌ره.</i></blockquote>"
+        f"{get_emoji('egg')} <i>رده‌ی تخم فقط به رده‌ی والدین بستگی داره و هیچ‌وقت ازشون بالاتر نمی‌ره.</i>"
     )
     pair = f"{parent_a.id}:{parent_b.id}"
     rows = [
@@ -718,7 +718,7 @@ async def breeding_cave_finish_ask_callback(update: Update, context: ContextType
         query,
         f"💎 <b>فوری‌کردن جفت‌گیری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>با <code>{price} الماس</code> همین الان تخم گذاشته می‌شه.</blockquote>\n\n"
+        f"با <code>{price} الماس</code> همین الان تخم گذاشته می‌شه.\n\n"
         f"آیا تأیید می‌کنی؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
@@ -750,7 +750,7 @@ async def breeding_egg_finish_ask_callback(update: Update, context: ContextTypes
         query,
         f"💎 <b>فوری‌کردن تخم</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>با <code>{price} الماس</code> همین الان آماده‌ی سر باز کردن می‌شه.</blockquote>\n\n"
+        f"با <code>{price} الماس</code> همین الان آماده‌ی سر باز کردن می‌شه.\n\n"
         f"آیا تأیید می‌کنی؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
@@ -820,7 +820,7 @@ async def breeding_cancel_callback(update: Update, context: ContextTypes.DEFAULT
         query,
         "⚠️ <b>لغو جفت‌گیری غار</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>دی‌ان‌ایای که خرج کردی <b>برنمی‌گرده</b>. آیا مطمئنی؟</blockquote>",
+        "دی‌ان‌ایای که خرج کردی <b>برنمی‌گرده</b>. آیا مطمئنی؟",
         parse_mode="HTML", reply_markup=keyboard,
     )
 

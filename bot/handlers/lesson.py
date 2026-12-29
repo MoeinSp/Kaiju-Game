@@ -169,7 +169,7 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
         f"{intro}🎓 <b>فصل {quest['chapter']} · قدم {quest['ch_step']} از {quest['ch_total']}: {quest['title']}</b>{_count(quest)}\n"
         f"{chapter_bar(quest)}\n\n"
         f"{quest['desc']}\n\n"
-        f"<blockquote>{_how(quest)}</blockquote>\n"
+        f"{_how(quest)}\n\n"
         f"🎁 جایزه: {quest['reward_text']}"
     )
     text = "\n\n".join(_gifts(state) + [text] + ([HALL_TIP] if state.get("hall_tip") else []))
@@ -194,7 +194,7 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
             parts.append(prize)
         else:
             parts.append(f"{get_emoji('celebrate')} <b>آفرین! «{first['title']}» رو یاد گرفتی.</b>"
-                         + (f"\n<blockquote>💡 {learned}</blockquote>" if learned else ""))
+                         + (f"\n💡 {learned}" if learned else ""))
             parts.append(prize)
     if state.get("lab_level"):
         parts.append(f"🔬 <b>آزمایشگاهت هم رسید به سطح <code>{state['lab_level']}</code>!</b>")

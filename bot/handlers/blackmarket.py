@@ -87,7 +87,7 @@ def _render_confirmation_text(preview: dict) -> str:
     curr = "طلا" if preview["currency"] == "coins" else "الماس"
     prev_name = preview["prev_bidder_name"] or "هنوز پیشنهادی ثبت نشده"
     prev_amount = preview["prev_amount"]
-    
+
     cost_info = f"<code>{cost:,} {curr}</code>"
     if preview.get("is_own_increase"):
         cost_info += f" <i>(افزایش روی پیشنهاد قبلی خودتان)</i>"
@@ -100,11 +100,11 @@ def _render_confirmation_text(preview: dict) -> str:
         "🏷 <b>تأیید نهایی ثبت پیشنهاد در مزایده</b>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"مزایده: <b>{auc.title}</b>\n",
-        f"<blockquote>💵 پیشنهاد شما: <code>{bid_amount:,} {curr}</code>\n"
+        f"💵 پیشنهاد شما: <code>{bid_amount:,} {curr}</code>\n"
         f"👤 بالاترین پیشنهاد قبلی: <b>{prev_name}</b> (<code>{prev_amount:,} {curr}</code>)\n"
         f"💰 مبلغ کسر از حساب: {cost_info}\n"
         f"⏱ مهلت: <code>{deadline_str}</code>\n"
-        f"⏳ زمان باقیمانده: <code>{rem_str}</code></blockquote>",
+        f"⏳ زمان باقیمانده: <code>{rem_str}</code>",
         "━━━━━━━━━━━━━━━━━━━━",
         f"{get_emoji('warning')} <i>آیا از ثبت این پیشنهاد با مبلغ فوق اطمینان دارید؟</i>",
     ]
@@ -244,11 +244,11 @@ async def bm_custom_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         f"🏷 <b>ثبت پیشنهاد دلخواه در مزایده</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"مزایده: <b>{auc.title}</b>\n\n"
-        f"<blockquote>💵 بالاترین پیشنهاد فعلی: <code>{auc.current_bid:,} {curr}</code>\n"
+        f"💵 بالاترین پیشنهاد فعلی: <code>{auc.current_bid:,} {curr}</code>\n"
         f"📈 حداقل افزایش مجاز: <code>+{step:,} {curr}</code>\n"
         f"🎯 حداقل پیشنهاد کل: <code>{min_required:,} {curr}</code>\n"
         f"⏱ مهلت: <code>{deadline_str}</code>\n"
-        f"⏳ زمان باقیمانده: <code>{rem_str}</code></blockquote>\n"
+        f"⏳ زمان باقیمانده: <code>{rem_str}</code>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"لطفاً مبلغ مورد نظر خود را ارسال کنید:\n"
         f"<i>(مثال: <code>{min_required}</code>)</i>"

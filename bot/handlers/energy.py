@@ -158,7 +158,7 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"<i>💡 سقف انرژی شما {quote['max_energy']} است. می‌توانید با الماس شارژ کنید:</i>"
             )
             if hint:
-                caption += f"\n\n<blockquote>{hint}</blockquote>"
+                caption += f"\n\n{hint}"
             rows = charge_button_rows(oid, quote, origin=origin, full_cost=cost)
             if origin == "hunt":
                 rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="hunt_next")])
@@ -176,7 +176,7 @@ async def show_energy_error(query, exc, owner_id: int | None = None, origin: str
                 f"<i>💡 فقط با ۱۰۰ هزار تومان، محدودیت انرژی رو برای همیشه فراموش کن!</i>"
             )
             if hint:
-                caption += f"\n\n<blockquote>{hint}</blockquote>"
+                caption += f"\n\n{hint}"
             markup = energy_refill_markup(oid, is_group=is_group, origin=origin, cost=cost, quote=quote)
 
         await safe_edit_message_text(query, caption, parse_mode="HTML", reply_markup=markup)
@@ -235,7 +235,7 @@ async def energy_ask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         cb_do = f"enr:do:{owner_id}:{origin}" if origin else f"enr:do:{owner_id}"
     if hint:
-        body += f"\n\n<blockquote>{hint}</blockquote>"
+        body += f"\n\n{hint}"
     await query.answer()
 
     cb_no = f"enr:no:{owner_id}:{origin}" if origin else f"enr:no:{owner_id}"

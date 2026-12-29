@@ -27,7 +27,9 @@ def send_html(
 
     if not BOT_TOKEN or not chat_id or not text:
         return False
-    body: dict = {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML"}
+    from game.ui import unquote
+
+    body: dict = {"chat_id": int(chat_id), "text": unquote(text), "parse_mode": "HTML"}
     if reply_markup is not None:
         body["reply_markup"] = reply_markup
     if message_thread_id is not None:

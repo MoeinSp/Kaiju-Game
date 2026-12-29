@@ -517,17 +517,17 @@ def premiumize_html(text: str) -> str:
         last = block.end()
     out.append(_wrap_segment(text[last:]))
     result = "".join(out)
-    # a Premium emoji at the very start of a <blockquote> sits flush against the text
+    # a Premium emoji at the very start of a line sits flush against the text
     # and reads cramped — put a clear gap between it and what follows. Regular spaces
     # collapse to one in Telegram's renderer, so use NON-BREAKING spaces (U+00A0),
     # which it keeps.
     return _LEAD_EMOJI.sub(lambda m: m.group("pre") + m.group("emoji") + "  ", result)
 
 
-# <blockquote> + optional whitespace + a leading <tg-emoji> block, then any trailing
+# optional whitespace + a leading <tg-emoji> block, then any trailing
 # spaces (regular or NBSP) — normalised to exactly two NBSP.
 _LEAD_EMOJI = re.compile(
-    r"(?P<pre>(?:^|<blockquote>)[^\S\n]*)(?P<emoji><tg-emoji\b[^>]*>.*?</tg-emoji>)[^\S\n]*",
+    r"(?P<pre>^[^\S\n]*)(?P<emoji><tg-emoji\b[^>]*>.*?</tg-emoji>)[^\S\n]*",
     re.DOTALL | re.MULTILINE,
 )
 

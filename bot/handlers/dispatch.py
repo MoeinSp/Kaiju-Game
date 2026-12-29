@@ -70,8 +70,9 @@ def _panel_render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup
     lines = [
         "🧭 <b>مأموریت‌های اعزامی</b>",
         _DIV,
-        "<blockquote>هیولاهای بیکارت رو بفرست مأموریت و چند ساعت بعد جایزه بگیر. "
-        "عنصرِ کنار هر مأموریت ۲۵٪ جایزه‌ی بیشتر می‌ده.</blockquote>",
+        "هیولاهای بیکارت رو بفرست مأموریت و چند ساعت بعد جایزه بگیر. "
+        "عنصرِ کنار هر مأموریت ۲۵٪ جایزه‌ی بیشتر می‌ده.",
+        "",
         f"📦 جایگاه اعزام: <code>{len(missions)}/{slots}</code> · 🏗 پایگاه اعزام: "
         + (f"سطح <code>{data['hq']}</code>" if data["hq"] else "<i>ساخته نشده</i>"),
     ]
@@ -166,7 +167,8 @@ async def dispatch_offer_callback(update: Update, context: ContextTypes.DEFAULT_
     lines = [
         f"{offer['emoji']} <b>{offer['title']}</b>",
         _DIV,
-        f"<blockquote>{offer['flavor']}</blockquote>",
+        f"{offer['flavor']}",
+        "",
         f"⏱ مدت: <b>{offer['hours']} ساعت</b>",
         f"🎁 جایزه: {_FOCUS_LABEL[offer['focus']]} (بر اساس قدرت هیولایی که می‌فرستی)",
         f"🔮 عنصر پیشنهادی: {constants.element_label(offer['element'])} — <b>+۲۵٪ جایزه</b>",

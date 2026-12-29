@@ -276,7 +276,7 @@ def switch_render(v: dict, in_group: bool = False) -> tuple[str, InlineKeyboardM
     text = (f"{get_emoji('ally_invite')} <b>دعوت به اتحاد «{_e(v['target'])}»</b>\n\n"
             f"⚠️ الان عضو اتحاد <b>«{_e(v['current'])}»</b> هستی.\n"
             f"برای پیوستن به «{_e(v['target'])}» باید از اتحاد فعلیت خارج شی.\n"
-            f"<blockquote>{v['note']}</blockquote>")
+            f"{v['note']}")
     return text, InlineKeyboardMarkup([
         [btn("خروج و پیوستن", emoji_key="btn_confirm", style=CONFIRM,
              callback_data=f"ainv_sw:{v['invite']}")],

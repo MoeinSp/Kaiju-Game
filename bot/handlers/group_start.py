@@ -143,7 +143,7 @@ async def egg_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         f"کایجوی {user.mention_html()} · {constants.element_label(born['element'])}\n\n"
         f"❤️ <code>{born['hp']:,}</code>  ·  ⚔️ <code>{born['atk']:,}</code>  ·  💪 <code>{born['power']:,}</code>\n"
         + (f"🎁 {born['prize']}\n" if born["prize"] else "")
-        + f"\n👣 <b>قدم 1 از 3: اولین شکار</b>\n<blockquote>همین‌جا بنویس «{hunt}» و به یه حریف ضعیف‌تر حمله کن.</blockquote>")
+        + f"\n👣 <b>قدم 1 از 3: اولین شکار</b>\nهمین‌جا بنویس «{hunt}» و به یه حریف ضعیف‌تر حمله کن.")
     keyboard = InlineKeyboardMarkup([
         [btn("بزن بریم شکار", emoji_key="btn_hunt", style=CONFIRM, callback_data=f"grp:hunt:{user.id}")],
         [btn("ادامه توی پیوی: 2 کایجوی رایگان", emoji_key="btn_gift", style=PRIMARY, url=private_url(chat, query.message.message_id))],
@@ -167,11 +167,11 @@ def _step_card(state: dict, who: str, chat, message_id) -> tuple[str, InlineKeyb
     url, over = private_url(chat, message_id), state["after"] >= 3
     if not over:
         word = keywords.word_for("upgrade")
-        parts.append(f"👣 <b>قدم 2 از 3: غذا بده</b>\n<blockquote>بنویس «{word}» و «تغذیه» رو بزن؛ غذا یعنی تجربه و کایجوی قوی‌تر.</blockquote>")
+        parts.append(f"👣 <b>قدم 2 از 3: غذا بده</b>\nبنویس «{word}» و «تغذیه» رو بزن؛ غذا یعنی تجربه و کایجوی قوی‌تر.")
     else:
-        parts.append("👣 <b>قدم 3 از 3: پایگاهت رو بساز</b>\n<blockquote>ساختمون‌ها حتی وقتی نیستی برات طلا درمیارن. "
+        parts.append("👣 <b>قدم 3 از 3: پایگاهت رو بساز</b>\nساختمون‌ها حتی وقتی نیستی برات طلا درمیارن. "
                      "پایگاهت توی پیوی رباته؛ قدم‌به‌قدم نشونت می‌ده و هر قدم جایزه داره.\n"
-                     f"توی گروه هم هر وقت خواستی «{keywords.word_for('help')}» رو بفرست.</blockquote>")
+                     f"توی گروه هم هر وقت خواستی «{keywords.word_for('help')}» رو بفرست.")
     rows = [[btn("ساختن پایگاه توی پیوی" if over else "ادامه توی پیوی", emoji_key="btn_buildings" if over else "btn_next",
                  style=CONFIRM if over else NAV, url=url)]]
     return "\n\n".join(parts), InlineKeyboardMarkup(rows), over

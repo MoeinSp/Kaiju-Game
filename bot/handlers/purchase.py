@@ -949,7 +949,7 @@ def _gift_confirm_text(pending: dict, target: dict) -> str:
         f"آزمایشگاه: <b>{html.escape(target['lab'])}</b>\n"
         f"آیدی: <code>{target['target_id']}</code>\n\n"
         f"📦 {label}{price_line}\n\n"
-        "<blockquote>روی اسم گیرنده بزن تا پروفایل تلگرامش باز بشه و مطمئن شو درست انتخاب کردی.</blockquote>\n"
+        "روی اسم گیرنده بزن تا پروفایل تلگرامش باز بشه و مطمئن شو درست انتخاب کردی.\n\n"
         "اگه درسته، تأیید و پرداخت رو بزن."
     )
 

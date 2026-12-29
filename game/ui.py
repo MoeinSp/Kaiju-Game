@@ -262,6 +262,15 @@ def _text_part(s: str, code_ok: bool) -> str:
     return s
 
 
+_QUOTE = re.compile(r"\n?<blockquote[^>]*>|</blockquote>\n?")
+
+
+def unquote(html: str) -> str:
+    """No quote blocks in the bot (owner 2026-12-30): they break the layout and clash with the Premium
+    emoji. The sources have none; this catches texts written in the admin panel."""
+    return _QUOTE.sub("\n", html).strip("\n") if "blockquote" in html else html
+
+
 def _inline(html: str) -> str:
     stack: list[str] = []
     out = []
@@ -283,8 +292,7 @@ def _inline(html: str) -> str:
         if any(t in _SKIP_TAGS for t in stack):
             out.append(tok)
             continue
-        code_ok = all(t == "blockquote" for t in stack)
-        out.append(_protected_sub(tok, lambda part, ok=code_ok: _text_part(part, ok)))
+        out.append(_protected_sub(tok, lambda part, ok=not stack: _text_part(part, ok)))
     return "".join(out)
 
 

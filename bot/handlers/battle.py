@@ -217,9 +217,9 @@ def _battle_action_sync(battle_id, actor_tg_id, action):
         if rewarded_today > LIVE_BATTLE_REWARDED_WINS_PER_DAY:
             battle.save()
             reward_lines.append(
-                f"<blockquote>{get_emoji('trophy')} <b>{winner_creature.name} برنده شد!</b>\n"
+                f"{get_emoji('trophy')} <b>{winner_creature.name} برنده شد!</b>\n"
                 f"پاداش نبرد زنده روزی {LIVE_BATTLE_REWARDED_WINS_PER_DAY} بار داده می‌شه؛ "
-                f"سهم امروزت رو گرفتی.</blockquote>"
+                f"سهم امروزت رو گرفتی."
             )
             return attach_player_names(battle), finished, reward_lines
 
@@ -236,16 +236,16 @@ def _battle_action_sync(battle_id, actor_tg_id, action):
         completed_missions = check_missions(winner_user, "duel_win")
 
         reward_lines.append(
-            f"<blockquote>{get_emoji('trophy')} <b>پاداش پیروزی {winner_creature.name}:</b>\n"
+            f"{get_emoji('trophy')} <b>پاداش پیروزی {winner_creature.name}:</b>\n"
             f"{get_emoji('coin')} طلا: <code>+{reward['coins']:,}</code>\n"
             f"{get_emoji('star')} تجربه: <code>+{reward['xp']:,}</code> XP"
             + (f"\n{get_emoji('dna')} دی‌ان‌ای: <code>+{reward['dna']:,}</code>" if reward["dna"] else "")
             + (f"\n{get_emoji('celebrate')} <b>رسید به سطح <code>{winner_creature.level}</code>!</b>" if winner_levels else "")
-            + "</blockquote>"
+
         )
         for m in completed_missions:
             reward_lines.append(
-                f"<blockquote>{get_emoji('mission')} <b>مأموریت «{m['label']}» تکمیل شد!</b>\n{mission_reward_text(m)}</blockquote>"
+                f"{get_emoji('mission')} <b>مأموریت «{m['label']}» تکمیل شد!</b>\n{mission_reward_text(m)}"
             )
 
     battle.save()

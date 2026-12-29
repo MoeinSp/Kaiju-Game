@@ -23,8 +23,8 @@ def _render(st: dict) -> tuple[str, InlineKeyboardMarkup]:
     bar = constants.render_bar(st["pity"], st["pity_threshold"], width=10)
     lines = [
         "🎰 <b>بنر ویژه‌ی این هفته</b>",
-        f"<blockquote>⭐ هیولای ویژه: <b>{st['featured_label']}</b>\n"
-        "با کشیدن بنر، اگه نتیجه حماسی یا بالاتر باشه، به‌احتمال زیاد همین هیولای ویژه‌ست.</blockquote>",
+        f"⭐ هیولای ویژه: <b>{st['featured_label']}</b>\n"
+        "با کشیدن بنر، اگه نتیجه حماسی یا بالاتر باشه، به‌احتمال زیاد همین هیولای ویژه‌ست.",
         f"\n🎯 <b>تضمین افسانه‌ای:</b> {bar} {st['pity']}/{st['pity_threshold']}",
         f"<i>تا {to_pity} کشش دیگه، یه افسانه‌ای تضمینی می‌گیری.</i>",
         f"\n{get_emoji('diamond')} هزینه‌ی هر کشش: <b>{st['cost']}</b>  (موجودی: {st['diamonds']})",

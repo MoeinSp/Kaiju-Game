@@ -38,9 +38,9 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         lines = [note, ""] + lines
     rows = []
     if boss is None:
-        lines.append(f"<blockquote>هر روز ساعت {data['times']} یه غول برای کل سرور ظاهر می‌شه و "
+        lines.append(f"هر روز ساعت {data['times']} یه غول برای کل سرور ظاهر می‌شه و "
                      f"{worldboss.DURATION_MINUTES} دقیقه می‌مونه. "
-                     f"هر نفر {worldboss.HITS_PER_PLAYER} ضربه داره؛ هر چی سرور بیشتر از جونش بزنه، جعبه‌ی بهتری به همه می‌رسه.</blockquote>")
+                     f"هر نفر {worldboss.HITS_PER_PLAYER} ضربه داره؛ هر چی سرور بیشتر از جونش بزنه، جعبه‌ی بهتری به همه می‌رسه.\n")
         nxt = data["next_spawn_at"]
         if nxt is not None and nxt > timezone.now():
             local = timezone.localtime(nxt)

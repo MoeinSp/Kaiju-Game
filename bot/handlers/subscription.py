@@ -216,10 +216,10 @@ async def sub_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         lines = [
             f"⚠️ <b>تأیید تمدید {get_emoji('sub_vip')} اشتراک ویژه</b>",
             "━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>✨ اشتراک فعال شما: <b>{info['badge']} {info['tier_name']}</b>\n"
+            f"✨ اشتراک فعال شما: <b>{info['badge']} {info['tier_name']}</b>\n"
             f"⏳ زمان باقی‌مانده فعلی: <b>{info['days_left']} روز و {info['hours_left']} ساعت</b>\n\n"
             f"📦 اشتراک انتخابی: <b>{sub_cfg.get('name', tier)}</b> (۳۰ روزه)\n"
-            f"{get_emoji('coin')} مبلغ: <b>{info['prices'][tier][0]:,} تومان</b></blockquote>\n\n"
+            f"{get_emoji('coin')} مبلغ: <b>{info['prices'][tier][0]:,} تومان</b>\n\n"
             f"⚡️ <b>بعد از تأیید پرداخت: {result_tier}، حدود {new_days} روز.</b>"
             + ("\n<i>چون رده‌ی انتخابی با اشتراک فعلیت فرق داره، مدت بر اساس ارزش پولی تبدیل می‌شه.</i>"
                if cur_cfg and info["tier"] != tier else ""),

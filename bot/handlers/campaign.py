@@ -61,15 +61,13 @@ def _render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         f"{get_emoji('dungeon')} <b>دانجن</b> — مرحله‌ی <code>{st['next_stage']}</code> از <code>{st['max_stage']}</code>{boss}",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>"
         f"{get_emoji('confirm')} مراحل فتح‌شده: <code>{st['cleared']}</code>\n"
         f"{get_emoji('atk')} قدرت دشمن این مرحله: <code>{st['enemy_power']:,}</code>\n"
         f"{get_emoji('power')} قدرت تیم شما: <code>{view['team_power']:,}</code>\n\n"
         f"{get_emoji('gift')} <b>پاداش فتح این مرحله:</b>\n"
         + "\n".join(rew_lines)
         + f"\n\n{get_emoji('energy')} <b>هزینه ورود:</b> <code>{campaign.ENERGY_COST:,}</code> انرژی\n"
-        + f"{get_emoji('energy')} <b>انرژی فعلی:</b> <code>{view['energy']:,}</code>"
-        + "</blockquote>",
+        + f"{get_emoji('energy')} <b>انرژی فعلی:</b> <code>{view['energy']:,}</code>",
     ]
     rows = []
     if not view["has_team"]:
@@ -119,10 +117,10 @@ async def campaign_fight_callback(update: Update, context: ContextTypes.DEFAULT_
         header_lines = [
             f"{get_emoji('celebrate')} <b>مرحله‌ی <code>{result['stage']}</code> فتح شد!</b>" + (f" {get_emoji('hunt')}" if result["is_boss"] else ""),
             "━━━━━━━━━━━━━━━━━━━━",
-            f"<blockquote>{get_emoji('gift')} <b>پاداش دریافتی:</b>\n"
+            f"{get_emoji('gift')} <b>پاداش دریافتی:</b>\n"
             + "\n".join(rew_lines)
             + (f"\n\n{get_emoji('def')} <b>بازماندگان:</b> <code>{result['survivors']}</code> هیولا زنده ماندند." if result["survivors"] else "")
-            + "</blockquote>"
+
         ]
         if result["cleared_all"]:
             header_lines.insert(0, f"{get_emoji('trophy')} <b>تمام مراحل دانجن با موفقیت فتح شدند!</b>\n━━━━━━━━━━━━━━━━━━━━")
@@ -139,7 +137,7 @@ async def campaign_fight_callback(update: Update, context: ContextTypes.DEFAULT_
     text, keyboard = _render(view)
     await safe_edit_message_text(
         query,
-        f"{header}\n\n<blockquote>{log}</blockquote>\n━━━━━━━━━━━━━━━━━━━━\n{text}",
+        f"{header}\n\n{log}\n━━━━━━━━━━━━━━━━━━━━\n{text}",
         parse_mode="HTML",
         reply_markup=keyboard,
     )

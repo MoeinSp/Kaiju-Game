@@ -252,8 +252,8 @@ async def challenge_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     text = (
         "🥊 <b>چالش رفیق</b>\n"
-        f"<blockquote>لینکت رو بفرست — هر کی بازش کنه با یه <b>کایجوی مهمان</b> با «{_e(ch.creature_name)}»ت "
-        f"(قدرت {ch.power:,}) سه راند می‌جنگه. حتی کسی که هنوز بازی رو شروع نکرده!</blockquote>\n"
+        f"لینکت رو بفرست — هر کی بازش کنه با یه <b>کایجوی مهمان</b> با «{_e(ch.creature_name)}»ت "
+        f"(قدرت {ch.power:,}) سه راند می‌جنگه. حتی کسی که هنوز بازی رو شروع نکرده!\n\n"
         f"🎁 هر بازیکن تازه‌ای که چالشت رو انجام بده: {reward_text(challenge.SHARER_REWARD)} برای تو "
         f"(روزی تا {challenge.SHARER_DAILY_CAP} نفر)\n"
         "🤝 تازه‌واردها با این لینک «دعوت‌شده‌ی تو» هم حساب می‌شن — همه‌ی جایزه‌های رشدشون مال توئه.\n"

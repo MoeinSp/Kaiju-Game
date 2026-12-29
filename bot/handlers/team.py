@@ -77,7 +77,7 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
         if view["synergy"]:
             lines.append("✨ <b>هم‌افزایی عنصری فعاله!</b> (+۱۰٪ حمله چون هر ۳ هم‌عنصر هستن)")
     else:
-        lines.append("<blockquote>هنوز کسی توی تیمت نیست. تا ۳ هیولا انتخاب کن.</blockquote>")
+        lines.append("هنوز کسی توی تیمت نیست. تا ۳ هیولا انتخاب کن.")
 
     tab_rows, chunk, nav_rows, total_pages, page, _n = creature_picker_frame(
         view["ranked"], filt, page, TEAM_PAGE,

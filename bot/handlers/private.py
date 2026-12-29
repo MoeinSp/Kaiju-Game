@@ -752,9 +752,9 @@ def _upgrade_render(user, ranked, filt: str, page: int, *, energy: int | None = 
     text = (
         f"🔧 <b>ارتقا و پرورش</b>{rarity_note}{page_note}\n\n"
         "هیولایی که می‌خوای قوی‌ترش کنی رو بزن.\n"
-        "<blockquote>⚪ معمولی · 🔵 نایاب · 🟣 حماسی · 🟡 افسانه‌ای · 🔴 اساطیری\n"
+        "⚪ معمولی · 🔵 نایاب · 🟣 حماسی · 🟡 افسانه‌ای · 🔴 اساطیری\n"
         "دکمه‌ی سبز = هیولای فعالت · قوی‌ترین‌ها اول\n"
-        "تب‌های بالا فقط یه نایابی رو نشون می‌دن.</blockquote>\n\n"
+        "تب‌های بالا فقط یه نایابی رو نشون می‌دن.\n\n"
         f"{wallet_line(user, energy=energy, max_energy=max_energy)}"
     )
     return text, InlineKeyboardMarkup(rows)
@@ -929,8 +929,8 @@ async def equip_slot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         rows += [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
         lines.append("یه آیتم رو بزن تا روی این هیولا بره.")
-        lines.append("<blockquote>آیکون رنگی = نایابی آیتم · سطح بالاترها اول\n"
-                     "«روی …» یعنی الان تن یه هیولای دیگه‌ست و ازش درمیاد.</blockquote>")
+        lines.append("آیکون رنگی = نایابی آیتم · سطح بالاترها اول\n"
+                     "«روی …» یعنی الان تن یه هیولای دیگه‌ست و ازش درمیاد.")
         for item in chunk:
             worn = f" · روی {item.equipped_on.name}" if item.equipped_on_id else ""
             rows.append([btn(
@@ -948,8 +948,8 @@ async def equip_slot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             rows.append(nav)
     else:
         lines.append(
-            "<blockquote>هیچ تجهیزاتی برای این جایگاه نداری. از باکس ژنتیکی و جعبه‌های الماسی "
-            "می‌تونی تجهیزات به دست بیاری.</blockquote>"
+            "هیچ تجهیزاتی برای این جایگاه نداری. از باکس ژنتیکی و جعبه‌های الماسی "
+            "می‌تونی تجهیزات به دست بیاری."
         )
 
     if row["item"] is not None:
@@ -1054,14 +1054,14 @@ def guide_home_text_and_keyboard(is_first_run: bool = False) -> tuple[str, Inlin
     if is_first_run:
         # a newcomer gets three lines and one button — not the whole table of contents
         lines.append("<b>خوش اومدی! فقط همین سه تا رو یادت باشه:</b>")
-        lines.append("<blockquote>" + "\n".join(guide.first_run_lines()) + "</blockquote>")
+        lines.append("\n".join(guide.first_run_lines()))
         return "\n".join(lines), InlineKeyboardMarkup(
             [[btn("راهنمای کامل", emoji_key="btn_report", style=NAV, callback_data="guide:home")]]
         )
     else:
         lines.append(
-            "<blockquote>یه بازی پرورش هیولاست: یه هیولا داری، قوی‌ترش می‌کنی، باهاش می‌جنگی "
-            "و آزمایشگاهت رو بزرگ می‌کنی.</blockquote>"
+            "یه بازی پرورش هیولاست: یه هیولا داری، قوی‌ترش می‌کنی، باهاش می‌جنگی "
+            "و آزمایشگاهت رو بزرگ می‌کنی."
         )
     lines += [
         "",
@@ -1103,7 +1103,7 @@ def _guide_page(source: dict, key: str) -> tuple[str, InlineKeyboardMarkup] | No
     emoji_key, title, blurb, rows = found
     lines = [f"{get_emoji(emoji_key)} <b>{title}</b>", "", f"<i>{blurb}</i>", ""]
     for heading, body in rows:
-        lines += [_CARD_DIV, f"<b>{heading}</b>", f"<blockquote>{body}</blockquote>", ""]
+        lines += [_CARD_DIV, f"<b>{heading}</b>", f"{body}", ""]
     keyboard = InlineKeyboardMarkup(
         [[btn("راهنمای اصلی", emoji_key="btn_back", style=BACK, callback_data="guide:home")],
          [back_btn("menu:me", "بازگشت به بازی")]]
@@ -1758,10 +1758,10 @@ async def _axfer_clear_phrase(context: ContextTypes.DEFAULT_TYPE, buyer_id: int 
 def _axfer_offer_text(info: dict, *, overwrite: bool = False, dest_info: dict | None = None) -> str:
     dest_info = dest_info or {}
     warn = (
-        "<blockquote>☢️ تمام داده‌های اکانت فعلی‌ات از دست می‌ره و اکانت توکن جاش می‌شینه. "
-        "برگشت نداره.</blockquote>"
+        "☢️ تمام داده‌های اکانت فعلی‌ات از دست می‌ره و اکانت توکن جاش می‌شینه. "
+        "برگشت نداره."
         if overwrite else
-        "<blockquote>با تأیید، اکانت توکن روی همین تلگرام می‌شینه. برگشت‌ناپذیره.</blockquote>"
+        "با تأیید، اکانت توکن روی همین تلگرام می‌شینه. برگشت‌ناپذیره."
     )
     return (
         f"🔑 <b>دریافت اکانت با توکن</b>\n\n"
@@ -2140,13 +2140,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if pick:
             stars = "⭐" * int(pick.get("star_level") or 1)
             streak_line += f"🎟 بلیت اساطیری دلخواه {stars}\n"
-        lines.append(f"<blockquote>{streak_line.strip()}</blockquote>\n")
+        lines.append(f"{streak_line.strip()}\n")
 
     if getattr(user, "_story_note", ""):
         lines.append(user._story_note + "\n")
     quest_txt = story_quest_card_text(quest)
     if quest_txt:
-        lines.append(f"<blockquote>{quest_txt.strip()}</blockquote>\n")
+        lines.append(f"{quest_txt.strip()}\n")
 
     from game.media import get_creature_image_path
 
@@ -2241,7 +2241,7 @@ async def me(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     photo_path = get_creature_image_path(creature)
     card_txt = creature_card_text(user, creature, equipped_items, compact=bool(photo_path))
     quest_txt = story_quest_card_text(quest)
-    quest_block = f"<blockquote>{quest_txt.strip()}</blockquote>\n\n" if quest_txt.strip() else ""
+    quest_block = f"{quest_txt.strip()}\n\n" if quest_txt.strip() else ""
     note = getattr(user, "_story_note", "")
     note_block = f"{note}\n\n" if note else ""
     text = f"👋 <b>{lab_titled(user)}</b>\n\n{note_block}{quest_block}" + card_txt
@@ -2394,9 +2394,9 @@ def feedcap_text(user, creature, caps: dict, maxed: bool) -> str:
         lines.append(f"{cfg['emoji']} <b>{cfg['label']}</b>: <code>{n}</code> عدد <i>(+<code>{cfg['xp']:,}</code> XP)</i>")
     lines.append("")
     if maxed:
-        lines.append("<blockquote>🔒 این کایجو به سقف سطحش رسیده — تغذیه بی‌فایده‌ست.</blockquote>")
+        lines.append("🔒 این کایجو به سقف سطحش رسیده — تغذیه بی‌فایده‌ست.")
     elif total == 0:
-        lines.append("<blockquote>هیچ حیوونی برای تغذیه نداری. از «🛒 فروشگاه روزانه» بخر یا از جایزه‌ها بگیر.</blockquote>")
+        lines.append("هیچ حیوونی برای تغذیه نداری. از «🛒 فروشگاه روزانه» بخر یا از جایزه‌ها بگیر.")
     else:
         lines.append("<i>یکی رو بزن؛ «تغذیه با همه» بزرگ‌ها رو اول می‌ده و به سقف سطح که رسید متوقف می‌شه.</i>")
     return "\n".join(lines)
@@ -2498,7 +2498,7 @@ async def feedcap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     plate = "".join(constants.XP_CAPSULES[t]["emoji"] * min(4, n) for t, n in result["consumed"].items() if n)
     await live.play(update, context, [f"{plate}\n\n😋 <b>{creature.name} داره می‌خوره…</b>"]
                     + ([f"✨ <b>{creature.name} داره قوی‌تر می‌شه…</b>\n<code>{live.bar(1)}</code>"] if result["levels"] else []), key="feed")
-    note = f"<blockquote>🍽 <b><code>{eaten}</code> تا غذا به هیولات دادی</b>\n✨ تجربه: <code>+{result['xp']:,}</code> XP{lvl}</blockquote>\n\n"
+    note = f"🍽 <b><code>{eaten}</code> تا غذا به هیولات دادی</b>\n✨ تجربه: <code>+{result['xp']:,}</code> XP{lvl}\n\n"
     await safe_edit_message_text(query, note + feedcap_text(user, creature, caps, maxed),
                                  parse_mode="HTML", reply_markup=feedcap_keyboard(creature, caps, maxed))
 
@@ -2826,7 +2826,7 @@ async def kaiju_rename_cancel_callback(update: Update, context: ContextTypes.DEF
 
 def _team_note_html(creature) -> str:
     note = getattr(creature, "_team_note", None)
-    return f"<blockquote>ℹ️ {note}</blockquote>\n" if note else ""
+    return f"ℹ️ {note}\n" if note else ""
 
 
 def _select_sync(tg_user, creature_id):
@@ -2961,14 +2961,14 @@ def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max
     if xp_to_max <= 0:
         return (
             f"🍖 <b>تقویت {target.name}</b> (Lv<code>{target.level}</code>)\n\n"
-            "<blockquote>🔒 این موجود به <b>سقف سطحش</b> رسیده و دیگه نمی‌تونه هیولا بخوره.\n"
-            "<i>برای ادامه‌ی رشد باید با فیوژن ستاره‌ش رو بالا ببری (سقف سطح بالاتر می‌ره).</i></blockquote>",
+            "🔒 این موجود به <b>سقف سطحش</b> رسیده و دیگه نمی‌تونه هیولا بخوره.\n"
+            "<i>برای ادامه‌ی رشد باید با فیوژن ستاره‌ش رو بالا ببری (سقف سطح بالاتر می‌ره).</i>",
             InlineKeyboardMarkup([[back_btn(f"coll_pick:{target.id}", "بازگشت")]]),
         )
     if not scored:
         return (
             f"🍖 <b>تقویت {target.name}</b>\n\n"
-            "<blockquote>هیچ موجود آزادی برای خوروندن نداری (موجود فعال و موجودهای مشغول قابل قربانی نیستن).</blockquote>",
+            "هیچ موجود آزادی برای خوروندن نداری (موجود فعال و موجودهای مشغول قابل قربانی نیستن).",
             InlineKeyboardMarkup([[back_btn(f"coll_pick:{target.id}", "بازگشت")]]),
         )
     all_ids = {c.id for c, _ in scored}
@@ -3032,9 +3032,9 @@ def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max
         f"🎯 XP تا سقف سطح: <code>{xp_to_max:,}</code>",
         f"➕ XP انتخاب‌شده: <code>{total_xp:,}</code>" + (" <i>(کافیه! ✅)</i>" if enough else ""),
         "",
-        "<blockquote>هرچند تا که می‌خوای رو <b>تیک بزن</b>؛ قربانی‌ها <b>برای همیشه حذف می‌شن</b> و XP‌شون به این می‌رسه.\n"
+        "هرچند تا که می‌خوای رو <b>تیک بزن</b>؛ قربانی‌ها <b>برای همیشه حذف می‌شن</b> و XP‌شون به این می‌رسه.\n"
         "هر رده با 200 تا هم‌رده‌ی خودش تا سقف می‌ره؛ یه رده بالاتر 2 برابر XP می‌ده، یه رده پایین‌تر نصف.\n"
-        "سطح و ستاره‌ی قربانی فرقی نداره.</blockquote>",
+        "سطح و ستاره‌ی قربانی فرقی نداره.",
     ]
     if worth:
         lines.append("<i>«مهم» یعنی اساطیری‌ها و هیولایی که براش خرج کردی (تیم، تجهیزات، 3 ستاره به بالا، سطح 30 به بالا…). انتخاب خودکار برشون نمی‌داره و موقع تیک زدن ازت می‌پرسم.</i>")
@@ -3229,7 +3229,7 @@ async def devour_multi_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
     def block(creatures, line, limit) -> str:
         more = f"\n… و {len(creatures) - limit} هیولای دیگه" if len(creatures) > limit else ""
-        return "<blockquote>" + "\n".join(line(c) for c in creatures[:limit]) + more + "</blockquote>"
+        return "\n".join(line(c) for c in creatures[:limit]) + more
 
     lines = [
         f"⚠️ <b>بلعیدن {len(chosen)} هیولا — مطمئنی؟</b>",
@@ -3539,9 +3539,9 @@ async def upgrade_fusion_gate_callback(update: Update, context: ContextTypes.DEF
         f"({'داری ✔' if partner_ok else 'نداری'})",
         f"{check(gold_ok)} {get_emoji('coin')} طلای کافی: <code>{g['cost']:,}</code> (داری: <code>{g['coins']:,}</code>)",
         "", div, "",
-        "<blockquote>فیوژن = دو هیولای <b>هم‌نام + هم‌نایابی + هم‌ستاره</b> ➔ یکی یک ستاره بالاتر.\n"
+        "فیوژن = دو هیولای <b>هم‌نام + هم‌نایابی + هم‌ستاره</b> ➔ یکی یک ستاره بالاتر.\n"
         "فرزند سطحِ والدِ قوی‌تر و بهترین اعضای هر دو رو می‌گیره و XP‌شون جمع می‌شه.\n"
-        "سطح تالار ادغام سقف ستاره‌ست: سطح ۲ برای ۲⭐، سطح ۳ برای ۳⭐ …</blockquote>",
+        "سطح تالار ادغام سقف ستاره‌ست: سطح ۲ برای ۲⭐، سطح ۳ برای ۳⭐ …",
     ]
 
     rows = []
@@ -3572,7 +3572,7 @@ async def fusion_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             [btn("ساختمون‌ها", emoji_key="btn_buildings", style=PRIMARY, callback_data="menu:buildings")],
             [back_btn("menu:hub_creature", "بازگشت به هیولا")],
         ]
-        await send_screen(update, 
+        await send_screen(update,
             "\n".join(lines), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows)
         )
         return
@@ -3589,8 +3589,8 @@ def _fusion_body(user, pairs, cap, filt: str) -> tuple[str, InlineKeyboardMarkup
     lines = [
         f"{get_emoji('lab')} <b>تالار ادغام</b>",
         f"⭐ سقف ستاره‌ی فعلی تو: <code>{cap}</code>",
-        "<blockquote>🔗 دو هیولای <b>هم‌نام + هم‌نایابی + هم‌ستاره</b> ➔ یکی یک ستاره بالاتر.\n"
-        "اول ۲ تا ۱★ کن ۲★، بعد ۲ تا ۲★ کن ۳★ … (۵★ = ۱۶ تا ۱★).</blockquote>",
+        "🔗 دو هیولای <b>هم‌نام + هم‌نایابی + هم‌ستاره</b> ➔ یکی یک ستاره بالاتر.\n"
+        "اول ۲ تا ۱★ کن ۲★، بعد ۲ تا ۲★ کن ۳★ … (۵★ = ۱۶ تا ۱★).",
     ]
     # rarity tabs — only rarities that actually have a ready pair, plus «همه»
     present = [r for r in constants.RARITY_ORDER if any(p["rarity"] == r for p in pairs)]
@@ -3670,10 +3670,9 @@ async def fusion_pick_b_callback(update: Update, context: ContextTypes.DEFAULT_T
     )
     await safe_edit_message_text(query,
         f"{get_emoji('warning')} <b>تأیید ادغام</b>\n\n"
-        "<blockquote>"
         f"• {creature_name(par_a)} — {constants.RARITY_LABELS[par_a.rarity]} · {par_a.star_level}⭐ · سطح {par_a.level}\n"
         f"• {creature_name(par_b)} — {constants.RARITY_LABELS[par_b.rarity]} · {par_b.star_level}⭐ · سطح {par_b.level}"
-        "</blockquote>\n"
+        "\n\n"
         f"این دو هیولا <b>برای همیشه حذف می‌شن</b> و یک «{par_a.name}» <b>{par_a.star_level + 1}⭐</b> ساخته می‌شه "
         "که هیولای فعالت می‌شه. تجهیزات قوی‌تر روی بچه می‌مونه؛ ضعیف‌تر به انبار برمی‌گرده.\n"
         f"{get_emoji('coin')} هزینه: <code>{cost:,}</code> طلا",
@@ -4021,7 +4020,8 @@ def _hunt_scout_text(creature, my_power, cup, target, energy, scout_price) -> st
             "✨ <b>رویداد غیرمنتظره در شکار!</b>",
             _CARD_DIV,
             f"📌 <b>{target['title']}</b>",
-            f"<blockquote>{target['desc']}</blockquote>",
+            f"{target['desc']}",
+            "",
             f"{get_emoji('energy')} انرژی شما: <code>{energy}</code>",
             f"🔍 حریف بعدی: <code>{scout_price:,}</code> طلا",
         ]
@@ -4202,8 +4202,8 @@ async def hunt_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     rows.append([back_btn(f"hunt_swap_pick:{tier}:{seed}:0", "بازگشت به حریف")])
     await safe_edit_message_text(
         query,
-        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\n<blockquote>حریف عوض نمی‌شه؛ فقط موجودِ خودت. "
-        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.</blockquote>",
+        "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\nحریف عوض نمی‌شه؛ فقط موجودِ خودت. "
+        "عنصری رو انتخاب کن که برتری بگیره: برتری عنصری یعنی +20% قدرت.",
         parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -4415,7 +4415,7 @@ def _autohunt_confirm_kb(amount: int):
     text = (
         f"⚡️ <b>تأیید شکار خودکار</b>\n\n"
         f"می‌خوای <code>{amount}</code> انرژی صرف <code>{hunts}</code> نبرد خودکار کنی؟\n\n"
-        f"<blockquote>⚠️ شکار خودکار نسبت به شکار دستی طلا و دی‌ان‌ای کمتری می‌ده (حدود ۶۰٪ لوت). XP کامل می‌مونه.</blockquote>"
+        f"⚠️ شکار خودکار نسبت به شکار دستی طلا و دی‌ان‌ای کمتری می‌ده (حدود ۶۰٪ لوت). XP کامل می‌مونه."
     )
     kb = InlineKeyboardMarkup([
         [btn("تأیید و شروع", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"autohunt_do:{amount}")],
@@ -4452,7 +4452,7 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"<i>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</i>"
         )
         if hint:
-            caption += f"\n\n<blockquote>{hint}</blockquote>"
+            caption += f"\n\n{hint}"
         rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
         rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])
         markup = InlineKeyboardMarkup(rows)
@@ -4467,7 +4467,7 @@ async def _autohunt_no_energy(query, energy: int, max_energy: int = 50) -> None:
             f"<i>💡 با اشتراک نقره‌ای ۳۰ روزه، سقف انرژیت دو برابر می‌شه و سریع‌تر شارژ می‌شی!</i>"
         )
         if hint:
-            caption += f"\n\n<blockquote>{hint}</blockquote>"
+            caption += f"\n\n{hint}"
         rows = charge_button_rows(query.from_user.id, quote, full_cost=cost)
         rows.append([btn("اشتراک نقره‌ای", emoji_key="btn_vip", style=SHOP, callback_data="sub_pick:silver:hunt")])
         rows.append([btn("بازگشت به شکار", emoji_key="btn_hunt", style=NAV, callback_data="menu:hunt")])
@@ -5088,10 +5088,10 @@ def _members_render(data: dict, page: int = 0) -> tuple[str, InlineKeyboardMarku
     if role in ("leader", "deputy"):
         mode = "خودکار ✅" if data.get("auto_accept") else "با تأیید 📨"
         lines.append(
-            f"\n<blockquote>👑 رهبر · 🎖 قائم‌مقام\n"
+            f"\n👑 رهبر · 🎖 قائم‌مقام\n"
             f"عضوگیری: <b>{mode}</b>\n"
             f"حداقل قدرت: <code>{data.get('min_join_power', 0):,}</code>\n"
-            f"برای مدیریت، آیدیِ عضو رو بده.</blockquote>"
+            f"برای مدیریت، آیدیِ عضو رو بده."
         )
         pend = data.get("pending", 0)
         rows.append([btn(f"درخواست‌ها ({pend})", emoji_key="btn_requests", style=CONFIRM, callback_data="ally_requests")])
@@ -6231,7 +6231,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
 
         is_owner = _is_admin_user(update.effective_user.id if update.effective_user else None)
         quest_txt = story_quest_card_text(quest)
-        quest_block = f"<blockquote>{quest_txt.strip()}</blockquote>\n\n" if quest_txt.strip() else ""
+        quest_block = f"{quest_txt.strip()}\n\n" if quest_txt.strip() else ""
         await message.reply_text(
             f"👋 <b>«{lab_titled(user)}» فعال شد!</b>\n\n"
             f"{quest_block}"
@@ -6464,7 +6464,7 @@ async def capture_player_text_reply(update: Update, context: ContextTypes.DEFAUL
                 f"👑 <b>انتقال رهبری</b>\n"
                 f"رهبری اتحاد <b>{preview['alliance_name']}</b> به "
                 f"<b>{preview['target_name']}</b> (<code>{preview['target_id']}</code>) منتقل بشه؟\n\n"
-                f"<blockquote>⚠️ این کار برگشت‌ناپذیره. تو دیگه رهبر نیستی.</blockquote>",
+                f"⚠️ این کار برگشت‌ناپذیره. تو دیگه رهبر نیستی.",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[
                     btn("بله، ادامه", emoji_key="btn_confirm", style=DANGER,
@@ -6629,7 +6629,7 @@ async def alliance_league_panel(update: Update, context: ContextTypes.DEFAULT_TY
 
     lines = [
         "🏰 <b>لیگ اتحادها</b>",
-        "<blockquote>جوایز پایان هفته به تمام اعضای ۱۰ اتحاد برتر تعلق می‌گیرد.</blockquote>",
+        "جوایز پایان هفته به تمام اعضای ۱۰ اتحاد برتر تعلق می‌گیرد.",
         "",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
@@ -6760,7 +6760,7 @@ async def rank(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lines = [
         "🏦 <b>رتبه‌بندی خزانه اتحادها</b>",
         "",
-        "<blockquote>⚠️ رتبه‌بندی بر اساس میانگین خزانه اتحاد در طول ۲۴ ساعت (از ساعت ۰۰:۰۰ تا ۲۴:۰۰) محاسبه می‌شود.</blockquote>",
+        "⚠️ رتبه‌بندی بر اساس میانگین خزانه اتحاد در طول ۲۴ ساعت (از ساعت ۰۰:۰۰ تا ۲۴:۰۰) محاسبه می‌شود.",
         "",
         "🎁 <b>پاداش روزانه به خزانه:</b>",
         f"🥇 <code>{d1:,}</code>🪙",
@@ -6914,8 +6914,8 @@ def _notif_menu_sync(tg_user, toggle: str | None = None):
     lines = [
         "🔔 <b>اعلان‌ها</b>",
         _CARD_DIV,
-        "<blockquote>انتخاب کن ربات برای چی بهت پیام بده. اعلان‌های هم‌زمان توی یک پیام می‌آن "
-        "و رویدادها و یادآوری‌ها روزی حداکثر ۴ تا هستن.</blockquote>",
+        "انتخاب کن ربات برای چی بهت پیام بده. اعلان‌های هم‌زمان توی یک پیام می‌آن "
+        "و رویدادها و یادآوری‌ها روزی حداکثر ۴ تا هستن.",
     ]
     rows = [[btn("همه‌ی اعلان‌ها: " + ("روشن ✅" if user.notifications_on else "خاموش ❌"),
                  style=CONFIRM if user.notifications_on else DANGER, callback_data="notif:all")]]
@@ -7058,7 +7058,7 @@ async def _show_main_menu(update) -> None:
     user, lab_line, hall_level, research_built, quest, serum_lab = await run_db(_menu_lab_line_sync, update.effective_user)
     is_admin = _is_admin_user(update.effective_user.id if update.effective_user else None)
     quest_txt = story_quest_card_text(quest)
-    quest_block = f"<blockquote>{quest_txt.strip()}</blockquote>\n\n" if quest_txt.strip() else ""
+    quest_block = f"{quest_txt.strip()}\n\n" if quest_txt.strip() else ""
     text = (
         f"📋 <b>منوی اصلی</b>\n\n"
         f"{quest_block}"
@@ -7092,8 +7092,8 @@ async def expedition_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     lines = [
         "⛵ <b>اعزام کاروان‌های گروهی</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        "<blockquote>کاروان یک مأموریت ماجراجویی مشترک (۲ تا ۴ نفره) در گروه‌های بازی است. "
-        "با ارسال کلمه «اعزام» در گروه، کاروان تشکیل داده و غنائم ارزشمند استخراج کنید!</blockquote>",
+        "کاروان یک مأموریت ماجراجویی مشترک (۲ تا ۴ نفره) در گروه‌های بازی است. "
+        "با ارسال کلمه «اعزام» در گروه، کاروان تشکیل داده و غنائم ارزشمند استخراج کنید!",
         "",
         "📊 <b>وضعیت سهمیه امروز شما:</b>",
         status_text,
@@ -7139,7 +7139,7 @@ async def alliance_war_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
         f"{get_emoji('shield')} اتحاد شما: <b>{info['name']}</b>",
         f"{get_emoji('power')} قدرت کل: <code>{info['power']:,}</code>",
         "",
-        "<blockquote>یکی از حالت‌های نبرد اتحاد را انتخاب کنید:</blockquote>",
+        "یکی از حالت‌های نبرد اتحاد را انتخاب کنید:",
     ]
     rows = [
         [btn("جنگ اتحاد", emoji_key="btn_war", style=BATTLE, callback_data="ally_war1d")],
@@ -7187,7 +7187,7 @@ async def workers_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     lines = [
         f"{get_emoji('worker')} <b>مدیریت کارگران پایگاه</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>استقرار کایجوها در سازه‌های تولیدی، نرخ تولید طلا، دی‌ان‌ای و انرژی را تا <b>+۳۰۰٪</b> افزایش می‌دهد.</blockquote>",
+        f"استقرار کایجوها در سازه‌های تولیدی، نرخ تولید طلا، دی‌ان‌ای و انرژی را تا <b>+۳۰۰٪</b> افزایش می‌دهد.",
         "",
         f"{get_emoji('paw')} کایجوهای آماده به کار (آزاد): <code>{free_cnt}</code> عدد",
         "",
@@ -7255,7 +7255,7 @@ async def vault_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         f"{get_emoji('dna')} دی‌ان‌ای انباشته: <code>+{tot_dna:,}</code>",
         f"{get_emoji('metal_dust')} خاکه‌ی انباشته: <code>+{tot_dust:,}</code>",
         "",
-        "<blockquote>برای برداشت محصول، سازه مورد نظر را انتخاب کنید:</blockquote>",
+        "برای برداشت محصول، سازه مورد نظر را انتخاب کنید:",
     ]
     rows = []
     _vault_emoji = {
@@ -7776,10 +7776,10 @@ async def onboarding_fight_callback(update: Update, context: ContextTypes.DEFAUL
     freed = helpers_text(loot["helpers"]) + "\n\n" if loot["helpers"] else ""
     text = (
         f"{get_emoji('celebrate')} <b>بردی! این اولین پیروزیته.</b>\n\n"
-        f"<blockquote>🎁 غنیمت:\n"
+        f"🎁 غنیمت:\n"
         f"{get_emoji('coin')} طلا: <code>+{loot['coins']:,}</code>\n"
         f"{get_emoji('dna')} دی‌ان‌ای: <code>+{loot['dna']:,}</code>\n"
-        f"{get_emoji('diamond')} الماس: <code>+{loot['diamonds']:,}</code></blockquote>\n\n"
+        f"{get_emoji('diamond')} الماس: <code>+{loot['diamonds']:,}</code>\n\n"
         f"{freed}"
         f"🐭 سه تا موش هم از لونه‌ی حریف مونده و {creature_name(creature)} گرسنه‌ست 👇"
     )
@@ -7825,7 +7825,7 @@ async def onboarding_upgrade_callback(update: Update, context: ContextTypes.DEFA
 
     await open_lesson(update, context, header=(
         f"😋 <b>{creature_name(creature) if creature else 'کایجوت'} غذا خورد و به سطح 2 رسید!</b>\n"
-        "<blockquote>💡 غذا = تجربه، و تجربه = سطح بالاتر. حالا نوبت پایگاهته؛ هر قدم جایزه داره.</blockquote>"))
+        "💡 غذا = تجربه، و تجربه = سطح بالاتر. حالا نوبت پایگاهته؛ هر قدم جایزه داره."))
 
 
 def _onboarding_upgrade_sync(tg_user):

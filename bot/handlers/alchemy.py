@@ -333,7 +333,7 @@ async def _show_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if keep:
         lines.append("\n❗️ <b>مطمئنی؟ این‌ها رو معمولاً نگه می‌دارن:</b> " + "، ".join(keep))
     lines.append("")
-    lines.append("<blockquote>⚠️ این کار برگشت‌ناپذیره. هیولا/تجهیزات انتخابی حذف می‌شن.</blockquote>")
+    lines.append("⚠️ این کار برگشت‌ناپذیره. هیولا/تجهیزات انتخابی حذف می‌شن.")
     kb = InlineKeyboardMarkup([
         [btn("🔥 اجرا کن", emoji_key="btn_confirm", style=DANGER, callback_data="alch:go")],
         [btn("بازگشت به انتخاب", emoji_key="btn_back", style=NAV, callback_data=f"alch:tab:{context.user_data.get(_TAB_KEY) or 'creature'}:0")],

@@ -127,9 +127,9 @@ def swap_note(old_name: str, new_name: str, new_element: str | None, plain: bool
     if plain:
         return (f"مدافع حریف عوض شد: «{new_name}»{elem_tag} هم عضو تیم دفاع همین حریفه و در برابر هیولای تو "
                 f"بهتر دفاع می‌کنه، برای همین جای «{old_name}» اومد. ربات همیشه بهترین مدافع تیم دفاع رو می‌فرسته.")
-    return (f"🛡 <b>مدافع حریف عوض شد!</b>\n<blockquote>«{new_name}»{elem_tag} هم عضو <b>تیم دفاع</b> همین حریفه "
+    return (f"🛡 <b>مدافع حریف عوض شد!</b>\n«{new_name}»{elem_tag} هم عضو <b>تیم دفاع</b> همین حریفه "
             f"و در برابر هیولای تو بهتر دفاع می‌کنه، برای همین جای «{old_name}» اومد وسط.\n"
-            f"<i>ربات همیشه بهترین مدافع تیم دفاع رو در برابر هیولای مهاجم می‌فرسته.</i></blockquote>")
+            f"<i>ربات همیشه بهترین مدافع تیم دفاع رو در برابر هیولای مهاجم می‌فرسته.</i>")
 
 
 def toggle(user: User, creature_id: int) -> list[int]:

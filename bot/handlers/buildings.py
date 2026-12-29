@@ -158,7 +158,7 @@ def _buildings_text(busy_count, slots, hall_level: int, newcomer: dict | None = 
             f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
             "━━━━━━━━━━━━━━━━━━━━",
             "برای این قدم فقط همین لازمه؛ بزن روش:" if newcomer["step"] else "ساختمون‌های بازت اینان؛ بزن روشون:",
-        ] + ([f"\n<blockquote>🔒 {newcomer['hidden']} ساختمون دیگه کم‌کم و با بالا رفتن سطح تالار مِهر باز می‌شن.</blockquote>"]
+        ] + ([f"\n🔒 {newcomer['hidden']} ساختمون دیگه کم‌کم و با بالا رفتن سطح تالار مِهر باز می‌شن."]
              if newcomer["hidden"] else []))
     lines = [
         f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
@@ -173,8 +173,8 @@ def _buildings_text(busy_count, slots, hall_level: int, newcomer: dict | None = 
         )
     lines.append("رو هرکدوم بزن تا جزئیاتش رو ببینی:")
     lines.append(
-        f"\n<blockquote>هیچ ساختمونی نمی‌تونه از سطح <code>{hall_level}</code> جلو بزنه — "
-        "برای باز شدن بقیه، اول اون رو ارتقا بده.</blockquote>"
+        f"\nهیچ ساختمونی نمی‌تونه از سطح <code>{hall_level}</code> جلو بزنه — "
+        "برای باز شدن بقیه، اول اون رو ارتقا بده."
     )
     return "\n".join(lines)
 
@@ -480,14 +480,15 @@ def _building_detail_text(view: dict, ticking: str | None = None) -> str:
         lines.append(f"📈 مزیت ارتقا: {benefit}")
     note = constants.BUILDING_RULE_NOTE.get(btype)
     if note:
-        lines.append(f"<blockquote>{note}</blockquote>")
+        lines.append(note)
     # live built-state extras
     if btype == "dispatch_hq":
         from game import dispatch
 
-        lines.append("<blockquote>" + dispatch.hq_perks_text(building.level) + "</blockquote>")
+        lines += ["", dispatch.hq_perks_text(building.level)]
     bank = view.get("bank")
     if bank:
+        lines.append("")
         from game.bank import withdraw_lines
 
         lines.append(
@@ -502,7 +503,7 @@ def _building_detail_text(view: dict, ticking: str | None = None) -> str:
 
         notice = interest_notice_text(bank.get("notice") or 0, bank.get("notice_days") or 0)
         if notice:
-            lines.append(f"<blockquote>💰 {notice}</blockquote>")
+            lines.append(f"💰 {notice}")
         lines.append(
             f"روزانه <b>{constants.BANK_INTEREST_PERCENT}٪</b> از مبلغ بانک به عنوان سود به موجودی شما اضافه می‌شود."
         )
@@ -549,7 +550,7 @@ def _building_detail_text(view: dict, ticking: str | None = None) -> str:
             if unlock_items:
                 lines.append(f"\n✨ <b>امکانات بازشونده در سطح <code>{next_lvl}</code>:</b>")
                 quote_text = "\n".join(f"▫️ {item}" for item in unlock_items)
-                lines.append(f"<blockquote>{quote_text}</blockquote>")
+                lines.append(f"{quote_text}")
 
     lines += [div]
     # footer: current build/upgrade state
@@ -845,7 +846,7 @@ async def building_speedup_list_callback(update: Update, context: ContextTypes.D
         query,
         f"{get_emoji('speedup')} <b>انتخاب کارت سرعت</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>کارت مورد نظر را برای کاهش زمان ارتقا انتخاب کنید.</blockquote>",
+        "کارت مورد نظر را برای کاهش زمان ارتقا انتخاب کنید.",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(rows),
     )
@@ -885,7 +886,7 @@ async def building_finish_ask_callback(update: Update, context: ContextTypes.DEF
         query,
         f"💎 <b>تمام‌کردن فوری با الماس</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>هزینه اتمام فوری: <code>{cost:,} الماس</code></blockquote>\n\n"
+        f"هزینه اتمام فوری: <code>{cost:,} الماس</code>\n\n"
         f"آیا برای پایان ساختمون اطمینان داری؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
@@ -940,8 +941,8 @@ async def building_cancel_ask_callback(update: Update, context: ContextTypes.DEF
         query,
         f"❌ <b>لغو ارتقا</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"<blockquote>در صورت لغو ارتقا (تا سطح <code>{target}</code>)، پیشرفت ساخت از بین رفته و "
-        f"تنها نصف طلای پرداختی (<code>+{refund:,} طلا</code>) برگشت داده می‌شود.</blockquote>\n\n"
+        f"در صورت لغو ارتقا (تا سطح <code>{target}</code>)، پیشرفت ساخت از بین رفته و "
+        f"تنها نصف طلای پرداختی (<code>+{refund:,} طلا</code>) برگشت داده می‌شود.\n\n"
         f"آیا برای لغو ارتقا اطمینان داری؟",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
@@ -1038,8 +1039,8 @@ def _workers_text(building: Building, workers, slots: int, free, influence: dict
     lines = [
         f"👷 <b>کارگرهای {label}</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"<blockquote>جایگاه‌های پر: <code>{len(workers)}</code> از <code>{slots}</code>\n"
-        f"بونوس تولید: <code>+{bonus * 100:.0f}٪</code>{cap_note}</blockquote>",
+        f"جایگاه‌های پر: <code>{len(workers)}</code> از <code>{slots}</code>\n"
+        f"بونوس تولید: <code>+{bonus * 100:.0f}٪</code>{cap_note}",
         "━━━━━━━━━━━━━━━━━━━━",
     ]
     if workers:
@@ -1249,7 +1250,7 @@ async def building_buy_builder_prompt(update: Update, context: ContextTypes.DEFA
         f"👷‍♂️ <b>خرید کارگر دوم</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"<i>با خرید کارگر دوم می‌تونی هم‌زمان دو ساختمون رو ارتقا بدی و سرعت ساخت‌وسازت دو برابر شه.</i>\n\n"
-        f"<blockquote>💰 هزینه: <code>{cost:,} الماس</code> (دائمی)</blockquote>\n\n"
+        f"💰 هزینه: <code>{cost:,} الماس</code> (دائمی)\n\n"
         f"آیا برای خرید کارگر دوم اطمینان داری؟",
         parse_mode="HTML", reply_markup=keyboard,
     )
@@ -1308,7 +1309,7 @@ def _bank_text(level, info) -> str:
 
     notice = interest_notice_text(info.get("notice") or 0, info.get("notice_days") or 0)
     if notice:
-        lines.append(f"<blockquote>💰 {notice}</blockquote>")
+        lines.append(f"💰 {notice}")
     lines.append(
         f"روزانه <b>{constants.BANK_INTEREST_PERCENT}٪</b> از مبلغ بانک به عنوان سود به موجودی شما اضافه می‌شود."
     )

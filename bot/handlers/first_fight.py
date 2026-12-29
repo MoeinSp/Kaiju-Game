@@ -115,7 +115,7 @@ def intro(f: dict) -> tuple[str, InlineKeyboardMarkup]:
         "پشت سرش یه قفسه و دو تا کایجوی کوچیک توش گیر افتادن.\n\n"
         f"💪 قدرت تو: <code>{f['power']:,}</code>\n"
         f"👹 قدرت حریف: <code>{max(1, f['power'] * 6 // 10):,}</code>\n\n"
-        "<blockquote>💡 قبل از هر حمله این دو تا عدد رو با هم مقایسه کن. الان تو قوی‌تری!</blockquote>"
+        "💡 قبل از هر حمله این دو تا عدد رو با هم مقایسه کن. الان تو قوی‌تری!"
     )
     return text, InlineKeyboardMarkup([[btn("حمله", emoji_key="btn_attack", style=DANGER, callback_data="onboarding:round:1:s")]])
 

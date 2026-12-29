@@ -288,8 +288,8 @@ def _help_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
         "یه بازی پرورش هیولاست: یه هیولا داری، قوی‌ترش می‌کنی، باهاش می‌جنگی "
         "و آزمایشگاهت رو بزرگ می‌کنی.",
         "",
-        f"<blockquote>توی گروه فقط کافیه <b>خودِ کلمه</b> رو بفرستی (بدون اسلش) — "
-        f"مثلاً <code>{keywords.word_for('creature')}</code>.</blockquote>",
+        f"توی گروه فقط کافیه <b>خودِ کلمه</b> رو بفرستی (بدون اسلش) — "
+        f"مثلاً <code>{keywords.word_for('creature')}</code>.",
         "",
         "<b>📋 دستورات گروه</b> — لیستِ کاملِ کلمه‌ها، دسته‌بندی‌شده.",
         "<b>💡 آموزش‌ها</b> — توضیحِ مفهوم‌های بازی.",
@@ -506,7 +506,7 @@ def _help_section_card(section_key: str, user_id: int) -> tuple[str, InlineKeybo
             "  <i>(بزن روش تا کپی شه)</i>"
         )
         lines.append(keywords.describe(action))
-        lines.append("<blockquote>" + "\n".join(keywords.how(action)) + "</blockquote>")
+        lines.append("\n".join(keywords.how(action)))
         lines.append("")
     return "\n".join(lines).rstrip(), InlineKeyboardMarkup(_help_back_rows(user_id))
 
@@ -652,19 +652,17 @@ def _hunt_card(
             status_text = (
                 f"{badge} <b>{sub_name}</b> برای شما فعال است\n"
                 f"⏳ زمان باقی‌مانده: <code>{days_left}</code> روز و <code>{hours_left}</code> ساعت\n\n"
-                f"<blockquote>💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:</blockquote>"
+                f"💡 سقف انرژی شما {max_energy} است. می‌توانید با الماس شارژ کنید:"
             )
             rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
         else:
             status_text = (
-                f"<blockquote>"
                 f"👑 <b>مزایای اشتراک نقره‌ای:</b>\n"
                 f"⚡️ سقف انرژی ۲ برابر (۶۰ به جای ۳۰)\n"
                 f"📋 باز شدن خودکار جعبه‌های آرنا\n"
                 f"🏹 +۲۵٪ غنیمت شکار خودکار\n"
                 f"🥈 نشان پرمیوم نقره‌ای\n"
                 f"💰 قیمت: ۱۰۰ هزار تومان"
-                f"</blockquote>"
             )
             rows.extend(charge_button_rows(user.id, quote, origin="ghunt", full_cost=cost))
 
@@ -692,7 +690,8 @@ def _hunt_card(
             "✨ <b>رویداد غیرمنتظره در شکار!</b>",
             div,
             f"📌 <b>{target.get('title') or target.get('name')}</b>",
-            f"<blockquote>{target.get('desc', '')}</blockquote>",
+            f"{target.get('desc', '')}",
+            "",
             f"{get_emoji('energy')} انرژی شما: <code>{energy}</code>/<code>{max_energy}</code>",
             f"🔍 حریف بعدی: <code>{scout_price:,}</code> طلا",
         ]
@@ -1129,11 +1128,11 @@ def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
         return text, group_footer_keyboard(user.id)
     text = (
         f"{get_emoji('wheel')} <b>گردونه‌ی شانس روزانه</b>\n\n"
-        "<blockquote>🎁 روزی یک‌بار رایگان؛ هرچی هیولات قوی‌تر، جایزه بزرگ‌تر:\n"
+        "🎁 روزی یک‌بار رایگان؛ هرچی هیولات قوی‌تر، جایزه بزرگ‌تر:\n"
         "💰 طلا · 🧬 دی‌ان‌ای · 💎 الماس · خاکه · ⏱ کارت سرعت\n"
         "🐾 هیولا · ⚔️ تجهیزات · جک‌پات\n"
         "🔥 روز هفتم پشت‌سرهم: چرخش بزرگ، فقط جایزه‌های درشت\n"
-        "👑 گردونه‌ی طلایی توی پیوی و مینی‌اپ، برای اشتراک طلایی</blockquote>"
+        "👑 گردونه‌ی طلایی توی پیوی و مینی‌اپ، برای اشتراک طلایی"
     )
     rows = [[btn("گردونه شانس", emoji_key="btn_wheel", style=SHOP, callback_data=_act("wheel_spin", user.id))]]
     return text, InlineKeyboardMarkup(rows)
@@ -1189,7 +1188,7 @@ def _casino_card(user) -> tuple[str, InlineKeyboardMarkup]:
     div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
         f"{get_emoji('casino')} <b>کازینو</b>",
-        "<blockquote>یه میز رو انتخاب کن. قماره — ممکنه ببری یا ببازی.</blockquote>",
+        "یه میز رو انتخاب کن. قماره — ممکنه ببری یا ببازی.",
         div,
         f"{get_emoji('coin')} موجودی طلا: <code>{user.coins:,}</code>",
         f"{get_emoji('diamond')} موجودی الماس: <code>{user.diamonds:,}</code>",
@@ -1229,8 +1228,8 @@ def _casino_confirm(owner_id: int, tier: str) -> tuple[str, InlineKeyboardMarkup
     text = (
         f"<b>{cfg['label']}</b>\n"
         f"{div}\n"
-        f"<blockquote>{cfg['desc']}\n{cost_line}\n\n"
-        "ممکنه جایزه‌ی بزرگ ببری یا هیچی گیرت نیاد. مطمئنی؟</blockquote>"
+        f"{cfg['desc']}\n{cost_line}\n\n"
+        "ممکنه جایزه‌ی بزرگ ببری یا هیچی گیرت نیاد. مطمئنی؟"
     )
     rows = [
         [btn("چرخاندن تاس", emoji_key="btn_casino", style=CONFIRM, callback_data=_act("casino_play", owner_id, tier))],
@@ -1270,8 +1269,8 @@ def _fusion_card(user, pairs, built, cap) -> tuple[str | RichHtml, InlineKeyboar
     if not pairs:
         return (
             f"{get_emoji('lab')} <b>ترکیب هیولا</b>\n"
-            "<blockquote>الان جفت آماده‌ای نداری. برای ترکیب به <b>دو هیولای هم‌نام، "
-            "هم‌نایابی و هم‌ستاره</b> نیاز داری.</blockquote>",
+            "الان جفت آماده‌ای نداری. برای ترکیب به <b>دو هیولای هم‌نام، "
+            "هم‌نایابی و هم‌ستاره</b> نیاز داری.",
             None,
         )
     rows = []
@@ -1320,7 +1319,7 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
             lines.append(f"• {b['label']}{extra}")
     lines.append("")
     lines.append(
-        "<blockquote>آیین قربانی توی پیوی و مینی‌اپه؛ اینجا فقط موجودی مُهر و بوست‌هات رو می‌بینی.</blockquote>"
+        "آیین قربانی توی پیوی و مینی‌اپه؛ اینجا فقط موجودی مُهر و بوست‌هات رو می‌بینی."
     )
     return "\n".join(lines), None
 
@@ -1366,8 +1365,8 @@ def _breeding_card(user, jobs, built, egg_count=0, max_jobs=1) -> tuple[str, Inl
         lines.append(f"✨ ظرفیت غار: <code>{len(jobs)}</code> / <code>{max_jobs}</code> جفت")
         if not jobs:
             lines.append(
-                "\n<blockquote>یه جفت بفرست توی غار تا جفت‌گیری کنن و یه <b>تخم</b> بذارن. "
-                "والدین بعد از تخم‌گذاری آزاد می‌شن. چی توی تخمه؟ تا سر باز نکنه معلوم نیست.</blockquote>"
+                "\nیه جفت بفرست توی غار تا جفت‌گیری کنن و یه <b>تخم</b> بذارن. "
+                "والدین بعد از تخم‌گذاری آزاد می‌شن. چی توی تخمه؟ تا سر باز نکنه معلوم نیست."
             )
         for idx, (job, left) in enumerate(jobs, 1):
             num = f" #{idx}" if max_jobs > 1 or len(jobs) > 1 else ""
@@ -2349,8 +2348,8 @@ async def group_card_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 PRIVACY_HELP = (
     "⚠️ <b>برای فعال‌سازی ربات، اون رو ادمین کنید</b>\n\n"
-    "<blockquote>تا وقتی ربات توی این گروه ادمین نباشه، تلگرام پیام‌های معمولی گروه رو بهش "
-    "نمی‌رسونه و نوشتن «هیولا» یا «اتک» هیچ جوابی نمی‌گیره.</blockquote>\n\n"
+    "تا وقتی ربات توی این گروه ادمین نباشه، تلگرام پیام‌های معمولی گروه رو بهش "
+    "نمی‌رسونه و نوشتن «هیولا» یا «اتک» هیچ جوابی نمی‌گیره.\n\n"
     "<b>چطور ادمینش کنم؟</b>\n"
     "تنظیمات گروه ← ادمین‌ها ← افزودن ادمین ← ربات رو انتخاب کن ← فقط دسترسی <b>«حذف پیام‌ها»</b> کافیه.\n\n"
     "🔒 <i>به دسترسی‌های حساس مثل بن/محدودکردن اعضا یا تغییر تنظیمات نیازی نداره — می‌تونی همه رو خاموش بذاری.</i>\n\n"
@@ -2823,7 +2822,7 @@ async def _group_arena_action(update, context, action: str, owner_id: int, arg: 
             await safe_edit_message_text(
                 query,
                 "🔄 <b>کدوم موجود با این حریف بجنگه؟</b>\n"
-                "<blockquote>حریف عوض نمی‌شه؛ فقط موجودِ خودت.</blockquote>",
+                "حریف عوض نمی‌شه؛ فقط موجودِ خودت.",
                 parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows),
             )
             return
@@ -2975,8 +2974,8 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
                 text = (
                     "💎 <b>تسریع جفت‌گیری</b>\n"
                     "━━━━━━━━━━━━━━━━━━━━\n"
-                    f"<blockquote>⏳ زمان باقی‌مانده: {_cave_left_text(left)}\n"
-                    f"با <code>{price}</code> الماس همین الان تخم گذاشته می‌شه.</blockquote>\n"
+                    f"⏳ زمان باقی‌مانده: {_cave_left_text(left)}\n"
+                    f"با <code>{price}</code> الماس همین الان تخم گذاشته می‌شه.\n\n"
                     f"{get_emoji('diamond')} الماس تو: <code>{diamonds:,}</code>"
                 )
                 from bot.buttons import btn as _btn   # `btn` is a local name further down this function
@@ -3379,13 +3378,11 @@ def _render_expedition_card(exp_id: int, creator_name: str, target_name: str, me
     text = (
         f"⛵ <b>کاروان مأموریت تیمی: {target_name}</b>\n"
         f"<i>اعزام به مناطق دوردست برای غارت گنجینه‌ها و منابع باارزش</i>\n\n"
-        "<blockquote>"
         f"👑 <b>سرپرست کاروان:</b> <b>{creator_name}</b>\n"
         f"👥 <b>اعضای حاضر (<code>{len(member_names)}</code>/<code>4</code>):</b>\n{m_list_str}\n\n"
         f"⏳ وضعیت: <b>در حال عضوگیری...</b> (حداقل <code>2</code> نفر)\n"
         f"⚠️ <i>سهمیه: روزی یک‌بار برای هر کاربر، و ۳ کاروان برای هر گروه.</i>\n"
         f"📊 <i>جایزه بر اساس قدرت کل تیم محاسبه می‌شود.</i>"
-        "</blockquote>"
     )
     kb = InlineKeyboardMarkup([
         [

@@ -72,8 +72,9 @@ def _home_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     if not st["active"]:
         lines = [
             "🎪 <b>جشنواره‌ی ماهانه</b>", _DIV,
-            "<blockquote>هر ماه یه هفته جشنواره‌ست: از همه‌ی کارهات «سکه‌ی جشنواره» می‌افته و می‌تونی "
-            "از فروشگاه مخصوصش خرید کنی. سکه‌ها آخر جشنواره باطل می‌شن.</blockquote>",
+            "هر ماه یه هفته جشنواره‌ست: از همه‌ی کارهات «سکه‌ی جشنواره» می‌افته و می‌تونی "
+            "از فروشگاه مخصوصش خرید کنی. سکه‌ها آخر جشنواره باطل می‌شن.",
+            "",
             f"⏳ جشنواره‌ی بعدی: <b>{_fmt(st['seconds_until_next'])}</b> دیگه",
             f"🗓 هر ماه از روز <code>{festival.FESTIVAL_START_DAY}</code> تا <code>{festival.FESTIVAL_END_DAY}</code>",
             _DIV,

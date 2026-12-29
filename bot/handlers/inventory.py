@@ -127,7 +127,7 @@ def _inv_home_render(counts: dict, is_group: bool = False) -> tuple[str, InlineK
     text = (
         f"{get_emoji('collection')} <b>کوله‌پشتی تجهیزات</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>بر اساس نوع دسته‌بندی شده — یک دسته را انتخاب کنید:</blockquote>"
+        "بر اساس نوع دسته‌بندی شده — یک دسته را انتخاب کنید:"
     )
     slots = constants.EQUIPMENT_SLOTS
     rows = []
@@ -165,8 +165,8 @@ def _rcy_summary_sync(tg_user):
 def _rcy_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     lines = ([note, ""] if note else []) + [
         f"♻️ <b>بازیافت به طلا</b>", _RCY_DIV,
-        "<blockquote>تجهیزاتی که لازم نداری رو یک‌جا به طلا تبدیل کن. فقط تجهیزاتِ <b>پوشیده‌نشده</b> "
-        "بازیافت می‌شن؛ هر چی تن هیولاهاته دست نمی‌خوره. هر سطحِ بالاتر از +۱، طلای بیشتری می‌ده.</blockquote>",
+        "تجهیزاتی که لازم نداری رو یک‌جا به طلا تبدیل کن. فقط تجهیزاتِ <b>پوشیده‌نشده</b> "
+        "بازیافت می‌شن؛ هر چی تن هیولاهاته دست نمی‌خوره. هر سطحِ بالاتر از +۱، طلای بیشتری می‌ده.",
         _RCY_DIV,
         "<b>طلای هر تجهیزات (+۱):</b>",
     ]
@@ -588,9 +588,9 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
     text = (
         "⚒ <b>آهنگری</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>با <b>طلا</b> سطح تجهیزات را ارتقا دهید، یا با «🔗 ترکیب هم‌نوع» یک تجهیزات را "
+        "با <b>طلا</b> سطح تجهیزات را ارتقا دهید، یا با «🔗 ترکیب هم‌نوع» یک تجهیزات را "
         "قربانی دیگری کنید (ریسک شکست دارد). از +21 خردهٔ ستاره هم لازم است. "
-        "بعد از اساطیری +30: «تکامل» به 🔱 تایتان و 🌌 کیهانی.</blockquote>\n\n"
+        "بعد از اساطیری +30: «تکامل» به 🔱 تایتان و 🌌 کیهانی.\n\n"
         f"💰 طلا: <code>{user.coins:,}</code>\n"
         f"{get_emoji('metal_dust')} خاکه: <code>{mats['metal_dust']:,}</code> · "
         f"{get_emoji('star_shard')} خرده: <code>{mats['star_shards']:,}</code>\n"
@@ -735,7 +735,7 @@ def _forge_detail_text(user, item, preview, mats) -> str:
         f"💼 طلای شما: <code>{user.coins:,}</code>\n"
         f"🎲 وضعیت ریسک: {risk}\n"
         f"{guard_line}\n"
-        f"<blockquote>{tip}</blockquote>"
+        f"{tip}"
     )
 
 
@@ -811,8 +811,8 @@ def _efuse_pick_render(target, scored, selected: set[int]) -> tuple[str, InlineK
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"🎯 <b>تجهیز هدف:</b>\n{_item_line(target)}\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "<blockquote>تجهیزات قربانی را <b>تیک بزن</b> — هر کدام یک شانس جدا برای <code>+۱</code> سطح است.\n"
-        "<i>قربانی هرچه نایاب‌تر باشد، شانس موفقیت بیشتر است. در هر صورت قربانی مصرف می‌شود.</i></blockquote>"
+        "تجهیزات قربانی را <b>تیک بزن</b> — هر کدام یک شانس جدا برای <code>+۱</code> سطح است.\n"
+        "<i>قربانی هرچه نایاب‌تر باشد، شانس موفقیت بیشتر است. در هر صورت قربانی مصرف می‌شود.</i>"
     )
     from game.equipment import fuse_gold
 
@@ -997,9 +997,9 @@ def _melt_summary_sync(tg_user):
 def _melt_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     lines = ([note, ""] if note else []) + [
         f"🔥 <b>ذوب در کوره</b>", _RCY_DIV,
-        "<blockquote>تجهیزاتِ پوشیده‌نشده رو به "
+        "تجهیزاتِ پوشیده‌نشده رو به "
         f"{get_emoji('metal_dust')} خاکه‌ی فلز و {get_emoji('star_shard')} خرده‌ی ستاره تبدیل کن. "
-        "تایتان و کیهانی ذوب نمی‌شن.</blockquote>",
+        "تایتان و کیهانی ذوب نمی‌شن.",
         _RCY_DIV,
         "<b>خاکه‌ی هر تجهیزات (+1):</b>",
     ]
@@ -1186,9 +1186,9 @@ def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     t_cfg, c_cfg = constants.EQUIP_ASCEND_TITAN, constants.EQUIP_ASCEND_COSMIC
     lines = [
         "🔱 <b>تکامل تجهیزات</b>", _RCY_DIV,
-        "<blockquote>🔱 3 اساطیری +30 از یه نوع (مثلاً 3 سلاح) = 1 تایتان +1\n"
+        "🔱 3 اساطیری +30 از یه نوع (مثلاً 3 سلاح) = 1 تایتان +1\n"
         "🌌 3 تایتان +10 از یه نوع + 1 تکه‌ی کیهان = 1 کیهانی +1\n"
-        "یکی پایه می‌مونه (با قدرت‌هاش)، دوتای دیگه از بین می‌رن. همیشه موفقه و برگشت نداره.</blockquote>",
+        "یکی پایه می‌مونه (با قدرت‌هاش)، دوتای دیگه از بین می‌رن. همیشه موفقه و برگشت نداره.",
         _RCY_DIV,
         f"{get_emoji('metal_dust')} خاکه <code>{mats['metal_dust']:,}</code> · "
         f"{get_emoji('star_core')} هسته <code>{mats['star_cores']:,}</code> · "
@@ -1463,9 +1463,9 @@ def _perk_home_sync(tg_user):
 def _perk_home_render(user, items, mats, guide: str) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         "✒️ <b>قدرت‌های تجهیز</b>", _RCY_DIV,
-        "<blockquote>روی تایتان و کیهانی «قدرت» حکاکی کن: حکاکی (قدرت شانسی)، بازحکاکی (عوضش کن)، "
+        "روی تایتان و کیهانی «قدرت» حکاکی کن: حکاکی (قدرت شانسی)، بازحکاکی (عوضش کن)، "
         "تقویت (I تا III) و دورگه (دو قدرت III = یه قدرت مخفی). همه با مواد کوره. "
-        f"آهنگری سطح {constants.EQUIP_BLACKSMITH_PERK_LEVEL} لازمه.</blockquote>",
+        f"آهنگری سطح {constants.EQUIP_BLACKSMITH_PERK_LEVEL} لازمه.",
         _RCY_DIV,
         f"{get_emoji('metal_dust')} <code>{mats['metal_dust']:,}</code> · "
         f"{get_emoji('star_shard')} <code>{mats['star_shards']:,}</code> · "
@@ -1626,7 +1626,7 @@ async def perk_refask_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     await query.answer()
     text = (
         "⚠️ <b>بازحکاکی</b>\n"
-        "<blockquote>قدرت فعلی این جا پاک می‌شه و یه قدرت تصادفی سطح I جاش می‌آد.</blockquote>"
+        "قدرت فعلی این جا پاک می‌شه و یه قدرت تصادفی سطح I جاش می‌آد."
     )
     rows = [[
         btn("تأیید بازحکاکی", style=DANGER, callback_data=f"perk:ref:{item_id}:{slot}"),
@@ -1725,8 +1725,8 @@ async def perk_merge_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     lines = [
         "⬆️ <b>ادغام سطح قدرت</b>", _RCY_DIV,
         f"هدف: <b>{target.name}</b> +{target.level}",
-        "<blockquote>اهداکننده باید همان قدرت با همان سطح را داشته باشد و پوشیده نباشد. "
-        "کل اهداکننده مصرف می‌شود.</blockquote>",
+        "اهداکننده باید همان قدرت با همان سطح را داشته باشد و پوشیده نباشد. "
+        "کل اهداکننده مصرف می‌شود.",
     ]
     rows = []
     for d, key, lvl in donors:

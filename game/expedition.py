@@ -62,8 +62,8 @@ def start_expedition_recruitment(creator: User, group_id: int, group_title: str)
     if _group_launched_today(group_id) >= GROUP_EXPEDITIONS_PER_DAY:
         raise GameError(
             f"{get_emoji('timer')} <b>سهمیه اعزام کاروان این گروه تمام شده است!</b>\n\n"
-            f"<blockquote>👥 هر گروه روزانه <code>{GROUP_EXPEDITIONS_PER_DAY}</code> کاروان می‌تواند بفرستد.\n"
-            f"سهمیه این گروه فردا مجدداً فعال می‌شود.</blockquote>\n\n"
+            f"👥 هر گروه روزانه <code>{GROUP_EXPEDITIONS_PER_DAY}</code> کاروان می‌تواند بفرستد.\n"
+            f"سهمیه این گروه فردا مجدداً فعال می‌شود.\n\n"
             f"💡 <i>برای اعزام‌های بیشتر و کسب غنائم، ربات را به گروه‌های دیگر خود اضافه کنید!</i>"
         )
 
