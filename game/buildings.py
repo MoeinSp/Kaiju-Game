@@ -379,13 +379,13 @@ def upgrade_cost_and_minutes(building: Building) -> tuple[int, int]:
 
 
 def upgrade_seconds(building: Building) -> int:
-    """Real-time seconds the next step takes. Construction and the first upgrade (level 0 → 1 → 2) take only
-    a few seconds so a fresh base takes shape immediately — except buildings with a
+    """Real-time seconds the next step takes. Construction and the first upgrade (level 0 → 1 → 2; the main hall
+    up to 3) take only a few seconds so a fresh base takes shape immediately — except buildings with a
     custom L1 timer (``BUILDING_UPGRADE_MINUTES_BY_TYPE``), which use the full clock.
     Every later level-up keeps its minute-based timer."""
     btype = building.building_type
     target = min(building.level + 1, constants.building_max_level(btype))
-    if target <= constants.BUILDING_QUICK_LEVEL and btype not in constants.BUILDING_UPGRADE_MINUTES_BY_TYPE:
+    if constants.building_is_quick(btype, target):
         return constants.BUILDING_CONSTRUCT_SECONDS
     return constants.building_upgrade_minutes(btype, target) * 60
 

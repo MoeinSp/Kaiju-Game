@@ -139,7 +139,7 @@ def _hall_rows(state: dict) -> list[list]:
     return [[btn("ارتقای تالار مِهر، همین حالا", emoji_key="btn_buildings", style=NAV, callback_data=f"bld_pick:{state['hall_tip']}")]] if state.get("hall_tip") else []
 
 
-HALL_TIP = "⏳ <b>هم‌زمان جلو بیفت:</b> تالار مِهر رو همین حالا بذار برای ارتقا. ساختش نزدیک یه روز طول می‌کشه و تا قدمش برسه، آماده‌ست."
+HALL_TIP = "⚡ <b>زودتر جلو بیفت:</b> تالار مِهر رو همین حالا ببر سطح 3. فقط 5 ثانیه طول می‌کشه و راه آهنگری و تالار ادغام باز می‌شه."
 
 
 def _gifts(state: dict) -> list[str]:

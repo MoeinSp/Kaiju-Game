@@ -1165,7 +1165,7 @@ NO_KAIJU = "هنوز کایجو نداری! توی گروه بنویس «شرو�
 # someone from speed-maxing a building (e.g. the main hall) on day one.
 BUILDING_LEVEL_LAB_REQ = {1: 0, 2: 3, 3: 7, 4: 12, 5: 18, 6: 22}
 # The main hall's level 3 opens the forge and the fusion hall. More than half of the newcomers who reached it
-# (2026-12-29) stopped there: lab level 7 is ~90 hunts away, then the hall takes 19 hours.
+# (2026-12-29) stopped there: lab level 7 is ~90 hunts away, then the hall took 19 hours (5 seconds now: building_is_quick).
 MAIN_HALL_LAB_REQ = {3: 5}
 
 
@@ -1227,6 +1227,7 @@ BUILDING_UPGRADE_MINUTES = {1: 48, 2: 288, 3: 1152, 4: 4320, 5: 7200, 6: 10080} 
 # flow), except those with their own clock below; this figure only stays in the build-out estimate.
 MAIN_HALL_LEVEL2_MINUTES = 5
 BUILDING_QUICK_LEVEL = 2   # up to this level a step takes BUILDING_CONSTRUCT_SECONDS
+MAIN_HALL_QUICK_LEVEL = 3   # the hall alone goes one further (owner 2026-12-30: «5 ثانیه تا سریع رد شن»)
 
 # Per-building overrides (keyed by target level). Dust mine is slower/dearer than
 # the default producers: L1 = 6h (not the 5s fast-construct), L6 = 10 days / 3M gold;
@@ -1237,8 +1238,15 @@ BUILDING_UPGRADE_MINUTES_BY_TYPE: dict[str, dict[int, int]] = {
 }
 
 
+def building_is_quick(building_type: str, target_level: int) -> bool:
+    """Reaching this level takes BUILDING_CONSTRUCT_SECONDS, not the clock of the table."""
+    if building_type in BUILDING_UPGRADE_MINUTES_BY_TYPE:
+        return False
+    return target_level <= (MAIN_HALL_QUICK_LEVEL if building_type == "main_hall" else BUILDING_QUICK_LEVEL)
+
+
 def building_upgrade_minutes(building_type: str, target_level: int) -> int:
-    if building_type == "main_hall" and target_level == 2:
+    if building_type == "main_hall" and 2 <= target_level <= MAIN_HALL_QUICK_LEVEL:
         return MAIN_HALL_LEVEL2_MINUTES
     override = BUILDING_UPGRADE_MINUTES_BY_TYPE.get(building_type)
     if override is not None and target_level in override:

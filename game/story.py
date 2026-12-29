@@ -219,8 +219,8 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_alliance(u), {"coins": 20000, "dna": 3000, "diamonds": 50, "biocrate_tickets": 3}, "🤝 اتحاد", "menu:alliance_info"),
     _q(4, "غول سرگردان", "هر روز سر ساعت‌های ثابت یه غول برای کل سرور پیدا می‌شه؛ حداقل یه ضربه بهش بزن.",
        lambda u: _check_worldboss(u), {"coins": 10000, "dna": 2000, "diamonds": 20}, "👹 غول سرگردان", "menu:worldboss"),
-    # 19 hours of building: it stood in the middle of chapter 3 and half of the players stopped there. It comes late
-    # now, and hall_tip() asks for it while the steps before it are played (migration 0195)
+    # it stood in the middle of chapter 3 with 19 hours of building, and half of the players stopped there. It takes
+    # 5 seconds and comes later now, and hall_tip() asks for it while the steps before it are played (migration 0195)
     _q(4, "تالار مِهر سطح ۳", "تالار مِهر رو به سطح ۳ برسون تا آهنگری، تالار ادغام و بخش‌های بیشتری باز بشن.",
        lambda u: _check_hall_level(u, 3), {"coins": 10000, "dna": 2000, "diamonds": 40, "speedup": 60}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
     _q(4, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
@@ -668,8 +668,8 @@ HALL_TITLE = "تالار مِهر سطح ۳"
 
 
 def hall_tip(user: User) -> int | None:
-    """The main hall's id while it could already be on its way to level 3: the step that asks for it comes later
-    and the building takes most of a day, so it is worth starting before (chapters 2 and 3)."""
+    """The main hall's id while it could already go to level 3: the step that asks for it comes later, but it takes
+    5 seconds and opens the forge, so there is no reason to wait (chapters 2 and 3)."""
     from bio_lab.models import Building
     from game import lab
     from game.buildings import active_upgrade_count, builder_slots

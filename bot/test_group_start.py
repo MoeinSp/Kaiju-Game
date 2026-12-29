@@ -140,6 +140,26 @@ class OrderTests(TestCase):
             back, seen = mig.moved(*mig.moved(step, [], mig.OLD, mig.NEW), mig.NEW, mig.OLD)
             self.assertEqual((back, seen), (step, []))
 
+    def test_the_hall_reaches_level_3_in_seconds_and_nobody_keeps_waiting(self):
+        from django.apps import apps
+
+        from bio_lab.models import BuildingUpgrade
+        from game import buildings
+
+        user = User.objects.create(id=7301)
+        hall = Building.objects.create(owner=user, building_type=constants.MAIN_BUILDING, level=2)
+        mine = Building.objects.create(owner=user, building_type="gold_collector", level=2)
+        self.assertEqual(buildings.upgrade_seconds(hall), 5)
+        self.assertGreater(buildings.upgrade_seconds(mine), 3600)   # only the hall
+        hall.level = 3
+        self.assertGreater(buildings.upgrade_seconds(hall), 3600)
+        hall.level, later = 2, timezone.now() + datetime.timedelta(hours=9)
+        for b in (hall, mine):
+            BuildingUpgrade.objects.create(owner=user, building=b, target_level=3, finishes_at=later)
+        import_module("bio_lab.migrations.0196_finish_hall3").forward(apps, None)
+        buildings.check_and_apply_upgrade(user)
+        self.assertEqual((Building.objects.get(id=hall.id).level, Building.objects.get(id=mine.id).level), (3, 2))
+
     def test_the_hall_may_start_before_its_step(self):
         user = User.objects.create(id=7300, coins=10**9, story_step=story.lessons_open_step(), lab_xp=lab.xp_for_level(5))
         hall = Building.objects.create(owner=user, building_type=constants.MAIN_BUILDING, level=2)

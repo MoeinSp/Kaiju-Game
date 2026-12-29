@@ -185,7 +185,7 @@ class NewcomerTests(TestCase):
             b = Building(owner=self.u, building_type=kind, level=1)
             if kind not in constants.BUILDING_UPGRADE_MINUTES_BY_TYPE:
                 self.assertEqual(buildings.upgrade_seconds(b), 5, kind)
-            b.level = 2
+            b.level = 3 if kind == constants.MAIN_BUILDING else 2   # the hall is quick up to level 3
             self.assertGreater(buildings.upgrade_seconds(b), 600, kind)
 
     def chest(self, slot, **more):
