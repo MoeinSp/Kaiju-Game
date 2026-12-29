@@ -31,9 +31,9 @@ in with, which is why the panel warns about it.
 from __future__ import annotations
 
 import gzip
-import io
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -97,44 +97,66 @@ def _manifest(object_count: int, label: str) -> dict[str, Any]:
 
 
 _OBJECT_MARK = '{"model": "'
-_CHUNK = 1 << 20
+_GZIP_LEVEL = 6     # 9 (the default) costs several times the CPU for ~1% smaller files
+
+
+class _Body:
+    """Where dumpdata writes: straight into the compressed file, counting the objects."""
+
+    def __init__(self, fh) -> None:
+        self._fh = fh
+        self.objects = 0
+
+    def write(self, text: str) -> int:
+        if text.startswith(_OBJECT_MARK):   # backup_serializer writes one object per call
+            self.objects += 1
+        return self._fh.write(text)
+
+    def flush(self) -> None:
+        """Nothing to do: the file is flushed when it closes."""
 
 
 def create_backup(label: str = "") -> dict[str, Any]:
     """Write a new backup file and return its metadata.
 
-    The dump is written as text — never parsed back. The old version ran json.loads on
-    the whole dump and then json.load again (in describe_backup) to read the manifest:
-    two single C calls of 15-25 s each that hold the GIL, so the bot froze for everyone
-    while an auto backup ran (prod logs, 2026-12-03: jobs «missed by» 10-25 s every
-    1.5 h, and «اتک» / its buttons hung in the meantime)."""
-    buffer = io.StringIO()
-    call_command(
-        "dumpdata",
-        *BACKUP_APPS,
-        *[f"--exclude={item}" for item in BACKUP_EXCLUDE],
-        "--natural-foreign",
-        "--natural-primary",
-        stdout=buffer,
-    )
-    raw = buffer.getvalue().strip() or "[]"
-    buffer.close()
-    # dumpdata's json starts every object with {"model": "…"; a quote can't appear
-    # unescaped inside a string, so this only counts objects (metadata for the listing)
-    count = raw.count(_OBJECT_MARK)
+    The dump goes to the disk object by object and is never held in memory. It used to be one
+    string: Python keeps Persian text at 2-4 bytes a character, so once the database had grown
+    it passed the bot container's 1.5 GB and the kernel killed EVERY automatic backup, ~48 a
+    day from 2026-12-22 on, each after minutes of full CPU that slowed the whole game.
+    It is never parsed back either: that froze the bot for 15-25 s (2026-12-03).
 
+    The manifest must come first (describe_backup reads the head of the file) but holds the
+    object count, so the objects are written to their own file and appended behind it: gzip
+    members simply follow each other and every reader sees one stream."""
     label = _safe_label(label)
     stamp = timezone.now().strftime("%Y%m%d-%H%M%S")
     path = backup_dir() / f"{stamp}_{label}.json.gz"
-    manifest = json.dumps(_manifest(count, label), ensure_ascii=False)
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
-        # same file as json.dump({"manifest": …, "objects": […]}) — manifest first, so
-        # describe_backup can read it from the head of the file
-        fh.write('{"manifest": ' + manifest + ', "objects": ')
-        for i in range(0, len(raw), _CHUNK):
-            fh.write(raw[i:i + _CHUNK])
-        fh.write("}")
-    del raw
+    body, whole = path.with_name(path.name + ".body.part"), path.with_name(path.name + ".part")
+    for old in backup_dir().glob("*.part"):      # left by a backup that was killed half-way
+        if datetime.now().timestamp() - old.stat().st_mtime > 3600:
+            old.unlink(missing_ok=True)
+    serializers.register_serializer("kaiju_backup", "game.backup_serializer")
+    try:
+        with gzip.open(body, "wt", encoding="utf-8", compresslevel=_GZIP_LEVEL) as fh:
+            out = _Body(fh)
+            call_command(
+                "dumpdata",
+                *BACKUP_APPS,
+                *[f"--exclude={item}" for item in BACKUP_EXCLUDE],
+                "--natural-foreign",
+                "--natural-primary",
+                "--format=kaiju_backup",
+                stdout=out,
+            )
+        manifest = json.dumps(_manifest(out.objects, label), ensure_ascii=False)
+        with open(whole, "wb") as fh, open(body, "rb") as objects:
+            fh.write(gzip.compress(('{"manifest": ' + manifest + ', "objects": ').encode("utf-8")))
+            shutil.copyfileobj(objects, fh, 1 << 20)
+            fh.write(gzip.compress(b"}"))
+        whole.replace(path)      # the listing only ever sees a finished file
+    finally:
+        body.unlink(missing_ok=True)
+        whole.unlink(missing_ok=True)
     return describe_backup(path)
 
 

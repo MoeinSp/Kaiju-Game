@@ -20,7 +20,11 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY . .
+# The files belong to the app user from the moment they are copied. A `chown -R /app` at the end
+# stored every picture a second time in another layer (+180 MB) and made each deploy slow.
+RUN useradd --create-home --uid 10001 kaiju && chown kaiju:kaiju /app
+COPY --chown=kaiju:kaiju . .
+USER kaiju
 
 # Collected here at build time so the web container starts serving immediately;
 # whitenoise reads from this directory.
@@ -28,9 +32,10 @@ ENV DJANGO_STATIC_ROOT=/app/staticfiles
 RUN DJANGO_SECRET_KEY=build-only DJANGO_DEBUG=false \
     python manage.py collectstatic --noinput
 
-# Backups are written here; compose mounts a named volume over it so they
-# outlive the container.
-RUN mkdir -p /app/backups
+# Backups and the Mini App's small pictures are written here; compose mounts named volumes
+# over them so they outlive the container.
+RUN mkdir -p /app/backups /app/assets/images/cache/thumbs
+USER root
 
 # Entrypoint is prepared HERE, as root, before we drop privileges — a Windows
 # checkout can give the script CRLF endings (so the shebang becomes "/bin/sh\r" →
@@ -40,9 +45,7 @@ RUN mkdir -p /app/backups
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
-# Non-root: the app never needs to write outside /app/backups.
-RUN useradd --create-home --uid 10001 kaiju \
- && chown -R kaiju:kaiju /app
+# Non-root: the app only writes inside /app.
 USER kaiju
 
 ENTRYPOINT ["/entrypoint.sh"]

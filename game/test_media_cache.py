@@ -21,6 +21,18 @@ class CachePruneTests(SimpleTestCase):
             self.assertEqual(media.prune_cache(), (1, 10))
             self.assertEqual(sorted(os.listdir(folder)), ["creature_x.jpg", "equip_card_new.jpg"])
 
+    def test_thumbs_are_trimmed_by_size_oldest_first(self):
+        """They stay over deploys in a volume, so nothing else would ever empty the folder."""
+        with tempfile.TemporaryDirectory() as folder, patch.object(media, "CACHE_DIR", Path(folder)), \
+                patch.object(media, "THUMBS_MAX_BYTES", 25):
+            thumbs = Path(folder) / "thumbs"
+            thumbs.mkdir()
+            for age, name in ((300, "a.webp"), (200, "b.webp"), (100, "c.webp")):
+                (thumbs / name).write_bytes(b"x" * 10)
+                os.utime(thumbs / name, (time.time() - age,) * 2)
+            self.assertEqual(media.prune_cache(), (1, 10))
+            self.assertEqual(sorted(os.listdir(thumbs)), ["b.webp", "c.webp"])
+
     def test_background_prune_is_throttled(self):
         with patch.object(media, "_last_prune", 0.0), patch.object(media, "prune_cache") as run:
             self.assertTrue(media.prune_cache_soon())

@@ -31,6 +31,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 CACHE_ONE_OFF_PREFIXES = ("equip_card_", "loot_batch_", "tour_bracket_", "skin_card_", "skin_share_", "skin_duel_", "skin_hall_", "skin_wheel_")
 CACHE_ONE_OFF_MAX_AGE = 3 * 3600
 CACHE_MAX_BYTES = 300 * 1024 * 1024
+THUMBS_MAX_BYTES = 300 * 1024 * 1024   # the Mini App's thumbs/ (kept over deploys in a volume)
 
 
 _last_prune = 0.0
@@ -69,7 +70,7 @@ def prune_cache_soon(every: float = 1800) -> bool:
 
 
 def prune_cache() -> tuple[int, int]:
-    """Trim CACHE_DIR (top-level files only — the Mini App's thumbs/ folder is separate).
+    """Trim CACHE_DIR: the cards by the rules above, the Mini App's thumbs/ by size only.
     Returns (files removed, bytes freed). Safe to run at any time."""
     import time
 
@@ -92,9 +93,31 @@ def prune_cache() -> tuple[int, int]:
                 pass
             continue
         kept.append((st.st_mtime, st.st_size, f))
-    total = sum(size for _m, size, _f in kept)
-    for _mtime, size, f in sorted(kept):          # oldest first
-        if total <= CACHE_MAX_BYTES:
+    for files, limit in ((kept, CACHE_MAX_BYTES), (_thumb_files(), THUMBS_MAX_BYTES)):
+        count, size = _drop_oldest(files, limit)
+        removed += count
+        freed += size
+    return removed, freed
+
+
+def _thumb_files() -> list[tuple[float, int, Path]]:
+    out = []
+    folder = CACHE_DIR / "thumbs"
+    for f in folder.iterdir() if folder.is_dir() else ():
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        out.append((st.st_mtime, st.st_size, f))
+    return out
+
+
+def _drop_oldest(files: list[tuple[float, int, Path]], limit: int) -> tuple[int, int]:
+    """Delete the oldest files until the rest fits in `limit` bytes."""
+    removed = freed = 0
+    total = sum(size for _m, size, _f in files)
+    for _mtime, size, f in sorted(files):
+        if total <= limit:
             break
         try:
             f.unlink()

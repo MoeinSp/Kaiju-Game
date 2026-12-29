@@ -82,6 +82,12 @@ services:
       ZIBAL_RELAY_URL: ${ZIBAL_RELAY_URL:-}
     volumes:
       - backups:/app/backups
+      # the Mini App's small pictures: without it every deploy started empty and the server drew
+      # them all again. A file's name changes with its source, so an old one is never shown;
+      # game.media.prune_cache keeps the folder small. (Only thumbs/: the cards are not versioned.)
+      - thumbs:/app/assets/images/cache/thumbs
+    # players come before the image build when both want the CPU (a new container has 1024)
+    cpu_shares: 2048
     ports:
       # bind to loopback by default — put nginx/caddy in front for TLS, and
       # override with 0.0.0.0:8000 only if you really want it public
@@ -139,6 +145,7 @@ services:
       - caddy_config:/config
 
 volumes:
+  thumbs:
   pgdata:
   backups:
   caddy_data:

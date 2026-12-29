@@ -6,6 +6,7 @@ no external cron — one repeating job, same event loop as the webhook listener.
 """
 
 import asyncio
+import logging
 import os
 
 from telegram import InlineKeyboardMarkup, Update
@@ -773,7 +774,8 @@ async def autobackup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 )
         await run_db(botconfig.mark_backup_done)
     except (Forbidden, TelegramError, OSError):
-        pass
+        # six days of failed backups went unnoticed because this was silent (2026-12-29)
+        logging.getLogger(__name__).warning("auto backup failed", exc_info=True)
     finally:
         # the copy on Telegram is the backup; the server only keeps the newest couple
         from game.backup import prune_auto_backups
