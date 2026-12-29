@@ -19,6 +19,7 @@
     const tau=Math.PI*2;
     const tones={guard:"#51efff",bait:"#ffc448",spark:"#ffe634",mirror:"#d57aff",break:"#ff562b",drain:"#72ff50",storm:"#54b9ff",nova:"#ff9622",rift:"#fb62ff"};
     const cold=["diamond","silver","master"].includes(field.key);
+    const arena=!!scene.closest(".ab-arena");
     const dust=Array.from({length:42},()=>[Math.random()*450,Math.random()*280,8+Math.random()*22,Math.random()*2]);
     let fx=null,frame,last=0;
     canvas.width=900;canvas.height=560;
@@ -122,7 +123,7 @@
         c.fillRect(x+8*Math.sin(now/960+y),(y+now*v/1000*(cold?1:-1)%280+280)%280,s,s*1.6);
       }
       c.globalAlpha=.7;
-      for(const x of [103,347]){
+      if(!arena) for(const x of [103,347]){
         const col=x===103?"#ff7840":"#36edff";
         circle(x,209,71+3*Math.sin(now/350),col,.16);
         flare(x+70*Math.cos(now/460),209+12*Math.sin(now/460),9,col);
@@ -160,7 +161,16 @@
 
           const dir=points?-1:1,attacker=scene.querySelector(points?".ab-me":".ab-foe");
           const kick=(el,frames,duration,delay=0)=>el.animate(frames.map(([x,y,a])=>({transform:'translate('+dir*x+'px,'+y+'px) scale('+a+')'})),{duration,delay,easing:'ease-in-out'});
-          kick(attacker,[[0,0,1],[-5,2,.97],[17,-3,1.05],[5,0,1.01],[0,0,1]],640);
+          if(arena){
+            kick(attacker,[[0,0,1],[-4,1,.98],[12,-2,1.12],[0,0,1]],760);
+            const slash=document.createElement("s");
+            slash.className="ab-slash";
+            slash.style.setProperty("--strike",points?(tones[id]||"#ffcf83"):"#ff6044");
+            slash.style.left=points?"23%":"77%";
+            scene.appendChild(slash);
+            slash.animate([{transform:"rotate(32deg) scaleY(0)",opacity:0},{transform:"rotate(32deg) scaleY(1)",opacity:1,offset:.28},{transform:"rotate(32deg) scaleY(1.18)",opacity:0}],{duration:350,delay:345});
+            setTimeout(()=>slash.remove(),720);
+          }else kick(attacker,[[0,0,1],[-5,2,.97],[17,-3,1.05],[5,0,1.01],[0,0,1]],640);
           kick(target,[[0,0,1],[special?17:10,-3,.96],[-2,1,1.01],[0,0,1]],345,385);
           kick(scene,[[0,0,1],[2,1,1.012],[-1,-1,1.006],[0,0,1]],185,385);
           target.animate([{filter:'brightness(1)'},{filter:'brightness(1.48)'},{filter:'brightness(1)'}],{delay:378,duration:190});
@@ -181,7 +191,7 @@
     if (!state || K.fxOff("a_ability")) return K.duel(fight);
     return new Promise(function(resolve) {
       const dialog=document.createElement("dialog");
-      dialog.className="ab-stage";
+      dialog.className=fight.fx==="a_arena"?"ab-stage ab-arena":"ab-stage";
       dialog.dir="rtl";
       dialog.setAttribute("aria-label","دوئل ابیلیتی");
       dialog.innerHTML='<header><b>دوئل ابیلیتی</b><span>نبرد اصلی · '+(state.main?"برد":"باخت")+'</span></header>'+
@@ -190,10 +200,16 @@
       const volume=document.createElement("label");
       volume.className="ab-volume";
       volume.innerHTML='صدای نبرد <input type="range" min="0" max="70" value="'+K.combatVolume()+'"><span>'+K.combatVolume()+'%</span>';
+      if(fight.fx==="a_arena"){
+        const sound=document.createElement("details");
+        sound.innerHTML="<summary>صدای نبرد</summary>";
+        sound.appendChild(volume);
+        dialog.querySelector("header").appendChild(sound);
+      }
       const slider=volume.querySelector("input");
       slider.oninput=()=>{K.setCombatVolume(slider.value);volume.lastChild.textContent=slider.value+"%"};
       slider.onchange=()=>K.combatCue("tap");
-      dialog.querySelector("header").after(volume);
+      if(!volume.parentNode)dialog.querySelector("header").after(volume);
       document.body.appendChild(dialog);
       const area=dialog.querySelector("section"), buttons=dialog.querySelector(".ab-actions"), scene=dialog.querySelector(".ab-scene");
       const field=state.field||{name:"دروازهٔ خسوف",key:"master",value:0,unit:"کاپ"};
@@ -215,7 +231,7 @@
       let busy=false, combo=0, armed=false;
       function draw() {
         const s=state;
-        scene.querySelector("i").textContent=combo>1?"×"+n(combo):"VS";
+        scene.querySelector(":scope > i").textContent=combo>1?"×"+n(combo):"VS";
         const msg=(s.last&&s.last.points?"+"+n(s.last.points)+" امتیاز  ":"")+K.ic("health").repeat(s.lives)+"♡".repeat(3-s.lives);
         area.innerHTML='<div class="ab-line"><b>امتیاز '+n(s.score)+' از '+n(s.goal)+'</b><span>'+msg+'</span></div>'+
           '<div class="ab-meter"><i style="width:'+Math.min(100,s.score*100/s.goal)+'%"></i></div>';

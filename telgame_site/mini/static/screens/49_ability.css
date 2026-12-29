@@ -60,3 +60,37 @@
 .ab-volume span{direction:ltr}
 .ab-scene figure img{box-shadow:0 6px 16px #0009;border-width:2px}
 .ab-scene{box-shadow:inset 0 0 42px #050b18aa}
+
+/* Ranked duel */
+.ab-stage.ab-arena{width:min(100vw,520px);max-width:100vw;max-height:100vh;max-height:100dvh;border:0;border-radius:0;padding:10px 14px;background:linear-gradient(#060a11,#121922 62%,#080b11);color:#f7f1e7}
+.ab-arena header{position:relative;margin:4px 0 10px}
+.ab-arena header b{font-size:16px}
+.ab-arena summary{cursor:pointer;color:#d8bc8d;font-size:12px}
+.ab-arena .ab-volume{position:absolute;inset:100% 0 auto;z-index:8;background:#080e18;padding:12px}
+.ab-arena .ab-scene{margin:0 -14px;max-width:none;aspect-ratio:1.82;border-radius:0;box-shadow:none;background-position:center}
+.ab-arena .ab-scene figure{width:63%;height:100%;top:0;filter:none;z-index:1}
+.ab-arena .ab-scene .ab-me{left:44%}
+.ab-arena .ab-scene .ab-foe{left:-7%}
+.ab-arena .ab-scene figure img,.ab-arena .ab-scene strong{width:100%;height:100%;object-position:center;border:0;border-radius:0;outline:0;box-shadow:none;mask-image:radial-gradient(ellipse 52% 62%,#000 52%,transparent);-webkit-mask-image:radial-gradient(ellipse 52% 62%,#000 52%,transparent)}
+.ab-arena .ab-me img{transform:scaleX(-1)}
+.ab-arena .ab-scene:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#080c16,transparent 23% 68%,#0c111a 99%)}
+.ab-arena figcaption{position:absolute;bottom:4%;left:16%;width:68%;z-index:2;margin:0;font-size:15px}
+.ab-arena .ab-scene>i{background:none;border:0;color:#ffe4ae;text-shadow:0 2px 6px black;font-size:18px;z-index:2}
+.ab-arena .ab-slash{opacity:0;rotate:0deg;transform-origin:center;box-shadow:0 0 9px white,0 0 24px var(--strike)}
+.ab-arena .ab-meter i{height:3px;background:linear-gradient(90deg,#ae7439,#ffdf94)}
+.ab-arena .ab-clues div,.ab-arena button{border-radius:4px;border-color:#35404e;background:#151e29}
+.ab-arena .ab-clues .now,.ab-arena button[data-boost]{border-color:#ad844d;background:linear-gradient(120deg,#453221,#231e19);animation:none}
+.ab-arena .ab-actions button{background:linear-gradient(155deg,#202f3e,#0b1119);border-top:2px solid #7092a6;padding:7px 2px}
+.ab-arena .ab-actions .special{background:linear-gradient(155deg,#302842,#11111d);border-color:#52486c;border-top-color:#b4a0e2}
+.ab-arena .ab-actions .ultimate{background:linear-gradient(155deg,#493320,#16110d);border-color:#916b3c;border-top-color:#ffda8b}
+.ab-arena .ab-actions button.read{border-color:#b24b51}
+.ab-arena .ab-actions button i{border-radius:3px}
+.ab-arena .ab-actions small{color:#c6d0dc}
+.ab-arena .ab-tip{color:#c8b99e}
+.ab-arena footer{border-top:1px solid #ffffff1f;padding-top:7px}
+.ab-arena .ab-defeat~section h2{color:#ff9482}
+@media(max-height:740px){.ab-arena .ab-scene{aspect-ratio:2.18}.ab-arena .ab-actions button{padding-block:3px}}
+@media(prefers-reduced-motion:no-preference){
+ .ab-arena .ab-scene img{animation:ab-focus .7s ease-out}
+ @keyframes ab-focus{from{scale:1.18;opacity:.2}}
+}
