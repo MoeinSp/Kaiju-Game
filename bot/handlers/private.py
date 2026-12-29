@@ -7,6 +7,7 @@ from django.utils import timezone
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Alliance, Creature, User
@@ -3803,6 +3804,44 @@ def _missions_table(missions: list[dict]) -> str:
     return table
 
 
+def _brief_missions(status: dict, tab: str, note: str) -> str:
+    """A group's missions: plain lines instead of a table. The side prizes show when they are collected."""
+    points, boxes = status["points"], status["boxes"]
+    next_box = next((b for b in boxes if not b["reached"]), None)
+    ready = sum(1 for b in boxes if b["reached"] and not b["opened"])
+
+    def todo(missions: list[dict]) -> list[str]:
+        out = []
+        for m in missions:
+            if not m["done"]:
+                pay = (f"{m['coins']:,} طلا" if m.get("coins") else f"{m['dna']:,} دی‌ان‌ای" if m.get("dna")
+                       else f"{m['diamonds']} الماس" if m.get("diamonds") else "")
+                out.append(f"▫️ {html.escape(re.sub(r' [(][^()]+ بار[)]$', '', m['label']))} <code>{m['progress']}/{m['target']}</code>" + (f" · {pay}" if pay else ""))
+        return out or ["🎉 همه رو انجام دادی!"]
+
+    lines = [note.strip(), ""] if note else []
+    if tab == "w":
+        lines.append(f"📅 <b>مأموریت‌های هفته</b> · <code>{points:,}</code> امتیاز")
+    elif tab == "b":
+        lines.append(f"📦 <b>باکس‌های هفته</b> · <code>{points:,}</code> امتیاز")
+    else:
+        lines.append(f"📋 <b>مأموریت‌های امروز</b> · <code>{status['today_points']}/{status['today_max']}</code> امتیاز")
+    if tab == "b":
+        lines.append("")
+        for b in boxes:
+            state = "✅" if b["opened"] else "🎁 آماده" if b["reached"] else f"🔒 {b['need'] - points:,} تا مونده"
+            lines.append(f"{b['index']}. {_BOX_LABEL[b['tier']]} · {state}")
+    else:
+        lines.append(f"🎯 <code>{next_box['need'] - points:,}</code> تا باکس {_BOX_LABEL[next_box['tier']]}" if next_box
+                     else "🎉 همه‌ی باکس‌های هفته باز شدن")
+        if ready:
+            lines.append(f"🎁 <b>{ready} باکس آماده‌ست!</b>")
+        lines += ["", *todo(status["weekly" if tab == "w" else "daily"])]
+    if tab != "d":
+        lines += ["", f"⏳ ریست: {_fmt_reset(status['reset_in'])}"]
+    return "\n".join(lines)
+
+
 def _missions_render(status: dict, tab: str = "d", note: str = "") -> tuple[str | RichHtml, InlineKeyboardMarkup]:
     """The missions screen, three tabs — list body is a rich table."""
     points, max_points = status["points"], status["max_points"]
@@ -3872,6 +3911,8 @@ def _missions_render(status: dict, tab: str = "d", note: str = "") -> tuple[str 
 
     box_label = f"باکس‌ها ({len(ready)})" if ready else "باکس‌ها"
     rows_kb.append([_tab("روزانه", "d", "btn_missions"), _tab("هفتگی", "w", "btn_missions"), _tab(box_label, "b", "btn_chests")])
+    if brief.on():
+        return _brief_missions(status, tab, note), InlineKeyboardMarkup(rows_kb)
     rows_kb.append([back_btn("menu:hub_city", "بازگشت به شهر")])
     return RichHtml(f"<p>{head}</p>\n{body}"), InlineKeyboardMarkup(rows_kb)
 
@@ -6653,6 +6694,14 @@ async def alliance_league_panel(update: Update, context: ContextTypes.DEFAULT_TY
             lines.append(f"   👥 اعضا: <code>{members}</code>")
             lines.append(f"   🎁 جایزه: {_rw(rw)}")
             lines.append("")
+    if brief.on():
+        lines = ["🏰 <b>لیگ اتحادها</b> · جایزه آخر هفته"]
+        for i, r in enumerate(ranked):
+            rw = ALLIANCE_LEAGUE_REWARD_BY_RANK.get(i + 1)
+            lines.append(f"{brief.place(i)} {r['alliance'].name} · 💪 <code>{r['power']:,}</code>"
+                         + (f" · 🎁 <code>{rw['diamonds']}</code> {get_emoji('diamond')}" if rw else ""))
+        if not ranked:
+            lines.append("هنوز هیچ اتحادی ساخته نشده.")
     from game.media import get_feature_image_path
     photo = get_feature_image_path("alliance_league")
     await send_screen(
@@ -6788,6 +6837,13 @@ async def rank(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             lines.append("")
     if my_rank is not None:
         lines.append(f"📍 رتبه‌ی اتحاد تو: <b><code>{my_rank}</code></b> از <code>{total}</code>")
+    if brief.on():
+        lines = ["🏦 <b>جدول خزانه</b> · جایزه هر روز"]
+        for i, r in enumerate(top10[:5]):
+            reward = DAILY_TREASURY_REWARD_BY_RANK.get(i + 1)
+            lines.append(f"{brief.place(i)} {r['alliance'].name} · <code>{r['treasury']:,}</code>" + (f" · 🎁 <code>{reward:,}</code>" if reward else ""))
+        if my_rank is not None:
+            lines += ["", f"📍 اتحاد تو: <code>{my_rank}</code> از <code>{total}</code>"]
     from game.media import get_feature_image_path
     photo = get_feature_image_path("rank")
     await send_screen(update, "\n".join(lines), photo=photo, parse_mode="HTML",

@@ -6,6 +6,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import get_or_create_user
+from bot import brief
 from bot.buttons import BATTLE, NAV, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from django.utils import timezone
@@ -33,14 +34,16 @@ def _panel_sync(tg_user):
 
 def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     boss = data["boss"]
-    lines = ["👹 <b>غول سرگردان</b>", _DIV]
+    short = brief.on()
+    lines = ["👹 <b>غول سرگردان</b>"] + ([] if short else [_DIV])
     if note:
         lines = [note, ""] + lines
     rows = []
     if boss is None:
-        lines.append(f"هر روز ساعت {data['times']} یه غول برای کل سرور ظاهر می‌شه و "
-                     f"{worldboss.DURATION_MINUTES} دقیقه می‌مونه. "
-                     f"هر نفر {worldboss.HITS_PER_PLAYER} ضربه داره؛ هر چی سرور بیشتر از جونش بزنه، جعبه‌ی بهتری به همه می‌رسه.\n")
+        if not short:
+            lines.append(f"هر روز ساعت {data['times']} یه غول برای کل سرور ظاهر می‌شه و "
+                         f"{worldboss.DURATION_MINUTES} دقیقه می‌مونه. "
+                         f"هر نفر {worldboss.HITS_PER_PLAYER} ضربه داره؛ هر چی سرور بیشتر از جونش بزنه، جعبه‌ی بهتری به همه می‌رسه.\n")
         nxt = data["next_spawn_at"]
         if nxt is not None and nxt > timezone.now():
             local = timezone.localtime(nxt)
@@ -50,10 +53,19 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         last = data.get("last")
         if last:
             how = "از پا دراومد 🏆" if last["status"] == "dead" else "فرار کرد 💨"
-            lines.append(f"📜 آخرین غول: {last['name']} — {how} ({last['fighters']} مبارز)")
+            if not short:
+                lines.append(f"📜 آخرین غول: {last['name']} — {how} ({last['fighters']} مبارز)")
+        if short:
+            lines.append(f"هر نفر <code>{worldboss.HITS_PER_PLAYER}</code> ضربه، جایزه برای همه!")
     else:
         pct = round(100 * boss.current_hp / max(1, boss.max_hp))
         lines += [
+            f"<b>{boss.name}</b> · {constants.element_label(boss.element)}",
+            f"❤️ {constants.render_bar(boss.current_hp, boss.max_hp, width=10)} <code>{pct}٪</code>",
+            f"⏳ <b>{_fmt(data['seconds_left'])}</b> مونده · 👥 <code>{data['fighters']}</code>",
+            f"🗡 ضربه‌های تو: <code>{data['hits_left']}/{worldboss.HITS_PER_PLAYER}</code> · آسیبت: <code>{data['my_damage']:,}</code>",
+            f"{get_emoji('energy')} هر ضربه <code>{worldboss.ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>)",
+        ] if short else [
             f"<b>{boss.name}</b> — {constants.element_label(boss.element)}",
             f"❤️ [{constants.render_bar(boss.current_hp, boss.max_hp, width=10)}] <code>{pct}٪</code> "
             f"(<code>{boss.current_hp:,}</code>/<code>{boss.max_hp:,}</code>)",
@@ -64,7 +76,9 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         ]
         if data["advantage"]:
             lines.append("✅ برتری با تو: +۲۰٪ آسیب")
-        if data["top"]:
+        if data["top"] and short:
+            lines.append("🏅 " + " · ".join(f"{r['rank']}. {r['name']}" for r in data["top"][:3]))
+        elif data["top"]:
             lines.append("")
             lines.append("🏅 <b>بیشترین آسیب:</b>")
             for r in data["top"]:
@@ -82,8 +96,10 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         lines += ["", f"🎁 <b>{data['unopened']}</b> جعبه‌ی جایزه‌ی باز نشده داری!"]
         rows.append([btn(f"جعبه‌ها ({data['unopened']})", emoji_key="btn_chest_open", style=BATTLE,
                          callback_data="wboss:open:all")])
-    rows.append([btn("بروزرسانی", emoji_key="btn_recheck", style=NAV, callback_data="wboss:home")])
-    rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
+    rows.append([btn("بروزرسانی", emoji_key="btn_recheck", style=NAV, callback_data="wboss:home")]
+                + ([brief.help_button("boss")] if short else []))
+    if not brief.on():   # nothing stands behind a card opened by a group word
+        rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 

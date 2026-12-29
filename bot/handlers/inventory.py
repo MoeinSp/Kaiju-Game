@@ -3,6 +3,7 @@ import html
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Equipment
@@ -600,6 +601,15 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
         "━━━━━━━━━━━━━━━━━━━━\n"
         "یک دسته را انتخاب کنید:"
     )
+    if brief.on():
+        text = (
+            "⚒ <b>آهنگری</b>\n"
+            f"💰 <code>{user.coins:,}</code> · {get_emoji('metal_dust')} خاکه <code>{mats['metal_dust']:,}</code> · "
+            f"{get_emoji('star_shard')} خرده <code>{mats['star_shards']:,}</code>\n"
+            f"{get_emoji('star_core')} هسته <code>{mats['star_cores']:,}</code> · "
+            f"{get_emoji('cosmic_fragment')} تکه کیهان <code>{mats['cosmic_fragments']:,}</code>\n\n"
+            "کدوم دسته؟"
+        )
     slots = constants.EQUIPMENT_SLOTS
     rows = []
     for i in range(0, len(slots), 2):

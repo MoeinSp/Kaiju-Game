@@ -7,6 +7,7 @@ panel shows the current squad, its team power, and any same-element synergy.
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Creature, Team
@@ -67,7 +68,13 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
         f"{get_emoji('atk')} <b>تیم من</b>  (برای دانجن و نبرد تیمی)",
         "━━━━━━━━━━━━━━━━━━━━"
     ]
-    if view["members"]:
+    if brief.on():
+        lines = [f"{get_emoji('atk')} <b>تیم من</b> · <code>{len(view['members'])}</code>/<code>3</code>"]
+        lines += [f"{constants.RARITY_LABELS[c.rarity].split()[0]} {creature_name(c)} {get_emoji('star') * c.star_level} · سطح <code>{c.level}</code>"
+                  for c in view["members"]]
+        if view["members"]:
+            lines.append(f"💪 قدرت تیم: <b>{view['power']:,}</b>" + (" · ✨ هم‌عنصرن (<code>+10٪</code>)" if view["synergy"] else ""))
+    elif view["members"]:
         arena_ids = view.get("arena_ids", set())
         for c in view["members"]:
             stars = get_emoji("star") * c.star_level
@@ -85,7 +92,10 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
         nav_cb=lambda f, p: f"team_page:{f}:{p}",
     )
     page_note = f"  <i>(صفحه {page + 1}/{total_pages})</i>" if total_pages > 1 else ""
-    lines.append(f"\n<i>با تب‌های بالا بر اساس نایابی جدا کن. روی هیولا بزن تا اضافه/حذف شه (حداکثر ۳).\nتوی آرنا و «اتک» گروه فقط دو تای قوی‌ترِ این تیم می‌جنگن (علامت آرنا)؛ دانجن، سیاه‌چال، برج و شکار هر ۳ تا.</i>{page_note}")
+    if brief.on():
+        lines.append(f"روی هیولا بزن تا بیاد توی تیم یا بره بیرون.{page_note}")
+    else:
+        lines.append(f"\n<i>با تب‌های بالا بر اساس نایابی جدا کن. روی هیولا بزن تا اضافه/حذف شه (حداکثر ۳).\nتوی آرنا و «اتک» گروه فقط دو تای قوی‌ترِ این تیم می‌جنگن (علامت آرنا)؛ دانجن، سیاه‌چال، برج و شکار هر ۳ تا.</i>{page_note}")
 
     rows = list(tab_rows)
     for c in chunk:
@@ -98,6 +108,8 @@ def _render(view: dict, filt: str = "all", page: int = 0, is_group: bool = False
             btn(f"{c.star_level} | سطح {c.level} | 💪 {power:,}", emoji_key="btn_star", style=PRIMARY if in_team else NAV, callback_data=f"team_tog:{c.id}"),
         ])
     rows += nav_rows
+    if brief.on():
+        rows.append([brief.help_button("team")])
     if not is_group:
         rows.append([back_btn("menu:arena", "بازگشت به آرنا") if back == "menu:arena"
                      else back_btn("dg:home", "بازگشت به سیاه‌چال") if back == "dg:home"

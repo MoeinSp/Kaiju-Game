@@ -60,8 +60,10 @@ def _mark_started_sync(tg_user) -> None:
 async def note_origin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """First of all: what this update is, so a player created while it is handled gets the right
     «از کجا اومده» (game/origin.py). In memory only, no DB."""
+    from bot import brief
     from game.origin import note_update
 
+    brief.set_for(update.effective_chat)   # a group gets the short cards
     user, chat, message = update.effective_user, update.effective_chat, update.message
     if user is not None:
         note_update(user.id, chat.type if chat else None, chat.id if chat else None, chat.title if chat else None,

@@ -10,9 +10,10 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 
 from django.utils import timezone
 
+from bot import brief
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
-from bot.buttons import CONFIRM, SHOP, back_btn, btn
+from bot.buttons import CONFIRM, NAV, SHOP, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
 from game import battlepass, constants
 from game.creature import GameError
@@ -50,6 +51,43 @@ def _panel_reward(reward: dict) -> str:
     if reward.get("chest"):
         parts.append(f"{battlepass.chest_name(reward['chest'])} {get_emoji('chest')}")
     return " ┃ ".join(parts) or "—"
+
+
+def _brief_reward(reward: dict) -> str:
+    parts = []
+    if reward.get("coins"):
+        parts.append(f"<code>{reward['coins']:,}</code> طلا")
+    if reward.get("dna"):
+        parts.append(f"<code>{reward['dna']:,}</code> دی‌ان‌ای")
+    if reward.get("diamonds"):
+        parts.append(f"<code>{reward['diamonds']}</code> {get_emoji('diamond')}")
+    if reward.get("speedup"):
+        parts.append(f"کارت {constants.speedup_plain_label(reward['speedup'])}")
+    if reward.get("chest"):
+        parts.append(battlepass.chest_name(reward["chest"]))
+    return " · ".join(parts) or "—"
+
+
+def _brief_text(st: dict) -> str:
+    """A group's pass: where you are and what the next tier pays."""
+    month = battlepass.SHAMSI_MONTH_NAMES[battlepass.gregorian_to_jalali(*timezone.localtime(timezone.now()).timetuple()[:3])[1]]
+    track = "ویژه" if st["premium"] else "رایگان"
+    if st["royal"]:
+        track += f" + 👑 {st['royal_name']}"
+    lines = [f"🎟 <b>پاس {month}</b> · سطح <code>{st['tier']}</code>/<code>{st['max_tier']}</code> · {track}",
+             f"{brief.bar(st['into'], st['span'])} <code>{st['into']:,}</code>/<code>{st['span']:,}</code>",
+             f"⏳ {_fmt_left(battlepass.seconds_until_period_end())}", ""]
+    if st["tier"] >= st["max_tier"]:
+        lines.append(f"{get_emoji('trophy')} <b>به آخر پاس رسیدی!</b>")
+    else:
+        t = st["tier"] + 1
+        lines += [f"<b>جایزه‌ی سطح {t}</b>",
+                  f"🔹 رایگان: {_brief_reward(battlepass.free_reward(t, st['calc']))}",
+                  f"🔸 ویژه: {_brief_reward(battlepass.premium_reward(t, st['calc']))}",
+                  f"👑 سلطنتی: {_brief_reward(battlepass.royal_reward(t, st['calc']))}"]
+    if st["timed"] and st["tier"] > st["open_tier"]:
+        lines.append(f"🔓 جایزه‌ی سطح {st['open_tier'] + 1} روز {battlepass.opens_on(st['open_tier'] + 1)} ماه باز می‌شه.")
+    return "\n".join(lines)
 
 
 def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboardMarkup]:
@@ -134,7 +172,21 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
                          callback_data="sub_pick:gold")])
     if not is_group:
         rows.append([back_btn("menu:hub_city", "بازگشت به شهر")])
+    if brief.on():
+        rows.append([btn("سطح‌های بعدی", emoji_key="btn_next", style=NAV, callback_data="pass_more"), brief.help_button("pass")])
+        return _brief_text(st), InlineKeyboardMarkup(rows)
     return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def pass_more_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«سطح‌های بعدی» on a group's short pass card: the whole screen, with the way back."""
+    query = update.callback_query
+    user, st = await run_db(_panel_sync, update.effective_user)
+    await query.answer()
+    with brief.full():
+        text, keyboard = _render(user, st, is_group=True)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
+        [*keyboard.inline_keyboard, [back_btn("menu:battlepass", "بازگشت")]]))
 
 
 async def battlepass_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -274,6 +326,7 @@ async def pass_buy_do_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 def register(application) -> None:
     application.add_handler(CommandHandler("pass", battlepass_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(pass_claim_callback, pattern=r"^pass_claim$"))
+    application.add_handler(CallbackQueryHandler(pass_more_callback, pattern=r"^pass_more$"))
     application.add_handler(CallbackQueryHandler(pass_skin_callback, pattern=r"^pass_skin(_do)?:[a-z_]+$"))
     application.add_handler(CallbackQueryHandler(pass_buy_callback, pattern=r"^pass_buy$"))
     application.add_handler(CallbackQueryHandler(pass_buy_do_callback, pattern=r"^pass_buy_do$"))

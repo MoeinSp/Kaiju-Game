@@ -28,7 +28,7 @@ from bio_lab.repository import (
     mention,
     touch_membership,
 )
-from bot import group_card
+from bot import brief, group_card
 from bot.buttons import BATTLE, BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn, details_btn
 from bot.handlers.group_words import group_footer_keyboard
 from bot.utils import html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text
@@ -1097,18 +1097,34 @@ async def raid_spawn(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(str(exc), parse_mode="HTML")
         return
     await update.message.reply_text(
-        f"👻 <b>باس رید لِوِل <code>{boss.level}</code> برای اتحاد «{alliance_name}» ظاهر شد: {boss.name}!</b>\n"
-        f"{_RULE}\n"
-        f"❤️ سلامت: {constants.render_bar(boss.current_hp, boss.max_hp, width=14)} (<code>{boss.current_hp:,}</code>/<code>{boss.max_hp:,}</code> HP)\n"
-        f"🔮 عنصر: <b>{constants.element_label(boss.element)}</b>\n"
-        f"{_RULE}\n"
-        f"⚡️ هزینه هر حمله: <code>1</code> انرژی\n"
-        f"⏳ کول‌داون اتک: <code>5</code> دقیقه\n"
-        f"🔁 سقف روزانه: <code>{RAID_DAILY_ATTACKS}</code> اتک\n"
-        f"⚔️ حمله به باس: ارسال «اتک» توسط اعضای اتحاد\n"
-        f"🎯 حمله به بازیکن: ریپلای روی پیامش و ارسال «اتک»",
+        f"👻 <b>باس رید لِوِل <code>{boss.level}</code> اومد: {boss.name}!</b>\n"
+        f"🤝 {alliance_name} · {constants.element_label(boss.element)}\n"
+        f"{get_emoji('hp', '❤️')} {_boss_hp(boss)}\n\n"
+        "اعضای اتحاد بنویسن «اتک» 👇\n"
+        f"{get_emoji('energy')} <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی · روزی <code>{RAID_DAILY_ATTACKS}</code> اتک",
         parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[btn("اتک", emoji_key="btn_attack", style=BATTLE, callback_data="raidgo")]]),
     )
+
+
+def _boss_hp(boss) -> str:
+    hp = max(boss.current_hp, 0)
+    return f"{brief.bar(hp, boss.max_hp)} <code>{hp:,}</code>/<code>{boss.max_hp:,}</code>"
+
+
+async def raid_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«اتک» under a summoned boss: whoever taps gets their own raid card, as if they had written the word."""
+    query = update.callback_query
+    try:
+        data = await run_db(_raid_card_sync, update.effective_chat, update.effective_user)
+    except (RaidError, GameError) as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await query.answer()
+    text, keyboard = _raid_card(data, update.effective_user.id)
+    await context.bot.send_message(
+        update.effective_chat.id, f"{lab_mention(data['user'])}\n{text}", parse_mode="HTML", reply_markup=keyboard,
+        message_thread_id=getattr(query.message, "message_thread_id", None) if getattr(query.message, "is_topic_message", False) else None)
 
 
 def _attack_sync(chat, tg_user):
@@ -1150,10 +1166,8 @@ def _attack_sync(chat, tg_user):
             name = lab_mention(member) if member else str(uid)
             pct = round(100 * r["damage"] / total_dmg)
             reward_lines.append(
-                f"{_raid_rank_label(i)} <b>{name}</b>\n"
-                f"💥 آسیب: <code>{r['damage']:,}</code> (<code>{pct}%</code>)\n"
-                f"{get_emoji('coin')} طلا: <code>+{r['coins']:,}</code>\n"
-                f"{get_emoji('dna')} پاداش دی‌ان‌ای: <code>+{r['dna']:,}</code>"
+                f"{_raid_rank_label(i)} <b>{name}</b> · 💥 <code>{pct}٪</code> · "
+                f"{get_emoji('coin')} <code>+{r['coins']:,}</code> · {get_emoji('dna')} <code>+{r['dna']:,}</code>"
             )
         speedup_won = maybe_award_speedup_card(user)  # bonus chance for whoever lands the killing blow
 
@@ -1185,38 +1199,27 @@ def _raid_card_sync(chat, tg_user, pick: int = 0) -> dict:
     creature = get_active_creature(user)
     if creature is None:
         raise GameError(constants.NO_KAIJU)
-    return {"alliance": alliance.name, "boss": boss, "creature": creature, "power": creature_powers([creature])[creature.id],
+    return {"user": user, "alliance": alliance.name, "boss": boss, "creature": creature, "power": creature_powers([creature])[creature.id],
             "energy": sync_energy(user),
             "left": max(0, RAID_DAILY_ATTACKS - get_daily_count(user, "raid_attack"))}
 
 
 def _raid_card(data: dict, owner_id: int) -> tuple[str, InlineKeyboardMarkup]:
-    from bot.handlers.private import pct_bar
-
     boss, creature = data["boss"], data["creature"]
-    hp = max(boss.current_hp, 0)
     mult = constants.element_multiplier(creature.element, boss.element)
     if mult > 1:
-        match = f"✅ <b>برتری عنصری داری:</b> آسیب <code>+{round((mult - 1) * 100)}٪</code>"
+        match = f"✅ برتری عنصری داری: آسیب <code>+{round((mult - 1) * 100)}٪</code>"
     else:
         best = " یا ".join(constants.element_label(e) for e in constants.ELEMENTS if constants.element_multiplier(e, boss.element) > 1)
-        match = "➖ برتری عنصری نداری (جریمه هم نداره)." + (f"\n💡 بهترین عنصر جلوی این باس: <b>{best}</b>" if best else "")
+        match = "➖ برتری عنصری نداری" + (f" (بهترین: {best})" if best else "")
     text = "\n".join([
-        "🐲 <b>اتک رید</b>",
-        _RULE,
-        f"🤝 اتحاد: <b>{html.escape(data['alliance'])}</b>",
+        f"🐲 <b>{boss.name}</b> · لِوِل <code>{boss.level}</code> · {constants.element_label(boss.element)}",
+        f"{get_emoji('hp', '❤️')} {_boss_hp(boss)}",
         "",
-        f"{get_emoji('raid_boss')} باس: <b>{boss.name}</b> (لِوِل <code>{boss.level}</code>)",
-        f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>",
-        f"{get_emoji('hp', '❤️')} جون: <code>{hp:,}</code> از <code>{boss.max_hp:,}</code>",
-        pct_bar(hp, boss.max_hp),
-        "",
-        f"🦖 موجود تو: <b>{creature_name(creature)}</b> · {constants.element_label(creature.element)}",
-        f"💪 قدرت: <code>{data['power']:,}</code>",
-        f"{match}",
-        "",
-        f"{get_emoji('energy')} هزینه: <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>)",
-        f"🔁 اتک باقی‌مونده‌ی امروز: <code>{data['left']}</code> از <code>{RAID_DAILY_ATTACKS}</code>",
+        f"🦖 {creature_name(creature)} · {constants.element_label(creature.element)} · 💪 <b>{data['power']:,}</b>",
+        match,
+        f"{get_emoji('energy')} <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>) · "
+        f"🔁 اتک امروز: <code>{data['left']}</code>/<code>{RAID_DAILY_ATTACKS}</code>",
     ])
     return text, InlineKeyboardMarkup([
         [btn("حمله به باس", emoji_key="btn_attack", style=BATTLE, callback_data=f"raidatk:{owner_id}")],
@@ -1276,50 +1279,23 @@ async def raid_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
-def _raid_element_note(creature, boss) -> str:
-    """« · 🔥 آتش برتری داره (+45٪)» when the attacker's element beats the boss's. A raid never
-    punishes a weak matchup (game/raid.py floors it at neutral), so that case just says so."""
-    mult = constants.element_multiplier(creature.element, boss.element)
-    if mult > 1:
-        return f" · {constants.element_label(creature.element)} برتری داره (<code>+{round((mult - 1) * 100)}٪</code>)"
-    if mult < 1:
-        return " · <i>عنصرت ضعیف‌تره ولی توی رید جریمه نداره</i>"
-    return ""
-
-
 def _raid_attack_view(creature, boss, dmg, defeated, completed_missions, reward_lines,
                       speedup_won, energy_left, dna_gain, coin_gain, attacks_left) -> str:
-    from bot.handlers.private import pct_bar as _pct_bar
-
     hp = max(boss.current_hp, 0)
-    boss_e = get_emoji("raid_boss", "👻")
-    hp_e = get_emoji("hp", "❤️")
-    coin_e = get_emoji("coin", "💰")
-    dna_e = get_emoji("dna", "🧬")
-    atk_e = get_emoji("raid_attacks_left", "🔁")
-
-    # one rule under the title; the boss block stands between blank lines
+    mult = constants.element_multiplier(creature.element, boss.element)
+    edge = f" (برتری عنصری <code>+{round((mult - 1) * 100)}٪</code>)" if mult > 1 else ""
     lines = [
-        "🗡 <b>گزارش نبرد با باس</b>",
-        _RULE,
-        f"🦅 مهاجم: <b>{creature_name(creature)}</b>",
-        f"💥 آسیب وارده: <code>{dmg:,}</code> DMG",
-        "",
-        f"{boss_e} باس: <b>{boss.name}</b> (سطح <code>{boss.level}</code>)\n"
-        f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>{_raid_element_note(creature, boss)}\n"
-        f"{hp_e} سلامت: {_pct_bar(hp, boss.max_hp)} (<code>{hp:,}</code>/<code>{boss.max_hp:,}</code> HP)",
-        "",
-        f"🎁 پاداش: {coin_e} <code>+{coin_gain:,}</code> · {dna_e} <code>+{dna_gain:,}</code>",
-        f"{atk_e} اتک باقیمانده امروز: <code>{attacks_left}</code>/<code>{RAID_DAILY_ATTACKS}</code>",
-        f"{get_emoji('energy')} انرژی باقیمانده: <code>{energy_left}</code>",
+        f"💥 {creature_name(creature)} <b>{dmg:,}</b> آسیب زد!{edge}",
+        f"🐲 {boss.name} {brief.bar(hp, boss.max_hp)} <code>{-(-100 * hp // max(1, boss.max_hp))}٪</code>",
+        f"🎁 {get_emoji('coin')} <code>+{coin_gain:,}</code> · {get_emoji('dna')} <code>+{dna_gain:,}</code>",
+        f"{get_emoji('raid_attacks_left', '🔁')} اتک امروز: <code>{attacks_left}</code>/<code>{RAID_DAILY_ATTACKS}</code> · "
+        f"{get_emoji('energy')} <code>{energy_left}</code>",
     ]
     text = "\n".join(lines) + _mission_lines(completed_missions)
     if defeated:
         text += (
             f"\n\n{get_emoji('celebrate')} <b>باس لِوِل <code>{boss.level}</code> شکست خورد!</b>\n"
-            f"لِوِل رید اتحاد رسید به <code>{boss.level + 1}</code> — باس بعدی قوی‌تر و پرجایزه‌تره.\n\n"
-            f"📊 <b>جدول نهایی رید — {boss.name}</b>\n"
-            f"{_RULE}\n" + "\n\n".join(reward_lines)
+            f"لِوِل رید اتحاد شد <code>{boss.level + 1}</code>.\n\n" + "\n".join(reward_lines)
         )
         text += _speedup_note(speedup_won)
     return text
@@ -1652,18 +1628,13 @@ def _fmt_shield_hm(seconds: int) -> str:
 def _pvp_prompt_render(attacker_id, target_id, a_name, a_power, a_elem, t_name, t_power, t_elem,
                        t_shield_secs=0, a_cname="—", t_cname="—", a_energy=0, a_shield_secs=0,
                        a_max_energy=constants.MAX_ENERGY, serum=None, defense_note=""):
-    from bot.handlers.private import element_advantage_line
-
     # target is group-shielded → say it LOUDLY at the very top so the attacker
     # doesn't waste a tap, and drop the attack button (the attack would be blocked).
     if t_shield_secs and t_shield_secs > 0:
         text = "\n".join([
-            f"{constants.GROUP_SHIELD_EMOJI} <b>حمله ممکن نیست — حریف {constants.GROUP_SHIELD_LABEL} دارد</b>",
-            _RULE,
-            f"👤 حریف: <b>{t_name}</b>",
-            f"⏳ {constants.GROUP_SHIELD_LABEL}: <code>{_fmt_shield_hm(t_shield_secs)}</code> باقی‌مانده",
-            f"💪 قدرت شما: <code>{a_power:,}</code>",
-            f"💀 قدرت حریف: <code>{t_power:,}</code>",
+            f"{constants.GROUP_SHIELD_EMOJI} <b>{t_name} سپر داره!</b>",
+            f"⏳ <code>{_fmt_shield_hm(t_shield_secs)}</code> دیگه می‌شه بهش حمله کرد.",
+            f"💪 تو <b>{a_power:,}</b> ⚔️ حریف <b>{t_power:,}</b>",
         ])
         keyboard = InlineKeyboardMarkup([
             [details_btn(f"gatk_opp:{attacker_id}:{target_id}")],
@@ -1671,20 +1642,12 @@ def _pvp_prompt_render(attacker_id, target_id, a_name, a_power, a_elem, t_name, 
         ])
         return text, keyboard
 
-    adv = element_advantage_line(a_elem, t_elem)
-    a_tag = f" · {constants.element_label(a_elem)}" if a_elem else ""
-    t_tag = f" · {constants.element_label(t_elem)}" if t_elem else ""
-
-    # same order as the hunt/arena cards: you → opponent → element → cost
+    adv = brief.edge(a_elem, t_elem)
     lines = [
-        "⚔️ <b>پیش‌نمایش نبرد تن‌به‌تن</b>",
-        _RULE,
+        f"⚔️ <b>حمله به {t_name}</b>",
         *([defense_note, ""] if defense_note else []),
-        f"🦅 موجود شما: <b>{a_cname}</b>{a_tag}",
-        f"💪 قدرت شما: <code>{a_power:,}</code>",
-        f"👤 حریف: <b>{t_name}</b>",
-        f"{get_emoji('opponent_creature', '👹')} موجود حریف: <b>{t_cname}</b>{t_tag}",
-        f"💀 قدرت حریف: <code>{t_power:,}</code>",
+        f"🦅 تو: {a_cname} {brief.icon(a_elem)} · <b>{a_power:,}</b>",
+        f"{get_emoji('opponent_creature', '👹')} حریف: {t_cname} {brief.icon(t_elem)} · <b>{t_power:,}</b>",
     ]
     if adv:
         lines.append(adv)
@@ -1692,11 +1655,7 @@ def _pvp_prompt_render(attacker_id, target_id, a_name, a_power, a_elem, t_name, 
 
     if serum:
         lines += [""] + moment_lines(serum)
-    lines += [
-        _RULE,
-        f"{get_emoji('energy')} هزینه حمله: <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی "
-        f"(داری <code>{a_energy}</code>/<code>{a_max_energy}</code>)",
-    ]
+    lines.append(f"{get_emoji('energy')} <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی (داری <code>{a_energy}</code>)")
     # attack → swap / details → cancel (the exit is always the last row, alone)
     sbtn = moment_btn(serum, f"gsrm:{attacker_id}:{target_id}")
     keyboard = InlineKeyboardMarkup([
@@ -2647,41 +2606,30 @@ def _seat_button(empty: bool) -> list:
                 callback_data="gseat:take")]
 
 
-def guardian_rules() -> str:
-    """How somebody becomes the guardian: the same few lines wherever it is asked."""
-    return ("❓ <b>محافظ چطور انتخاب می‌شه؟</b>\n"
-            "1. فقط با «تسخیر»؛ ربات خودش کسی رو محافظ نمی‌کنه.\n"
-            "2. جایگاه خالی: اولین نفری که «تسخیر» بزنه، بدون جنگ.\n"
-            "3. جایگاه پر: باید محافظ رو شکست بدی.\n"
-            "4. جایگاه وقتی خالی می‌شه که محافظ «استعفا» بده، از گروه بره یا محافظ یه گروه دیگه بشه.")
-
-
 async def guardian(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     data = await run_db(_guardian_sync, update.effective_chat, update.effective_user)
     top, mine = data["top"], data["mine"]
-    lines = [f"{get_emoji('guardian')} <b>محافظ گروه</b>", _RULE]
     if top is None:
-        lines += ["جایگاه <b>خالیه</b>! هر کی زودتر «تسخیر» رو بزنه، بدون جنگ محافظ می‌شه.",
-                  f"{get_emoji('gift')} محافظ هر روز ساعت <code>18:00</code> حقوق می‌گیره."]
+        lines = [f"{get_emoji('guardian')} <b>محافظ گروه: جایگاه خالیه!</b>",
+                 "اولین نفری که «تسخیر» بزنه، بدون جنگ محافظ می‌شه.",
+                 f"{get_emoji('gift')} حقوق هر روز ساعت <code>18:00</code>"]
     else:
-        stars = get_emoji("star") * top.star_level
         coins, dna = data["salary"]
-        lines += [
-            f"👑 محافظ: <b>{data['owner']}</b>",
-            f"🦅 موجودش: <b>{top.name}</b> · {constants.RARITY_LABELS[top.rarity]} {stars}",
-            f"🔮 عنصر: <b>{constants.element_label(top.element)}</b> · سطح <code>{top.level}</code>",
-            f"💪 قدرت: <code>{data['powers'][top.id]:,}</code>",
-            f"{get_emoji('gift')} حقوق روزانه (ساعت <code>18:00</code>): <code>{coins:,}</code> طلا و <code>{dna:,}</code> دی‌ان‌ای",
+        lines = [
+            f"{get_emoji('guardian')} <b>محافظ: {data['owner']}</b>",
+            f"🦅 {top.name} {brief.icon(top.element)} · 💪 <b>{data['powers'][top.id]:,}</b>",
+            f"{get_emoji('gift')} حقوق: <code>{coins:,}</code> طلا · <code>{dna:,}</code> دی‌ان‌ای",
         ]
         if data["is_me"]:
-            lines += ["", "🛡 <b>محافظ این گروه خودتی!</b> تا کسی شکستت نده همین‌جا می‌مونی. برای کناره‌گیری بنویس «استعفا»."]
+            lines.append("👑 محافظ خودتی! برای کناره‌گیری بنویس «استعفا».")
         elif mine is not None:
-            mult = constants.element_multiplier(mine.element, top.element)
-            edge = "عنصرت برتره ✅" if mult > 1 else "عنصرت ضعیف‌تره ⚠️" if mult < 1 else "عنصرها برابرن"
-            lines += ["", f"⚔️ تو با <b>{mine.name}</b>: قدرت <code>{data['powers'][mine.id]:,}</code> · {edge}",
-                      f"{get_emoji('energy')} چالش: <code>{constants.GUARDIAN_CHALLENGE_ENERGY_COST}</code> انرژی"]
-    lines += ["", guardian_rules()]
-    keyboard = None if data["is_me"] else InlineKeyboardMarkup([_seat_button(top is None)])
+            lines += ["", f"⚔️ تو: {mine.name} {brief.icon(mine.element)} · <b>{data['powers'][mine.id]:,}</b>",
+                      brief.edge(mine.element, top.element),
+                      f"{get_emoji('energy')} <code>{constants.GUARDIAN_CHALLENGE_ENERGY_COST}</code> انرژی · شکستش بده و جاش رو بگیر!"]
+        else:
+            lines.append("شکستش بده و جاش رو بگیر!")
+    rules = brief.help_button("guardian", "قانون‌ها")
+    keyboard = InlineKeyboardMarkup([[rules] if data["is_me"] else [*_seat_button(top is None), rules]])
     await update.message.reply_text("\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
 
 
@@ -2848,37 +2796,27 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if not data.get("has_guardian"):
         await update.message.reply_text(
-            f"{get_emoji('guardian')} <b>سیستم حقوق و پاداش محافظ گروه</b>\n"
-            f"{_RULE}\n"
-            f"این گروه در حال حاضر <b>محافظی ندارد</b>!\n\n"
-            f"⏰ <b>زمان واریز:</b> حقوق محافظ هر روز ساعت <code>18:00</code> (۶ عصر) به صورت خودکار واریز می‌شود.\n"
-            f"⚔️ <i>جایگاه خالیه: اولین نفری که «<b>تسخیر</b>» بزنه، بدون جنگ محافظ می‌شه و حقوق می‌گیره.</i>",
+            f"{get_emoji('gift')} <b>حقوق محافظ</b> · هر روز ساعت <code>18:00</code>\n"
+            "این گروه هنوز محافظ نداره! اولین نفری که «تسخیر» بزنه، بدون جنگ محافظ می‌شه.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([_seat_button(True), *add_group_kb.inline_keyboard]),
         )
         return
 
     owner_name = data["owner_name"]
-    guardian_name = data["guardian_name"]
-    level = data["guardian_level"]
     coins = data["coins"]
     dna = data["dna"]
     is_me = data["is_current_user"]
 
     if is_me:
-        role_note = "👑 شما در حال حاضر <b>محافظ این گروه</b> هستید."
+        role_note, tail = "👑 محافظ خودتی!", ""
     else:
-        role_note = f"👑 محافظ فعلی گروه: <b>{owner_name}</b>"
+        role_note, tail = f"👑 محافظ: <b>{owner_name}</b>", "\nبا «تسخیر» شکستش بده تا حقوق مال تو بشه."
 
     text = (
-        f"{get_emoji('guardian')} <b>سیستم خودکار حقوق محافظ گروه</b>\n"
-        f"{_RULE}\n"
-        f"⏰ <b>زمان واریز:</b> هر روز رأس ساعت <code>18:00</code> (۶ عصر)\n\n"
+        f"{get_emoji('gift')} <b>حقوق محافظ</b> · هر روز ساعت <code>18:00</code>\n"
         f"{role_note}\n"
-        f"🦅 <b>هیولای نگهبان:</b> <b>{guardian_name}</b> (سطح <code>{level}</code>)\n"
-        f"{get_emoji('coin')} حقوق تخمینی امروز: <code>{coins:,}</code> طلا\n"
-        f"{get_emoji('dna')} پاداش تخمینی دی‌ان‌ای: <code>+{dna:,}</code>\n\n"
-        f"⚔️ <i>اگر می‌خواهید حقوق ساعت ۱۸ به شما برسد، با ارسال کلمه «<b>تسخیر</b>» محافظ فعلی را شکست دهید!</i>"
+        f"{get_emoji('coin')} امروز: <code>{coins:,}</code> طلا · {get_emoji('dna')} <code>{dna:,}</code>{tail}"
     )
     await update.message.reply_text(text, parse_mode="HTML", reply_markup=add_group_kb)
 
@@ -3053,6 +2991,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(transfer_free_go_callback, pattern=r"^frcfree:go:"))
     application.add_handler(CallbackQueryHandler(transfer_free_cancel_callback, pattern=r"^frcfree:cancel:"))
     application.add_handler(CallbackQueryHandler(raid_leaderboard_callback, pattern=r"^raidlb(:-?\d+)?$"))
+    application.add_handler(CallbackQueryHandler(raid_go_callback, pattern=r"^raidgo$"))
     application.add_handler(CallbackQueryHandler(raid_attack_confirm_callback, pattern=r"^raidatk:\d+$"))
     application.add_handler(CallbackQueryHandler(raid_swap_callback, pattern=r"^raidswap:\d+(?::\d+)?$"))
     application.add_handler(CallbackQueryHandler(guardian_take_callback, pattern=r"^gseat:take$"))

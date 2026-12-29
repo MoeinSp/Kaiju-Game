@@ -5,7 +5,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, fil
 from bot.utils import alert_text
 from bio_lab.models import Building, Creature, User
 from bio_lab.repository import creature_name, get_or_create_user
-from bot import live
+from bot import brief, live
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
 from bot.utils import mission_reward_text, run_db, safe_edit_message_text, send_screen
 from game import constants
@@ -141,7 +141,7 @@ def _buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slot
                          style=LIST if unlocked else NAV, callback_data=f"bld_pick:{b.id}")])
     if slots < constants.MAX_BUILDER_SLOTS and newcomer is None:
         rows.append([btn(
-            "خرید کارگر دوم",
+            "کارگر دوم (دو ارتقا با هم)" if brief.on() else "خرید کارگر دوم",
             emoji_key="btn_workers",
             style=SHOP, callback_data="bld_buy_builder",
         )])
@@ -160,6 +160,10 @@ def _buildings_text(busy_count, slots, hall_level: int, newcomer: dict | None = 
             "برای این قدم فقط همین لازمه؛ بزن روش:" if newcomer["step"] else "ساختمون‌های بازت اینان؛ بزن روشون:",
         ] + ([f"\n🔒 {newcomer['hidden']} ساختمون دیگه کم‌کم و با بالا رفتن سطح تالار مِهر باز می‌شن."]
              if newcomer["hidden"] else []))
+    if brief.on():
+        return (f"{get_emoji('building')} <b>ساختمون‌های تو</b>\n"
+                f"{hall}: <code>{hall_level}</code>/<code>{constants.building_max_level(constants.MAIN_BUILDING)}</code>"
+                f" · 👷 کارگر آزاد: <code>{max(0, slots - busy_count)}</code>")
     lines = [
         f"{get_emoji('building')} <b>ساختمون‌های تو</b>",
         "━━━━━━━━━━━━━━━━━━━━",
@@ -312,13 +316,18 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
                 callback_data=_grpa("bldup", owner_id, str(hall_id)),
             )])
     elif not busy and building.level < min(cap, constants.building_max_level(building.building_type)):
-        label = "شروع ساخت" if building.level == 0 else f"شروع ارتقا به {building.level + 1}"
+        label = "شروع ساخت" if building.level == 0 else f"ارتقا به {building.level + 1}"
         rows.append([btn(
             label,
             emoji_key="btn_build",
             style=BUILD,
             callback_data=_grpa("bldup", owner_id, str(building.id)),
         )])
+    if bank:   # the bank's rules: beside its upgrade when it has one
+        if len(rows) > 2:
+            rows[-1].append(brief.help_button("bank"))
+        else:
+            rows.append([brief.help_button("bank")])
     return InlineKeyboardMarkup(rows) if rows else None
 
 
@@ -387,7 +396,108 @@ def _effective_worker_gains(workers, influence: dict, bonus: float) -> dict[int,
     return {cid: v * scale for cid, v in raw.items()}
 
 
+# what a building is for, before it is built (group card)
+_WHY = {
+    "gold_collector": "خودش طلا می‌سازه.", "diamond_collector": "خودش الماس می‌سازه.",
+    "dna_lab": "دی‌ان‌ای می‌سازه؛ برای پرورش و ادغام.", "dust_mine": "خاکه برای ارتقای تایتان و کیهانی لازمه.",
+    "blacksmith": "تجهیزاتت رو قوی‌تر می‌کنه.", "fusion_lab": "هیولاهای تکراری رو یکی می‌کنه تا ستاره بگیرن.",
+    "trade_hall": f"طلات امنه و روزی {constants.BANK_INTEREST_PERCENT}٪ سود می‌ده.",
+    "research_lab": "قدرت دائمی برای همه‌ی هیولاها.", "dispatch_hq": "هیولاهای بیشتری می‌ره مأموریت.",
+    "serum_lab": "سرم می‌سازه برای نبرد، شکار و دفاع.",
+}
+_HALL_OPENS = {
+    2: "ادغام، غار، دی‌ان‌ای، بانک، پاس، ترکیب 2 ستاره",
+    3: "آهنگری، تیم 3 نفره، معدن الماس و خاکه، لیگ، ترکیب 3 ستاره",
+    4: "دانجن، کیمیاگری، گردونه، ترکیب 4 ستاره",
+    5: "برج موگن، پژوهش، لیگ اتحادها، ترکیب 5 ستاره",
+    6: "آهنگری تا <code>+30</code>",
+}
+
+
+def _brief_step(view: dict, ticking: str | None = None) -> str:
+    """The last line of a building's group card: what its next level costs, or why it can't go up."""
+    building, upgrade = view["building"], view["upgrade"]
+    hall = constants.BUILDING_LABELS[constants.MAIN_BUILDING]
+    if upgrade is not None:
+        left = _left(upgrade)
+        clock = f"<code>{ticking}</code>" if ticking else brief.span(left, exact=True)
+        return f"⏳ تا سطح <code>{upgrade.target_level}</code>: {clock}" + ("" if left <= QUICK else f" · ساعت {live.at(left)}")
+    if building.level == 0 and not view["unlocked"]:
+        return f"🔒 با {hall} سطح <code>{unlock_level_for(building.building_type)}</code> باز می‌شه."
+    if building.level >= constants.building_max_level(building.building_type):
+        return f"{get_emoji('trophy')} آخرین سطحه!"
+    if building.level >= view["cap"]:
+        return f"🔒 اول {hall} رو ارتقا بده."
+    if view["busy_count"] >= view["builder_slots"]:
+        return f"👷 کارگرهات مشغولن (<code>{view['busy_count']}</code>/<code>{view['builder_slots']}</code>)"
+    cost, _minutes = upgrade_cost_and_minutes(building)
+    what = "🏗 ساخت" if building.level == 0 else f"🔧 سطح <code>{building.level + 1}</code>"
+    return f"{what}: <code>{cost:,}</code> طلا · {brief.span(upgrade_seconds(building))}"
+
+
+def _brief_bank(info: dict) -> list[str]:
+    lines = [f"{brief.bar(info['gold'], info['cap'])} <code>{info['gold']:,}</code>/<code>{info['cap']:,}</code>",
+             "",
+             f"{get_emoji('coin')} طلای آزاد: <code>{info['wallet']:,}</code>",
+             f"📤 قابل برداشت امروز: <code>{info['withdraw_now']:,}</code>"]
+    if info["gold"] > 0 and info["left"] <= 0:
+        lines.append("🔒 سقف برداشت ساعت 12 شب از نو باز می‌شه.")
+    rate, notice, days = constants.BANK_INTEREST_PERCENT, int(info.get("notice") or 0), int(info.get("notice_days") or 0)
+    if notice > 0:
+        lines.append(f"💰 سود {f'{days} روز' if days > 1 else 'امروز'}: <b>+{notice:,}</b> (روزی {rate}٪)")
+    else:
+        lines.append(f"💰 سود: روزی {rate}٪")
+    if info["young"]:
+        lines.append(f"🆕 دریافت از بقیه: <code>{info['receive_left']:,}</code> مونده (تا یک هفته)")
+    return lines
+
+
+def _brief_building(view: dict, ticking: str | None = None) -> str:
+    building = view["building"]
+    btype, level = building.building_type, building.level
+    top = constants.building_max_level(btype)
+    if level == 0:
+        state = "🔒 ساخته‌نشده" if view["unlocked"] else "🔒 قفل"
+    else:
+        state = f"سطح <code>{level}</code>/<code>{top}</code>"
+    lines = [f"<b>{constants.BUILDING_LABELS[btype]}</b> · {state}"]
+    more = level < top
+    if level == 0:
+        if btype in _WHY:
+            lines.append(_WHY[btype])
+    elif produces(btype):
+        cfg = constants.BUILDING_PRODUCTION[btype]
+        pending, store, rate = view["pending"], view["store_cap"], view["rate"]
+        full = " (پر شده!)" if store and pending >= store else ""
+        lines += [f"{get_emoji(_RESOURCE_EMOJI_KEY[cfg['resource']])} آماده: <b>{pending:,}</b>/<code>{store:,}</code>{full}",
+                  f"📈 <code>{f'{rate:,.0f}' if rate >= 10 else f'{rate:.1f}'}</code> در ساعت · "
+                  f"👷 <code>{len(view['workers'])}</code>/<code>{view['slots']}</code>"]
+    elif view.get("bank"):
+        lines += _brief_bank(view["bank"])
+    elif btype == constants.MAIN_BUILDING:
+        if more and level + 1 in _HALL_OPENS:
+            lines.append(f"🔓 سطح <code>{level + 1}</code>: {_HALL_OPENS[level + 1]}")
+    elif btype == "dispatch_hq":
+        from game.dispatch import hq_perks_brief
+
+        lines += hq_perks_brief(level)
+    else:
+        step = constants.EQUIPMENT_LEVELS_PER_BLACKSMITH_LEVEL
+        name, now, then = {
+            "blacksmith": ("🔨 سقف تجهیزات", f"+{level * step}", f"+{(level + 1) * step}"),
+            "fusion_lab": (f"{get_emoji('star')} سقف ستاره", level, level + 1),
+            "research_lab": ("🔬 سقف پژوهش: سطح", level, level + 1),
+            "serum_lab": ("🧪 سقف سرم‌ها: سطح", level, level + 1),
+        }.get(btype, ("", 0, 0))
+        if name:
+            sep = " " if name.endswith("سطح") else ": "
+            lines.append(f"{name}{sep}" + (f"{now} ← <b>{then}</b>" if more else f"<b>{now}</b>"))
+    return "\n".join(lines + ["", _brief_step(view, ticking)])
+
+
 def _building_detail_text(view: dict, ticking: str | None = None) -> str:
+    if brief.on():
+        return _brief_building(view, ticking)
     building, upgrade = view["building"], view["upgrade"]
     pending, cap = view["pending"], view["cap"]
     workers, slots, bonus = view["workers"], view["slots"], view["bonus"]
@@ -1295,6 +1405,8 @@ def _bank_text(level, info) -> str:
             "🏦 <b>بانک طلا</b>\n\n"
             "هنوز ساخته نشده. از «ساختمان‌ها» بسازش؛ با تالار مِهر سطح ۲ باز می‌شود."
         )
+    if brief.on():
+        return "\n".join([f"🏦 <b>بانک طلا</b> · سطح <code>{level}</code>", *_brief_bank(info)])
     from game.bank import withdraw_lines
 
     lines = [
@@ -1329,13 +1441,13 @@ def _bank_button_rows(info: dict, owner_id: int | None) -> list:
         ],
         [
             btn(
-                f"حداکثر واریز {info['deposit_left']:,}",
+                "حداکثر واریز" if brief.on() else f"حداکثر واریز {info['deposit_left']:,}",
                 emoji_key="btn_deposit",
                 style=CONFIRM,
                 callback_data=f"bank_max:in{tail}",
             ),
             btn(
-                f"حداکثر برداشت {info['withdraw_now']:,}",
+                "حداکثر برداشت" if brief.on() else f"حداکثر برداشت {info['withdraw_now']:,}",
                 emoji_key="btn_collect",
                 style=BUILD,
                 callback_data=f"bank_max:out{tail}",
@@ -1366,7 +1478,7 @@ def _bank_amount_keyboard(direction: str, limit: int, owner_id: int) -> InlineKe
     cells = [btn(f"{a:,}", emoji_key="btn_deposit" if direction == "in" else "btn_collect", style=style,
                  callback_data=f"bank_amt:{direction}:{owner_id}:{a}") for a in amounts]
     rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
-    label = "حداکثر واریز" if direction == "in" else "حداکثر برداشت"
+    label = "حداکثر"
     rows.append([btn(f"{label} {limit:,}", emoji_key="btn_deposit" if direction == "in" else "btn_collect",
                      style=BUILD, callback_data=f"bank_max:{direction}:{owner_id}")])
     rows.append([back_btn(f"bank_move:home:{owner_id}")])
@@ -1404,6 +1516,8 @@ async def bank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: s
         if stuck is None:
             limit = info["deposit_left"] if pick == "in" else info["withdraw_now"]
             markup = _bank_amount_keyboard(pick, limit, user.id)
+            if grouped:
+                text = _bank_pick_text(info, pick)
         else:
             note = f"⚠️ {stuck}"
     if note:
@@ -1415,16 +1529,18 @@ async def bank_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: s
 
 
 _BANK_FILLER = frozenset(("بانک", "طلا", "طلای", "طلاهام", "طلام", "از", "به", "تو", "توی", "داخل", "رو", "را", "کن"))
-_BANK_PICK_HINT = {
-    "in": (
-        "مبلغ واریز را از دکمه‌ها انتخاب کن، یا روی همین پیام ریپلای بزن و فقط عدد را بفرست "
-        "(مثلاً ۵۰۰۰۰). می‌توانی هم بنویسی: «واریز ۵۰۰۰۰»"
-    ),
-    "out": (
-        "مبلغ برداشت را از دکمه‌ها انتخاب کن، یا روی همین پیام ریپلای بزن و فقط عدد را بفرست "
-        "(مثلاً ۵۰۰۰۰). می‌توانی هم بنویسی: «برداشت ۵۰۰۰۰ بانک»"
-    ),
-}
+
+
+def _bank_pick_text(info: dict, direction: str) -> str:
+    """A group's «واریز» / «برداشت»: what is there, what can move, and how to say how much."""
+    if direction == "in":
+        lines = ["📥 <b>واریز به بانک</b>", f"طلای آزاد: <code>{info['wallet']:,}</code>",
+                 f"قابل واریز: <b>{info['deposit_left']:,}</b>"]
+    else:
+        lines = ["📤 <b>برداشت از بانک</b>", f"موجودی: <code>{info['gold']:,}</code>",
+                 f"قابل برداشت امروز: <b>{info['withdraw_now']:,}</b>"]
+    return "\n".join(lines + ["", "مبلغ رو بزن، یا ریپلای کن و عدد بفرست."])
+
 
 
 def parse_group_bank(norm: str):
@@ -1479,7 +1595,7 @@ async def group_bank(update, context, kind: str, amount) -> None:
             context.user_data["awaiting_player_input"] = {
                 "action": action, "started_at": time.time(),
             }
-            await bank_panel(update, context, note=_BANK_PICK_HINT[kind], pick=kind)
+            await bank_panel(update, context, pick=kind)
             return
         await bank_panel(update, context)
         return
@@ -1621,7 +1737,7 @@ async def bank_move_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await query.answer(stuck, show_alert=True)
             return
         await query.answer()
-        await bank_panel(update, context, note=_BANK_PICK_HINT[direction], pick=direction)
+        await bank_panel(update, context, pick=direction)
         return
 
     await query.answer()

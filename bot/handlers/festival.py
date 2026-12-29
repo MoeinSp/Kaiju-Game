@@ -8,6 +8,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import get_or_create_user
+from bot import brief
 from bot.buttons import CONFIRM, LIST, NAV, SHOP, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from game import constants, festival
@@ -110,6 +111,18 @@ def _home_render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         rows.append([btn("فروشگاه جشنواره", emoji_key="btn_shop", style=SHOP, callback_data="fest:shop")])
         rows.append([btn("سکه‌ی امروز", emoji_key="btn_report", style=NAV, callback_data="fest:how"),
                      btn("جایزه‌ی رتبه‌ها", emoji_key="btn_rank", style=NAV, callback_data="fest:top")])
+    if brief.on():
+        if st["active"]:
+            lines = [f"{th['emoji']} <b>جشنواره‌ی «{th['title']}»</b>",
+                     f"⏳ {_fmt(st['seconds_left'])} مونده",
+                     f"{COIN} سکه: <b>{st['coins']:,}</b> · امروز <code>{st['today']['left']:,}</code> تای دیگه می‌شه گرفت",
+                     f"👑 جایزه‌ی بزرگ: هیولای افسانه‌ای {constants.element_label(th['element'])} · <code>{grand_cost:,}</code> {COIN}"]
+            if st["rank"]:
+                lines.append(f"🏅 رتبه‌ی تو: <code>{st['rank']}</code>")
+        else:
+            lines = ["🎪 <b>جشنواره‌ی ماهانه</b>", f"⏳ شروع: {_fmt(st['seconds_until_next'])} دیگه",
+                     "بازی کن، سکه جمع کن، از فروشگاهش خرید کن!"]
+        rows.append([brief.help_button("festival")])
     if not st["vip"]:
         rows.append([btn("خرید اشتراک", emoji_key="btn_vip", style=SHOP, callback_data="menu:subscription")])
     if note:

@@ -11,6 +11,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import creature_name, get_or_create_user
+from bot import brief
 from bot.buttons import BATTLE, CONFIRM, DANGER, LIST, NAV, back_btn, btn
 from bot.gates import hall_gated
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
@@ -65,6 +66,36 @@ def _offer_line(o: dict) -> str:
     )
 
 
+def _brief_text(data: dict, note: str = "") -> str:
+    """A group's «اعزام»: who is out, then one line per open mission."""
+    from game import events
+
+    missions, slots = data["missions"], data["slots"]
+    open_offers = [o for o in data["offers"] if not o["taken"]]
+    lines = [note, ""] if note else []
+    lines.append(f"🧭 <b>اعزام</b> · <code>{len(missions)}</code>/<code>{slots}</code> جایگاه پر · "
+                 f"<code>{len(open_offers)}</code> مأموریت مونده")
+    if events.current_rule() in ("dispatch_fast", "dispatch_surprise"):
+        lines.append(f"🔥 {events.current_event()['desc']}")
+    if missions:
+        lines.append("")
+        for m in missions:
+            state = "✅ <b>جایزه آماده‌ست</b>" if m["ready"] else f"⏳ {_fmt_left(m['left'])}"
+            lines.append(f"{m['emoji']} {m['creature']} · {state}")
+    lines.append("")
+    for o in open_offers:
+        need = "" if o["min_rarity"] == "common" else f" · {constants.RARITY_LABELS[o['min_rarity']].split()[0]}+"
+        special = " ✨<b>×2</b>" if o.get("special") else ""
+        lines.append(f"{o['emoji']} {o['title']}{special} · <code>{o['hours']}</code> ساعت · {brief.icon(o['element'])}{need}")
+    if not open_offers:
+        lines.append("همه‌ی مأموریت‌های امروز رو فرستادی؛ فردا تازه می‌شن.")
+    elif len(missions) >= slots:
+        lines += ["", "جایگاه‌هات پره؛ یکی که برگرده می‌تونی بعدی رو بفرستی."]
+    else:
+        lines += ["", "<i>هیولای هم‌عنصر = 25٪ جایزه‌ی بیشتر</i>"]
+    return "\n".join(lines)
+
+
 def _panel_render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     missions, offers, slots = data["missions"], data["offers"], data["slots"]
     lines = [
@@ -114,8 +145,9 @@ def _panel_render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup
     if full and open_offers:
         lines += ["", "<i>جایگاه‌هات پره؛ یکی که برگشت می‌تونی مأموریت بعدی رو بفرستی.</i>"]
     rows.append([btn("بروزرسانی", emoji_key="btn_recheck", style=NAV, callback_data="dsp:home")])
-    rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
-    return "\n".join(lines), InlineKeyboardMarkup(rows)
+    if not brief.on():   # nothing stands behind a card opened by a group word
+        rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
+    return _brief_text(data, note) if brief.on() else "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
 async def _show_panel(update: Update, note: str = "") -> None:

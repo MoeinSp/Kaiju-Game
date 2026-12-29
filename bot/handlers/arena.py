@@ -4,6 +4,7 @@ import random
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.utils import alert_text
 from bio_lab.models import AttackLog
 from bio_lab.repository import creature_name, get_or_create_user, lab_display, lock_row, mention
@@ -1472,6 +1473,9 @@ def _last_season_render(week, results) -> tuple[str, InlineKeyboardMarkup]:
     keyboard = InlineKeyboardMarkup([[back_btn("arena_top", "بازگشت به جدول فصل")]])
     if not results:
         return "🗓 هنوز هیچ فصلی تموم نشده — اولین ریست آخر همین فصله (هر دو هفته یک بار).", keyboard
+    if brief.on():
+        return "\n".join(["🗓 <b>نتایج فصل قبل</b>", *(f"{brief.place(r.rank - 1)} {mention(r.user)} · <code>{r.cup_before:,}</code>"
+                                                      for r in results)]), keyboard
     medals = [get_emoji("medal_gold"), get_emoji("medal_silver"), get_emoji("medal_bronze")]
     lines = [f"🗓 <b>نتایج فصل <code>{week}</code></b>", _ARENA_DIV]
     for r in results:
@@ -1554,6 +1558,18 @@ def _arena_chests_help_text(cup: int = 0) -> str:
 
 
 def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = None) -> str:
+    if brief.on():
+        lines = [f"📦 <b>جعبه‌های آرنا</b> · <code>{len(chests)}</code>/<code>{ARENA_CHEST_MAX_SLOTS}</code>"]
+        for c in sorted(chests, key=lambda c: c.slot):
+            cfg = ARENA_CHEST_TIERS.get(c.chest_type, {})
+            state = ("🎁 <b>آماده‌ست!</b>" if c.status == "ready" else
+                     f"⏳ {_format_remaining((rem or {}).get(c.id, 0))}" if c.status == "unlocking" else
+                     "📋 توی صف" if c.status == "queued" else f"🔒 <code>{cfg.get('unlock_hours', 3)}</code> ساعت")
+            lines.append(f"{c.slot}. {get_emoji(f'chest_{c.chest_type}', cfg.get('emoji', '📦'))} "
+                         f"{cfg.get('name', c.chest_type).removeprefix('جعبه ').removeprefix('جعبه‌ی ')} · {state}")
+        lines += ["", "یکی رو بزن تا باز شدنش شروع بشه." if any(c.status == "locked" for c in chests) else
+                  "با برد آرنا جعبه می‌گیری." if not chests else "روی جعبه بزن."]
+        return "\n".join(lines)
     lines = [
         f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
         _ARENA_DIV,

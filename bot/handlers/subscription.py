@@ -15,6 +15,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import get_or_create_user
+from bot import brief
 from bot.buttons import CONFIRM, NAV, PRIMARY, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from game import botconfig, purchase
@@ -50,6 +51,19 @@ def _sub_panel_sync(tg_user):
 
 def _render_subscription_text(info: dict) -> str:
     """Kept under a photo caption's 1,024 characters in every state: a longer text loses its end, the price."""
+    if brief.on():
+        def tier(name: str, title: str, perks: str) -> list[str]:
+            price, base, pct, left = info["prices"][name]
+            cost = f"<s>{base:,}</s> <b>{price:,}</b> تومان 🔥 <code>{pct}٪</code>" if pct else f"<code>{base:,}</code> تومان"
+            return ["", f"{get_emoji(f'sub_{name}')} <b>{title}</b> · {cost}", perks,
+                    *([f"⏳ تخفیف تا {left // 3600} ساعت و {left % 3600 // 60} دقیقه‌ی دیگه"] if pct else [])]
+
+        state = (f"{info['tier_name']}: {info['days_left']} روز و {info['hours_left']} ساعت مونده" if info["is_active"] else "الان نداری")
+        return "\n".join([
+            f"{get_emoji('sub_vip')} <b>اشتراک</b> · {state}",
+            *tier("silver", "نقره‌ای", "⚡ انرژی 60 · صف جعبه · شکار خودکار <code>+25٪</code>"),
+            *tier("gold", "طلایی", "همه‌ی نقره‌ای + پاس سلطنتی، گردونه‌ی طلایی و شکار خودکار <code>+50٪</code>"),
+            "", "<i>30 روزه</i>"])
     lines = [f"{get_emoji('sub_vip')} <b>اشتراک‌های ویژه کایجو</b>", "━━━━━━━━━━━━━━━━━━━━"]
     if info["is_active"]:
         tier_emoji = get_emoji(f"sub_{info['tier']}", info["badge"])
@@ -103,9 +117,22 @@ def _render_subscription_keyboard(info: dict, is_group: bool = False) -> InlineK
         [btn(_buy_label(info, "silver", "اشتراک نقره‌ای"), emoji_key="btn_sub_silver", style=PRIMARY, callback_data="sub_pick:silver")],
         [btn(_buy_label(info, "gold", "اشتراک طلایی"), emoji_key="btn_sub_gold", style=CONFIRM, callback_data="sub_pick:gold")],
     ]
+    if brief.on():
+        rows.append([btn("همه‌ی مزایا", emoji_key="btn_help", style=NAV, callback_data="sub_all")])
     if not is_group:
         rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return InlineKeyboardMarkup(rows)
+
+
+async def sub_all_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«همه‌ی مزایا» on a group's short card: the whole screen, with the way back."""
+    query = update.callback_query
+    _user, info = await run_db(_sub_panel_sync, update.effective_user)
+    await query.answer()
+    with brief.full():
+        text, keyboard = _render_subscription_text(info), _render_subscription_keyboard(info, is_group=True)
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
+        [*keyboard.inline_keyboard, [back_btn("menu:subscription", "بازگشت")]]))
 
 
 async def subscription_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -253,5 +280,6 @@ async def sub_conf_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 def register(application) -> None:
     application.add_handler(CommandHandler("subscription", subscription_panel, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("vip", subscription_panel, filters.ChatType.PRIVATE))
+    application.add_handler(CallbackQueryHandler(sub_all_callback, pattern=r"^sub_all$"))
     application.add_handler(CallbackQueryHandler(sub_pick_callback, pattern=r"^sub_pick:(silver|gold)(:[a-z_]+)?$"))
     application.add_handler(CallbackQueryHandler(sub_conf_callback, pattern=r"^sub_conf:(silver|gold)(:[a-z_]+)?$"))

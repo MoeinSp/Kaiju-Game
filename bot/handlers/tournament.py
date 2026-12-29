@@ -6,9 +6,11 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import creature_name, get_or_create_user
+from bot import brief
 from bot.buttons import BATTLE, CONFIRM, DANGER, LIST, NAV, back_btn, btn
 from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from game import constants, tournament
+from game.emoji import get_emoji
 from game.creature import GameError
 
 _DIV = "━━━━━━━━━━━━━━━━━━━━"
@@ -49,6 +51,40 @@ _PRIZE_LINES = [
     "🥉 نیمه‌نهایی: جعبه‌ی طلایی + <code>10</code> الماس",
     "🎟 بقیه‌ی شرکت‌کننده‌ها: جعبه‌ی نقره‌ای",
 ]
+
+
+def _brief_lines(d: dict) -> list[str]:
+    """A group's cup card: the state the player is in, in two or three lines, then the prizes."""
+    status = d["status"]
+    if status == "running" and d["entered"]:
+        lines = [f"👥 گروه <b>{d['group']}</b> (جدولش توی عکسه)"]
+        if d["alive"] and "match_round" in d:
+            foe = d.get("foe")
+            lines += [f"⚔️ {tournament.ROUND_NAMES[d['match_round']]} · {_fmt(d['round_in'])} دیگه",
+                      "😎 این دور حریف نداری؛ بدون بازی صعود می‌کنی." if foe is None else
+                      f"🆚 <b>{foe['name']}</b> · {foe['creature']} {brief.icon(foe['element'])} · <code>{foe['power']:,}</code>"]
+        elif d["alive"]:
+            lines.append("⏳ منتظر نتیجه‌ی بقیه‌ی بازی‌های این دور…")
+        else:
+            lines += [f"❌ کنار رفتی · جایگاه: <b>{tournament.PLACE_NAMES.get(d['place'] or 5)}</b>", "🎁 جایزه‌ات بعد از فینال می‌رسه."]
+        if d["my"] and d["alive"]:
+            lines.append(f"🦖 تو: {_who(d['my'])}")
+        return lines
+    if status == "finished" and d["entered"]:
+        lines = [f"🎖 جایگاه تو: <b>{tournament.PLACE_NAMES.get(d['place'] or 5)}</b>"]
+        if d.get("champion"):
+            lines.append(f"🏆 قهرمان گروه: <b>{d['champion']}</b>")
+        lines.append(f"⏳ جام بعدی: {_fmt(d['next_reg_in'])} دیگه")
+    elif d["registration_open"]:
+        lines = [f"📝 <b>ثبت‌نام بازه</b> · 👥 <code>{d.get('players', 0)}</code> نفر",
+                 f"🎲 قرعه‌کشی: جمعه 19:30 ({_fmt(d['draw_in'])} دیگه)"]
+        if d["entered"]:
+            lines.append("✅ ثبت‌نام کردی!" + (f" · 🦖 {_who(d['my'])}" if d["my"] else ""))
+    else:
+        lines = [f"⏳ ثبت‌نام: {_fmt(d['next_reg_in'])} دیگه"]
+    gem = get_emoji("diamond")
+    return lines + ["", f"{brief.place(0)} جعبه‌ی جادویی + <code>40</code> {gem}", f"{brief.place(1)} جعبه‌ی طلایی + <code>20</code> {gem}",
+                    f"{brief.place(2)} جعبه‌ی طلایی + <code>10</code> {gem}"]
 
 
 def _render(d: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
@@ -111,12 +147,15 @@ def _render(d: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
         lines.append(f"\n⏳ ثبت‌نام جام بعدی: <b>{_fmt(d['next_reg_in'])}</b> دیگه")
     lines.append(_DIV)
     lines += _PRIZE_LINES
+    if brief.on():
+        lines = ([note, ""] if note else []) + ["🏟 <b>جام آخر هفته</b>", *_brief_lines(d)]
     if d.get("unopened"):
-        lines += [_DIV, f"🎁 <b>{d['unopened']} جعبه‌ی جایزه‌ی جام</b> منتظر باز شدنه!"]
+        lines += ["" if brief.on() else _DIV, f"🎁 <b>{d['unopened']} جعبه‌ی جایزه‌ی جام</b> منتظر باز شدنه!"]
         rows.insert(0, [btn("باز کردن جعبه", emoji_key="btn_chest_open", style=CONFIRM, callback_data="tour:open")])
     rows.append([btn("راهنمای جام", emoji_key="btn_report", style=NAV, callback_data="tour:help"),
                  btn("بروزرسانی", emoji_key="btn_recheck", style=NAV, callback_data="tour:home")])
-    rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
+    if not brief.on():   # nothing stands behind a card opened by a group word
+        rows.append([back_btn("menu:hub_battle", "بازگشت به نبرد")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 

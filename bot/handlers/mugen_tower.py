@@ -4,6 +4,7 @@ import html
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Creature, User
@@ -32,6 +33,20 @@ def _render_mugen_text(view: dict) -> str:
     c = view["creature"]
     rew = st["rewards"]
 
+    if brief.on() and not st.get("done"):
+        prize = [f"{get_emoji('coin')} <code>{rew['coins']:,}</code>", f"{get_emoji('dna')} <code>{rew['dna']:,}</code>"]
+        if rew.get("diamonds"):
+            prize.append(f"{get_emoji('diamond')} <code>{rew['diamonds']:,}</code>")
+        if rew.get("tickets"):
+            prize.append(f"🎫 <code>{rew['tickets']:,}</code>")
+        return "\n".join([
+            f"{get_emoji('mugen')} <b>برج موگن · طبقه {st['floor']}</b>",
+            f"{get_emoji('hunt')} {st['guardian_name'].split(' (')[0]} · {constants.element_label(st['guardian_element'])} · 💪 <b>{st['guardian_power']:,}</b>",
+            f"🦖 تو: {c.name if c else 'هیولای فعال نداری'}",
+            "",
+            f"🎁 {' · '.join(prize)}",
+            f"{get_emoji('energy')} <code>{mugen_tower.MUGEN_ENERGY_COST}</code> انرژی (داری <code>{view['energy']:,}</code>)",
+        ])
     if st.get("done"):
         return "\n".join([
             f"{get_emoji('mugen')} <b>برج موگن (無限の塔) — فتح کامل</b>",

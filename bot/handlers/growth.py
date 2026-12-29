@@ -75,16 +75,12 @@ async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
             admin = await _is_admin(context.bot, chat.id, tg.id)
             al, locked = await run_db(_ally_link_sync, chat, tg, admin)
             lines = [
-                f"🏰 <b>اینجا پایگاه اتحاد «{_e(al.name)}» شد!</b>",
-                "━━━━━━━━━━",
-                "🐲 باس رید اتحاد فقط همینجا زده می‌شه",
-                "⚔️ جنگ اتحاد با «جنگ اتحاد» دیده می‌شه",
-                "      و نتیجه‌اش همینجا اعلام می‌شه",
-                "🤝 بقیه با «اتحاد گروه» عضو می‌شن",
+                f"🏰 <b>اینجا پایگاه «{_e(al.name)}» شد!</b>",
+                "🐲 باس رید و ⚔️ جنگ اتحاد همین‌جاست.",
+                "🤝 برای عضویت بنویس «اتحاد گروه».",
             ]
             if not locked:
-                lines += ["━━━━━━━━━━",
-                          "🔒 <i>ادمین‌های گروه با «قفل پایگاه» می‌تونن ثبت و حذف پایگاه رو فقط برای خودشون نگه دارن.</i>"]
+                lines.append("🔒 ادمین‌ها: «قفل پایگاه»")
             await msg.reply_text("\n".join(lines), parse_mode="HTML")
         elif action == "ally_unlink":
             admin = await _is_admin(context.bot, chat.id, tg.id)

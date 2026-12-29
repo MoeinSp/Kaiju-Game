@@ -8,6 +8,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
 from bio_lab.repository import get_or_create_user
+from bot import brief
 from bot.buttons import BATTLE, CONFIRM, NAV, back_btn, btn
 from bot.utils import mission_reward_text, run_db, send_screen
 from game import today
@@ -107,9 +108,21 @@ def _render(st: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
+def _after_card(st: dict, note: str) -> tuple[str, InlineKeyboardMarkup]:
+    """A group's answer to «دریافت همه»: the prizes and what to do next, without the day's list under it."""
+    lines = [note]
+    rows = [[btn("شکار", emoji_key="btn_hunt", style=BATTLE, callback_data="tdy:hunt"),
+             btn("آرنا", emoji_key="btn_arena", style=BATTLE, callback_data="tdy:arena")],
+            [btn("مأموریت‌ها", emoji_key="btn_missions", style=NAV, callback_data="tdy:missions")]]
+    if st["can_dispatch"]:
+        lines += ["", "🧭 یه هیولا آماده‌ی اعزامه"]
+        rows[1].append(btn("اعزام", emoji_key="btn_dispatch", style=NAV, callback_data="tdy:dispatch"))
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
 async def today_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, note: str = "", photo: str | None = None) -> None:
     st = await run_db(_state_sync, update.effective_user)
-    text, keyboard = _render(st, note)
+    text, keyboard = _after_card(st, note) if note.startswith(_ALL) and brief.on() else _render(st, note)
     from game.media import get_feature_image_path
 
     await send_screen(update, text, photo=photo or get_feature_image_path("missions"), parse_mode="HTML",
@@ -130,12 +143,25 @@ def _collect_all_sync(tg_user):
     return res
 
 
+_ALL = "🎉 <b>همه رو گرفتی!</b>"
+
+
 def _result_note(res: dict) -> str:
     """The result of «دریافت همه»: totals first, then one tidy block per kind of reward."""
-    out = ["🎉 <b>همه رو گرفتی!</b>"]
+    out = [_ALL]
     amounts = _amounts(res["totals"])
     if amounts:
         out.append(amounts)
+    if brief.on():   # the totals already hold the gold and dna of the mines and the missions
+        won = [line for title, items in res["sections"] if title != "ساختمان‌ها" for line in items
+               if not line.startswith("   ") or "🍀" in line]
+        if won:
+            out += ["", *(line.strip() for line in won[:8])]
+        if len(won) > 8:
+            out.append(f"<i>و {len(won) - 8} مورد دیگه</i>")
+        if res["missions"]:
+            out.append(f"{get_emoji('mission')} <code>{len(res['missions'])}</code> مأموریت کامل شد")
+        return "\n".join(out)
     budget = 18  # lines — the screen is a photo caption
     for title, items in res["sections"]:
         out += ["", f"<b>{title}</b>"]

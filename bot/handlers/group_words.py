@@ -19,6 +19,7 @@ from telegram.error import TelegramError
 from telegram.ext import (CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, filters)
 
+from bot import brief
 from bot.utils import alert_text
 from bio_lab.repository import creature_name, display_name, get_active_creature, get_or_create_group, get_or_create_user, lab_display, lab_mention, lab_titled, mention
 from bot.buttons import BACK, BATTLE, BUILD, CONFIRM, NAV, PRIMARY, SHOP, back_btn, btn
@@ -103,24 +104,15 @@ def _creature_card(user, creature, equipped, slots) -> tuple[str, InlineKeyboard
     stars = get_emoji("star") * creature.star_level
     filled = sum(1 for row in slots if not row["is_empty"])
     nick = (getattr(creature, "custom_name", "") or "").strip()
-    div = "━━━━━━━━━━━━━━━━━━━━"
     lines = [
-        # نام (chosen) and نژاد (species) on their OWN lines
-        f"{get_emoji('creature')} نام: <b>{nick or 'بدون نام'}</b> {stars}",
-        f"{get_emoji('dna')} نژاد: <b>{creature.name}</b>",
-        f"🏷 رده: <b>{constants.RARITY_LABELS[creature.rarity]}</b>",
-        f"🔮 عنصر: <b>{constants.element_label(creature.element)}</b>",
-        f"🎖 سطح: <code>{creature.level}</code>",
-        f"🔬 آزمایشگاه: <b>{lab_display(user)}</b>",
-        div,
-        # stats — each on its own line, aligned and labelled
-        f"{get_emoji('hp')} جان: <code>{stats['hp']}</code>",
-        f"{get_emoji('atk')} حمله: <code>{stats['atk']}</code>",
-        f"{get_emoji('def')} دفاع: <code>{stats['def']}</code>",
-        f"{get_emoji('spd')} سرعت: <code>{stats['spd']}</code>",
-        div,
-        f"{get_emoji('atk')} قدرت کل: <code>{combat_rating(stats):,}</code>",
-        f"{get_emoji('diamond_box')} تجهیزات: <code>{filled}</code>/<code>{len(slots)}</code> جایگاه پر",
+        f"{get_emoji('creature')} <b>{nick or creature.name}</b>{f' ({creature.name})' if nick else ''} {stars}",
+        f"{constants.RARITY_LABELS[creature.rarity]} · {constants.element_label(creature.element)} · سطح <code>{creature.level}</code>",
+        f"🔬 {lab_display(user)}",
+        "",
+        f"💪 قدرت: <b>{combat_rating(stats):,}</b>",
+        f"{get_emoji('hp')} <code>{stats['hp']:,}</code> · {get_emoji('atk')} <code>{stats['atk']:,}</code> · "
+        f"{get_emoji('def')} <code>{stats['def']:,}</code> · {get_emoji('spd')} <code>{stats['spd']:,}</code>",
+        f"{get_emoji('diamond_box')} تجهیزات: <code>{filled}</code>/<code>{len(slots)}</code>",
     ]
     # no buttons on the group «هیولا» card (owner, 2026-12-03): it is a read-only card
     return "\n".join(lines), None
@@ -283,16 +275,10 @@ def _help_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
     group member who has never opened the DM needs the first before the second.
     """
     lines = [
-        f"{get_emoji('book')} <b>راهنمای Kaiju Legends</b>",
+        f"{get_emoji('book')} <b>راهنمای بازی</b>",
+        "اسم هر بخش رو بنویس تا باز بشه: <code>شکار</code>، <code>هیولا</code>، <code>بانک</code>.",
         "",
-        "یه بازی پرورش هیولاست: یه هیولا داری، قوی‌ترش می‌کنی، باهاش می‌جنگی "
-        "و آزمایشگاهت رو بزرگ می‌کنی.",
-        "",
-        f"توی گروه فقط کافیه <b>خودِ کلمه</b> رو بفرستی (بدون اسلش) — "
-        f"مثلاً <code>{keywords.word_for('creature')}</code>.",
-        "",
-        "<b>📋 دستورات گروه</b> — لیستِ کاملِ کلمه‌ها، دسته‌بندی‌شده.",
-        "<b>💡 آموزش‌ها</b> — توضیحِ مفهوم‌های بازی.",
+        "برای منوی اصلی بنویس <code>پایگاه</code>.",
     ]
     # short-labelled buttons only (never overflow): one commands hub + concept chips
     keyboard = [[btn("دستورات گروه", emoji_key="btn_report", style=PRIMARY,
@@ -316,7 +302,7 @@ _CMD_CATS: dict[str, dict] = {
     "start": {"btn": "شروع", "emoji": "egg", "title": "شروع", "items": [
         ("شروع", "از کجا شروع کنم؟"),
         ("راهنما", "همین راهنما"),
-        ("آزمایشگاه", "سطح و دارایی‌هات"),
+        ("پایگاه", "منوی اصلی: 10 کار مهم بازی"),
         ("هیولا", "کارت هیولای فعالت"),
     ]},
     "fight": {"btn": "نبرد", "emoji": "battle", "title": "نبرد", "items": [
@@ -723,30 +709,24 @@ def _hunt_card(
             rows.append([nxt])
         return "\n".join(lines), InlineKeyboardMarkup(rows)
 
-    from bot.handlers.private import element_advantage_line
-
     coin_reward = target["reward"]
     dna_reward = target.get("dna_reward", 0)
     my_power = target.get("my_power", 0)
-    adv = element_advantage_line(target.get("my_element"), target["element"])
-    # mirrors the DM hunt card line for line: you → opponent → element → reward → cost
+    adv = brief.edge(target.get("my_element"), target["element"])
     lines = [
-        f"{get_emoji('hunt')} <b>شکار · حریف پیدا شد</b>",
-        div,
-        f"💪 قدرت شما: <code>{my_power:,}</code>",
-        f"🏰 حریف: <b>{target['name']}</b> <i>({target['tier_label']})</i>",
-        f"🎯 عنصر حریف: {constants.element_label(target['element'])}",
-        f"⚔️ قدرت حریف: <code>{target['power']:,}</code>",
+        f"{get_emoji('hunt')} <b>{target['name']}</b> · {constants.element_label(target['element'])} ({target['tier_label']})",
+        f"💪 تو <b>{my_power:,}</b> ⚔️ حریف <b>{target['power']:,}</b>",
     ]
     if adv:
         lines.append(adv)
     lines += [
-        div,
-        f"🎁 جایزه برد: {get_emoji('coin')} <code>+{coin_reward:,}</code> · {get_emoji('dna')} <code>+{dna_reward:,}</code>",
-        f"{get_emoji('energy')} هزینه حمله: <code>{constants.HUNT_ENERGY_COST}</code> انرژی "
-        f"(داری <code>{energy}</code>/<code>{max_energy}</code>)",
-        f"🔍 حریف بعدی: <code>{scout_price:,}</code> طلا",
+        "",
+        f"🎁 {get_emoji('coin')} <code>+{coin_reward:,}</code> · {get_emoji('dna')} <code>+{dna_reward:,}</code>",
+        f"{get_emoji('energy')} <code>{constants.HUNT_ENERGY_COST}</code> انرژی (داری <code>{energy}</code>)",
     ]
+    if scout_price:
+        nxt = btn(f"حریف بعدی ({scout_price:,} طلا)", emoji_key="btn_scout_next", style=NAV,
+                  callback_data=_act("hunt_next", user.id))
     rows = [
         [
             btn("حمله", emoji_key="btn_attack", style=BATTLE,
@@ -794,48 +774,37 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
         return _arena_home_card(user, shielded_for, data.get("energy", 0))
     from bot.buttons import details_btn
     from bot.handlers.arena import WEAK_FIGHTER_NOTE, _opp_ref
-    from bot.handlers.private import element_advantage_line
     from game import arena as _arena
-    from game.energy import get_max_energy
 
-    max_energy = get_max_energy(user)
     my_power = data.get("my_power", 0)
     energy = data.get("energy", 0)
     my_element = data.get("my_element")
     dna_win = data.get("dna_win", 0)
     opp_element = opponent.get("element")
-    adv = element_advantage_line(my_element, opp_element)
+    adv = brief.edge(my_element, opp_element)
     win_cup = _arena.cup_delta(user, opponent["cup"], True, my_power)
     loss_cup = _arena.cup_delta(user, opponent["cup"], False, my_power)
-    my_tag = f" · {constants.element_label(my_element)}" if my_element else ""
-    opp_tag = f" · {constants.element_label(opp_element)}" if opp_element else ""
-    div = "━━━━━━━━━━━━━━━━━━━━"
     trophy = get_emoji("trophy")
     cost = constants.ARENA_ATTACK_ENERGY_COST
     ref = _opp_ref(opponent)
     lines = [
-        f"{get_emoji('battle')} <b>آرنا · حریف پیدا شد</b>",
-        div,
-        f"🦅 موجود شما: <b>{data.get('my_name', '—')}</b>{my_tag}",
-        f"💪 قدرت شما: <code>{my_power:,}</code> · {trophy} کاپ <code>{user.cup:,}</code>",
-        f"👤 حریف: <b>{opponent['label']}</b>",
-        f"{get_emoji('opponent_creature', '👹')} موجود حریف: <b>{opponent.get('creature_name', '؟')}</b>{opp_tag}",
-        f"💀 قدرت حریف: <code>{opponent['power']:,}</code> · {trophy} کاپ <code>{opponent['cup']:,}</code>",
+        f"{get_emoji('battle')} <b>آرنا</b> · {opponent['label']} ({trophy} <code>{opponent['cup']:,}</code>)",
+        f"🦅 تو: {data.get('my_name', '—')} {brief.icon(my_element)} · <b>{my_power:,}</b>",
+        f"{get_emoji('opponent_creature', '👹')} حریف: {opponent.get('creature_name', '؟')} {brief.icon(opp_element)} · "
+        f"<b>{opponent['power']:,}</b>",
     ]
     if adv:
         lines.append(adv)
     lines += [
-        div,
-        f"🎁 جایزه برد: {get_emoji('coin')} <code>+{loot:,}</code> · {get_emoji('dna')} <code>+{dna_win:,}</code>",
-        f"{trophy} کاپ: برد <code>+{win_cup}</code> | باخت <code>{loss_cup}</code>",
+        "",
+        f"🎁 {get_emoji('coin')} <code>+{loot:,}</code> · {get_emoji('dna')} <code>+{dna_win:,}</code>",
+        f"{trophy} برد <code>+{win_cup}</code> · باخت <code>{loss_cup}</code> · "
+        f"{get_emoji('energy')} <code>{cost}</code> (داری <code>{energy}</code>)",
         *([] if loss_cup else [WEAK_FIGHTER_NOTE]),
-        f"{get_emoji('energy')} هزینه حمله: <code>{cost}</code> انرژی "
-        f"(داری <code>{energy}</code>/<code>{max_energy}</code>)",
     ]
     if shielded_for:
         lines.append(
-            f"{constants.ARENA_SHIELD_EMOJI} <i>{constants.ARENA_SHIELD_LABEL} داری "
-            f"(<code>{max(1, shielded_for // 3600)}</code> ساعت) — هر حمله "
+            f"{constants.ARENA_SHIELD_EMOJI} <i>سپرت {max(1, shielded_for // 3600)} ساعته؛ هر حمله "
             f"{constants.SHIELD_ATTACK_COST_HOURS} ساعت ازش کم می‌کنه.</i>"
         )
     rows = [
@@ -1121,20 +1090,14 @@ def _bgx_result_card(user, tier: str, count: int, summary: dict, context=None) -
 
 def _wheel_card(user, spun_today) -> tuple[str, InlineKeyboardMarkup]:
     if spun_today:
-        text = (
-            f"{get_emoji('wheel')} <b>گردونه‌ی شانس روزانه</b>\n\n"
-            "امروز چرخوندیش — فردا دوباره بیا."
-        )
+        text = f"{get_emoji('wheel')} <b>گردونه‌ی شانس</b>\nامروز چرخوندیش؛ فردا دوباره بیا."
         return text, group_footer_keyboard(user.id)
     text = (
-        f"{get_emoji('wheel')} <b>گردونه‌ی شانس روزانه</b>\n\n"
-        "🎁 روزی یک‌بار رایگان؛ هرچی هیولات قوی‌تر، جایزه بزرگ‌تر:\n"
-        "💰 طلا · 🧬 دی‌ان‌ای · 💎 الماس · خاکه · ⏱ کارت سرعت\n"
-        "🐾 هیولا · ⚔️ تجهیزات · جک‌پات\n"
-        "🔥 روز هفتم پشت‌سرهم: چرخش بزرگ، فقط جایزه‌های درشت\n"
-        "👑 گردونه‌ی طلایی توی پیوی و مینی‌اپ، برای اشتراک طلایی"
+        f"{get_emoji('wheel')} <b>گردونه‌ی شانس</b>\n"
+        "🎁 یه چرخش رایگان داری!\n"
+        "🔥 روز هفتم پشت‌سرهم: چرخش بزرگ"
     )
-    rows = [[btn("گردونه شانس", emoji_key="btn_wheel", style=SHOP, callback_data=_act("wheel_spin", user.id))]]
+    rows = [[btn("چرخوندن گردونه", emoji_key="btn_wheel", style=SHOP, callback_data=_act("wheel_spin", user.id))]]
     return text, InlineKeyboardMarkup(rows)
 
 
@@ -1156,8 +1119,8 @@ def _login_cal_card(user, preview: dict, week: int | None = None) -> tuple[str, 
     week = max(0, min(WEEKS - 1, int(week)))
     text = format_calendar_html(
         preview,
-        intro=f"برای <b>{lab_mention(user)}</b>",
         week=week,
+        short=True,
     )
     nav: list = []
     if week > 0:
@@ -1293,34 +1256,18 @@ def _alchemy_card(user, tickets: dict, dna: int, buffs: list, enabled: bool) -> 
     """Group status for «کیمیاگری» — picker stays in PV (long lists bury the chat)."""
     from game import alchemy as alch
 
-    div = "━━━━━━━━━━━━━━━━━━━━"
-    lines = [f"⚗ <b>کیمیاگری</b>", div]
+    lines = ["⚗ <b>کیمیاگری</b>"]
     if not enabled:
-        lines.append("<b>فعلاً خاموشه.</b>")
-        lines.append("<i>تا بالانس امتیاز و جوایز قفل بشه آیین قربانی باز نیست.</i>")
+        lines.append("فعلاً خاموشه.")
         return "\n".join(lines), None
-    lines.append(
-        "هیولا و تجهیز اضافه رو توی کوره بنداز؛ هرچی قربانی قوی‌تر، شانس جایزه‌ی اساطیری بیشتر."
-    )
-    lines.append("")
-    lines.append(f"🧬 دی‌ان‌ای: <code>{dna:,}</code>")
-    for size in alch.TICKET_SIZES:
-        lines.append(
-            f"🎟 {alch.TICKET_LABEL[size]}: <code>{tickets.get(size, 0)}</code> / "
-            f"<code>{alch.TICKET_CAP[size]}</code>\n"
-            f"   <i>{alch.TICKET_BLURB[size]}</i>"
-        )
-    lines.append(f"🌟 صبر طلایی (مُهر سیمرغ): <code>{int(user.alchemy_pity or 0)}/{alch.PITY_GOAL}</code>")
+    seals = " · ".join(f"{alch.TICKET_LABEL[size].removeprefix('مُهر ') if i else alch.TICKET_LABEL[size]} "
+                       f"<code>{tickets.get(size, 0)}</code>/<code>{alch.TICKET_CAP[size]}</code>"
+                       for i, size in enumerate(alch.TICKET_SIZES))
+    lines += [f"{get_emoji('dna')} <code>{dna:,}</code>", f"🎟 {seals}",
+              f"🌟 صبر طلایی: <code>{int(user.alchemy_pity or 0)}</code>/<code>{alch.PITY_GOAL}</code>"]
     if buffs:
-        lines.append("")
-        lines.append("<b>بوست‌های فعال:</b>")
-        for b in buffs:
-            extra = f" · {b['charges']} بار" if b.get("charges") else ""
-            lines.append(f"• {b['label']}{extra}")
-    lines.append("")
-    lines.append(
-        "آیین قربانی توی پیوی و مینی‌اپه؛ اینجا فقط موجودی مُهر و بوست‌هات رو می‌بینی."
-    )
+        lines.append("🔥 فعال: " + "، ".join(b["label"] + (f" ({b['charges']} بار)" if b.get("charges") else "") for b in buffs))
+    lines += ["", "<i>قربانی کردن توی پیوی و مینی‌اپه.</i>"]
     return "\n".join(lines), None
 
 
@@ -1412,12 +1359,15 @@ def _cave_rush_sync(tg_user, job_id: int):
 
 
 def _start_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
-    lines = [f"{get_emoji('egg')} <b>چطور شروع کنم؟</b>", ""]
-    for line in keywords.how("start"):
-        lines.append(line)
-    lines.append("")
-    lines.append(f"<i>برای دیدن همه‌ی کارها «{keywords.word_for('help')}» رو بفرست.</i>")
+    lines = [
+        "👣 <b>از اینجا شروع کن</b>",
+        "1. <code>شکار</code> → طلا",
+        "2. <code>ارتقا</code> → بهش غذا بده",
+        "3. <code>جایزه</code> → هر 5 دقیقه",
+        "4. ساختن پایگاه → توی پیوی",
+    ]
     rows = [
+        [btn("شکار", emoji_key="btn_hunt", style=BATTLE, callback_data=_scoped("hunt", user_id))],
         [btn("راهنمای کامل", emoji_key="btn_report", style=NAV, callback_data=_scoped("help", user_id))],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -3375,17 +3325,14 @@ async def group_action_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 def _render_expedition_card(exp_id: int, creator_name: str, target_name: str, member_names: list[str]) -> tuple[str, InlineKeyboardMarkup]:
-    m_list_str = "\n".join([f"  ▫️ <b>{name}</b>" for name in member_names])
-    div = "━━━━━━━━━━━━━━━━━━━━"
-
+    others = [name for name in member_names if name != creator_name]
     text = (
-        f"⛵ <b>کاروان مأموریت تیمی: {target_name}</b>\n"
-        f"<i>اعزام به مناطق دوردست برای غارت گنجینه‌ها و منابع باارزش</i>\n\n"
-        f"👑 <b>سرپرست کاروان:</b> <b>{creator_name}</b>\n"
-        f"👥 <b>اعضای حاضر (<code>{len(member_names)}</code>/<code>4</code>):</b>\n{m_list_str}\n\n"
-        f"⏳ وضعیت: <b>در حال عضوگیری...</b> (حداقل <code>2</code> نفر)\n"
-        f"⚠️ <i>سهمیه: روزی یک‌بار برای هر کاربر، و ۳ کاروان برای هر گروه.</i>\n"
-        f"📊 <i>جایزه بر اساس قدرت کل تیم محاسبه می‌شود.</i>"
+        f"⛵ <b>کاروان: {target_name}</b>\n"
+        f"👑 {creator_name}\n"
+        + (f"🐾 {'، '.join(others)}\n" if others else "")
+        + f"👥 <code>{len(member_names)}</code>/<code>4</code>"
+        + (" · حداقل <code>2</code> نفر لازمه\n" if len(member_names) < 2 else " · آماده‌ی حرکت!\n")
+        + "\nهر کی قوی‌تر، جایزه‌ی همه بیشتر!"
     )
     kb = InlineKeyboardMarkup([
         [

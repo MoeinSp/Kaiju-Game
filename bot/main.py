@@ -558,6 +558,9 @@ def main() -> None:
     from bot.handlers import group_panels
 
     group_panels.register(application)   # locks the group panels opened by its words to their sender
+    from bot import brief
+
+    brief.register(application)
     from bot.handlers import friends as friends_handlers
 
     friends_handlers.register(application)

@@ -162,6 +162,7 @@ def format_calendar_html(
     *,
     intro: str | None = None,
     week: int | None = None,
+    short: bool = False,
 ) -> str:
     """Week-paged calendar card — Persian copy, clear sections, no slash commands."""
     from game.constants import render_bar
@@ -175,6 +176,20 @@ def format_calendar_html(
         week = week_index_for_day(nxt if progress < LOGIN_CALENDAR_DAYS else LOGIN_CALENDAR_DAYS)
     week = max(0, min(WEEKS - 1, int(week)))
     start, end = week_day_range(week)
+
+    if short:   # a group's card: the week's days, nothing else
+        lines = [f"📅 <b>تقویم ورود</b> · روز <code>{progress}</code> از <code>{LOGIN_CALENDAR_DAYS}</code>",
+                 f"هفته <code>{week + 1}</code>/<code>{WEEKS}</code>", ""]
+        for day_n in range(start, end + 1):
+            text = "گرفته شد" if day_n <= progress else reward_short(days_by_n[day_n])
+            gift = "🎁 " if day_n in MILESTONE_DAYS and day_n > progress else ""
+            if day_n <= progress:
+                lines.append(f"✓ {day_n}: {text}")
+            elif day_n == nxt and progress < LOGIN_CALENDAR_DAYS:
+                lines.append(f"▸ {gift}<b>{day_n}: {text}</b>")
+            else:
+                lines.append(f"{gift}{day_n}: {text}")
+        return "\n".join(lines + ["", "<i>یه روز نیای، از روز 1 شروع می‌شه.</i>"])
 
     lines: list[str] = [
         "📅 <b>تقویم ورود</b>",

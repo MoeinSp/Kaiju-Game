@@ -5,6 +5,7 @@ import json
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
@@ -28,8 +29,52 @@ def _panel_sync(tg_user):
     )
 
 
+def _brief_shop(offers, coins, diamonds, special_items, gem, ancient) -> tuple[str, InlineKeyboardMarkup]:
+    """A group's shop: the two kaijus of the day in the text, every price on its own button."""
+    from game import itemshop
+
+    lines = ["🛒 <b>فروشگاه روزانه</b>", f"💰 <code>{coins:,}</code> · {get_emoji('diamond')} <code>{diamonds:,}</code>", ""]
+    rows: list = []
+    for pick, tag, callback in ((gem, "", "gemk_buy"), (ancient, " (باستانی)", "gemk_ancient_buy")):
+        if not pick:
+            continue
+        if pick["claimed"] or pick["maxed"]:
+            lines.append(f"{'🔮 کایجوی باستانی' if tag else '💎 کایجوی الماسی'}: " + ("خریدیش ✅" if pick["claimed"] else "همه رو 5 ستاره کردی ⭐"))
+            continue
+        mark = constants.RARITY_LABELS[pick["rarity"]].split()[0]
+        lines.append(f"{mark} {pick['name']}{tag} — <code>{pick['price']:,}</code> {get_emoji('diamond')}")
+        rows.append([btn(f"خرید {pick['name']} · {pick['price']:,} الماس", emoji_key="btn_creature", style=SHOP, callback_data=callback)])
+    packs = list(special_items or [])
+    if packs:
+        tomans = [it.price_toman for it in packs if it.price_toman]
+        lines += ["", "🎁 بسته‌ها" + (f" از <code>{min(tomans):,}</code> تومان" if tomans else "") + " 👇"]
+        rows += [[btn(f"{it.emoji} {it.title} · {itemshop.price_text(it).replace('💎', 'الماس')}", style=SHOP, callback_data=f"sitem_buy:{it.id}")]
+                 for it in packs]
+    if offers:
+        lines.append("🍗 غذا · ⏱ کارت سرعت · ⚡ انرژی 👇")
+
+    def price(o: dict) -> str:
+        return f"{o['price']:,}" + (" الماس" if o["currency"] == "diamonds" else "")
+
+    food, cards, rest = [], [], []
+    for o in offers:
+        data = f"shop_buy:{o['key']}"
+        if o["key"].startswith("cap_"):
+            food.append(btn(f"{o['emoji']} {o['title'].split('(')[0].strip()} · {price(o)}", style=SHOP, callback_data=data))
+        elif o["key"].startswith("speedup"):
+            cards.append(btn(f"{o['title'].replace('کارت سرعت', '').strip()} · {price(o)}", emoji_key="btn_speed_card", style=SHOP, callback_data=data))
+        else:
+            rest.append(btn(f"{o['emoji']} {o['title']} · {price(o)}", style=SHOP, callback_data=data))
+    rows += [row for group in (food, cards) for row in (group[i:i + 2] for i in range(0, len(group), 2))] + [[b] for b in rest]
+    if not rows:
+        lines.append("الان چیزی برای فروش نیست. بعداً سر بزن.")
+    return "\n".join(lines).strip(), InlineKeyboardMarkup(rows)
+
+
 def _render(offers, coins, diamonds, special_items=None, gem=None, ancient=None, is_group: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     from game import itemshop
+    if brief.on():
+        return _brief_shop(offers, coins, diamonds, special_items, gem, ancient)
     lines = [
         "🛒 <b>فروشگاه روزانه</b>",
         "━━━━━━━━━━━━━━━━━━━━",

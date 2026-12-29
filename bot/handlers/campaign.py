@@ -3,6 +3,7 @@
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bot.utils import alert_text
 from bio_lab.models import Team
@@ -70,6 +71,22 @@ def _render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
         + f"{get_emoji('energy')} <b>انرژی فعلی:</b> <code>{view['energy']:,}</code>",
     ]
     rows = []
+    if brief.on():
+        prize = " · ".join(line.replace("طلا: ", "").replace("دی‌ان‌ای: ", "").replace("الماس: ", "") for line in rew_lines)
+        lines = [
+            f"{get_emoji('dungeon')} <b>دانجن · مرحله {st['next_stage']}/{st['max_stage']}</b>{boss}",
+            f"👹 دشمن <b>{st['enemy_power']:,}</b> ⚔️ تیم تو <b>{view['team_power']:,}</b>",
+            f"🎁 {prize}",
+            f"{get_emoji('energy')} <code>{campaign.ENERGY_COST}</code> انرژی (داری <code>{view['energy']:,}</code>)",
+        ]
+        if view["has_team"]:
+            rows.append([btn("شروع نبرد", emoji_key="btn_hunt", style=BATTLE, callback_data="camp_fight"),
+                         btn("مدیریت تیم", emoji_key="btn_team", style=PRIMARY, callback_data="menu:team")])
+        else:
+            lines += ["", "⚠️ اول تیمت رو بچین."]
+            rows.append([btn("چیدن تیم", emoji_key="btn_team", style=PRIMARY, callback_data="menu:team")])
+        rows.append([btn(f"سیاه‌چال (بعد از مرحله {campaign.MAX_STAGE})", emoji_key="btn_dungeon", style=NAV, callback_data="dg:home")])
+        return "\n".join(lines), InlineKeyboardMarkup(rows)
     if not view["has_team"]:
         lines.append(f"\n⚠️ <i>اول از «چیدن تیم» یک تیم ۳ نفره بچین.</i>")
         rows.append([btn("چیدن تیم", emoji_key="btn_team", style=PRIMARY, callback_data="menu:team")])

@@ -3,11 +3,12 @@
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
+from bot import brief
 from bot.gates import hall_gated
 from bio_lab.repository import display_name, get_or_create_user, lab_display
 from bot.buttons import NAV, back_btn, btn
 from bot.utils import run_db, safe_edit_message_text, send_screen
-from game import league, season
+from game import constants, league, season
 
 
 def _fmt_left(seconds: int) -> str:
@@ -113,6 +114,19 @@ async def league_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         mine = " 📍" if row["user"].id == view["user_id"] else ""
         lines.append(f"{_rank_badge(row['rank'])} {lab_display(row['user'])} · {row['cup']:,}{mine}")
     lines.append("<i>بین 50 نفر اول باشی، جایزه‌ی رتبه هم می‌گیری.</i>")
+
+    if brief.on():
+        lines = [f"🏆 <b>لیگ تو: {d['emoji']} {d['title']}</b> · <code>{view['cup']:,}</code> کاپ"]
+        place = f"📍 رتبه <code>{view['rank']:,}</code> · " if view["cup"] > 0 else ""
+        lines.append(place + (f"🎯 <code>{need:,}</code> کاپ تا {nxt['title']}" if nxt else "👑 بالاترین لیگ!"))
+        need_wins = constants.SEASON_REWARD_MIN_WINS
+        won = ("" if view["wins"] is None else f" · {'✅' if view['wins'] >= need_wins else '⚔️'} برد لازم: "
+               f"<code>{min(view['wins'], need_wins)}/{need_wins}</code>")
+        lines += [f"⏳ {_fmt_left(view['seconds_left'])}{won}", ""]
+        shown = [r for r in view["standings"] if r["rank"] <= 5 or r["user"].id == view["user_id"]]
+        for row in shown:
+            mine = "📍 " if row["user"].id == view["user_id"] else ""
+            lines.append(f"{mine}{brief.place(row['rank'] - 1)} {lab_display(row['user'])} · <code>{row['cup']:,}</code>")
 
     from game.media import get_feature_image_path
     photo = get_feature_image_path("league")

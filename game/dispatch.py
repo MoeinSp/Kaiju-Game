@@ -160,6 +160,22 @@ def hq_perks_text(level: int) -> str:
     return "\n".join(out)
 
 
+def hq_perks_brief(level: int) -> list[str]:
+    """The same for a group card: only the numbers."""
+    def line(lv: int) -> str:
+        parts = [f"{HQ_SLOTS[lv]} جایگاه", f"{HQ_OFFERS[lv]} مأموریت"]
+        if HQ_REWARD_BONUS[lv]:
+            parts.append(f"+{int(HQ_REWARD_BONUS[lv] * 100)}٪ جایزه")
+        if lv == HQ_LONG_MISSION_LEVEL:
+            parts.append("مأموریت 24 ساعته")
+        if lv >= HQ_SPECIAL_LEVEL:
+            parts.append("روزی 1 ویژه (×2)")
+        return " · ".join(parts)
+
+    level = max(0, min(len(HQ_SLOTS) - 1, level))
+    return [f"الان: {line(level)}"] + ([f"بعدی: {line(level + 1)}"] if level < len(HQ_SLOTS) - 1 else [])
+
+
 def _taken_idxs(user: User, day: str) -> set[int]:
     return set(
         DispatchMission.objects.filter(owner=user, offer_day=day).values_list("offer_idx", flat=True)

@@ -203,11 +203,7 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
     who = lab_mention(m.a)
     ask = (spit_texts.pick_line(m.id, "ask", spit_texts.ASK_ONE).format(a=who, b=lab_mention(m.b)) if m.b_id
            else spit_texts.pick_line(m.id, "ask", spit_texts.ASK_ALL).format(a=who))
-    lines = [f"{title}\n{ask}"]
-    lines += [f"<b>{spit_texts.GAMES[g]['title']}</b>\n{spit_texts.GAMES[g]['tag']}" for g in games]
-    if len(games) > 1:
-        lines.append("هر بازی رو بزنی، همون شروع می‌شه.")
-    lines.append("📱 بازی توی مینی‌اپ انجام می‌شه.")
+    lines = [f"{title}\n{ask}\n" + ("کدوم بازی؟ 👇" if len(games) > 1 else "بزن تا شروع بشه 👇")]
     keys = [btn(spit_texts.GAMES[g]["title"], emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:go:{m.id}:{g}")
             for g in games]
     rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
