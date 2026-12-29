@@ -2109,6 +2109,12 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await delegates[action](update, context)
         return
 
+    if action == "lab":   # «پایگاه» / «آزمایشگاه»: the ten most used sections on one card
+        from bot.handlers import group_hub
+
+        await group_hub.word(update, context)
+        return
+
     if action == "reward":
         user, result = await run_db(_reward_sync, update.effective_user, message.chat)
         # no inline keyboard — just the reward text; both messages auto-delete after 5 min

@@ -55,7 +55,7 @@ SHARED_CALLBACK_RE = re.compile(
     r"^(?:"
     # the data carries a player's id and the handler refuses everybody else
     r"grp[ah]?:\w+:\d+|grp_collect:\d+|gatk\w*:\d+|gsrm:\d+|enr:\w+:\d+|bank_(?:move|max|amt):\w+:\d+|"
-    r"exch(?:go)?:|fr:|frcfree:|raidatk:\d+|raidswap:\d+|gegg:|gseat:|"
+    r"exch(?:go)?:|fr:|frcfree:|raidatk:\d+|raidswap:\d+|gegg:|gseat:|ghub:\w+:\d+|"
     # meant for other players: the handler checks who may press (if anyone in particular)
     r"battle_(?:accept|decline|action):|spit:|xfo:|ainv_(?:ok|no|sw|blk|mute):|exp_(?:join|launch):|gdrop:|skp:|"
     r"raidlb|raidrankall$|forcejoin_check$|"
@@ -75,6 +75,28 @@ def remember_card_owner(chat_id: int, message_id: int, user_id: int) -> None:
     _CARD_OWNERS[(chat_id, message_id)] = user_id
     while len(_CARD_OWNERS) > _CARD_OWNERS_MAX:
         _CARD_OWNERS.pop(next(iter(_CARD_OWNERS)))
+
+
+# messages where a «پایگاه» card (bot/handlers/group_hub.py) stands: (chat_id, message_id) → owner id
+_HUBS: dict[tuple[int, int], int] = {}
+
+
+def remember_hub(chat_id: int, message_id: int | None, user_id: int) -> None:
+    if message_id is None:
+        return
+    _HUBS.pop((chat_id, message_id), None)
+    _HUBS[(chat_id, message_id)] = user_id
+    while len(_HUBS) > _CARD_OWNERS_MAX:
+        _HUBS.pop(next(iter(_HUBS)))
+
+
+def forget_hub(chat_id: int, message_id: int) -> None:
+    _HUBS.pop((chat_id, message_id), None)
+
+
+def hub_owner(message) -> int | None:
+    chat = getattr(message, "chat", None)
+    return _HUBS.get((chat.id, message.message_id)) if chat is not None and _HUBS else None
 
 
 def owner_of_message(chat_id: int, message_id: int) -> int | None:

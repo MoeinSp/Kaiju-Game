@@ -168,3 +168,40 @@ class OrderTests(TestCase):
         self.assertIsNone(story.hall_tip(user))   # not in the first lessons
         user.story_step, user.lab_xp = 15, 0
         self.assertIsNone(story.hall_tip(user))
+
+
+class HubTests(TestCase):
+    def test_ten_buttons_that_open_for_their_owner(self):
+        import re
+
+        from bot.handlers import group_hub
+        from game import button_emoji, keywords
+
+        for w in ("پایگاه", "آزمایشگاه", "ازمایشگاه"):
+            self.assertEqual(keywords.match(w), "lab")
+        tg = SimpleNamespace(id=7401, username="h", first_name="ه")
+        with self.assertRaises(group_hub.GameError):
+            group_hub._sync(tg)
+        group_start._hatch_sync(tg)
+        text, keyboard = group_hub.card(group_hub._sync(tg))
+        self.assertEqual(len(data(keyboard)), 10)
+        for d in data(keyboard):
+            self.assertTrue(re.fullmatch(r"ghub:\w+:7401", d) and gates.is_shared_callback(d), d)
+        self.assertLessEqual(len(text.splitlines()), 8)
+        for _, key, _ in group_hub.BUTTONS.values():
+            self.assertIn(key, button_emoji.BUTTON_EMOJI_DEFS)
+
+    def test_a_section_keeps_the_way_back(self):
+        from telegram import InlineKeyboardMarkup
+
+        from bot.utils import _hub_keyboard
+
+        query = SimpleNamespace(message=SimpleNamespace(chat=SimpleNamespace(id=-5), message_id=9))
+        self.assertIsNone(_hub_keyboard(query, None))
+        gates.remember_hub(-5, 9, 7401)
+        try:
+            self.assertEqual(data(_hub_keyboard(query, None)), ["ghub:home:7401"])
+            self.assertEqual(data(_hub_keyboard(query, InlineKeyboardMarkup([])))[-1], "ghub:home:7401")
+        finally:
+            gates.forget_hub(-5, 9)
+        self.assertIsNone(_hub_keyboard(query, None))

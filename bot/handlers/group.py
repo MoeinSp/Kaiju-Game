@@ -1202,7 +1202,7 @@ def _raid_card(data: dict, owner_id: int) -> tuple[str, InlineKeyboardMarkup]:
         match = f"✅ <b>برتری عنصری داری:</b> آسیب <code>+{round((mult - 1) * 100)}٪</code>"
     else:
         best = " یا ".join(constants.element_label(e) for e in constants.ELEMENTS if constants.element_multiplier(e, boss.element) > 1)
-        match = f"➖ برتری عنصری نداری (جریمه هم نداره).\n💡 بهترین عنصر جلوی این باس: <b>{best}</b>"
+        match = "➖ برتری عنصری نداری (جریمه هم نداره)." + (f"\n💡 بهترین عنصر جلوی این باس: <b>{best}</b>" if best else "")
     text = "\n".join([
         "🐲 <b>اتک رید</b>",
         _RULE,

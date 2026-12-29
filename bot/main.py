@@ -471,9 +471,10 @@ def main() -> None:
 
     tour_handlers.register(application)   # «آموزش قدم‌به‌قدم» first-run tour (tour:…)
     from bot.handlers import lesson as lesson_handlers
-    from bot.handlers import first_fight, group_start
+    from bot.handlers import first_fight, group_hub, group_start
 
     first_fight.register(application)   # the egg's hits and the rounds of the first fight (onboarding:egg / round)
+    group_hub.register(application)   # «پایگاه» in a group (ghub:…)
     group_start.register(application)   # a newcomer's egg and first steps in a group (gegg:…)
     lesson_handlers.register(application)   # «قدم بعدی» as a lesson (step:…)
     from bot import live

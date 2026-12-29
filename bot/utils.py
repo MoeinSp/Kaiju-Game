@@ -951,7 +951,7 @@ def _lock_group_personal_panel(update, sent, reply_markup=None, callback_data=No
     """Lock a personal panel posted/edited in a group to the player who opened it. The new
     message may reply to nothing (a text screen that became a photo is sent again), so this
     map is the only thing that still knows its owner."""
-    from bot.gates import is_personal_callback, keyboard_is_personal, remember_card_owner
+    from bot.gates import forget_hub, hub_owner, is_personal_callback, keyboard_is_personal, remember_card_owner, remember_hub
 
     if update is None:
         return
@@ -972,6 +972,10 @@ def _lock_group_personal_panel(update, sent, reply_markup=None, callback_data=No
     mid = getattr(sent, "message_id", None) or getattr(getattr(q, "message", None), "message_id", None)
     if not uid or not mid:
         return
+    old = getattr(q, "message", None)
+    if old is not None and old.message_id != mid and hub_owner(old) is not None:   # the card was sent again (text ↔ photo)
+        remember_hub(chat.id, mid, hub_owner(old))
+        forget_hub(chat.id, old.message_id)
     data = callback_data or getattr(q, "data", None)
     if (reply_markup is not None and keyboard_is_personal(reply_markup)) or is_personal_callback(data):
         remember_card_owner(chat.id, mid, uid)
@@ -1006,10 +1010,22 @@ def _group_keyboard(update, markup):
     return InlineKeyboardMarkup([r for r in rows if r]) if any(rows) else None
 
 
+def _hub_keyboard(query, markup):
+    """A section opened from a group's «پایگاه» card keeps the way back to it."""
+    from bot.buttons import BACK, btn
+    from bot.gates import hub_owner
+
+    owner = hub_owner(getattr(query, "message", None)) if query is not None else None
+    if owner is None or (markup is not None and not isinstance(markup, InlineKeyboardMarkup)):
+        return markup
+    rows = list(markup.inline_keyboard) if markup is not None else []
+    return InlineKeyboardMarkup([*rows, [btn("منوی پایگاه", emoji_key="btn_buildings", style=BACK, callback_data=f"ghub:home:{owner}")]])
+
+
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
     from bot.focus import decorate, remember
 
-    reply_markup = decorate(_group_keyboard(update, reply_markup))
+    reply_markup = _hub_keyboard(getattr(update, "callback_query", None), decorate(_group_keyboard(update, reply_markup)))
     if isinstance(text, RichHtml):
         q = getattr(update, "callback_query", None)
         msg = getattr(update, "effective_message", None) or getattr(q, "message", None)
@@ -1047,7 +1063,7 @@ async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode
 async def safe_edit_message_text(query, text, **kwargs):
     from bot.focus import decorate, remember
 
-    reply_markup = decorate(kwargs.get("reply_markup"))
+    reply_markup = _hub_keyboard(query, decorate(kwargs.get("reply_markup")))
     if reply_markup is not None:
         kwargs["reply_markup"] = reply_markup
     if isinstance(text, RichHtml):
