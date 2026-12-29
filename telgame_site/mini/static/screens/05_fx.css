@@ -247,3 +247,35 @@ body[data-fest] .season-fx i { background: color-mix(in srgb, var(--fest) 70%, #
 .k-mute i { flex: none; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; border: 1.5px solid var(--line-2); background: rgba(8,11,20,.7); }
 .k-mute i svg { width: 14px; height: 14px; color: #06131a; opacity: 0; }
 .k-mute[aria-checked="true"] { color: #fff; } .k-mute[aria-checked="true"] i { background: var(--good); border-color: var(--good); } .k-mute[aria-checked="true"] i svg { opacity: 1; }
+
+/* Arena replay: two opposing shots sharing one horizon. */
+.dl-arena .dl-sky{background:linear-gradient(#06090ff7, #090e1844 48%, #06090ff7),var(--field) center/cover}
+.dl-arena :is(.dl-floor,.dl-glow,.dl-ring,.dl-motes,.dl-ava){display:none}
+.dl-arena .dl-f:after,.dl-arena .dl-pic:after{display:none}
+.dl-arena .dl-top{z-index:4;width:min(100%,680px);margin:0 auto}
+.dl-arena .dl-hp{border-radius:2px;height:16px}
+.dl-arena .dl-stage{margin:12px -10px 24px;isolation:isolate}
+.dl-arena .dl-f{width:min(100%,85vh);height:56%;aspect-ratio:auto;left:0;right:0;margin:auto;display:block;overflow:hidden}
+.dl-arena .dl-f.foe{top:0;bottom:auto;clip-path:polygon(0 0,100% 0,100% 79%,0 100%)}
+.dl-arena .dl-f.me{bottom:0;clip-path:polygon(0 21%,100% 0,100% 100%,0 100%)}
+.dl-arena .dl-pic{height:100%;border-radius:0}
+.dl-arena .dl-pic img{object-position:center;mask-image:linear-gradient(transparent,#000 17%,#000 76%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 17%,#000 76%,transparent)}
+.dl-arena .dl-cut{position:absolute;inset:0;margin:auto;z-index:4;height:34px;width:max-content;padding:0 28px;background:linear-gradient(90deg,transparent,#080b11f5 20% 80%,transparent);color:#ffe0a3;font-size:16px;font-weight:bold;line-height:34px;text-shadow:0 2px 3px black}
+.dl-arena .dl-cut:before{content:"";position:absolute;z-index:-1;top:50%;left:50%;width:90vw;height:1px;transform:translateX(-50%) rotate(-10deg);background:linear-gradient(90deg,transparent,#ffda94 28%,transparent 40% 60%,#ffda94 72%,transparent);box-shadow:0 0 14px #ffa13588}
+.dl-arena .dl-dmg{top:55%;left:73%;text-shadow:0 2px 5px #000}
+.dl-arena .me .dl-dmg{left:27%}
+.dl-arena .dl-blade,.ab-arena .ab-slash{position:absolute;z-index:5;pointer-events:none;left:50%;top:20%;height:60%;width:3px;rotate:26deg;transform-origin:bottom;background:linear-gradient(transparent,white 38% 62%,transparent);box-shadow:0 0 6px white,0 0 18px var(--ca),0 0 32px var(--ca)}
+.dl-arena .dl-blade.reverse{transform-origin:top;--ca:var(--cb)}
+@media(prefers-reduced-motion:no-preference){
+ .dl-arena .dl-pic img{animation:arena-arrive .6s cubic-bezier(.15,.7,.25,1)}
+ @keyframes arena-arrive{from{scale:1.28;opacity:0}}
+}
+@media(min-aspect-ratio:1/1){
+ .dl-arena .dl-f{height:100%;width:53%;margin:0}
+ .dl-arena .dl-f.me{right:auto;clip-path:polygon(0 0,100% 0,88% 100%,0 100%)}
+ .dl-arena .dl-f.foe{left:auto;clip-path:polygon(12% 0,100% 0,100% 100%,0 100%)}
+ .dl-arena .dl-cut:before{display:none}
+}
+.dl-arena .dl-hit u{background:radial-gradient(circle,#fff,var(--c) 12%,transparent 68%)}
+.dl-arena .dl-hit s{height:4px}
+.dl-arena .dl-round{background:none;border:0;color:#ffdc95;direction:rtl}

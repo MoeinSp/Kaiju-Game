@@ -729,7 +729,11 @@ function playCue(key){
     var me0 = o.me || {}, foe0 = o.foe || {};
     var edge = f.mult > 1 ? "برتری عنصر با تو" : f.mult < 1 ? "برتری عنصر با حریف" : "";
     var el = document.createElement("div");
-    el.className = "dl" + (play ? " play" : "");
+    var arena = o.fx === "a_arena";
+    if (arena) {
+      el.style.setProperty("--field", 'url("' + K.asset("img/duel-" + (o.field ? o.field.key : "bronze") + ".jpg") + '")');
+    }
+    el.className = (arena ? "dl dl-arena" : "dl") + (play ? " play" : "");
     el.style.setProperty("--ca", col(me0, "#3aa8ff"));
     el.style.setProperty("--cb", col(foe0, "#ff6b3d"));
     el.innerHTML = '<div class="dl-sky"></div><div class="dl-floor"><i></i></div>' +
@@ -738,6 +742,12 @@ function playCue(key){
       '<div class="dl-stage">' + fighter("me", me0) + fighter("foe", foe0) + '</div><span class="dl-flash"></span>' +
       (play ? '<div class="dl-ask" aria-live="polite"></div>' : '<span class="dl-skip">برای رد شدن بزن</span>');
     document.body.appendChild(el);
+    if (arena) {
+      var seam = document.createElement("div");
+      seam.className = "dl-cut";
+      seam.textContent = o.field ? o.field.name : "آرنا";
+      el.querySelector(".dl-stage").appendChild(seam);
+    }
     var cards = [el.querySelector(".dl-card.me"), el.querySelector(".dl-card.foe")];
     var figs = [el.querySelector(".dl-f.me"), el.querySelector(".dl-f.foe")];
     var sides = figs;
@@ -762,9 +772,20 @@ function playCue(key){
       var dir = a === 0 ? 1 : -1;   // me (left) lunges right, the foe left
       // a wind-up, then the lunge; the last blow draws back further and reaches deeper
       var pull = big ? 16 : 6, reach = shot ? 14 : last ? 74 : big ? 56 : 40, land = shot ? 620 : last ? 300 : 140;
+      if (arena && !reduced) {
+        var pic = sides[a].querySelector(".dl-pic");
+        anim(pic, [{ transform:"none" }, { transform:"translateY("+dir*3+"%) scale(.98)",offset:.25 },
+          { transform:"translateY("+(-dir)*(last?13:7)+"%) scale(1.09)",offset:.5 },{transform:"none"}],land*2);
+        var blade = document.createElement("span");
+        blade.className = "dl-blade " + (a ? "reverse" : "");
+        stageEl.appendChild(blade);
+        anim(blade,[{transform:"scaleY(0)"},{transform:"scaleY(1)",opacity:1,offset:.7},{transform:"scaleY(1)",opacity:0}], land+85);
+        setTimeout(function(){blade.remove();},land+85);
+      } else {
       if (shot) orb(a, land);
       anim(sides[a].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + -dir * pull + "px) scale(" + (big ? .94 : .98) + ")", offset: last ? .42 : .25 },
         { transform: "translateX(" + dir * reach + "px) scale(" + (big ? 1.18 : 1.1) + ") rotate(" + dir * (big ? 6 : 3) + "deg)", offset: last ? .6 : .47 }, { transform: "none" }], last ? 500 : 300);
+      }
       setTimeout(function () {
         if (!el.isConnected) return;
         if (dmg == null) {
@@ -779,7 +800,10 @@ function playCue(key){
         mark(d, "hit", true); setTimeout(function () { mark(d, "hit", false); }, 220);
         // knocked back along the blow, then it settles
         var kick = big ? 26 : 13;
-        anim(sides[d].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + dir * kick + "px) rotate(" + dir * (big ? 9 : 4) + "deg) scale(.95)", offset: .22 }, { transform: "translateX(" + -dir * 5 + "px)", offset: .6 }, { transform: "none" }], big ? 420 : 300);
+        if (arena) {
+          if (!reduced) anim(sides[d].querySelector(".dl-pic"), [{transform:"none"},{transform:"translateY("+(-dir)*kick+"px) scale(1.04)",offset:.2},{transform:"none"}],320);
+          if (last) seam.textContent = won ? "پیروزی" : "شکست";
+        } else anim(sides[d].querySelector(".dl-pic"), [{ transform: "none" }, { transform: "translateX(" + dir * kick + "px) rotate(" + dir * (big ? 9 : 4) + "deg) scale(.95)", offset: .22 }, { transform: "translateX(" + -dir * 5 + "px)", offset: .6 }, { transform: "none" }], big ? 420 : 300);
         var n = document.createElement("i"); n.className = "dl-dmg" + (big ? " crit" : "");
         // the real HP lost when the side's max HP is known, else the share of its health bar
         var shown = maxHp[d] ? Math.max(1, Math.round(dmg / 100 * maxHp[d])).toLocaleString("en-US") : Math.max(1, Math.round(dmg)) + "%";
@@ -860,7 +884,7 @@ function playCue(key){
       if (!play) el.addEventListener("click", function () { if (Date.now() - opened > 700) end(); });
       requestAnimationFrame(function () { el.classList.add("on"); });
       if (play) { playOut(end, timers); return; }
-      var at = 520, step = 360;
+      var at = arena ? 680 : 520, step = arena ? 460 : 360;
       hits.forEach(function (h, k) {
         timers.push(setTimeout(function () {
           if (k && k % 2 === 0) { var r = el.querySelector("#dl-r"); if (r) r.textContent = "راند " + Math.min(f.rounds || 1, 1 + k / 2); }

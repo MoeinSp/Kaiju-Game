@@ -1,0 +1,134 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>گسل آتش | آرنا</title>
+<style>@font-face{font-family:v;src:url(FONT)}*{box-sizing:border-box}body{margin:0;background:#030609;color:#ffefcf;font:16px v;overflow:hidden}main{position:relative;isolation:isolate;width:min(100%,1150px);height:100vh;height:100dvh;margin:auto;background:linear-gradient(#050815db,transparent 42%,#130e11 77%),url(BG) center/cover}canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}header,footer{position:absolute;width:100%;display:flex;align-items:center;justify-content:center;gap:14px;padding:24px 5%;text-shadow:0 2px 6px black}header{top:0;background:linear-gradient(#060914ee,transparent);direction:ltr}section{flex:1;max-width:330px;color:#ffca87}header section:last-child{color:#97efff;text-align:right}i{display:block;background:#191c28;height:8px;transform:skew(-22deg);margin:7px 0;box-shadow:0 0 0 1px #fff3}b{display:block;width:100%;height:100%;background:currentColor;box-shadow:0 0 11px currentColor;transition:width .34s}#b1{float:right}small{font:12px system-ui}#round{font-size:13px;text-align:center;direction:rtl}footer{bottom:0;flex-direction:column;background:linear-gradient(transparent,#03060ae6);padding-bottom:max(24px,env(safe-area-inset-bottom))}button{color:#fff3d4;background:#091018bb;border:1px solid #ffffff50;font:14px v;padding:8px 18px;cursor:pointer;border-radius:4px}#go{background:linear-gradient(140deg,#ffe5a7,#b17a34);color:#140c04;font-size:17px;min-width:160px}#title{font-size:clamp(20px,4vw,32px);text-shadow:0 0 16px #ec812e,0 2px 5px #000}#sub{font-size:13px;color:#dedfe6}#line{display:flex;gap:8px;align-items:center}#vol{width:74px;accent-color:#ffc976;direction:ltr}#audio{font-size:12px;display:flex;align-items:center;gap:5px}@media(max-height:520px){header,footer{padding:7px;gap:3px}footer{flex-direction:row}#sub,#audio{display:none}#title{font-size:16px}button,#go{min-width:auto;padding:4px 10px;font-size:13px}}
+
+#duel{position:absolute;inset:8% 0 16%;isolation:isolate;overflow:hidden;mask-image:linear-gradient(transparent,#000 11% 89%,transparent)}
+#duel canvas{z-index:2;pointer-events:none}
+.shot{position:absolute;width:100%;height:59%;mask-image:linear-gradient(174deg,transparent 12%,#000 32%);-webkit-mask-image:linear-gradient(174deg,transparent 12%,#000 32%);bottom:0}
+.shot:first-child{bottom:auto;top:0;mask-image:linear-gradient(174deg,#000 68%,transparent 88%)}
+.shot img{width:100%;height:100%;object-fit:cover;display:block}
+.shot:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse,transparent 40%,#03071489);}
+#setup{top:85px}#options{background:#010810b8}
+@media(min-aspect-ratio:9/10){#duel{inset:10% 0 14%}.shot,.shot:first-child{top:0;width:58%;height:100%;mask-image:linear-gradient(96deg,black 68%,transparent 88%);left:0}.shot:first-child{left:auto;right:0;mask-image:linear-gradient(96deg,transparent 12%,black 32%)}}
+
+header{gap:12px}
+header i{background:#121729;overflow:hidden;height:7px;box-shadow:0 0 0 1px #fff3,0 4px 12px #000b}
+header b{position:relative;z-index:1}
+header em{position:absolute;inset:0 auto 0 0;background:#ffe5c7;width:100%;transition:width .48s .22s}
+section:last-child em{right:0;left:auto}
+#round{min-width:45px;color:#ffe7b0}
+.fighting #go{background:#080e1982;color:#ced5df;border:1px solid #ffffff3b;min-width:96px;font-size:13px;padding:5px 14px}
+.fighting footer{gap:7px}
+.fighting #title{text-shadow:0 2px 6px black}
+.fighting #sub{font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ .fighting #title{animation:moveTitle .4s ease-out}
+ @keyframes moveTitle{from{transform:translateY(10px);opacity:0}}
+ .shot{transition:filter .48s}
+}
+@media(max-height:520px){header{gap:6px}#setup{top:68px}footer{gap:14px}}
+
+.result #duel .shot:not(.champion){opacity:0!important}
+.result #duel .champion{inset:0;width:100%;height:100%;mask-image:linear-gradient(transparent,black 15%,black 83%,transparent);-webkit-mask-image:linear-gradient(transparent,black 15%,black 83%,transparent);background:radial-gradient(ellipse,var(--tone),transparent 65%)}
+
+.result .champion img{position:absolute;inset:0;margin:auto;object-fit:cover;object-position:center!important;width:100%;height:auto;max-height:100%;mask-image:linear-gradient(transparent,black 18%,black 79%,transparent),linear-gradient(90deg,transparent,black 10%,black 90%,transparent);mask-composite:intersect}
+.result #duel .champion{background:radial-gradient(ellipse,color-mix(in srgb,var(--tone) 35%,transparent),transparent 68%)}
+.result #duel .champion:before{content:'✦    ✦    ✦';white-space:pre;position:absolute;top:17%;width:100%;left:0;text-align:center;color:#ffdc91;text-shadow:0 0 15px #fd9e27;font-size:20px;z-index:1}
+@media(min-aspect-ratio:9/10){.result .champion img{height:100%;width:auto;max-width:100%}.result #duel .champion:before{display:none}}
+
+.result #title{color:#ffe8b5!important}
+.result #duel .champion:after{background:linear-gradient(transparent 62%,#02060da6)}
+@media(prefers-reduced-motion:no-preference){.champion{animation:crown .7s ease-out both}@keyframes crown{from{transform:scale(1.19);opacity:.2}to{transform:none;opacity:1}}}
+
+header{padding:16px 5% 30px;background:linear-gradient(#050812 5%,#050812de 53%,transparent)}
+header section{white-space:nowrap;font-size:clamp(13px,3.8vw,18px);position:relative}
+header section small{position:absolute;top:3px;right:2px;color:#edeeff;font:600 12px system-ui}
+header section:last-child small{right:auto;left:2px}
+header i{height:8px;transform:skew(-20deg);background:#292c39}
+header i:after{content:"";position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#090f1a80 calc(10% - 1px) 10%)}
+#round{min-width:60px;align-self:start;padding:2px 0}
+#beats{display:none;position:absolute;gap:4px;top:46px;left:50%;transform:translateX(-50%)}
+.fighting #beats{display:flex}
+#beats span{width:5px;height:5px;transform:rotate(45deg);box-shadow:0 0 4px #000}
+#beats span:last-child{outline:1px solid #ffe7b0}
+#duel{inset:4% 0 12%}
+#setup{top:68px}
+.fighting footer{background:linear-gradient(transparent,#03060de6 45%,#03060dfc);padding:24px 12px max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:6px 25px;justify-items:center}
+.fighting #title,.fighting #sub{grid-column:1/-1}
+.fighting #title{font-size:clamp(21px,5.6vw,32px);line-height:1.55}
+.fighting #title:before,.fighting #title:after{content:"";display:inline-block;width:42px;height:1px;vertical-align:middle;background:linear-gradient(90deg,transparent,var(--active));margin:0 12px}
+.fighting #title:before{transform:rotate(180deg)}
+.fighting #sub{color:#f3dab2;margin-bottom:6px}
+.fighting #line{justify-self:end}
+.fighting #audio{justify-self:start}
+.fighting #go{min-width:74px}
+#vol{width:70px}
+@media(min-aspect-ratio:9/10){#duel{inset:4% 0 9%}}
+@media(max-height:520px){header{padding:8px 5% 15px}#beats{top:37px}.fighting footer{display:flex;flex-direction:row;padding:10px 12px;gap:16px}.fighting #title{font-size:16px}.fighting #audio{display:none}#setup{top:54px}}
+@media(max-width:350px){header{gap:4px}header section{font-size:12px}header section small{font-size:10px}#beats{top:41px}}
+
+header section:last-child{text-align:right}
+@media(max-width:350px){header section{font-size:11.5px}header{padding-inline:3%}#round{min-width:49px}}
+@media(max-height:520px){.result #setup{right:12px;width:auto}}
+</style>
+<main><header><section>اخگرزاد<i><b id=b0></b></i><small id=h0>100%</small></section><div id=round>آرنا</div><section>الماس‌گون<i><b id=b1></b></i><small id=h1>100%</small></section></header>
+<footer><div id=title>گسل آتش</div><div id=sub>نبرد خودکار · اخگرزاد و الماس‌گون</div><div id=line><button id=go>شروع نبرد</button><button id=swap>تغییر برنده</button></div><label id=audio>صدا<input id=vol type=range min=0 max=100 value=42></label></footer><div id="setup"><button id="options">انتخاب مبارز و اسکین</button></div>
+<dialog id="menu"><form method="get" action="index.html">
+<h3>چیدمان میدان</h3>
+<label>رقابت<select name="pair"><option value="ag">اخگرزاد و الماس‌گون</option><option value="zg">زبرجد و الماس‌گون</option><option value="az">اخگرزاد و زبرجد</option></select></label>
+<label>پایین / چپ<select name="left"><option value="n">بزرگسالی</option><option value="b">بچگی · استیج 1</option><option value="x">انحصاری</option><option value="s">سایه V</option></select></label>
+<label>بالا / راست<select name="right"><option value="n">بزرگسالی</option><option value="b">بچگی · استیج 1</option><option value="x">انحصاری</option><option value="s">سایه V</option></select></label>
+<label>کیفیت<select name="quality"><option value="auto">خودکار</option><option value="lite">کم‌مصرف</option></select></label>
+<button type="submit">ورود به میدان</button> <button type="button" onclick="this.closest('dialog').close()">بازگشت</button>
+</form></dialog>
+<style>
+#setup{position:absolute;top:104px;width:100%;text-align:center}
+#menu,select{font:15px v;color:#fff4db;background:#0b101b;border:1px solid #977545;border-radius:7px;padding:10px}
+#menu{width:min(92vw,380px);padding:22px}
+#menu label{display:flex;align-items:center;justify-content:space-between;margin:15px 0}
+#menu::backdrop{background:#010309c9}
+#menu button[type=submit]{background:#e8c486;color:#161519}
+#options{font-size:12px;padding:5px 16px}
+#sub{text-align:center}
+@media(max-height:610px){#setup{top:72px}}
+#flat{position:absolute;inset:23% 0;display:flex;direction:ltr;align-items:center;overflow:hidden;z-index:-1}
+#flat img{width:55%;margin:0 -2.5%;mask-image:radial-gradient(ellipse,#000 45%,transparent 71%);-webkit-mask-image:radial-gradient(ellipse,#000 45%,transparent 71%)}
+</style>
+<script>
+const $=s=>document.getElementById(s),query=new URLSearchParams(location.search);
+for(const sel of document.querySelectorAll('select'))if([...sel.options].some(o=>o.value===query.get(sel.name)))sel.value=query.get(sel.name);
+const {pair,left,right,quality}=Object.fromEntries(new FormData(document.querySelector('form')));
+const kinds=[...pair].map((k,i)=>k+(['x','b'].includes([left,right][i])?[left,right][i]:''));
+const shadow=[left,right].map(v=>v==='s');
+const names=[...pair].map(k=>({a:'اخگرزاد',g:'الماس‌گون',z:'زبرجد'}[k]));
+const colors=kinds.map((k,i)=>shadow[i]?0xc565ff:({ab:0x63dcff,gb:0xe1bfff,zb:0xaff560,a:0xff7518,ax:0xf498ff,z:0x55ff82,zx:0x0fffdc,g:0x47d9ff,gx:0xff2424}[k]));
+document.querySelectorAll('section').forEach((el,i)=>{el.firstChild.nodeValue=names[i];el.style.color='#'+colors[i].toString(16).padStart(6,'0')});
+const baby=kinds.map(k=>k.endsWith('b'));if(baby.every(Boolean))$('title').textContent='نبرد نخستین';
+$('sub').textContent=names.join(' و ');$('options').onclick=()=>$('menu').showModal();
+$('go').disabled=true;
+const files=MANIFEST,art={},memo=new Map();
+function library(name){
+ if(!memo.has(name))memo.set(name,new Promise((resolve,reject)=>{
+  const tag=document.createElement('script');tag.src=files[name];tag.onload=resolve;tag.onerror=reject;document.head.appendChild(tag)
+ }));
+ return memo.get(name)
+}
+const lite=quality==="lite"||navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2;
+let audioReady;
+async function audio(){
+ if(ac?.state==="suspended")ac.resume();if(!audioReady)audioReady=(async()=>{
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  ac=new C();await ac.resume();master=ac.createGain();master.connect(ac.destination);$('vol').oninput();
+  await library('audio');await Promise.all(Object.entries(sounds).map(async([key,value])=>{clips[key]=await ac.decodeAudioData(Uint8Array.from(atob(value),c=>c.charCodeAt(0)).buffer)}));window.sounds=null;
+ })().catch(()=>{});
+ return audioReady
+}
+let ac,master,clips={};
+$('vol').oninput=()=>{if(master)master.gain.value=$('vol').value/140};
+function play(key,rate=1,gain=.62){if(!clips[key])return;let s=ac.createBufferSource(),g=ac.createGain();s.buffer=clips[key];s.playbackRate.value=rate;g.gain.value=gain;s.connect(g).connect(master);s.start()}
+async function init(){
+ await Promise.all([...kinds.map(k=>files[k].endsWith(".jpg")?(art[k]=files[k]):library(k)),library('stage')]);
+ const images=await Promise.all(kinds.map(async k=>{const img=new Image();img.src=art[k];await img.decode();delete art[k];return img}));
+ launch(images);
+}
+</script>
+</main><script>init().catch(err=>{console.error(err);$("sub").textContent="بارگذاری نشد. دوباره امتحان کن."})</script></html>
