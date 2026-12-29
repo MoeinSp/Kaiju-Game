@@ -9,21 +9,34 @@ from telgame_site.mini.api import arena, hunt
 from telgame_site.mini.core import GameError, pack
 
 
+def old_duel(user, creature, won=True):
+    """Simulate an outstanding 10-minute offer from a client opened before the update."""
+    import uuid
+    from datetime import timedelta
+    plan = ["strike", "charge", "shield", "strike", "shield", "charge"]
+    state = dict(field=ab.battlefield("arena", user.cup), level=creature.level, main=won,
+                 mode="arena", power=500, gold=1000 if won else 450, dna=100 if won else 22,
+                 plan=plan, hints=ab.clues(plan), turn=0, goal=ab.goal(creature.level),
+                 lives=3, boost=True, score=0, focus=1, last=None, reward=None)
+    ab.mastery.snapshot(user, creature, state)
+    row, _ = AbilityDuel.objects.update_or_create(user=user, defaults=dict(
+        token=uuid.uuid4(), expires=timezone.now()+timedelta(minutes=10), state=state))
+    return ab.public(row)
+
+
 class DuelTests(TestCase):
     def setUp(self):
         self.u = User.objects.create(id=123, energy=12)
         self.c = Creature.objects.create(owner=self.u, name="سیمرغ", element="fire", level=20)
 
     def start(self, won=True):
-        with patch.object(ab, "pattern", return_value=["strike","charge","shield","strike","shield","charge"]):
-            return ab.offer(self.u, self.c, dict(won=won, loot=1000, dna=100),
-                            "arena", card={"loot_gold": 450, "loot_dna": 22})
+        return old_duel(self.u, self.c, won)
 
     def test_levels(self):
         for level in range(1,141):
             self.assertEqual(len(ab.choices(level))-2, level//20)
         self.c.level = 19
-        self.assertIsNone(self.start())
+        self.assertIsNone(ab.offer(self.u, self.c, {"won": True}, "arena"))
         self.assertFalse(AbilityDuel.objects.exists())
 
     def test_weights(self):
@@ -109,6 +122,7 @@ class DuelTests(TestCase):
         token = pack(self.u,hunt.TOKEN_KIND,card)
         r = hunt.attack.__wrapped__(None,self.u,{"token":token})
         self.assertEqual(r["ability"]["main"],r["won"])
+        self.assertEqual(r["ability"]["game"], "aim")
         with self.assertRaises(GameError):
             hunt.attack.__wrapped__(None,self.u,{"token":token})
 
@@ -118,6 +132,7 @@ class DuelTests(TestCase):
         result, missions = arena._attack_tx(self.u,card)
         r=arena._result(result, missions)
         self.assertEqual(r["ability"]["main"],r["won"])
+        self.assertEqual(r["ability"]["game"], "aim")
         self.assertEqual(r["ability"]["level"],20)
 
 

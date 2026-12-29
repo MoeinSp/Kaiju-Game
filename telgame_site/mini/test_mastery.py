@@ -54,8 +54,8 @@ class AcademyTests(TestCase):
         d=self.upgrade(d["items"][0],"rank")
         self.assertEqual(d["items"][0]["rank"],5)
         r=ab.offer(self.u,self.c,dict(won=True,loot=10,dna=2),"arena")
-        self.assertEqual(r["cap"],4)
-        self.assertEqual(r["moves"][2]["rank"],5)
+        self.assertGreater(r["radius"],25)
+        self.assertEqual(r["skills"][0]["rank"],5)
         other=Creature.objects.create(owner=self.u,name="سیمرغ",element="fire",level=80)
         self.assertEqual(m.panel(self.u,other)["items"][0]["rank"],1)
         self.assertTrue(m.panel(self.u,other)["studies"][0]["owned"])
@@ -90,7 +90,7 @@ class AcademyTests(TestCase):
         deck=["spark","break","drain","storm","rift"]
         m.update(self.u,self.c.pk,dict(action="deck",deck=deck))
         state=ab.offer(self.u,self.c,dict(won=True,loot=10,dna=2),"arena")
-        self.assertEqual([x["id"] for x in state["moves"]][2:],deck)
+        self.assertEqual([x["id"] for x in state["skills"]],deck)
         with self.assertRaises(GameError):
             ab.play(self.u,state["token"],0,"mirror")
         for bad in [[],deck+["nova"],["bad"]*5,["spark"]*5]:
@@ -111,7 +111,8 @@ class AcademyTests(TestCase):
 
 
     def test_snapshot_and_ultimate(self):
-        state=ab.offer(self.u,self.c,dict(won=True,loot=10,dna=2),"arena")
+        from .test_abilities import old_duel
+        state=old_duel(self.u,self.c)
         d=m.panel(self.u,self.c)
         self.upgrade(d["items"][0],"rank")
         m.update(self.u,self.c.pk,dict(action="deck",deck=["spark","break","drain","storm","rift"]))

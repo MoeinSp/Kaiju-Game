@@ -1,7 +1,6 @@
 (function(K){
   "use strict";
   const n=K.n,esc=K.esc;
-  const targets={strike:"ضربه",shield:"سپر",charge:"شارژ"};
   const price=p=>K.ic("coin")+n(p[0])+" · "+K.ic("dna")+n(p[1])+" · "+K.ic("skill_stone")+n(p[2]);
   K.openAcademy=async function(id, study=false){
     let d;
@@ -17,21 +16,20 @@
         const locked=study?d.lab<x.need:x.level>d.level;
         const key=x.key||x.id,chosen=draft.includes(x.id);
         const info=study?"آزمایشگاه "+n(x.need):"سطح "+n(x.level)+" · رتبه "+n(x.rank)+" از 5";
-        const detail=study?"":'<small>'+x.vs.map(v=>targets[v]).join(" / ")+" · "+n(x.points)+" امتیاز · "+(x.cost>0?"مصرف ":"بازیابی ")+n(Math.abs(x.cost))+" تمرکز</small>";
         const buy=locked?"قفل":x.owned?"پژوهش شد":x.blocked?"نیاز به بیداری باستانی":!x.price?"رتبه کامل":
           '<button data-buy="'+i+'">'+(confirm===key?"تأیید پرداخت":study?"پژوهش":"ارتقا")+" · "+price(x.price)+'</button>';
         return '<article class="'+(chosen&&!study?"chosen":"")+'"><div class="ms-row">'+
           (study?"":'<i style="background-position:'+((x.icon%3)*50)+'% '+[0,45,91][Math.floor(x.icon/3)]+'%"></i>')+
           '<div><b>'+esc(x.name)+'</b><small>'+info+(x.ultimate?" · نهایی":"")+'</small></div>'+
           (study||locked?"":'<button data-pick="'+x.id+'">'+(chosen?"✓ حذف":"انتخاب")+'</button>')+
-          '</div>'+detail+'<p>'+esc(x.desc)+'</p>'+buy+'</article>';
+          '</div><p>'+esc(x.desc)+'</p>'+buy+'</article>';
       }).join("");
       root.innerHTML='<header><b>'+esc(d.name)+' · سطح '+n(d.level)+'</b><small>'+K.ic("skill_stone")+' '+n(d.stones)+' · '+K.ic('coin')+n(d.coins)+' · '+K.ic('dna')+n(d.dna)+'</small>'+
         '<div class="ms-row"><button data-tab="0" aria-pressed="'+(!study)+'">مهارت‌ها</button><button data-tab="1" aria-pressed="'+study+'">علوم رزمی</button></div>'+
         (study?"":'<button class="ms-save" data-save>ذخیرهٔ ترکیب · '+n(draft.length)+' از '+n(d.deck.length)+'</button>')+'</header>'+
         '<p>'+(study?"پژوهش آنی برای همهٔ کایجوها · آزمایشگاه سطح "+n(d.lab):
-        "حداکثر 4 مهارت و یک نهایی. یک ضدشارژ نگه دار. نهایی یک بار در هر دوئل قابل استفاده است.")+'</p>'+
-        '<details><summary>راهنمای ارتقا و سنگ مهارت</summary>برد دوئل یک سنگ، باس سیاه‌چال سه سنگ، صندوق مأموریت و جایزهٔ روزانهٔ رویداد هر کدام دو سنگ دارند. هر چه سطح مهارت بالاتر باشد، ارتقای آن گران‌تر است. رتبهٔ 2 یک امتیاز، رتبهٔ 3 بازیابی یک تمرکز در موفقیت، رتبهٔ 4 کاهش یک واحد هزینه و رتبهٔ 5 یک امتیاز دیگر و جلوهٔ ویژه می‌دهد. ارتقا فقط برای همین کایجو است.</details>'+cards;
+        "تا 4 مهارت و یک نهایی انتخاب کن. اثرشون در هر دو موج نشانه‌گیری خودکاره.")+'</p>'+
+        '<details><summary>راهنمای ارتقا و سنگ مهارت</summary>برد نشانه‌گیری یک سنگ، باس سیاه‌چال سه سنگ، صندوق مأموریت و جایزهٔ روزانهٔ رویداد هر کدام دو سنگ دارند. ارتقای رتبه اثر اصلی مهارت رو بیشتر می‌کنه. افزایش شعاع و کاهش سرعت نسبت به مقدار پایه جمع می‌شن. ارتقا فقط برای همین کایجو است.</details>'+cards;
     }
     root.onclick=async function(e){
       const b=e.target.closest("button");if(!b||busy)return;

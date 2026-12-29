@@ -1,7 +1,5 @@
 (function(K) {
   "use strict";
-  const intents = {strike:"ضربه", shield:"سپر", charge:"شارژ"};
-  const symbols = {guard:"◈",bait:"⤴",spark:"ϟ",mirror:"◉",break:"⚔",drain:"✧",storm:"✹",nova:"✺",rift:"⌛"};
   const n = x=>Number(x||0).toLocaleString("en-US");
   function prize(r) {
     if (!r) return "پاداش اضافه نگرفتی. نتیجهٔ اصلی حفظ شد.";
@@ -13,292 +11,225 @@
     const amounts=[r.coins && K.ic("coin")+n(r.coins)+" طلا", r.dna && K.ic("dna")+n(r.dna)+" DNA"].filter(Boolean);
     return title+" · "+(amounts.join(" و ") || "لوت قابل پرداختی نبود");
   }
-  function battleFX(scene, field) {
-    const canvas=scene.querySelector("canvas"), c=canvas.getContext("2d");
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tau=Math.PI*2;
-    const tones={guard:"#51efff",bait:"#ffc448",spark:"#ffe634",mirror:"#d57aff",break:"#ff562b",drain:"#72ff50",storm:"#54b9ff",nova:"#ff9622",rift:"#fb62ff"};
-    const cold=["diamond","silver","master"].includes(field.key);
-    const arena=!!scene.closest(".ab-arena");
-    const dust=Array.from({length:42},()=>[Math.random()*450,Math.random()*280,8+Math.random()*22,Math.random()*2]);
-    let fx=null,frame,last=0;
-    canvas.width=900;canvas.height=560;
-    c.scale(2,2);
-    function line(points,col,width){
-      c.strokeStyle=col;c.lineWidth=width;c.beginPath();
-      points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();
-    }
-    function circle(x,y,r,col,ratio=1){
-      c.beginPath();c.ellipse(x,y,r,r*ratio,0,0,tau);c.strokeStyle=col;c.lineWidth=2;c.stroke();
-    }
-    function flare(x,y,r,col){
-      const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,"#fff");g.addColorStop(.24,col);g.addColorStop(1,col+"00");
-      c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
-    }
-    function action(p){
-      const {id,hit,points}=fx, color=hit?(fx.aura||tones[id]):"#ff5137";
-      c.save();
-      if(!hit){c.translate(450,0);c.scale(-1,1)}
-      const t=Math.min(1,p/.46), x=342-240*t,y=145-44*Math.sin(t*Math.PI);
-      c.globalAlpha=Math.min(1,(1-p)*3);
-      c.shadowColor=color;c.shadowBlur=6;
 
-      if(p<.46){
-        c.globalAlpha=.64;
-        flare(x,y,fx.boosted?45:24,color);
-        for(let i=1;i<=13;i++){
-          const a=Math.max(0,t-i*.022);
-          c.globalAlpha=(14-i)*.024;
-          flare(342-240*a,145-44*Math.sin(a*Math.PI),17-i*.7,color)
-        }
-        c.globalAlpha=.88;
-      }
-      if(p<.49){
-        if(id==="spark"||id==="storm"){
-          for(let k=0;k<(id==="storm"?5:2);k++){
-            const start=id==="storm"?[100+k*45,0]:[337,144];
-            const path=Array.from({length:17},(_,j)=>[start[0]+(x-start[0])*j/16+(Math.random()-.5)*12,start[1]+(y-start[1])*j/16+(Math.random()-.5)*25]);
-            line(path,color,4);line(path,"white",1.3);
-          }
-        }else if(id==="drain"){
-          for(let i=0;i<17;i++){const u=(t+i/17)%1;flare(100+240*u,145+29*Math.sin(u*tau+i),9,color)}
-        }else if(id==="break"||id==="bait"){
-          for(let i=0;i<3;i++){
-            const a=x+i*15;
-            line([[a+60,75],[a,140],[a-38,216]],color,7-i*2);
-            line([[a+60,75],[a,140],[a-38,216]],"#fff",1);
-          }
-        }else if(id==="mirror"||id==="guard"){
-          const r=28+16*Math.sin(t*Math.PI);
-          for(let k=0;k<3;k++){
-            const pts=Array.from({length:7},(_,i)=>[x+k*10+r*.66*Math.cos(i*tau/6),145+r*Math.sin(i*tau/6)]);
-            line(pts,k===0?"#fff":color,2);
-          }
-          if(id==="mirror")line([[100,100],[x,145],[100,190]],color,4);
-        }else if(id==="rift"){
-          for(let i=0;i<8;i++){circle(x,y,14+i*6,color,.25+i/12);c.translate(x,y);c.rotate(.45);c.translate(-x,-y)}
-          flare(x,y,36,color);
-        }else{
-          for(let i=5;i>=0;i--)flare(x+i*15,y+i*2,47-i*7,color);
-        }
-      }
-      if(p>.46){
-        const q=(p-.46)/.54;
-        c.globalAlpha=1-q;
-
-        c.shadowBlur=0;
-        const power=fx.boosted?1.36:1;
-        c.globalAlpha=Math.pow(1-q,4)*.88;
-        flare(102,145,115*power,color);
-        c.globalAlpha=(1-q)*.34;
-        circle(102,145,(12+92*Math.sqrt(q))*power,color,.77);
-        for(let i=0;i<38;i++){
-          const angle=i*2.39996,speed=power*(62+((i*73)%126)),u=1-Math.exp(-q*2.4);
-          const vx=Math.cos(angle)*speed,vy=Math.sin(angle)*speed*.76-30;
-          const sx=102+vx*u,sy=145+vy*u+88*q*q;
-          c.globalAlpha=Math.max(0,1-q*(1+i%4*.19));
-          line([[sx,sy],[sx-vx*.065*(1-u),sy-(vy*(1-u)+73*q)*.065]],i%3?color:'#fff4c4',.8+i%3*.45);
-          if(i%3===0)flare(sx,sy,5,color)
-        }
-        for(let i=0;i<7;i++){
-          c.globalAlpha=.12*Math.sin(q*Math.PI);
-          flare(102+Math.sin(i*7)*q*78,145-q*(50+i*9),26+q*39,'#9b887b')
-        }
-      }
-      c.restore();
-      c.save();c.textAlign="center";c.font="bold 28px DuelVazir";c.lineWidth=5;c.strokeStyle="#091322";c.fillStyle=color;
-      const label=hit?"+"+n(points):"×", pos=hit?103:347;
-      if(p>.4){c.strokeText(label,pos,111-60*p);c.fillText(label,pos,111-60*p)}
-      c.restore();
-    }
-    function animate(now){
-      if(!scene.isConnected)return;
-      frame=requestAnimationFrame(animate);
-      if(now-last<(fx?16:35))return;
-      last=now;c.clearRect(0,0,450,280);
-      c.save();c.globalCompositeOperation="lighter";
-      for(const [x,y,v,s] of dust){
-        c.globalAlpha=.6+.35*Math.sin(x+now/360);
-        c.fillStyle=cold?"#b5eeff":field.key==="forest"?"#d1ff65":"#ffae46";
-        c.fillRect(x+8*Math.sin(now/960+y),(y+now*v/1000*(cold?1:-1)%280+280)%280,s,s*1.6);
-      }
-      c.globalAlpha=.7;
-      if(!arena) for(const x of [103,347]){
-        const col=x===103?"#ff7840":"#36edff";
-        circle(x,209,71+3*Math.sin(now/350),col,.16);
-        flare(x+70*Math.cos(now/460),209+12*Math.sin(now/460),9,col);
-      }
-      c.restore();
-      if(fx){const p=(now-fx.at)/850;if(p>=1)fx=null;else if(p>=0)action(p)}
-    }
-    if(!reduced)frame=requestAnimationFrame(animate);
-    return {
-      stop(){cancelAnimationFrame(frame)},
-      async banner(text){
-        if(K.combatCue && text.startsWith("موج")) K.combatCue("wave");
-        if(reduced)return;
-        const b=document.createElement("div");
-        b.className="ab-flash";b.textContent=text;scene.appendChild(b);
-        await new Promise(r=>setTimeout(r,760));b.remove();
-      },
-      async cast(id,points,boosted,art){
-        if(reduced){ if(K.combatCue)K.combatCue(points?id:"miss"); return; }
-        if(boosted){
-          const b=document.createElement("div");
-          b.className="ab-flash";b.textContent="ضربهٔ دوبرابر";scene.appendChild(b);
-          if(K.combatCue)K.combatCue("boost");
-          await new Promise(r=>setTimeout(r,570));b.remove();
-        }
-
-        const special=art && (art.ultimate||art.rank===5);
-        if(special){
-          await this.banner(art.name);
-          scene.classList.add("awake");
-        }
-        K.combatCue(id);fx={id,hit:!!points,points,boosted:boosted||special,aura:special?scene.style.getPropertyValue("--aura"):null,at:performance.now()};
-        const target=scene.querySelector(points?".ab-foe":".ab-me");
-        if(scene.animate) {
-
-          const dir=points?-1:1,attacker=scene.querySelector(points?".ab-me":".ab-foe");
-          const kick=(el,frames,duration,delay=0)=>el.animate(frames.map(([x,y,a])=>({transform:'translate('+dir*x+'px,'+y+'px) scale('+a+')'})),{duration,delay,easing:'ease-in-out'});
-          if(arena){
-            kick(attacker,[[0,0,1],[-4,1,.98],[12,-2,1.12],[0,0,1]],760);
-            const slash=document.createElement("s");
-            slash.className="ab-slash";
-            slash.style.setProperty("--strike",points?(tones[id]||"#ffcf83"):"#ff6044");
-            slash.style.left=points?"23%":"77%";
-            scene.appendChild(slash);
-            slash.animate([{transform:"rotate(32deg) scaleY(0)",opacity:0},{transform:"rotate(32deg) scaleY(1)",opacity:1,offset:.28},{transform:"rotate(32deg) scaleY(1.18)",opacity:0}],{duration:350,delay:345});
-            setTimeout(()=>slash.remove(),720);
-          }else kick(attacker,[[0,0,1],[-5,2,.97],[17,-3,1.05],[5,0,1.01],[0,0,1]],640);
-          kick(target,[[0,0,1],[special?17:10,-3,.96],[-2,1,1.01],[0,0,1]],345,385);
-          kick(scene,[[0,0,1],[2,1,1.012],[-1,-1,1.006],[0,0,1]],185,385);
-          target.animate([{filter:'brightness(1)'},{filter:'brightness(1.48)'},{filter:'brightness(1)'}],{delay:378,duration:190});
-        }
-        await new Promise(r=>setTimeout(r,385));
-        if(K.haptic)K.haptic(points?"ok":"");
-        if(K.combatCue)K.combatCue(points?"hit":"miss");
-        await new Promise(r=>setTimeout(r,460));
-        scene.classList.remove("awake");
-      }
-    };
+  // Coordinates use a fixed logical field; CSS controls only the display scale.
+  function position(t,ms){
+    const a=ms*t.rate/10000000;
+    return [180+121*Math.sin(t.phase/1000+a*t.direction),
+            160+91*Math.sin(t.offset/1000+a*t.ratio/100)];
   }
-  function portrait(w, side) {
-    return '<figure class="ab-'+side+'">'+(w.img?'<img alt="" src="'+K.esc(w.img)+'">':'<strong>⚔</strong>')+
-      '<figcaption>'+K.esc(w.name || (side==="me"?"کایجوی من":"حریف"))+'</figcaption></figure>';
+  function locate(t,ms,i,focus){
+    if(focus&&i===focus[0]&&ms>focus[1])ms=focus[1]+(ms-focus[1])*.35;
+    return position(t,ms);
   }
-  K.abilityDuel = function(state, fight) {
-    if (!state || K.fxOff("a_ability")) return K.duel(fight);
-    return new Promise(function(resolve) {
-      const dialog=document.createElement("dialog");
-      dialog.className=fight.fx==="a_arena"?"ab-stage ab-arena":"ab-stage";
-      dialog.dir="rtl";
-      dialog.setAttribute("aria-label","دوئل ابیلیتی");
-      dialog.innerHTML='<header><b>دوئل ابیلیتی</b><span>نبرد اصلی · '+(state.main?"برد":"باخت")+'</span></header>'+
-        '<div class="ab-scene">'+portrait(fight.me,"me")+portrait(fight.foe,"foe")+'<canvas aria-hidden="true"></canvas><i>VS</i></div>'+
-        '<section aria-live="polite"></section><div class="ab-actions"></div><footer><button data-exit>رد کردن دوئل</button><span>فقط برای پاداش اضافه</span></footer>';
-      const volume=document.createElement("label");
-      volume.className="ab-volume";
-      volume.innerHTML='صدای نبرد <input type="range" min="0" max="70" value="'+K.combatVolume()+'"><span>'+K.combatVolume()+'%</span>';
-      if(fight.fx==="a_arena"){
-        const sound=document.createElement("details");
-        sound.innerHTML="<summary>صدای نبرد</summary>";
-        sound.appendChild(volume);
-        dialog.querySelector("header").appendChild(sound);
+  function score(s,shot,i,focus){
+    if(!shot)return 0;
+    const [ms,x,y]=shot,t=s.targets[i],[u,v]=locate(t,ms,i,focus);
+    const d=Math.hypot(u-x,v-y);
+    if(d<=s.core)return 3;
+    if(d<=s.radius)return ms>=t.opens&&ms<t.closes?2:1;
+    if(s.grace&&d<=s.radius+12){s.grace=false;return 1}
+    return 0;
+  }
+  K.abilityDuel=function(initial,fight){
+    if(!initial || initial.game!=="aim" || K.fxOff("a_ability") || !Element.prototype.animate || !document.createElement("dialog").showModal)
+      return K.duel(fight);
+    return new Promise(resolve=>{
+      const dialog=document.createElement("dialog"), esc=K.esc;
+      const lite=K.lite||matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const field=initial.field;
+      dialog.className="aim-duel";dialog.dir="rtl";dialog.setAttribute("aria-label","نشانه‌گیری");
+      dialog.style.setProperty("--field",'url("'+K.asset("img/duel-"+field.key+".jpg")+'")');
+      dialog.style.setProperty("--skills",'url("'+K.asset("img/duel-skills.jpg")+'")');
+      dialog.innerHTML='<header><b>نشانه‌گیری</b><span>'+esc(field.name)+' · '+n(field.value)+' '+esc(field.unit)+'</span><button data-close>خروج</button></header>'+
+        '<div class="aim-score"><div>امتیاز <b data-score>0</b> از 18</div><div class="aim-dots">'+('<i></i>'.repeat(6))+'</div><div data-wave>موج 1 از 2</div></div>'+
+        '<div class="aim-board"><div class="aim-stage" aria-label="روی هدف متحرک بزن">'+
+        '<div class="aim-marker"><canvas></canvas><canvas class="aim-gold"></canvas></div>'+
+        '<div class="aim-flash"><i class="aim-ripple"></i><b class="aim-value" dir="ltr"></b></div>'+
+        '<div class="aim-final" hidden></div></div><div class="aim-clock"><i></i><b class="aim-window"></b></div></div>'+
+        '<button class="aim-focus" disabled>تمرکز · کند کردن هدف</button>'+
+        '<div class="aim-panel"><h3></h3><div data-msg aria-live="polite"></div><button data-start></button></div>'+
+        '<details><summary>مهارت‌های فعال <span>'+initial.skills.map(m=>'<i style="background-position:'+((m.icon%3)*50)+'% '+[0,45,91][Math.floor(m.icon/3)]+'%"></i>').join("")+'</span></summary>'+
+        initial.skills.map(m=>'<p><b>'+esc(m.name)+' · '+m.rank+'</b> '+esc(m.desc)+'</p>').join("")+
+        (initial.energy?'<p>کنترل انرژی · موج دوم 6٪ کندتر</p>':'')+(initial.grace?'<p>استقامت · یک خطای نزدیک به لبه 1 امتیاز دارد.</p>':'')+
+        '<label>صدا <input type="range" min="0" max="70" value="'+K.combatVolume()+'"></label></details>';
+      document.body.append(dialog);
+      const $=sel=>dialog.querySelector(sel);
+      if(!$("canvas").getContext("2d")){dialog.remove();resolve();return}
+      const start=$("[data-start]"),title=$("h3"),msg=$("[data-msg]"), dots=dialog.querySelectorAll(".aim-dots i");
+      const slow=$(".aim-focus"),clock=$(".aim-clock i"),board=$(".aim-stage");
+      const marker=$(".aim-marker"),gold=$(".aim-gold"),flash=$(".aim-flash");
+      const label=$(".aim-value"),tiles=[...marker.querySelectorAll("canvas")];
+      let s=initial,focus=null,shots,results,slot=-1,closed=false,playing=false,base=0;
+      let animations=[],timers=[],motion=null,combo=0;
+      const sound=k=>K.combatCue(k);
+      $("input").oninput=e=>K.setCombatVolume(e.target.value);
+      $("input").onchange=()=>sound("tap");
+      function cleanup(){
+        for(const timer of timers)clearTimeout(timer);
+        for(const animation of animations)animation.cancel();
+        animations=[];timers=[];motion=null;
       }
-      const slider=volume.querySelector("input");
-      slider.oninput=()=>{K.setCombatVolume(slider.value);volume.lastChild.textContent=slider.value+"%"};
-      slider.onchange=()=>K.combatCue("tap");
-      if(!volume.parentNode)dialog.querySelector("header").after(volume);
-      document.body.appendChild(dialog);
-      const area=dialog.querySelector("section"), buttons=dialog.querySelector(".ab-actions"), scene=dialog.querySelector(".ab-scene");
-      const field=state.field||{name:"دروازهٔ خسوف",key:"master",value:0,unit:"کاپ"};
-      dialog.style.setProperty("--ab-art",'url("'+K.asset("img/duel-"+field.key+".jpg")+'")');
-      dialog.style.setProperty("--ab-icons",'url("'+K.asset("img/duel-skills.jpg")+'")');
-      dialog.querySelector("header b").textContent=field.name;
-      dialog.querySelector("header span").textContent=n(field.value)+" "+field.unit+" · "+(state.main?"برد اصلی":"باخت اصلی");
-      const fx=battleFX(scene,field);
-      const palette={royal:"#efbc59",shadow:"#c168ff",cyber:"#3aeaff",undead:"#86ef68",divine:"#fff5bc",cosmic:"#f178ef"};
-      const style=(state.skin||"").split("_").pop();
-      const aura=palette[style] || (style==="exclusive"?K.skinGlow(state.skin):"#80f6ec");
-      scene.style.setProperty("--aura",aura);
-      if(style){
-        const me=scene.querySelector(".ab-me");
-        me.style.setProperty("--sig",aura);
-        me.insertAdjacentHTML("afterbegin",K.skinFx(state.skin,8));
-        if(state.skin_art)K.skinEntrance(scene,{key:state.skin,name:state.skin_name,serial:state.serial,img:state.skin_art});
-      }
-      let busy=false, combo=0, armed=false;
-      function draw() {
-        const s=state;
-        scene.querySelector(":scope > i").textContent=combo>1?"×"+n(combo):"VS";
-        const msg=(s.last&&s.last.points?"+"+n(s.last.points)+" امتیاز  ":"")+K.ic("health").repeat(s.lives)+"♡".repeat(3-s.lives);
-        area.innerHTML='<div class="ab-line"><b>امتیاز '+n(s.score)+' از '+n(s.goal)+'</b><span>'+msg+'</span></div>'+
-          '<div class="ab-meter"><i style="width:'+Math.min(100,s.score*100/s.goal)+'%"></i></div>';
-        if(s.done) {
-          area.innerHTML+='<h2>'+(s.reward?"دوئل رو بردی!":"دوئل رو باختی")+'</h2><p>'+prize(s.reward)+(s.reward&&s.reward.stones?' · '+K.ic('skill_stone')+n(s.reward.stones)+' سنگ مهارت':'')+'</p>';
-          buttons.innerHTML="";
-          if(K.combatCue) K.combatCue(s.reward?"win":"lose");
-          scene.classList.add(s.reward?"ab-victory":"ab-defeat");
-          dialog.querySelector("footer").innerHTML='<button data-exit>نمایش نتیجهٔ اصلی</button>';
-          return;
-        }
-        const current=s.turn%3;
-        const hints=s.clues||[];
-        const sequence=hints.map((choices,i)=>'<div class="'+(i===current?"now":i<current?"past":"")+'"><small>'+
-          (i<current?"✓":i===current?"اکنون":"بعدی")+" · "+n(s.turn-current+i+1)+'</small><b>'+choices.map(x=>intents[x]).join(" یا ")+'</b></div>').join("");
-        area.innerHTML+='<div class="ab-line"><strong>موج '+n(1+Math.floor(s.turn/3))+' از 2</strong><span>حریف · یک ضربه، یک سپر، یک شارژ</span></div>'+
-          '<div class="ab-clues">'+sequence+'</div>'+
-          '<div class="ab-line"><b>تمرکز '+n(s.focus)+' از '+n(s.cap||3)+'</b><button data-boost aria-pressed="'+armed+'" '+(!s.boost?"disabled":"")+'>'+
-          (!s.boost?"×2 خرج شد":armed?"×2 فعال · لغو":"ضربهٔ ×2")+'</button><button data-guide>راهنما</button></div>'+
-          '<div class="ab-tip">'+(armed?"ریسک دوبرابر · خطا دو جان کم می‌کند":s.last?"حرکت قبلی حریف: "+intents[s.last.intent]+" · "+(s.last.repeated?"حرکتت رو خوند":s.last.points?"ضدحرکت موفق":"یک ضدحرکت دیگه لازم بود"):"اول سرنخ قطعی رو پیدا کن، بعد گزینه‌های تکراری رو حذف کن.")+'</div>';
-        if(s.note)area.querySelector(".ab-tip").textContent=s.note;
-        buttons.innerHTML=s.moves.map(function(m,i) {
-          i=m.icon??i;
-          const spent=m.ultimate&&s.used;
-          const repeated=s.last&&s.last.move===m.id;
-          const cost=m.cost>0?"−"+n(m.cost):"+"+n(-m.cost);
-          return '<button data-move="'+m.id+'" '+(spent||m.cost>s.focus?"disabled":"")+' class="'+(m.level?"special ":"")+(m.ultimate?"ultimate ":"")+(m.rank===5?"mastered ":"")+(repeated?"read":"")+'">'+
-            '<i style="background-position:'+((i%3)*50)+'% '+[0,45,91][Math.floor(i/3)]+'%"></i><b>'+K.esc(m.name)+(m.rank?' · '+n(m.rank):'')+'</b><small>'+
-            (spent?"استفاده شده":repeated?"حریف می‌خونه!":m.vs.length===3?"علیه همه":"علیه "+m.vs.map(x=>intents[x]).join(" و "))+'</small>'+
-            '<small><bdi dir="ltr">'+cost+'</bdi> تمرکز · '+n(repeated?0:m.points*(armed?2:1))+' امتیاز</small></button>';
-        }).join("");
-        dialog.querySelector("footer span").textContent=field.next ? "میدان بعدی · "+n(field.next)+" "+field.unit : s.level<140 ? "توانایی بعدی · سطح "+n((Math.floor(s.level/20)+1)*20) : "همهٔ توانایی‌ها بازه";
-      }
-      dialog.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
-      dialog.addEventListener("close",()=>{fx.stop();dialog.remove();resolve()},{once:true});
-      dialog.onclick=async function(e) {
-        const btn=e.target.closest("button");
-        if(!btn||busy)return;
-        if(btn.hasAttribute("data-exit")){dialog.close();return;}
-        if(btn.hasAttribute("data-boost")){armed=!armed;if(K.combatCue)K.combatCue(armed?"card":"tap");draw();return;}
-        if(btn.hasAttribute("data-guide")){
-          const note=dialog.querySelector(".ab-tip");
-          note.classList.toggle("expanded");
-          if(!note.classList.contains("expanded")){draw();return;}
-          note.textContent="هر موج شامل یک ضربه، یک سپر و یک شارژ است. اگر خانهٔ سوم سپر قطعی و خانهٔ اول سپر یا ضربه است، خانهٔ اول حتماً ضربه است. ضدحرکت درست امتیاز می‌دهد. حرکت تکراری یا اشتباه یک جان می‌گیرد. ×2 فقط یک بار در هر موج قابل استفاده است و خطایش دو جان می‌گیرد. هزینهٔ تمرکز حتی با خطا اعمال می‌شود. در پایان موج دوم با حداقل یک جان به هدف برس.";
-          note.textContent+=" "+state.moves.filter(m=>m.desc).map(m=>m.name+" · "+m.desc).join(" | ");
-          return;
-        }
-        const move=btn.dataset.move;
-        if(!move)return;
-        busy=true;
-        dialog.setAttribute("aria-busy","true");
-        btn.classList.add("casting");
-        try {
-          state=await K.api.post("ability/move/",{token:state.token,turn:state.turn,move:move,boost:armed},btn);
-          combo=state.last.points?combo+1:0;
-          armed=false;
-          await fx.cast(state.last.move,state.last.points,state.last.boosted,state.moves.find(m=>m.id===state.last.move));
-          if(state.turn===3&&!state.done) await fx.banner("موج دوم · ×2 تازه شد");
-          if(state.done) await fx.banner(state.reward?"پیروزی":"شکست");
-          draw();
-        } catch(err) {
-          area.querySelector(".ab-line span").textContent=err.message || "دوباره امتحان کن";
-        } finally {busy=false;btn.classList.remove("casting");dialog.removeAttribute("aria-busy");}
+      dialog.onclose=()=>{
+        closed=true;playing=false;cleanup();dialog.remove();
+        if(!document.querySelector(".aim-duel[open]"))document.body.classList.remove("aim-open");
+        resolve();
       };
-      draw();
-      if(dialog.showModal)dialog.showModal();else{fx.stop();dialog.remove();resolve();}
+      $("[data-close]").onclick=()=>dialog.close();
+      function panel(heading,body,button,action){
+        title.textContent=heading;msg.innerHTML=body;start.hidden=!button;
+        start.textContent=button||"";start.disabled=false;start.onclick=action||null;
+      }
+      function meter(points,number){
+        $("[data-score]").textContent=points;
+        $(".aim-score").classList.toggle("aim-earned",points>=s.goal);
+        $("[data-wave]").textContent="موج "+number+" از 2";
+        for(let i=0;i<3;i++)dots[(number-1)*3+i].className=["miss","save","hit","bull"][results[i]]||"";
+      }
+      // Two tiny static textures. No canvas drawing, layout reads or JS frame loop during travel.
+      function paint(tile,hot){
+        const scale=lite?1.5:2;
+        tile.width=tile.height=96*scale;
+        const c=tile.getContext("2d");
+        c.scale(scale,scale);c.translate(48,48);
+        const r=s.radius,core=s.core,ink=hot?"#ffbb45":"#5ce9ff";
+        function arc(radius,color,width,a=0,len=2*Math.PI){
+          c.beginPath();c.arc(0,0,radius,a,a+len);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+        }
+        const g=c.createRadialGradient(0,0,core,0,0,48);
+        g.addColorStop(0,ink);g.addColorStop(1,ink+"00");c.fillStyle=g;c.fillRect(-48,-48,96,96);
+        c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fillStyle=hot?"#804007":"#08263a";c.fill();
+        arc(r,"#fff8dd",2);arc(r-3,ink,1.5);
+        for(let i=0;i<4;i++){
+          arc(r+5,ink,3,i*Math.PI/2+.24,1.08);
+          if(hot)arc(r+9,"#fff1c1",2,i*Math.PI/2+.48,.6);
+        }
+        c.beginPath();c.arc(0,0,core,0,Math.PI*2);c.fillStyle="#ff971d";c.fill();
+        arc(core,"#fff5b9",1.5);arc(core/2,"#fffde1",core*.64);
+        c.fillStyle="#fff";c.fillRect(-2,-2,4,4);
+      }
+      tiles.forEach((tile,i)=>paint(tile,i===1));
+      function at(time,fn){
+        timers.push(setTimeout(()=>{if(!closed)fn()},Math.max(0,time-performance.now())));
+      }
+      function run(el,frames,duration,time){
+        const anim=el.animate(frames,{duration,fill:"both",easing:"linear"});
+        anim.startTime=time;animations.push(anim);return anim;
+      }
+      // Percentage transforms stay aligned on orientation changes. Sampling every 25ms
+      // bounds interpolation error to less than 0.2 logical pixels at maximum speed.
+      function transform(x,y){
+        return "translate3d("+((x-48)/.96).toFixed(3)+"%,"+((y-48)/.96).toFixed(3)+"%,0)";
+      }
+      function travel(t){
+        const keys=[],n=Math.ceil(s.active/25);
+        for(let k=0;k<=n;k++){
+          const [x,y]=locate(t,k*s.active/n,slot,focus);
+          keys.push({transform:transform(x,y)});
+        }
+        if(motion)motion.cancel();
+        motion=run(marker,keys,s.active,base);
+      }
+      function shoot(e){
+        if(!playing||slot<0||results[slot]!==undefined||!e.isPrimary||e.button!==0||document.hidden)return;
+        // Match the native input timestamp to the animation timeline, even if the
+        // main thread was busy before dispatch. Older WebViews may send epoch time.
+        const ms=Math.floor((e.timeStamp>1e12?e.timeStamp-performance.timeOrigin:e.timeStamp)-base);
+        if(ms<0||ms>=s.active)return;
+        e.preventDefault();
+        const rect=board.getBoundingClientRect();
+        if(!rect.width||!rect.height)return;
+        const x=Math.round((e.clientX-rect.left)*360/rect.width),y=Math.round((e.clientY-rect.top)*320/rect.height);
+        if(x<0||x>360||y<0||y>320)return;
+        const shot=shots[slot]=[ms,x,y],value=results[slot]=score(s,shot,slot,focus);
+        combo=value>=2?combo+1:0;
+        marker.style.visibility="hidden";slow.disabled=true;
+        label.textContent=value?"+"+value:"خطا";
+        flash.style.color=["#ff846b","#a9d8ff","#61fff1","#ffdd78"][value];
+        flash.style.left=Math.min(92,Math.max(8,x/3.6))+"%";
+        flash.style.top=Math.max(11,y/3.2)+"%";
+        run(flash,[{opacity:1,transform:"scale(.8)"},{opacity:1,transform:"scale(1)",offset:.25},
+          {opacity:0,transform:lite?"scale(1)":"translateY(-13px) scale(1.2)"}],340,performance.now());
+        if(value&&!lite)run($(".aim-ripple"),[{transform:"scale(.45)",opacity:1},{transform:"scale(1.4)",opacity:0}],285,performance.now());
+        title.textContent=["خطا","اصابت","ضربهٔ طلایی","وسط هدف!"][value]+(combo>1?" · "+combo+" پشت‌سرهم":"");
+        meter(s.score+results.reduce((a,b)=>a+(b||0),0),s.wave+1);
+        sound(value===3?"nova":value?"hit":"miss");
+        if(value)K.haptic(value===3?"ok":"light");
+      }
+      board.addEventListener("pointerdown",shoot);
+      slow.onclick=()=>{
+        const ms=Math.floor(performance.now()-base);
+        if(!playing||focus||slot<0||results[slot]!==undefined||ms<0||ms>=s.active)return;
+        focus=[slot,ms];travel(s.targets[slot]);
+        slow.disabled=true;slow.textContent="تمرکز فعال · 65٪ کندتر";sound("boost");
+      };
+      function prepareShot(i,time){
+        cleanup();slot=i;base=time;
+        const t=s.targets[i];
+        marker.style.visibility="visible";slow.disabled=true;
+        slow.textContent=focus?"تمرکز استفاده شد":"تمرکز · کند کردن هدف";
+        travel(t);
+        const preview=175,span=s.active+preview;
+        run(marker,[{opacity:.42},{opacity:.42,offset:preview/span},{opacity:1,offset:(preview+1)/span},
+           {opacity:1,offset:.999},{opacity:0}],span,time-preview);
+        run(gold,[{opacity:0},{opacity:0,offset:(t.opens-1)/s.active},
+           {opacity:1,offset:t.opens/s.active},{opacity:1,offset:(t.closes-1)/s.active},
+           {opacity:0,offset:t.closes/s.active},{opacity:0}],s.active,time);
+        run(clock,[{transform:"scaleX(1)"},{transform:"scaleX(0)"}],s.active,time);
+        $(".aim-window").style.cssText="left:"+(100-100*t.closes/s.active)+"%;width:"+(100*(t.closes-t.opens)/s.active)+"%";
+        at(time,()=>{
+          title.textContent="شلیک "+(s.wave*3+i+1)+" از 6";
+          slow.disabled=!!focus||results[i]!==undefined;
+        });
+        // Allow already timestamped taps to arrive before marking a timeout.
+        at(time+s.active+95,()=>{
+          if(results[i]===undefined){
+            combo=0;results[i]=0;title.textContent="زمان تموم شد";sound("miss");
+            dots[s.wave*3+i].className="miss";
+          }
+          slow.disabled=true;
+        });
+        if(i<2)at(time+s.slot-195,()=>prepareShot(i+1,time+s.slot));
+        else at(time+s.slot,()=>{
+          playing=false;marker.style.visibility="hidden";cleanup();
+          request(s.wave+1,shots);
+        });
+      }
+      function beginWave(){
+        focus=null;slot=-1;results=[];shots=[null,null,null];playing=true;
+        dialog.classList.add("aim-live");$("details").open=false;dialog.scrollTop=0;
+        meter(s.score,s.wave+1);
+        panel(s.wave?"موج دوم · سریع‌تر":"آماده","مرکز 3 · حلقهٔ طلایی 2 · آبی 1");
+        sound("wave");
+        const time=performance.now()+650;
+        at(time-195,()=>prepareShot(0,time));
+      }
+      async function request(wave,inputs){
+        panel("در حال ثبت…","نتیجهٔ نبرد اصلی محفوظ است.");
+        marker.style.visibility="hidden";
+        try{
+          const next=await K.api.post("ability/aim/",{token:s.token,wave,shots:inputs,focus},null,true);
+          if(closed)return;
+          s=next;
+          if(s.wave){results=s.last;meter(s.score,s.wave)}
+          if(!s.done){beginWave();return}
+          dialog.classList.remove("aim-live");
+          const final=$(".aim-final");
+          final.hidden=false;final.style.setProperty("--score",s.score*20+"deg");
+          final.innerHTML="<b>"+s.score+"</b>حد نصاب "+s.goal;
+          sound(s.reward?"win":"lose");
+          panel(s.reward?"نشانه‌گیری موفق":"امتیاز کافی نبود",prize(s.reward)+(s.reward?.stones?" · "+K.ic("skill_stone")+n(s.reward.stones)+" سنگ مهارت":""),"نتیجهٔ اصلی",()=>dialog.close());
+        }catch(error){
+          if(closed)return;
+          dialog.classList.remove("aim-live");
+          const retry=!error.status||error.status>=500;
+          panel("ثبت نشد",esc(error.message||"ارتباط قطع شد"),retry?"تلاش دوباره":"نتیجهٔ اصلی",retry?()=>request(wave,inputs):()=>dialog.close());
+        }
+      }
+      marker.style.transform=transform(180,160);
+      panel("برای پاداش "+s.goal+" از 18 بگیر","6 شلیک داری. مرکز همیشه 3 امتیازه. حلقهٔ آبی 1 و طلایی 2 امتیاز داره. هر موج یک‌بار با تمرکز هدف رو کند کن.","شروع نشانه‌گیری",()=>request(0));
+      dialog.showModal();
+      document.body.classList.add("aim-open");
     });
   };
 })(window.K);

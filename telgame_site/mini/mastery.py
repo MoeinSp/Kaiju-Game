@@ -4,7 +4,7 @@ from django.db.models import F
 from bio_lab.models import CombatAcademy, Creature, SkillBook, User
 from game import research
 from game.creature import GameError
-from game.skins import active, species
+from game.skins import species
 from game.constants import SPECIES
 from game.skins import NAMES
 from .arts import ELEMENTS, SPECIES_ARTS, RESEARCH, EFFECTS, TRIGGERS
@@ -75,7 +75,10 @@ def get_book(user,c):
 
 def panel(user,c):
     a,b=get_book(user,c)
+    from .aim import perk
     items=catalog(c,b,a.studies)
+    for item in items:
+        item["desc"] = perk(item)[1]
     return dict(id=c.pk, name=c.name, level=c.level, stones=a.stones, coins=user.coins, dna=user.dna_fragments,
                 items=items, deck=selected(items,b.deck,c.level), lab=research.research_cap(user),
                 studies=[dict(id=k,name=name,desc=desc,owned=k in a.studies,need=1+i//3,
@@ -95,9 +98,8 @@ def update(user,cid,data):
         keys=data.get("deck")
         available=[m for m in d["items"] if m["level"]<=c.level]
         if (not isinstance(keys,list) or not all(isinstance(k,str) for k in keys)
-                or len(keys)!=len(d["deck"]) or set(keys)!=set(selected(available,keys,c.level))
-                or (available and "spark" not in keys and "drain" not in keys)):
-            raise GameError("ترکیب باید ضدشارژ داشته باشه و همهٔ جایگاه‌ها پر بشن.")
+                or len(keys)!=len(d["deck"]) or set(keys)!=set(selected(available,keys,c.level))):
+            raise GameError("جایگاه‌ها رو با مهارت‌های بازشده پر کن.")
         b.deck=keys
         b.save()
     elif action in ("study","rank"):
@@ -135,14 +137,9 @@ def snapshot(user,c,s):
     if not items:
         return
     deck=selected(items,b.deck,s["level"])
-    key=active(c)
     s.update(moves=choices(0)+[m for m in items if m["id"] in deck], studies=a.studies,
-             skin=key, cap=4 if "focus" in a.studies else 3, used=False)
-    if key:   # what the entrance of a dressed kaiju shows
-        from game.skins import CATALOGS
-        from .core import asset_img
-        s.update(skin_name=CATALOGS[species(c)][key][0], serial=c.skin_serial or 0, skin_art=asset_img(f"kaijus/{key}.jpg"))
-    if "analysis" in a.studies:
+             cap=4 if "focus" in a.studies else 3, used=False)
+    if "analysis" in a.studies and "hints" in s:
         reveal(s,0,3)
 
 

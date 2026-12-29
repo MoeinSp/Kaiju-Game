@@ -11,7 +11,7 @@ from django.utils import timezone
 from bio_lab.models import AbilityDuel, ForgeMaterials, User
 from game.creature import GameError
 from game.ledger import record_gain, record_mat_gain
-from . import mastery
+from . import aim, mastery
 
 # id, name, effective against, focus spent (negative regenerates), score
 MOVES = [
@@ -148,15 +148,14 @@ def offer(user, creature, result, mode, *, card=None, level=None, field_value=No
                 gold, dna = card["loot_gold"], card["loot_dna"]
             if field_value is None:
                 field_value = power if mode == "hunt" else user.cup
-            plan = pattern()
-            state = dict(field=battlefield(mode, field_value), level=level, main=result["won"], mode=mode, power=power,
-                         gold=max(0, gold), dna=max(0, dna), plan=plan, hints=clues(plan), turn=0,
-                         goal=goal(level), lives=3, boost=True,
-                         score=0, focus=1, last=None, reward=None)
-            mastery.snapshot(user,creature,state)
+            state = dict(field=battlefield(mode, field_value), level=level, main=result["won"], mode=mode,
+                         power=power, gold=max(0, gold), dna=max(0, dna), reward=None)
+            mastery.snapshot(user, creature, state)
+            if not aim.prepare(state):
+                return None
             row, _ = AbilityDuel.objects.update_or_create(user=user, defaults=dict(
                 token=uuid.uuid4(), expires=timezone.now()+timedelta(minutes=10), state=state))
-            return public(row)
+            return aim.public(row)
     except Exception:
         logging.getLogger(__name__).exception("Bonus duel unavailable for %s", user.pk)
         return None
@@ -227,6 +226,8 @@ def play(user, token, turn, move, boost=False):
     if not row or str(row.token) != token:
         raise GameError("فرصت دوئل تموم شده.")
     s = row.state
+    if s.get("game") == "aim":
+        raise GameError("مینی‌اپ رو دوباره باز کن تا نشانه‌گیری فعال بشه.")
     if turn < s["turn"] or s["turn"] == len(s["plan"]) or s.get("lives",3)<=0:
         return public(row)  # safe retry after lost network response
     item = next((m for m in (s.get("moves") or choices(s["level"])) if m["id"] == move), None)
@@ -234,8 +235,13 @@ def play(user, token, turn, move, boost=False):
         raise GameError("حرکت در دسترس نیست.")
     resolve_turn(s, item, boost)
     if s["turn"] == len(s["plan"]) and s.get("lives",3)>0 and s["score"] >= s.get("goal",5):
-        s["reward"] = limit_salvage(user, prize(s))
-        pay(user, s["reward"])
-        s["reward"]["stones"]=mastery.grant(user, 1 + int("stones" in s.get("studies",[])))
+        award(user, s)
     row.save(update_fields=["state"])
     return public(row)
+
+
+def award(user, s):
+    """Called under both player and duel row locks."""
+    s["reward"] = limit_salvage(user, prize(s))
+    pay(user, s["reward"])
+    s["reward"]["stones"] = mastery.grant(user, 1 + int("stones" in s.get("studies", [])))

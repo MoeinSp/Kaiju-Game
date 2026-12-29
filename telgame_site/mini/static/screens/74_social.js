@@ -698,8 +698,9 @@
               return '<button data-act="fxtab" data-t="' + x.key + '" class="' + (x.key === fxTab ? "on" : "") + '">' + K.esc(x.title) + "</button>"; }).join("") + "</div>" +
             '<div class="panel list mt"><div><span class="ic" style="color:' + (p.on ? "var(--good)" : "var(--bad)") + '">' + K.ic("sliders") + '</span><span class="t">همه با هم<small>' + K.n(p.on) + " از " + K.n(p.of) + " روشنه</small></span>" + fxSwitch(p.key, p.on === p.of, "همه") + "</div></div>" +
             '<div class="panel list mt">' + p.items.map(function (i) {
+              if (i.key === "a_ability") i = {...i, title:"نشانه‌گیری", desc:"بعد از نبرد برای پاداش اضافه شلیک کن."};
               return '<div><span class="ic t-accent">' + K.ic(FX_ICON[i.key.replace(/^a_/, "")] || "star") + '</span><span class="t">' + K.esc(i.title) + "<small>" + K.esc(i.desc) + "</small></span>" + fxSwitch(i.key, i.on, i.title) + "</div>";
-            }).join("") + '</div><p class="note">خاموش که باشه، نتیجه همون لحظه می‌آد و هیچ جایزه‌ای کم نمی‌شه' + (fxTab === "app" ? "؛ فقط دوئل ابیلیتی جایزه‌ی اضافه داره" : "") + ".</p>";
+            }).join("") + '</div><p class="note">خاموش که باشه، نتیجه همون لحظه می‌آد و هیچ جایزه‌ای کم نمی‌شه' + (fxTab === "app" ? "؛ فقط نشانه‌گیری جایزه‌ی اضافه داره" : "") + ".</p>";
         }
         K.on(root, "fxtab", function (el) { fxTab = el.dataset.t; K.haptic(); drawFx(); });
         K.on(root, "fx", function (el) {

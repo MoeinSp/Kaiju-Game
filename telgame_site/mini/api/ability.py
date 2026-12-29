@@ -1,5 +1,12 @@
 from telgame_site.mini.abilities import play
+from telgame_site.mini import aim
 from telgame_site.mini.core import endpoint, need_int, need_str
+
+
+@endpoint("POST")
+def shoot(request, user, data):
+    return aim.wave(user, need_str(data, "token", max_len=36), data.get("wave"),
+                    data.get("shots"), data.get("focus"))
 
 
 @endpoint("POST")
@@ -22,4 +29,4 @@ def change(request,user,data):
     return update(user,need_int(data,"id",1),data)
 
 
-routes = [("move/", move),("academy/",academy),("change/",change)]
+routes = [("aim/", shoot), ("move/", move),("academy/",academy),("change/",change)]
