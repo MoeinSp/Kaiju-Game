@@ -104,6 +104,15 @@ class AimTests(TestCase):
         self.assertEqual((academy.studies, academy.stones), (studies, 85))
         self.assertTrue(all(m["rank"] == 5 for m in mastery.panel(self.u, self.c)["items"]))
 
+    def test_lost_answer_leaves_time_to_retry(self):
+        """The app gives up on an answer after 30 s; the retried wave must still count."""
+        token = self.offer()["token"]
+        s = aim.wave(self.u, token, 0)
+        self.elapsed(35_000)                       # the first answer never arrived
+        self.assertEqual(aim.wave(self.u, token, 0), s)
+        s = self.finish(s)
+        self.assertEqual((s["wave"], s["score"]), (1, 9))
+
     def test_invalid_requests(self):
         token = self.offer()["token"]
         stranger = User.objects.create(id=575)
@@ -123,7 +132,7 @@ class AimTests(TestCase):
         for bad in ([], 4, [None]*4, [[0, 500, 300]]*3, [[1450, 1, 1]]*3, [[1, True, 2]]*3):
             with self.assertRaises(GameError):
                 aim.wave(self.u, token, 1, bad)
-        self.elapsed(31000)
+        self.elapsed(aim.GRACE_MS + 1000)
         with self.assertRaises(GameError):
             aim.wave(self.u, token, 1, [None]*3)
         self.offer()

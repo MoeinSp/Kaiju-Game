@@ -12,6 +12,9 @@ SLOT_MS = 1630
 ACTIVE_MS = 1300
 PER_WAVE = 3
 WAVE_MS = SLOT_MS * PER_WAVE
+# How late a finished wave may arrive. The app waits 30 s for an answer (POST_TIMEOUT) and then
+# offers a retry of the same wave, so one lost answer must still leave time to play and send it.
+GRACE_MS = 120_000
 GOAL = 12
 # Percentage points, applied to the base radii or speed. The loadout is frozen at offer time.
 PERKS = {
@@ -135,7 +138,7 @@ def wave(user, token, number, shots=None, focus=None):
     if number < s["wave"] or (number == s["wave"] and ("started" in s or number == 2)):
         return public(row)  # Retries never reroll targets or pay twice.
     if number:
-        if "started" not in s or not WAVE_MS <= now - s["started"] <= WAVE_MS + 30000:
+        if "started" not in s or not WAVE_MS <= now - s["started"] <= WAVE_MS + GRACE_MS:
             raise GameError("زمان موج معتبر نیست. نتیجهٔ اصلی محفوظ است.")
         s["last"] = score_shots(s, shots, focus)
         s["score"] += sum(s["last"])

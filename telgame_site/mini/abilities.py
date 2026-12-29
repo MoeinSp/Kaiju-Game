@@ -224,7 +224,7 @@ def play(user, token, turn, move, boost=False):
     user = User.objects.select_for_update().get(pk=user.pk)
     row = AbilityDuel.objects.select_for_update().filter(user=user, expires__gt=timezone.now()).first()
     if not row or str(row.token) != token:
-        raise GameError("فرصت دوئل تموم شده.")
+        raise GameError("فرصت نشانه‌گیری تموم شده.")
     s = row.state
     if s.get("game") == "aim":
         raise GameError("مینی‌اپ رو دوباره باز کن تا نشانه‌گیری فعال بشه.")
