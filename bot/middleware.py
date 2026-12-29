@@ -83,6 +83,11 @@ async def capture_referral(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         return
+    from bot.handlers.group_start import LINK, link_from
+
+    link = link_from(parts[1].strip())
+    if link:   # from a group: the tutorial shows the way back
+        context.user_data[LINK] = link
     from game.referral import parse_payload
 
     ref = parse_payload(parts[1].strip())
@@ -339,6 +344,8 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     if not _gate_applies(update):
         return  # ordinary group chatter — never gate it
+    if update.effective_chat is not None and update.effective_chat.type == "channel":
+        return  # somebody joined our channel (chat_member): not a player, and no row for them (166 in 5 days)
 
     is_check_callback = (
         update.callback_query is not None and update.callback_query.data == FORCE_JOIN_CHECK_CALLBACK
@@ -407,7 +414,7 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
             if parts and parts[0].split("@")[0] == "/start":
                 from game.ads import parse_payload as campaign
                 from game.referral import parse_payload as referral
-                if len(parts) == 1 or campaign(parts[1]) is not None or referral(parts[1]) is not None:
+                if len(parts) == 1 or campaign(parts[1]) is not None or referral(parts[1]) is not None or parts[1].startswith("g_"):
                     context.user_data["resume_hatch"] = True
         context.user_data["force_join_passed_ids"] = frozenset()
         if update.callback_query is not None:
@@ -475,7 +482,15 @@ async def enforce_force_join(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 context.user_data.pop("pending_referrer", None)
                 await first_hatch_card(update, text.replace(confirm_line, "✅ عضویتت تأیید شد!") + "\n\n")
                 raise ApplicationHandlerStop
-        await safe_edit_message_text(update.callback_query, text, parse_mode="HTML")
+            from bot.handlers.private import first_fight_card, waiting_fighter
+
+            fighter = await run_db(waiting_fighter, user)
+            if fighter is not None:   # hatched in a group before
+                await first_fight_card(update, fighter, text.replace(confirm_line, "✅ عضویتت تأیید شد!") + "\n\n")
+                raise ApplicationHandlerStop
+        await safe_edit_message_text(update.callback_query, text.replace("حالا دوباره از /start یا منو استفاده کن.", "بزن بریم 👇"),
+                                     parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
+                                         [[btn("ادامه‌ی بازی", emoji_key="btn_next", style=CONFIRM, callback_data="menu:me")]]))
         raise ApplicationHandlerStop
 
 

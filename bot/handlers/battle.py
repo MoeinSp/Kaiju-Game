@@ -51,7 +51,7 @@ def _battle_cmd_sync(chat, challenger_tg, opponent_tg):
     challenger_creature = ensure_attack_fighter(challenger_user)
     opponent_creature = get_active_creature(opponent_user)
     if challenger_creature is None:
-        raise GameError("اول باید توی پیوی بات /start بزنی تا موجودت رو بگیری.")
+        raise GameError(constants.NO_KAIJU)
     if opponent_creature is None:
         raise GameError(f"{opponent_tg.first_name} هنوز موجودی نداره (باید /start بزنه).")
 

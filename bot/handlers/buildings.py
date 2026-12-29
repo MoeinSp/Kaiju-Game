@@ -638,6 +638,23 @@ def _building_detail_keyboard(view: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
+async def open_site(update: Update, context: ContextTypes.DEFAULT_TYPE, building_type: str, workers: bool = False) -> None:
+    """One building's page (or its workers' page) straight from a lesson."""
+    from game.media import get_building_image_path
+
+    view = await run_db(_group_building_card_sync, update.effective_user, building_type)
+    building = view["building"]
+    photo = get_building_image_path(building_type, building.level)
+    if workers and building.level > 0:
+        _user, building, on, slots, free, influence = await run_db(_workers_sync, update.effective_user, building.id)
+        await send_screen(update, _workers_text(building, on, slots, free, influence), photo=photo, parse_mode="HTML",
+                          reply_markup=_workers_keyboard(building, on, slots, free, influence))
+        return
+    sent = await send_screen(update, _building_detail_text(view), photo=photo, parse_mode="HTML",
+                             reply_markup=_building_detail_keyboard(view))
+    _tick_building(update, sent, view)
+
+
 async def building_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     building_id = int(query.data.split(":")[1])

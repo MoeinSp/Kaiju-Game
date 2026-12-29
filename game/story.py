@@ -142,9 +142,9 @@ CHAPTERS: dict[int, tuple[str, str, str]] = {
         "شکار کردن رو بلدی، کایجوت داره بزرگ می‌شه و پایگاهت حتی وقتی نیستی برات طلا درمیاره."),
     2: ("آموزش متوسط", "جایزه‌های روزانه، اعزام و جنگ با بازیکن‌های واقعی توی آرنا",
         "می‌دونی هر روز از کجا جایزه بگیری و توی آرنا هم حریف بقیه می‌شی."),
-    3: ("آموزش پیشرفته", "تجهیزات، برج موگن و آهنگری",
-        "کایجوت مجهزه، پات به برج موگن باز شده و آهنگری رو هم بلدی."),
-    4: ("آموزش استادی", "غول سرگردان، ادغام، اتحاد و پژوهش",
+    3: ("آموزش پیشرفته", "تجهیزات و برج موگن",
+        "کایجوت مجهزه و توی برج موگن طبقه‌به‌طبقه بالا می‌ری."),
+    4: ("آموزش استادی", "اتحاد، غول سرگردان، آهنگری، ادغام و پژوهش",
         "هر چی یه فرمانده لازم داره رو بلدی. از اینجا به بعد داستان این آزمایشگاه رو خودت می‌نویسی."),
 }
 
@@ -170,18 +170,18 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_hunts(u, 1), {"coins": 1500, "dna": 300, "diamonds": 10, "food": ("small", 3)}, "🎯 شکار", "menu:hunt"),
     _q(1, "اولین غذا", "به کایجوت غذا بده تا تجربه بگیره و سطحش بالا بره.",
        lambda u: _check_action(u, "feed", 1), {"coins": 1000, "food": ("small", 3)}, "🍖 تغذیه", "menu:feed"),
-    _q(1, "کایجو سطح ۲", "با غذا یا ارتقای اندام‌ها، کایجوت رو به سطح ۲ برسون.",
-       lambda u: _check_creature_level(u, 2), {"coins": 2000, "dna": 400, "speedup": 15}, "⬆️ ارتقا", "menu:upgrade"),
+    _q(1, "کایجو سطح ۲", "به کایجوت غذا بده تا به سطح ۲ برسه.",
+       lambda u: _check_creature_level(u, 2), {"coins": 2000, "dna": 400, "speedup": 15}, "🍖 تغذیه", "menu:feed"),
     _q(1, "تالار مِهر", "تالار مِهر قلبِ پایگاهته؛ سطحش سقفِ بقیه‌ی ساختمون‌هاست.",
        lambda u: _check_hall_level(u, 1), {"coins": 2500, "dna": 500, "diamonds": 20}, "🏛 ساختمان‌ها", "menu:buildings"),
     # built before it is harvested: a newcomer owns nothing that produces until this one stands
     _q(1, "جمع‌کننده‌ی طلا", "ساختمون «جمع‌کننده‌ی طلا» رو بساز تا حتی وقتی نیستی طلا جمع بشه.",
-       lambda u: _check_building(u, "gold_collector", 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "💰 ساختمان‌ها", "menu:buildings"),
+       lambda u: _check_building(u, "gold_collector", 1), {"coins": 3000, "dna": 500, "diamonds": 10}, "💰 ساخت جمع‌کننده‌ی طلا", "menu:buildings"),
     # with one of the two kaijus freed in the first hunt (rescue_helpers); added 2026-12-24, migration 0188
     _q(1, "اولین کارگر", "معدنت خالیه! یکی از کایجوهایی که آزاد کردی رو بذار سر کار تا طلای بیشتری دربیاد.",
-       lambda u: _check_worker(u), {"coins": 2000, "dna": 300}, "👷 ساختمان‌ها", "menu:buildings"),
+       lambda u: _check_worker(u), {"coins": 2000, "dna": 300}, "👷 انتخاب کارگر", "menu:buildings"),
     _q(1, "اولین برداشت", "ساختمون‌ها خودشون منابع می‌سازن؛ یه بار ازشون برداشت کن.",
-       lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "🏗 ساختمان‌ها", "menu:buildings"),
+       lambda u: _check_action(u, "collect", 1), {"coins": 2000, "dna": 300, "speedup": 15}, "💰 برداشت طلا", "menu:buildings"),
     _q(1, "تالار مِهر سطح ۲", "تالار مِهر رو به سطح ۲ برسون تا ادغام، غار، اعزام و پاس فصلی باز بشن. فقط چند ثانیه طول می‌کشه.",
        lambda u: _check_hall_level(u, 2), {"coins": 5000, "dna": 1000, "diamonds": 30, "speedup": 30}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
     # ── فصل 2: متوسط ──
@@ -210,21 +210,23 @@ STORY_QUESTS: list[dict[str, Any]] = [
        lambda u: _check_creature_level(u, 5), {"coins": 7500, "dna": 1500, "diamonds": 20, "biocrate_tickets": 1}, "⬆️ ارتقا", "menu:upgrade"),
     _q(3, "طبقه‌ی ۱ برج موگن", "وارد برج موگن شو و نگهبان طبقه‌ی اول رو شکست بده.",
        lambda u: _check_mugen_floor(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 20}, "🗼 برج موگن", "menu:mugen_tower"),
-    _q(3, "تالار مِهر سطح ۳", "تالار مِهر رو به سطح ۳ برسون تا آهنگری، تالار ادغام و بخش‌های بیشتری باز بشن.",
-       lambda u: _check_hall_level(u, 3), {"coins": 10000, "dna": 2000, "diamonds": 40, "speedup": 60}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
-    _q(3, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
-       lambda u: _check_forged(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 10}, "🔨 آهنگری", "menu:blacksmith"),
-    # ── فصل 4: استادی ──
-    _q(4, "طبقه‌ی ۵ برج موگن", "تا طبقه‌ی ۵ برج موگن بالا برو.",
+    _q(3, "طبقه‌ی ۵ برج موگن", "تا طبقه‌ی ۵ برج موگن بالا برو.",
        lambda u: _check_mugen_floor(u, 6), {"coins": 12000, "dna": 2000, "diamonds": 30, "biocrate_tickets": 2}, "🗼 برج موگن", "menu:mugen_tower"),
-    _q(4, "غول سرگردان", "هر روز سر ساعت‌های ثابت یه غول برای کل سرور پیدا می‌شه؛ حداقل یه ضربه بهش بزن.",
-       lambda u: _check_worldboss(u), {"coins": 10000, "dna": 2000, "diamonds": 20}, "👹 غول سرگردان", "menu:worldboss"),
-    _q(4, "دو کایجو", "با باکس‌ها، تخم یا گردونه، حداقل ۲ کایجو داشته باش.",
+    _q(3, "دو کایجو", "با باکس‌ها، تخم یا گردونه، حداقل ۲ کایجو داشته باش.",
        lambda u: _check_creatures_count(u, 2), {"coins": 12000, "dna": 2500, "food": ("large", 1)}, "📦 باکس‌ها", "menu:biocrate"),
-    _q(4, "اولین ادغام", "دو کایجوی هم‌نام و هم‌ستاره رو ادغام کن تا یه کایجوی ۲ ستاره بگیری.",
-       lambda u: _check_star(u, 2), {"coins": 15000, "dna": 3000, "diamonds": 40}, "🔮 ادغام", "menu:fusion"),
+    # ── فصل 4: استادی ──
     _q(4, "اتحاد", "به یه اتحاد بپیوند یا اتحاد خودت رو بساز؛ رید و جنگ اتحادها منتظرته.",
        lambda u: _check_alliance(u), {"coins": 20000, "dna": 3000, "diamonds": 50, "biocrate_tickets": 3}, "🤝 اتحاد", "menu:alliance_info"),
+    _q(4, "غول سرگردان", "هر روز سر ساعت‌های ثابت یه غول برای کل سرور پیدا می‌شه؛ حداقل یه ضربه بهش بزن.",
+       lambda u: _check_worldboss(u), {"coins": 10000, "dna": 2000, "diamonds": 20}, "👹 غول سرگردان", "menu:worldboss"),
+    # 19 hours of building: it stood in the middle of chapter 3 and half of the players stopped there. It comes late
+    # now, and hall_tip() asks for it while the steps before it are played (migration 0195)
+    _q(4, "تالار مِهر سطح ۳", "تالار مِهر رو به سطح ۳ برسون تا آهنگری، تالار ادغام و بخش‌های بیشتری باز بشن.",
+       lambda u: _check_hall_level(u, 3), {"coins": 10000, "dna": 2000, "diamonds": 40, "speedup": 60}, "🏛 ارتقای تالار مِهر", "menu:buildings"),
+    _q(4, "اولین آهنگری", "توی آهنگری یه تجهیزات رو ارتقا بده (حداقل +۲).",
+       lambda u: _check_forged(u, 2), {"coins": 8000, "dna": 1500, "diamonds": 10}, "🔨 آهنگری", "menu:blacksmith"),
+    _q(4, "اولین ادغام", "دو کایجوی هم‌نام و هم‌ستاره رو ادغام کن تا یه کایجوی ۲ ستاره بگیری.",
+       lambda u: _check_star(u, 2), {"coins": 15000, "dna": 3000, "diamonds": 40}, "🔮 ادغام", "menu:fusion"),
     # needs the main hall at level 5: it used to stand right after level 3 and blocked everybody (migration 0189)
     _q(4, "کایجو سطح ۱۰", "یکی از کایجوهات رو به سطح ۱۰ برسون.",
        lambda u: _check_creature_level(u, 10), {"coins": 30000, "dna": 5000, "diamonds": 80, "biocrate_tickets": 5}, "⬆️ ارتقا", "menu:upgrade"),
@@ -268,7 +270,7 @@ def ended_chapter(claimed: list[dict[str, Any]]) -> int | None:
     return max((q["chapter"] for q in claimed if q["ch_step"] == q["ch_total"]), default=None)
 
 
-NEWS_KEY = "news_chapters"   # in User.coach_seen, set by migration 0190
+NEWS_KEY = "news_chapters"   # in User.coach_seen, set by migrations 0190 and 0195
 
 
 def chapters_news(user: User) -> str:
@@ -285,7 +287,7 @@ def chapters_news(user: User) -> str:
     name = f"فصل {q['chapter']}: {CHAPTERS[q['chapter']][0]}"
     where = (f"فصل {q['chapter'] - 1} رو تموم کردی و <b>{name}</b> آماده‌ته." if starts_chapter(q)
              else f"تو الان توی <b>{name}</b>، قدم {q['ch_step']} از {q['ch_total']} هستی.")
-    return f"✨ <b>آموزش بازی مرتب‌تر شد و حالا 4 فصل کوتاه داره!</b>\n{where} هر چی گرفتی سر جاشه و از همین‌جا ادامه می‌دی."
+    return f"✨ <b>قدم‌های آموزش مرتب‌تر و کوتاه‌تر شدن!</b>\n{where} هر چی گرفتی سر جاشه و از همین‌جا ادامه می‌دی."
 
 
 def active_cta_action(user: User) -> str | None:
@@ -417,7 +419,7 @@ def _not_yet(user: User, title: str) -> dict[str, Any]:
     if kind != constants.MAIN_BUILDING and hall < max(level, unlock_level_for(kind)):
         kind, level, have = constants.MAIN_BUILDING, max(level, unlock_level_for(kind)), hall
     name, target = constants.BUILDING_LABELS[kind].split(" ", 1)[-1], have + 1
-    need, now = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0), lab.lab_level(user)
+    need, now = constants.building_lab_req(kind, target), lab.lab_level(user)
     if now < need:
         return {
             **hunt, "blocked": f"lab:{need}", "toast": f"سطح آزمایشگاه: {now} از {need}",
@@ -650,6 +652,44 @@ def log_steps(user: User, *steps: int) -> None:
     StoryStep.objects.bulk_create([StoryStep(user=user, step=s) for s in steps], ignore_conflicts=True)
 
 
+PAID_KEY = "paid:"   # + a step's title, in User.coach_seen: done and paid before the order changed (migration 0195)
+
+
+def _skip_paid(user: User) -> None:
+    """Pass over the steps this player had already done in the old order. The caller saves."""
+    seen = list(user.coach_seen or [])
+    while user.story_step < len(STORY_QUESTS) and PAID_KEY + STORY_QUESTS[user.story_step]["title"] in seen:
+        seen.remove(PAID_KEY + STORY_QUESTS[user.story_step]["title"])
+        user.story_step += 1
+    user.coach_seen = seen
+
+
+HALL_TITLE = "تالار مِهر سطح ۳"
+
+
+def hall_tip(user: User) -> int | None:
+    """The main hall's id while it could already be on its way to level 3: the step that asks for it comes later
+    and the building takes most of a day, so it is worth starting before (chapters 2 and 3)."""
+    from bio_lab.models import Building
+    from game import lab
+    from game.buildings import active_upgrade_count, builder_slots
+
+    hall_step = next(q["id"] for q in STORY_QUESTS if q["title"] == HALL_TITLE)
+    if not (lessons_open_step() <= user.story_step < hall_step) or lab.lab_level(user) < constants.building_lab_req(constants.MAIN_BUILDING, 3):
+        return None
+    hall = Building.objects.filter(owner=user, building_type=constants.MAIN_BUILDING, level=2).first()
+    if hall is None or active_upgrade_count(user) >= builder_slots(user):
+        return None
+    from game.buildings import upgrade_cost_and_minutes
+
+    return hall.id if user.coins >= upgrade_cost_and_minutes(hall)[0] else None
+
+
+def lessons_open_step() -> int:
+    """The first step of chapter 2: before it nothing may distract from the first lessons."""
+    return next(q["id"] for q in STORY_QUESTS if q["chapter"] == 2)
+
+
 def claim_active_quest(user: User) -> dict[str, Any]:
     """Claims the reward of the active story quest and advances story_step."""
     with transaction.atomic():
@@ -676,9 +716,11 @@ def claim_active_quest(user: User) -> dict[str, Any]:
             from game.creature import add_capsules
             add_capsules(user, *reward["food"])   # saved by user.save() below
 
+        before = user.story_step
         user.story_step += 1
+        _skip_paid(user)
         user.save()
-        log_steps(user, user.story_step)
+        log_steps(user, *range(before + 1, user.story_step + 1))
         # hatched in the Mini App: the bot's scripted first fight, which frees them there, never happened
         quest["helpers"] = rescue_helpers(user) if quest["title"] == FIRST_HUNT_TITLE else []
         ready = ensure_ready(user)   # what the NEXT step needs

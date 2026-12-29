@@ -139,6 +139,37 @@ def claim(user: User) -> dict:
             "next": reward_text(DAYS[day]) if day < TOTAL_DAYS else None}
 
 
+EGG_FROM, EGG_UNTIL, EGG_MAX = datetime.timedelta(hours=1), datetime.timedelta(days=2), 2
+
+
+def collect_eggs() -> list[tuple]:
+    """«Your egg is still waiting»: for whoever passed the start and left before the first egg (17% of the players of
+    2026-12-24…29). Not in their first hour, once a day, twice at most. (user_id, text, "egg")."""
+    from django.utils import timezone
+
+    from bio_lab.models import DailyActionLog
+
+    now = timezone.now()
+    if not (REMIND_HOURS[0] <= timezone.localtime(now).hour < REMIND_HOURS[1]):
+        return []
+    ids = list(User.objects.filter(created_at__gte=now - EGG_UNTIL, created_at__lte=now - EGG_FROM, started_gate=True,
+                                   notifications_on=True, is_banned=False, onboarding_completed=False, creatures__isnull=True)
+               .filter(buildings__isnull=False).distinct().values_list("id", flat=True))   # buildings: they saw the egg
+    if not ids:
+        return []
+    told: dict[int, list[str]] = {}
+    for uid, day in DailyActionLog.objects.filter(user_id__in=ids, action="egg_nudge").values_list("user_id", "day"):
+        told.setdefault(uid, []).append(day)
+    today, out = _today(), []
+    for uid in ids:
+        days = told.get(uid, [])
+        if today in days or len(days) >= EGG_MAX:
+            continue
+        DailyActionLog.objects.get_or_create(user_id=uid, action="egg_nudge", day=today, defaults={"count": 1})
+        out.append((uid, "🥚 <b>تخمت هنوز داره می‌تپه…</b>\nیه کایجو پشت پوسته منتظرته. 3 تا ضربه بزن و ببین کدومه!", "egg"))
+    return out
+
+
 def collect_reminders() -> list[tuple]:
     """«today's gift is waiting» DMs — once a day per player, only in the day-time hours and
     only for players seen in the last REMIND_ACTIVE_DAYS days. (user_id, text, "newbie")."""

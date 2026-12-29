@@ -1553,12 +1553,10 @@ def _perk_item_render(user, item, mats, hybrid_key, worn=None) -> tuple[str, Inl
 
 def _perk_worn_lines(worn: dict | None) -> list[str]:
     """How these powers count on the kaiju that wears the piece (game/gear_note.py)."""
-    from game.gear_note import twin_text
-
     if not worn:
         return ["<i>تن هیچ هیولایی نیست، پس الان قدرتی اضافه نمی‌کنه.</i>"]
     out = [f"💪 هیولاش الان <b>+{worn['pct']:g}٪</b> می‌گیره (سقف {worn['cap_pct']}٪) · قدرت <code>{worn['power']:,}</code>"]
-    return out + [f"⚠️ <i>{twin_text(key, name)}</i>" for key, name in worn["twins"].items()]
+    return out + (["⚠️ <i>به سقف قدرت‌های حکاکی رسیدی؛ قدرت بیشتر دیگه اضافه نمی‌شه.</i>"] if worn["full"] else [])
 
 
 async def perk_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

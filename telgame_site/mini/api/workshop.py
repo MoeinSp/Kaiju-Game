@@ -226,8 +226,7 @@ def _perk_item_view(user: User, item: Equipment) -> dict:
         slots.append({"i": i, "key": key, "lvl": lvl, "name": data.get("name", key),
                       "label": perks.perk_label(key, lvl), "desc": clean(perks.perk_desc(key, lvl)),
                       "rarity": data.get("rarity", "legendary"), "hybrid": hybrid, "levelup": nxt,
-                      "pct": 0 if hybrid else round(perks.PERK_POWER_PCT[key][max(0, min(2, lvl - 1))] * 100, 1),
-                      "twin": gear_note.twin_text(key, worn["twins"][key]) if key in worn.get("twins", {}) else ""})
+                      "pct": 0 if hybrid else round(perks.PERK_POWER_PCT[key][max(0, min(2, lvl - 1))] * 100, 1)})
     hyb = perks.hybrid_ready(item)
     return {
         "item": _item_dict(item), "slots": slots, "mats": _mats(user), "coins": user.coins,

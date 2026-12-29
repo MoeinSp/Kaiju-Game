@@ -861,7 +861,7 @@
               needChips(d.engrave, d.mats, d.coins) + '<button class="btn primary block mt" data-act="eng">' + K.ic("rune") + "حکاکی</button></div>";
             var lvUp = s.levelup ? needChips(s.levelup, d.mats, d.coins) + '<button class="btn gold block mt" data-act="lvl" data-i="' + s.i + '">' + K.ic("up") + "تقویت به سطح " + (s.lvl === 1 ? "II" : "III") + "</button>" : "";
             return '<div class="panel pad ws-slot r-' + (PERK_RC[s.rarity] || "legendary") + (s.hybrid ? " hyb" : "") + '"><div class="ws-sh"><span class="ws-ti">' + K.ic("rune") + '</span><div class="grow"><b>' + K.esc(s.label) + "</b>" + (s.hybrid ? "" : pips(s.lvl)) + '<small class="muted">' + K.esc(s.desc) + (s.pct ? " · قدرت +" + K.n(s.pct) + "٪" : "") + "</small>" +
-              (s.twin ? '<small class="t-warn">' + K.esc(s.twin) + "</small>" : "") + "</div></div>" +
+              "</div></div>" +
               lvUp + '<div class="btns mt"><button class="btn sm" data-act="mrg" data-i="' + s.i + '"' + (s.lvl >= 3 || s.hybrid ? " disabled" : "") + ">" + K.ic("link") + 'ادغام سطح</button><button class="btn sm danger" data-act="ref" data-i="' + s.i + '">' + K.ic("refresh") + "بازحکاکی</button></div></div>";
           }).join("");
           if (d.hybrid) h += '<div class="panel pad ws-slot hyb mt"><div class="ws-sh"><span class="ws-ti">' + K.ic("atom") + '</span><div class="grow"><b>ترکیب آماده: ' + K.esc(d.hybrid.name) + '</b><small class="muted">دو قدرت سطح III این تجهیزات یه قدرت دورگه می‌سازن.</small></div></div>' +

@@ -81,6 +81,8 @@ def _from_payload(payload: str) -> str:
         row = AdCampaign.objects.filter(kind=ad[0], code=ad[1]).first()
         return f"تبلیغ · {_campaign(row)} (خاموش یا بایگانی‌شده)" if row else "لینک تبلیغی که پاک شده"
     head, _, rest = payload.partition("_")
+    if head == "g":
+        return "دکمه‌ی «ادامه توی پیوی» از یه گروه"
     if head == "ref":
         return "لینک دعوتی که صاحبش پیدا نشد"
     if head == "duel":

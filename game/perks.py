@@ -2,7 +2,8 @@
 
 Perk slots live on Equipment.perks as a list like
 [{"key": "double_strike", "lvl": 2}, null] — length = EQUIP_PERK_SLOTS[rarity].
-Combat reads the aggregated best-of-each-key across all worn gear.
+Power (what decides a fight) adds up EVERY worn power, copies included; the show effects of a fight
+(dodge chance, crit edge…) use the best level of each key.
 """
 
 from __future__ import annotations
@@ -225,30 +226,35 @@ def perk_desc(key: str, lvl: int) -> str:
     return desc.format(pct=f"{v * 100:.0f}" if v <= 1 else f"{v:g}")
 
 
-def aggregate_creature_perks(equipped_items: list[Equipment]) -> dict[str, int]:
-    """Best level per perk key across all worn gear (identical keys do not stack)."""
-    best: dict[str, int] = {}
+def worn_perks(equipped_items: list[Equipment]) -> list[tuple[str, int]]:
+    """Every engraved power on the worn gear as (key, level), copies included."""
+    out = []
     for item in equipped_items or []:
         # only the rarity's real slots count — a stray entry on mythic (no slots) is ignored
         for entry in (item.perks or [])[:slot_count(getattr(item, "rarity", ""))]:
-            if not isinstance(entry, dict) or not entry.get("key"):
-                continue
-            key, lvl = entry["key"], int(entry.get("lvl", 1))
-            if key not in PERKS and key not in HYBRIDS:
-                continue
-            if lvl > best.get(key, 0):
-                best[key] = lvl
+            if isinstance(entry, dict) and (entry.get("key") in PERKS or entry.get("key") in HYBRIDS):
+                out.append((entry["key"], int(entry.get("lvl", 1))))
+    return out
+
+
+def aggregate_creature_perks(equipped_items: list[Equipment]) -> dict[str, int]:
+    """Best level per perk key across all worn gear: the effects of a fight, where two chances to dodge
+    are not added up."""
+    best: dict[str, int] = {}
+    for key, lvl in worn_perks(equipped_items):
+        best[key] = max(lvl, best.get(key, 0))
     return best
+
+
+def perk_power_sum(equipped_items: list[Equipment]) -> float:
+    """The worn powers' share of the kaiju's power before the total limit. A copy counts like any other
+    (owner 2026-12-29: a second «خشم» used to add nothing)."""
+    return sum(PERK_POWER_PCT[key][max(0, min(2, lvl - 1))] for key, lvl in worn_perks(equipped_items) if key in PERK_POWER_PCT)
 
 
 def perk_power_pct(equipped_items: list[Equipment]) -> float:
     """Total power fraction of the worn perks (no ORM: works on the pre-fetched items)."""
-    total = 0.0
-    for key, lvl in aggregate_creature_perks(equipped_items).items():
-        vals = PERK_POWER_PCT.get(key)
-        if vals:
-            total += vals[max(0, min(2, lvl - 1))]
-    return min(PERK_POWER_PCT_CAP, total)
+    return min(PERK_POWER_PCT_CAP, perk_power_sum(equipped_items))
 
 
 def format_item_perk_lines(item: Equipment) -> list[str]:
@@ -278,10 +284,12 @@ def format_item_perk_lines(item: Equipment) -> list[str]:
 
 
 def format_creature_perk_summary(equipped_items: list[Equipment]) -> str:
-    best = aggregate_creature_perks(equipped_items)
-    if not best:
+    count: dict[tuple[str, int], int] = {}
+    for one in worn_perks(equipped_items):
+        count[one] = count.get(one, 0) + 1
+    if not count:
         return ""
-    bits = [perk_label(k, lvl) for k, lvl in sorted(best.items(), key=lambda x: -x[1])]
+    bits = [perk_label(k, lvl) + (f" ×{n}" if n > 1 else "") for (k, lvl), n in sorted(count.items(), key=lambda x: -x[0][1])]
     return "⚡ " + " · ".join(bits[:6])
 
 
@@ -531,6 +539,7 @@ def guide_text() -> str:
         "🔱 تایتان 2 · 🌌 کیهانی 3 جای قدرت دارن (اساطیری جای قدرت نداره).",
         f"6 قدرت دورگه‌ی مخفی وجود داره · کشف‌شده: <code>{n}</code> از <code>6</code>",
         "هرچی ساختن یه دورگه سخت‌تر باشه، قوی‌تره: از +4٪ تا +10٪ قدرت هیولا.",
+        f"قدرت‌های همه‌ی تجهیزات با هم جمع می‌شن، حتی تکراری‌ها (جمعاً حداکثر +{PERK_POWER_PCT_CAP * 100:g}٪).",
     ]
     for key, meta in HYBRIDS.items():
         if key in found:

@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bio_lab.models import Creature, DungeonProfile, Equipment, User
-from game import constants, dungeon, gear_note, raid
+from game import constants, dungeon, gear_note, perks, raid
 from game.creature import creature_power
 from game.equipment import equip_item
 
@@ -83,9 +83,12 @@ class Reports(TestCase):
         a, b = self.gear("weapon", "titan", perks=["rage"]), self.gear("armor", "titan", perks=["rage"])
         equip_item(self.u, c, a.id)
         _i, note = gear_note.swap(self.u, c, lambda: equip_item(self.u, c, b.id))
-        self.assertTrue(any("قوی‌ترینش" in n for n in note["notes"]), note)
+        self.assertGreater(note["after"], note["before"])   # a second «خشم» counts like the first (owner 2026-12-29)
         a.refresh_from_db()
-        self.assertEqual(list(gear_note.perk_screen(self.u, a)["twins"]), ["rage"])
+        one = perks.PERK_POWER_PCT["rage"][0] * 100
+        self.assertEqual(gear_note.perk_screen(self.u, a)["pct"], round(2 * one, 1))
+        self.assertEqual(perks.format_creature_perk_summary([a, b]), "⚡ خشم I ×2")
+        self.assertEqual(perks.aggregate_creature_perks([a, b]), {"rage": 1})   # a fight's effects are not doubled
         from game.equipment import unequip_item
         unequip_item(self.u, b.id)
         _i, note = gear_note.swap(self.u, c, lambda: equip_item(self.u, c, self.gear("weapon", "mythic").id))

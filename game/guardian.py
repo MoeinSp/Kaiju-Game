@@ -1,9 +1,13 @@
 """The group guardian («محافظ»).
 
-A player guards ONE group at a time (owner, 2026-12-01: 27 players held 66 seats on prod).
-Winning another group's seat moves them there and passes the old seat on; a seat that is
-handed out automatically (an empty one, a resignation) skips everybody who guards another
-group. A seat only stores the creature, so its owner is the guardian.
+There is ONE way to become the guardian: «تسخیر» (owner 2026-12-29: «روند انتخابش مشخص نیست»). An empty
+seat goes to the first who sends it, without a fight; a taken one to whoever beats the guardian. Until then
+the strongest member was seated silently whenever somebody merely looked, while the texts promised the
+empty seat to the first «تسخیر».
+
+A player guards ONE group at a time (owner, 2026-12-01: 27 players held 66 seats on prod). The seat
+empties when its guardian resigns, takes another group's seat, leaves the group or gives the kaiju away.
+A seat only stores the creature, so its owner is the guardian.
 
 Every change of a seat goes through `_seat_change()`: one lock for all groups, taken before
 any row, so two groups can't hand a seat to the same player at once. It must never run inside
@@ -13,7 +17,7 @@ a transaction that already holds user rows: the payout locks the group, then the
 from contextlib import contextmanager
 
 from django.db import connection, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 
 from bio_lab.models import Creature, Group, GroupEventLog, GroupMembership, User
 from game import constants
@@ -27,14 +31,6 @@ def _power(c: Creature, items: list | None = None) -> int:
     from game.equipment import get_equipped_items
 
     return creature_power(c, get_equipped_items(c) if items is None else items)
-
-
-def _power_key(members: list[Creature]):
-    """A max() key ranking members by card power, with ONE gear query for all of them."""
-    from game.equipment import equipped_items_map
-
-    gear = equipped_items_map(members)
-    return lambda c: _power(c, gear.get(c.id, []))
 
 
 def salary_for(creature: Creature) -> tuple[int, int]:
@@ -62,34 +58,19 @@ def _seat_change():
         yield
 
 
-def _pass_seat(group: Group, members: list[Creature] | None = None, skip: set[int] = frozenset()) -> Creature | None:
-    """Hand `group`'s seat to its strongest member who guards no other group (and isn't in
-    `skip`), or empty it. Only inside `_seat_change()`."""
-    from bio_lab.repository import group_member_creatures
-
-    if members is None:
-        members = group_member_creatures(group)
-    pool = [c for c in members if c.owner_id not in skip]
-    busy = set(
-        Group.objects.filter(guardian_creature__owner_id__in={c.owner_id for c in pool})
-        .exclude(id=group.id).values_list("guardian_creature__owner_id", flat=True)
-    )
-    pool = [c for c in pool if c.owner_id not in busy]
-    group.guardian_creature = max(pool, key=_power_key(pool), default=None)
+def _empty(group: Group) -> None:
+    """Nobody guards `group` any more. Only inside `_seat_change()`."""
+    group.guardian_creature = None
     group.save(update_fields=["guardian_creature"])
-    return group.guardian_creature
 
 
-def resign_guardian(group: Group, user: User, members: list[Creature]) -> bool:
-    """The current guardian steps down. The seat passes to the strongest other member who
-    guards no other group; if nobody qualifies, the seat empties.
-    Returns True if the user was the guardian and has now stepped down."""
+def leave_seat(group_id: int, user_id: int) -> bool:
+    """The guardian resigns or left the group: the seat empties. → whether they were the guardian."""
     with _seat_change():
-        fresh = Group.objects.select_for_update().get(id=group.id)
-        current = fresh.guardian_creature
-        if current is None or current.owner_id != user.id:
+        group = Group.objects.select_for_update().filter(id=group_id, guardian_creature__owner_id=user_id).first()
+        if group is None:
             return False
-        group.guardian_creature = _pass_seat(fresh, members, {user.id})
+        _empty(group)
     return True
 
 
@@ -97,21 +78,9 @@ def get_guardian(group: Group) -> Creature | None:
     return group.guardian_creature
 
 
-def ensure_guardian(group: Group, members: list[Creature]) -> Creature | None:
-    """The group's guardian. An empty seat goes to the strongest active member who guards no
-    other group; None when there is no such member."""
-    current = get_guardian(group)
-    if current is not None or not members:
-        return current
-    with _seat_change():
-        fresh = Group.objects.select_for_update().get(id=group.id)
-        group.guardian_creature = fresh.guardian_creature or _pass_seat(fresh, members)
-    return group.guardian_creature
-
-
-def _take_seat(group: Group, user: User, creature: Creature, seen_id: int | None) -> bool | None:
+def _take_seat(group: Group, user: User, creature: Creature, seen_id: int | None) -> list[int] | None:
     """Seat `creature` if the seat is still as it was (`seen_id`: the creature just fought, None
-    = empty). → whether the player left another group's seat, or None: the seat changed."""
+    = empty). → the groups whose seat the player left for this one, or None: the seat changed."""
     with _seat_change():
         fresh = Group.objects.select_for_update().get(id=group.id)
         if fresh.guardian_creature_id != seen_id:
@@ -124,12 +93,12 @@ def _take_seat(group: Group, user: User, creature: Creature, seen_id: int | None
         old = list(Group.objects.select_for_update().filter(guardian_creature__owner_id=user.id)
                    .exclude(id=group.id).order_by("id"))
         for other in old:
-            _pass_seat(other, skip={user.id})
-    return bool(old)
+            _empty(other)
+    return [other.id for other in old]
 
 
-def challenge_guardian(group: Group, challenger_user: User, challenger_creature: Creature) -> tuple[bool, dict | None, bool]:
-    """→ (won, the duel's report, whether the winner left another group's seat). An empty seat
+def challenge_guardian(group: Group, challenger_user: User, challenger_creature: Creature) -> tuple[bool, dict | None, list[int]]:
+    """→ (won, the duel's report, the groups whose seat the winner left). An empty seat
     is taken without a fight: the report is None."""
     for _ in range(3):   # somebody else took the seat during the duel: fight them instead
         guardian = Group.objects.select_related("guardian_creature").get(id=group.id).guardian_creature
@@ -139,7 +108,7 @@ def challenge_guardian(group: Group, challenger_user: User, challenger_creature:
                 raise GameError(ALREADY_GUARDIAN)
             report = resolve_duel_report(challenger_creature, guardian)
             if report["winner"].id != challenger_creature.id:
-                return False, report, False
+                return False, report, []
         moved = _take_seat(group, challenger_user, challenger_creature, guardian.id if guardian else None)
         if moved is not None:
             return True, report, moved
@@ -147,20 +116,20 @@ def challenge_guardian(group: Group, challenger_user: User, challenger_creature:
 
 
 def release_seats_of(creature_id: int) -> None:
-    """The creature is changing owner: its seats are passed on once that is saved, so nobody
+    """The creature is changing owner: its seats empty once that is saved, so nobody
     becomes a guardian by receiving a kaiju. Runs after the commit: the caller holds user rows."""
     def _release():
         with _seat_change():
             for group in (Group.objects.select_for_update().filter(guardian_creature_id=creature_id)
                           .order_by("id")):
-                _pass_seat(group)
+                _empty(group)
 
     transaction.on_commit(_release, robust=True)
 
 
 def settle_extra_seats() -> int:
     """Leave every player one seat: the group they are still in (then the biggest one) stays,
-    the others are passed on. Returns how many were. The old rule let a player hold several;
+    the others empty. Returns how many did. The old rule let a player hold several;
     under the new one this finds nothing."""
     with _seat_change():
         owners = list(
@@ -181,10 +150,18 @@ def settle_extra_seats() -> int:
         extra = []
         for owner_id, groups in seats.items():
             groups.sort(key=lambda g: ((g.id, owner_id) in here, size.get(g.id, 0)), reverse=True)
-            extra += [(owner_id, g) for g in groups[1:]]
-        for owner_id, group in extra:
-            _pass_seat(group, skip={owner_id})
+            extra += groups[1:]
+        for group in extra:
+            _empty(group)
     return len(extra)
+
+
+def settle_departed_seats() -> int:
+    """Empty the seats whose guardian is known to have left the group (on prod 42 of 162 on 2026-12-29).
+    Returns how many."""
+    gone = set(GroupMembership.objects.filter(left_at__isnull=False, group__guardian_creature__owner_id=F("user_id"))
+               .values_list("group_id", "user_id"))
+    return sum(leave_seat(group_id, user_id) for group_id, user_id in sorted(gone))
 
 
 @transaction.atomic
@@ -244,6 +221,7 @@ def process_daily_guardian_payouts() -> list[dict]:
 
     today = today_str()
     settle_extra_seats()
+    settle_departed_seats()
     group_ids = list(
         Group.objects.filter(guardian_creature__isnull=False).values_list("id", flat=True)
     )

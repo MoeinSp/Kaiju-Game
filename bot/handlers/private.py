@@ -1599,10 +1599,14 @@ def _start_sync(tg_user, referrer_id=None, campaign_payload=None):
             is_new = True
             for minutes, count in constants.STARTING_SPEEDUP_CARDS.items():
                 grant_speedup_card(user, minutes, count=count)
-    else:
-        if not user.onboarding_completed:
-            user.onboarding_completed = True
-            user.save(update_fields=["onboarding_completed"])
+    elif not user.onboarding_completed:
+        from bot.handlers.group_start import fight_waits
+
+        if fight_waits(user):   # hatched in a group, or left right after the egg: the first fight comes now
+            user._first_fight = True
+            return user, creature, is_new, None, [], main_hall_level(user), False, None
+        user.onboarding_completed = True
+        user.save(update_fields=["onboarding_completed"])
     login_bonus = apply_daily_login(user) if creature else None
     equipped_items = get_equipped_items(creature) if creature else []
     get_or_create_buildings(user)
@@ -1941,6 +1945,26 @@ async def first_hatch_card(update, prefix=""):
                       reply_markup=InlineKeyboardMarkup(rows))
 
 
+async def first_fight_card(update, creature, prefix=""):
+    """A kaiju but no fight yet: the scripted first fight, where two more kaijus are freed."""
+    from game.media import get_creature_image_path
+
+    await send_screen(
+        update, f"{prefix}🦖 <b>{creature.name} اینجاست و منتظرته!</b>\n\n"
+        "از پشت درخت‌ها صدای غرش میاد و دو تا کایجوی کوچیک توی قفس گیر افتادن.\n<b>نجاتشون بدی، مال تو می‌شن.</b>",
+        photo=get_creature_image_path(creature), parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[btn("بزن بریم نجاتشون بدیم", emoji_key="btn_hunt", style=DANGER, callback_data="onboarding:hunt")]]))
+
+
+def waiting_fighter(tg_user):
+    """The kaiju of a player whose first fight still waits, else None."""
+    from bot.handlers.group_start import fight_waits
+
+    user, _ = get_or_create_user(tg_user)
+    creature = get_active_creature(user)
+    return creature if creature is not None and fight_waits(user) else None
+
+
 def prepare_first_hatch(tg_user):
     """Continue a gated start only for a player who still needs their first egg."""
     user, _ = get_or_create_user(tg_user)
@@ -2079,6 +2103,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if not user.onboarding_completed and creature is None:
         await first_hatch_card(update)
+        return
+    if getattr(user, "_first_fight", False):
+        await first_fight_card(update, creature)
+        return
+    if context.args and context.args[0].startswith("g_") and quest and quest["guided"] is not None:
+        from bot.handlers.lesson import open_lesson   # from the group's «ادامه توی پیوی»: straight to the next step
+
+        await open_lesson(update, context)
         return
 
     lines = []
@@ -7749,10 +7781,10 @@ async def onboarding_fight_callback(update: Update, context: ContextTypes.DEFAUL
         f"{get_emoji('dna')} دی‌ان‌ای: <code>+{loot['dna']:,}</code>\n"
         f"{get_emoji('diamond')} الماس: <code>+{loot['diamonds']:,}</code></blockquote>\n\n"
         f"{freed}"
-        f"{creature_name(creature)} هم تجربه گرفت و آماده‌ی قوی‌تر شدنه 👇"
+        f"🐭 سه تا موش هم از لونه‌ی حریف مونده و {creature_name(creature)} گرسنه‌ست 👇"
     )
     keyboard = InlineKeyboardMarkup([
-        [btn("ارتقای سطح کایجو", emoji_key="btn_upgrade", style=CONFIRM, callback_data="onboarding:upgrade")]
+        [btn("بهش غذا بده", emoji_key="btn_feed", style=CONFIRM, callback_data="onboarding:upgrade")]
     ])
     await first_fight.burst(update, text, photo_path, keyboard)
 
@@ -7785,16 +7817,15 @@ def _onboarding_hunt_sync(tg_user):
 
 async def onboarding_upgrade_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer("✨ کایجو ارتقا یافت!")
+    await query.answer("😋 خورد و قوی‌تر شد!")
     user, creature = await run_db(_onboarding_upgrade_sync, update.effective_user)
     # from here on the game teaches itself step by step (bot/handlers/lesson.py); the picture tour of
     # the whole menu, which used to open here as 11 cards in a row, stays in «راهنما»
     from bot.handlers.lesson import open_lesson
 
     await open_lesson(update, context, header=(
-        f"{get_emoji('celebrate')} <b>{creature_name(creature) if creature else 'کایجوت'} به سطح 2 رسید!</b>\n"
-        "<blockquote>تخم، شکار و ارتقا رو یاد گرفتی. بقیه‌ی بازی هم قدم‌به‌قدم باز می‌شه "
-        "و هر قدم جایزه داره.</blockquote>"))
+        f"😋 <b>{creature_name(creature) if creature else 'کایجوت'} غذا خورد و به سطح 2 رسید!</b>\n"
+        "<blockquote>💡 غذا = تجربه، و تجربه = سطح بالاتر. حالا نوبت پایگاهته؛ هر قدم جایزه داره.</blockquote>"))
 
 
 def _onboarding_upgrade_sync(tg_user):
@@ -7836,6 +7867,15 @@ def _onboarding_upgrade_sync(tg_user):
         for tier, count in foods:
             add_capsules(user, tier, count)
     user.save(update_fields=["onboarding_completed", "story_step"] + (["xp_capsules"] if foods else []))
+    if foods and creature:
+        # the button said «بهش غذا بده»: the food is eaten here, so the step «اولین غذا» is done too (it was a second
+        # lesson about the same thing right after this one, and 12% of the newcomers stopped at it)
+        from game.creature import feed_capsules
+        from game.daily import record_action
+
+        with transaction.atomic():
+            feed_capsules(user, creature, foods)
+            record_action(user, "feed")
     return user, creature
 
 

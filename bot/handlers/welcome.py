@@ -1,4 +1,4 @@
-from telegram import ChatMemberUpdated, Update
+from telegram import ChatMemberUpdated, InlineKeyboardMarkup, Update
 from telegram.ext import ChatMemberHandler, ContextTypes
 
 from game.constants import MIN_GROUP_MEMBERS
@@ -26,7 +26,7 @@ def _build_welcome_text() -> str:
         "دسته‌بندی‌شده برات بیاد.\n"
         f"مثلاً «{keywords.word_for('creature')}» کارت هیولات رو می‌آره و "
         f"«{keywords.word_for('reward')}» بهت جایزه می‌ده.</blockquote>\n\n"
-        "برای شروع، هرکی باید اول بره پیوی من و /start رو بزنه تا هیولای اولیه‌ش رو بگیره.\n\n"
+        "🥚 <b>برای شروع:</b> دکمه‌ی پایین رو بزن؛ تخمت همین‌جا می‌شکنه و کایجوی خودت به دنیا میاد. هر کی یه تخم داره!\n\n"
         "🙏 <b>یه خواهش:</b> لطفاً من رو <b>ادمین</b> کن تا بتونم پیام‌های اضافه رو حذف کنم.\n"
         "<blockquote>🔒 فقط «حذف پیام‌ها» رو روشن کن — به هیچ دسترسی حساسی (بن، افزودن ادمین، تنظیمات) "
         "نیاز ندارم. ادمین‌بودن فقط برای اینه که تلگرام کلمه‌های شما رو به من برسونه.</blockquote>"
@@ -99,7 +99,10 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             await run_db(group_growth.record_adder, chat_id, result.chat.title, adder.id)
         except Exception:  # noqa: BLE001 — never block the welcome
             pass
-    await context.bot.send_message(chat_id=chat_id, text=_build_welcome_text(), parse_mode="HTML")
+    from bot.handlers.group_start import egg_button
+
+    await context.bot.send_message(chat_id=chat_id, text=_build_welcome_text(), parse_mode="HTML",
+                                   reply_markup=InlineKeyboardMarkup([egg_button(label="تخم من رو بشکن")]))
     # The welcome text tells the group to type words at the bot. If privacy mode
     # is on those words never reach it, so say so immediately instead of letting
     # them find out by being ignored.

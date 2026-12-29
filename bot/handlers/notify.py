@@ -455,7 +455,7 @@ _MARKER_CATEGORY = {
     "arena": "timers", "arena_chest_ready": "timers", "serum_ready": "timers",
     "worldboss": "events", "tournament": "events", "tournament_prize": "events", "festival": "events", "events": "events",
     "free_box_reminder": "reminders", "missions": "reminders", "nudge": "reminders",
-    "newbie": "reminders",
+    "newbie": "reminders", "egg": "reminders",
     # "gift" intentionally omitted — شارژ همگانی must always deliver (not capped /
     # not muted with reminders); players thought the credit never landed.
 }
@@ -530,6 +530,12 @@ def _decorate(item) -> dict:
         reply_markup = InlineKeyboardMarkup(
             [[btn("تقویم تازه‌وارد", emoji_key="btn_confirm", style=CONFIRM, callback_data="nb:open")]]
         )
+    elif marker == "egg":
+        from bot.buttons import CONFIRM
+        from game.media import FEATURES_DIR
+
+        reply_markup = InlineKeyboardMarkup([[btn("شکستن تخم", emoji_key="btn_hatch", style=CONFIRM, callback_data="onboarding:egg:1")]])
+        photo_path = str(FEATURES_DIR / "first_hatch.png")
     elif marker == "cave":
         from bot.buttons import PRIMARY
 

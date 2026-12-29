@@ -34,6 +34,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bio_lab.models import ArenaChest, AttackLog, BreedingJob, BuildingUpgrade, Egg, User
+from bio_lab.repository import lab_display
 from game import constants
 from game.daily import today_str
 from game.energy import _synced_energy_and_anchor, get_max_energy
@@ -331,6 +332,7 @@ def collect_due() -> list[tuple[int, str]]:
             from game import newbie
 
             out.extend(newbie.collect_reminders())
+            out.extend(newbie.collect_eggs())
         except Exception:  # noqa: BLE001 — a reminder hiccup must not drop the batch
             pass
 

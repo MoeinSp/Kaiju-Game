@@ -1156,10 +1156,24 @@ def hall_scaled_cost(base: int, hall_level: int, full_at: int | None = None) -> 
     return max(1, round(int(base) * hall_price_scale(hall_level, full_at)))
 
 
+# Whoever plays without a kaiju is told what to do, in words that work in a group and in the private chat
+# (a game WORD in a group shows the egg itself: bot/handlers/group_start.py).
+NO_KAIJU = "هنوز کایجو نداری! توی گروه بنویس «شروع» یا توی پیوی ربات /start رو بزن تا تخمت بشکنه و کایجوت رو بگیری."
+
 # Lab-level required to REACH each building level. Lab level comes from actual play
 # (missions, fusions, rewards…), which a throwaway account can't rush, so this stops
 # someone from speed-maxing a building (e.g. the main hall) on day one.
 BUILDING_LEVEL_LAB_REQ = {1: 0, 2: 3, 3: 7, 4: 12, 5: 18, 6: 22}
+# The main hall's level 3 opens the forge and the fusion hall. More than half of the newcomers who reached it
+# (2026-12-29) stopped there: lab level 7 is ~90 hunts away, then the hall takes 19 hours.
+MAIN_HALL_LAB_REQ = {3: 5}
+
+
+def building_lab_req(building_type: str, target_level: int) -> int:
+    if building_type == MAIN_BUILDING and target_level in MAIN_HALL_LAB_REQ:
+        return MAIN_HALL_LAB_REQ[target_level]
+    return BUILDING_LEVEL_LAB_REQ.get(target_level, 0)
+
 
 # Main-hall level required before a building can be CONSTRUCTED at all. This is
 # separate from max_level_for(), which caps how high a building may go: the hall

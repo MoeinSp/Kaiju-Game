@@ -125,7 +125,7 @@ def draw(user: User) -> dict:
         return {"ok": False, "wait": seconds_until_next()}
     found = _strongest(user)
     if found is None:   # nothing is used up: they can come back today with a kaiju
-        raise GameError("هنوز هیولایی نداری! توی پیوی ربات /start رو بزن و بعد فالت رو بگیر.")
+        raise GameError(constants.NO_KAIJU)
     creature, power = found
     consume_daily(user, ACTION)
     kind = _roll_kind(user)

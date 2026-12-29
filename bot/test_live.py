@@ -460,10 +460,10 @@ class NewcomerTests(TestCase):
         hall = Building.objects.create(owner=self.u, building_type=constants.MAIN_BUILDING, level=2)
         quest = story.get_active_quest(self.u)
         self.assertEqual(quest["cta_callback"], "menu:hunt")
-        self.assertIn("آزمایشگاه سطح 7", quest["desc"])
+        self.assertIn("آزمایشگاه سطح 5", quest["desc"])
         self.assertIn("آزاد بازی کن", lesson._how(quest))
         self.go("اولین آهنگری")
-        self.assertEqual(story.get_active_quest(self.u)["blocked"], "lab:7")   # the smithy waits for the hall
+        self.assertEqual(story.get_active_quest(self.u)["blocked"], "lab:5")   # the smithy waits for the hall
         self.go("اولین ادغام")
         quest = story.get_active_quest(self.u)
         self.assertEqual((quest["blocked"], quest["cta_callback"]), ("build:fusion_lab", "menu:buildings"))

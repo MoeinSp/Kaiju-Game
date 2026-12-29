@@ -247,6 +247,7 @@ CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
              f"• بازحکاکی: قدرت رو با یکی دیگه عوض کن ({constants.EQUIP_PERK_REFORGE['cores']} هسته، "
              f"{constants.EQUIP_PERK_REFORGE['shards']} خرده، {constants.EQUIP_PERK_REFORGE['dust']:,} خاکه).\n"
              "• تقویت قدرت: سطح I ⟵ II ⟵ III (با هسته، خرده و خاکه).\n"
+             "• قدرت‌های همه‌ی تجهیزات با هم جمع می‌شن، حتی اگه یه قدرت چند بار تکرار شده باشه (جمعاً حداکثر +20٪).\n"
              f"• دورگه: دو قدرتِ مخصوص که هر دو III باشن یه قدرت دورگه‌ی مخفی و خیلی قوی می‌سازن "
              f"({constants.EQUIP_PERK_HYBRID_CORES} هسته)."),
             ("💡 نکته‌ها",

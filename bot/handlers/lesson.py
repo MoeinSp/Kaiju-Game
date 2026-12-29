@@ -65,6 +65,7 @@ def _advance_sync(tg_user) -> dict:
         "ended": story.ended_chapter(claimed),
         "menu": _menu_sync(user) if claimed and story.bot_guided_step(user) is not None else None,
         "gear": [(i.name, i.slot) for i in gear], "lab_level": lab_level,
+        "hall_tip": story.hall_tip(user) if creature else None,
         "helpers": [(c.name, c.element) for c in helpers], "claimed": claimed, "before": before, "after": user.story_step,
         "slots": story.gear_slots(user), "guided": story.bot_guided_step(user), "quest": story.get_active_quest(user),
         "creature": creature_name(creature, mark=False) if creature else None,
@@ -120,6 +121,27 @@ def chapter_bar(quest: dict) -> str:
     return f"<code>{_bar(quest['ch_step'] - 1, quest['ch_total'], quest['ch_total'])}</code>"
 
 
+def prize_text(claimed: list[dict]) -> str:
+    """One line for the prizes of all the steps paid together (it used to be a list with a sum per step)."""
+    from game.story import format_reward_text
+
+    total, foods = {}, {}
+    for quest in claimed:
+        for key, value in quest["reward"].items():
+            if key == "food":
+                foods[value[0]] = foods.get(value[0], 0) + value[1]
+            else:
+                total[key] = total.get(key, 0) + value
+    return " · ".join(t for t in (format_reward_text(total), *(format_reward_text({"food": f}) for f in foods.items())) if t)
+
+
+def _hall_rows(state: dict) -> list[list]:
+    return [[btn("ارتقای تالار مِهر، همین حالا", emoji_key="btn_buildings", style=NAV, callback_data=f"bld_pick:{state['hall_tip']}")]] if state.get("hall_tip") else []
+
+
+HALL_TIP = "⏳ <b>هم‌زمان جلو بیفت:</b> تالار مِهر رو همین حالا بذار برای ارتقا. ساختش نزدیک یه روز طول می‌کشه و تا قدمش برسه، آماده‌ست."
+
+
 def _gifts(state: dict) -> list[str]:
     return [make(state[key]) for key, make in (("helpers", helpers_text), ("gear", gear_text)) if state.get(key)]
 
@@ -150,8 +172,8 @@ def card(state: dict) -> tuple[str, str | None, InlineKeyboardMarkup]:
         f"<blockquote>{_how(quest)}</blockquote>\n"
         f"🎁 جایزه: {quest['reward_text']}"
     )
-    text = "\n\n".join(_gifts(state) + [text])
-    rows = [_go_row(quest), [focus.home()]]
+    text = "\n\n".join(_gifts(state) + [text] + ([HALL_TIP] if state.get("hall_tip") else []))
+    rows = [_go_row(quest), *_hall_rows(state), [focus.home()]]
     if state["guided"] is not None:
         rows.append([btn("بلدم؛ همه‌ی بخش‌ها رو باز کن", emoji_key="btn_confirm", style=NAV, callback_data="step:all")])
     return text, get_feature_image_path(lessons.lesson(quest["title"])["pic"]), InlineKeyboardMarkup(rows)
@@ -166,12 +188,14 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
     if claimed:
         first = claimed[0]
         learned = lessons.lesson(first["title"])["learned"]
-        parts.append(f"{get_emoji('celebrate')} <b>آفرین! «{first['title']}» رو یاد گرفتی.</b>"
-                     + (f"\n<blockquote>💡 {learned}</blockquote>" if learned else ""))
-        parts.append(f"🎁 جایزه‌ت: {first['reward_text']}")
-        if claimed[1:]:
-            parts.append("✅ اینا رو هم انجام داده بودی:\n"
-                         + "\n".join(f"• {q['title']}: {q['reward_text']}" for q in claimed[1:]))
+        more = " و ".join(f"«{q['title']}»" for q in claimed[1:])
+        prize = f"🎁 جایزه‌ت: {prize_text(claimed)}" + (f"\n✅ <i>{more} رو هم انجام داده بودی و جایزه‌ش توی همین حسابه.</i>" if more else "")
+        if header:   # the header has just told what they did
+            parts.append(prize)
+        else:
+            parts.append(f"{get_emoji('celebrate')} <b>آفرین! «{first['title']}» رو یاد گرفتی.</b>"
+                         + (f"\n<blockquote>💡 {learned}</blockquote>" if learned else ""))
+            parts.append(prize)
     if state.get("lab_level"):
         parts.append(f"🔬 <b>آزمایشگاهت هم رسید به سطح <code>{state['lab_level']}</code>!</b>")
     if state["ended"]:
@@ -179,14 +203,20 @@ def praise(state: dict, header: str = "") -> tuple[str, str | None, InlineKeyboa
     parts += _gifts(state)
     if state["guided"] is not None or state["after"] == lessons.ALL_OPEN:
         opened = lessons.opened_between(state["before"], state["after"])
-        if opened:
-            parts.append("\n".join(f"🔓 <b>باز شد: {name}</b>\n<i>{line}</i>" for _, name, line in opened))
+        if len(opened) == 1:
+            parts.append(f"🔓 <b>باز شد: {opened[0][1]}</b>\n<i>{opened[0][2]}</i>")
+        elif opened:
+            parts.append(f"🔓 <b>باز شد: {' و '.join(name for _, name, _ in opened)}</b>")
     rows = []
     if quest:
         parts.append(f"{chapter_bar(quest)}\n👣 <b>قدم بعدی: {quest['title']}</b>{_count(quest)}\n{_how(quest)}")
         rows.append(_go_row(quest))
     rows.append([focus.home()])
     keyboard = _home_keyboard(state) if quest and state.get("menu") else InlineKeyboardMarkup(rows)
+    if state.get("hall_tip"):   # most of the way goes from one «آفرین» to the next: the card alone was hardly seen
+        parts.append(HALL_TIP)
+        first, *others = keyboard.inline_keyboard
+        keyboard = InlineKeyboardMarkup([first, *_hall_rows(state), *others])
     return "\n\n".join(parts), state["photo"], keyboard
 
 
@@ -251,7 +281,7 @@ async def open_lesson(update: Update, context: ContextTypes.DEFAULT_TYPE, header
         await _show_praise(update, context, state, header)
     else:
         text, photo, keyboard = praise(state, header) if header else card(state)
-        await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+        await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=_with_group(context, keyboard) if header else keyboard)
     _follow(context, state["quest"], False)
 
 
@@ -266,10 +296,21 @@ def _counting(reward: dict) -> list[str]:
     return [card(.3), card(.7)]
 
 
+def _with_group(context, keyboard: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
+    """Whoever came from a group finds the way back to it at the two natural pauses: the first fight is won, a
+    chapter is over (bot/handlers/group_start.py)."""
+    from bot.handlers.group_start import back_row
+
+    row = back_row(context)
+    return InlineKeyboardMarkup([*keyboard.inline_keyboard, row]) if row else keyboard
+
+
 async def _show_praise(update, context, state: dict, header: str = "") -> None:
     from bot.handlers.first_fight import burst
 
     text, photo, keyboard = praise(state, header)
+    if header or state["ended"]:
+        keyboard = _with_group(context, keyboard)
     await live.play(update, context, _counting(state["claimed"][0]["reward"]), step=0.6)
     new = state["guided"] is not None and lessons.opened_between(state["before"], state["after"])
     if live.possible(update) and (state["ended"] or new):
@@ -323,7 +364,19 @@ async def step_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await query.answer(f"👈 {toast}" if toast else None)
     # waiting for the lab level is not a lesson: they play as they like, no arrows (owner 2026-12-24: endless hunting)
     _follow(context, quest, not _free_play(quest.get("blocked")), state["slots"])
+    if not quest.get("blocked") and quest["title"] in SITES:
+        from bot.handlers.buildings import open_site
+
+        await open_site(update, context, *SITES[quest["title"]])   # the building itself, not the list it is in
+        return
     await handler(update, context)
+
+
+# step → (its building, whether to open the workers' page): two taps less on the steps where most newcomers stopped
+SITES = {
+    "جمع‌کننده‌ی طلا": ("gold_collector", False), "اولین کارگر": ("gold_collector", True),
+    "اولین برداشت": ("gold_collector", False), "تالار مِهر سطح ۲": ("main_hall", False), "تالار مِهر سطح ۳": ("main_hall", False),
+}
 
 
 # ── before and after every update of a player who is following a lesson ──

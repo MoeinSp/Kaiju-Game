@@ -14,7 +14,7 @@ from telegram.ext import CallbackQueryHandler, ChatMemberHandler, CommandHandler
 from bot.utils import alert_text
 from django.utils import timezone
 
-from bio_lab.models import Alliance, Creature, DuelLog, User
+from bio_lab.models import Alliance, Creature, DuelLog, RaidBoss, User
 from bio_lab.repository import (
     creature_name,
     display_name,
@@ -40,7 +40,7 @@ from game.daily import check_missions, consume_daily, record_action
 from game.defense import check_attack_pick, ensure_attack_fighter
 from game.emoji import get_emoji
 from game.energy import spend_energy
-from game.guardian import ALREADY_GUARDIAN, challenge_guardian, ensure_guardian, get_guardian
+from game.guardian import ALREADY_GUARDIAN, challenge_guardian, get_guardian
 from game.raid import (RAID_DAILY_ATTACKS, RAID_WEEKLY_TOP_ALLIANCES, RaidError, attack_boss, distribute_rewards,
                        get_active_boss, spawn_boss)
 
@@ -1128,7 +1128,7 @@ def _attack_sync(chat, tg_user):
 
     creature = get_active_creature(user)
     if creature is None:
-        raise GameError("اول باید توی پیوی بات /start بزنی تا موجودت رو بگیری.")
+        raise GameError(constants.NO_KAIJU)
 
     # energy is saved BEFORE the hit (attack_boss re-reads the locked row); the atomic
     # block rolls it back if the hit is refused (cooldown / daily cap / boss already dead)
@@ -1162,10 +1162,12 @@ def _attack_sync(chat, tg_user):
     return creature, boss, dmg, defeated, completed_missions, reward_lines, speedup_won, user.energy, dna_gain, coin_gain, attacks_left
 
 
-def _raid_precheck_sync(chat, tg_user):
-    """Validate a raid attack WITHOUT hitting — used to show the confirm prompt. Returns
-    (alliance_name, boss_name, boss_level). Raises with the right message when the player
-    has no alliance or the alliance has no active boss."""
+def _raid_card_sync(chat, tg_user, pick: int = 0) -> dict:
+    """What the raid card shows WITHOUT hitting: the alliance, the boss and the player's own kaiju. `pick` = make
+    that kaiju the active one first. Raises with the right message when there is nothing to hit."""
+    from game.daily import get_daily_count
+    from game.energy import sync_energy
+
     group = get_or_create_group(chat)
     user, _ = get_or_create_user(tg_user)
     touch_membership(group, user)
@@ -1178,7 +1180,101 @@ def _raid_precheck_sync(chat, tg_user):
     boss = get_active_boss(user.alliance_id)
     if boss is None:
         raise GameError("😴 الان باس رید فعالی برای اتحادت نیست. یکی از اعضا «احضار» بزنه، بعد «اتک».")
-    return alliance.name, boss.name, boss.level
+    if pick:
+        from game.creature import set_active_creature
+
+        set_active_creature(user, pick)   # may raise: the kaiju is busy
+    creature = get_active_creature(user)
+    if creature is None:
+        raise GameError(constants.NO_KAIJU)
+    return {"alliance": alliance.name, "boss": boss, "creature": creature, "power": creature_powers([creature])[creature.id],
+            "energy": sync_energy(user),
+            "left": max(0, RAID_DAILY_ATTACKS - get_daily_count(user, "raid_attack"))}
+
+
+def _raid_card(data: dict, owner_id: int) -> tuple[str, InlineKeyboardMarkup]:
+    from bot.handlers.private import pct_bar
+
+    boss, creature = data["boss"], data["creature"]
+    hp = max(boss.current_hp, 0)
+    mult = constants.element_multiplier(creature.element, boss.element)
+    if mult > 1:
+        match = f"✅ <b>برتری عنصری داری:</b> آسیب <code>+{round((mult - 1) * 100)}٪</code>"
+    else:
+        best = " یا ".join(constants.element_label(e) for e in constants.ELEMENTS if constants.element_multiplier(e, boss.element) > 1)
+        match = f"➖ برتری عنصری نداری (جریمه هم نداره).\n💡 بهترین عنصر جلوی این باس: <b>{best}</b>"
+    text = "\n".join([
+        "🐲 <b>اتک رید</b>",
+        _RULE,
+        f"🤝 اتحاد: <b>{html.escape(data['alliance'])}</b>",
+        "",
+        f"{get_emoji('raid_boss')} باس: <b>{boss.name}</b> (لِوِل <code>{boss.level}</code>)",
+        f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>",
+        f"{get_emoji('hp', '❤️')} جون: <code>{hp:,}</code> از <code>{boss.max_hp:,}</code>",
+        pct_bar(hp, boss.max_hp),
+        "",
+        f"🦖 موجود تو: <b>{creature_name(creature)}</b> · {constants.element_label(creature.element)}",
+        f"💪 قدرت: <code>{data['power']:,}</code>",
+        f"<blockquote>{match}</blockquote>",
+        f"{get_emoji('energy')} هزینه: <code>{constants.RAID_ATTACK_ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>)",
+        f"🔁 اتک باقی‌مونده‌ی امروز: <code>{data['left']}</code> از <code>{RAID_DAILY_ATTACKS}</code>",
+    ])
+    return text, InlineKeyboardMarkup([
+        [btn("حمله به باس", emoji_key="btn_attack", style=BATTLE, callback_data=f"raidatk:{owner_id}")],
+        [btn("تعویض موجود", emoji_key="btn_recheck", style=NAV, callback_data=f"raidswap:{owner_id}")],
+    ])
+
+
+_RAID_SWAP_SHOWN = 8
+
+
+def _raid_swap_sync(tg_user) -> tuple[RaidBoss, list[tuple[Creature, int, float, str | None]]]:
+    """The boss and the player's best kaijus against it: [(kaiju, power, element multiplier, busy with)]. The
+    element is worth 45% here, so the order is by the damage they would do, not by power alone."""
+    from game.workers import creature_status
+
+    user, _ = get_or_create_user(tg_user)
+    boss = get_active_boss(user.alliance_id) if user.alliance_id else None
+    if boss is None:
+        raise GameError("این باس دیگه نیست.")
+    mine = list(Creature.objects.filter(owner=user))
+    powers = creature_powers(mine)
+    rows = [(c, powers[c.id], max(1.0, constants.element_multiplier(c.element, boss.element))) for c in mine]
+    rows.sort(key=lambda r: (r[1] * r[2], r[0].is_active), reverse=True)
+    return boss, [(c, power, mult, None if c.is_active else creature_status(user, c)) for c, power, mult in rows[:_RAID_SWAP_SHOWN]]
+
+
+async def raid_swap_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«تعویض موجود» on the raid card: the best kaijus against this boss, and back to the card with the chosen one."""
+    query = update.callback_query
+    _, owner_id, *pick = query.data.split(":")
+    if update.effective_user.id != int(owner_id):
+        await query.answer("این دکمه مال تو نیست 🙂", show_alert=True)
+        return
+    try:
+        if pick:
+            data = await run_db(_raid_card_sync, update.effective_chat, update.effective_user, int(pick[0]))
+            await query.answer(f"«{data['creature'].name}» آماده‌ی حمله‌ست." if int(pick[0]) else "")
+            text, keyboard = _raid_card(data, int(owner_id))
+        else:
+            boss, choices = await run_db(_raid_swap_sync, update.effective_user)
+            await query.answer()
+            rows = []
+            for c, power, mult, busy in choices:
+                tag = "🟢 " if c.is_active else ("⛔ " if busy else "")
+                more = f" · +{round((mult - 1) * 100)}٪" if mult > 1 else ""
+                rows.append([btn(f"{tag}{c.name} {constants.element_label(c.element)} · {power:,}{more}" + (" (مشغول)" if busy else ""),
+                                 style=CONFIRM if mult > 1 else NAV, callback_data=f"raidswap:{owner_id}:{c.id}")])
+            rows.append([btn("بازگشت", emoji_key="btn_back", style=NAV, callback_data=f"raidswap:{owner_id}:0")])
+            text = (f"🔄 <b>کدوم موجود بره جلوی {boss.name}؟</b>\n"
+                    f"🔮 عنصر باس: <b>{constants.element_label(boss.element)}</b>\n"
+                    "<blockquote>از بهترین به ضعیف‌ترین چیده شدن. عدد «+٪» یعنی عنصرش به باس برتری داره و بیشتر آسیب می‌زنه.\n"
+                    "موجودی که انتخاب کنی، موجود فعالت می‌شه.</blockquote>")
+            keyboard = InlineKeyboardMarkup(rows)
+    except (RaidError, GameError) as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
 
 
 def _raid_element_note(creature, boss) -> str:
@@ -1243,25 +1339,12 @@ async def attack(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     # raid attack: confirm first (alliance-based), so the player sees it's a raid hit
     try:
-        alliance_name, boss_name, boss_level = await run_db(
-            _raid_precheck_sync, update.effective_chat, update.effective_user
-        )
+        data = await run_db(_raid_card_sync, update.effective_chat, update.effective_user)
     except (RaidError, GameError) as exc:
         await _reply_error(update.message, exc, update.effective_user.id)
         return
-    await update.message.reply_text(
-        f"🐲 <b>اتک رید</b>\n"
-        f"{_RULE}\n"
-        f"<blockquote>"
-        f"🤝 اتحاد: <b>{alliance_name}</b>\n"
-        f"{get_emoji('raid_boss')} باس: <b>{boss_name}</b> (لِوِل <code>{boss_level}</code>)"
-        f"</blockquote>\n"
-        f"می‌خوای به باس رید اتحادت حمله کنی؟",
-        parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[
-            btn("حمله به باس", emoji_key="btn_attack", style=BATTLE, callback_data=f"raidatk:{update.effective_user.id}")
-        ]]),
-    )
+    text, keyboard = _raid_card(data, update.effective_user.id)
+    await update.message.reply_text(text, parse_mode="HTML", reply_markup=keyboard)
 
 
 async def raid_attack_confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1539,7 +1622,7 @@ def _pvp_preview_sync(attacker_tg, target_tg):
     a_creature = ensure_attack_fighter(attacker)   # only the attack team's strongest two (game/defense.py)
     t_creature = _group_defender(target, a_creature) if a_creature else None
     if a_creature is None:
-        raise GameError("اول باید توی پیوی بات /start بزنی تا موجودت رو بگیری.")
+        raise GameError(constants.NO_KAIJU)
     if t_creature is None:
         raise GameError("این بازیکن موجود فعالی نداره.")
     from game.arena import group_shield_remaining_seconds
@@ -2546,45 +2629,64 @@ async def leaderboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await update.message.reply_text("\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
 
 
-def _guardian_sync(chat, tg_user):
+def _guardian_sync(chat, tg_user) -> dict:
+    from game.guardian import salary_for
+
     group = get_or_create_group(chat)
     user, _ = get_or_create_user(tg_user)
     touch_membership(group, user)
 
-    creatures = group_member_creatures(group)
-    top = ensure_guardian(group, creatures)
-    if top is None and creatures:   # every member already guards another group
-        raise GameError("جایگاه محافظ این گروه خالیه.\nبا «تسخیر» می‌تونی بدون جنگ محافظ بشی.")
-    if top is None:
-        raise GameError("هنوز کسی توی این گروه موجودی ثبت نکرده.")
-    owner = User.objects.filter(id=top.owner_id).first()
-    return top, lab_mention(owner) if owner else str(top.owner_id), _creature_power(top)
+    top, mine = get_guardian(group), get_active_creature(user)
+    powers = creature_powers([c for c in (top, mine) if c is not None])
+    data = {"top": top, "mine": mine, "powers": powers, "is_me": top is not None and top.owner_id == user.id}
+    if top is not None:
+        owner = User.objects.filter(id=top.owner_id).first()
+        data["owner"] = lab_mention(owner) if owner else str(top.owner_id)
+        data["salary"] = salary_for(top)
+    return data
+
+
+def _seat_button(empty: bool) -> list:
+    return [btn("تسخیر بدون جنگ" if empty else "تسخیر جایگاه", emoji_key="btn_guardian_challenge", style=BATTLE,
+                callback_data="gseat:take")]
+
+
+def guardian_rules() -> str:
+    """How somebody becomes the guardian: the same few lines wherever it is asked."""
+    return ("❓ <b>محافظ چطور انتخاب می‌شه؟</b>\n"
+            "<blockquote>1. فقط با «تسخیر»؛ ربات خودش کسی رو محافظ نمی‌کنه.\n"
+            "2. جایگاه خالی: اولین نفری که «تسخیر» بزنه، بدون جنگ.\n"
+            "3. جایگاه پر: باید محافظ رو شکست بدی.\n"
+            "4. جایگاه وقتی خالی می‌شه که محافظ «استعفا» بده، از گروه بره یا محافظ یه گروه دیگه بشه.</blockquote>")
 
 
 async def guardian(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    try:
-        top, owner_name, top_power = await run_db(_guardian_sync, update.effective_chat, update.effective_user)
-    except GameError as exc:
-        await update.message.reply_text(alert_text(exc, 3500))
-        return
-    stars = get_emoji("star") * top.star_level
-    await update.message.reply_text(
-        "\n".join([
-            f"{get_emoji('guardian')} <b>جایگاه محافظ گروه</b>",
-            _RULE,
-            f"👑 مالک عنوان: <b>{owner_name}</b>",
-            f"🦅 موجود نگهبان: <b>{top.name}</b> · {constants.RARITY_LABELS[top.rarity]} {stars}",
-            f"🔮 عنصر: <b>{constants.element_label(top.element)}</b>",
-            f"🎖 سطح: <code>{top.level}</code>",
-            f"💪 قدرت کل: <code>{top_power:,}</code>",
-            _RULE,
-            f"{get_emoji('battle')} <b>چالش جایگاه:</b> برای تصاحب عنوان، کلمه «تسخیر» را بفرستید.",
-            f"☝️ <b>هر نفر فقط محافظ یک گروه:</b> اگر محافظ گروه دیگری باشید، با تسخیر اینجا آن جایگاه به نفر بعدی می‌رسد.",
-            f"{get_emoji('gift')} <b>حقوق روزانه:</b> واریز خودکار روزانه در ساعت ۱۸:۰۰ (بر اساس قدرت همین هیولا).",
-            f"🚪 <b>کناره‌گیری:</b> با «استعفا» جایگاه را به نفر بعدی واگذار کنید.",
-        ]),
-        parse_mode="HTML",
-    )
+    data = await run_db(_guardian_sync, update.effective_chat, update.effective_user)
+    top, mine = data["top"], data["mine"]
+    lines = [f"{get_emoji('guardian')} <b>محافظ گروه</b>", _RULE]
+    if top is None:
+        lines += ["جایگاه <b>خالیه</b>! هر کی زودتر «تسخیر» رو بزنه، بدون جنگ محافظ می‌شه.",
+                  f"{get_emoji('gift')} محافظ هر روز ساعت <code>18:00</code> حقوق می‌گیره."]
+    else:
+        stars = get_emoji("star") * top.star_level
+        coins, dna = data["salary"]
+        lines += [
+            f"👑 محافظ: <b>{data['owner']}</b>",
+            f"🦅 موجودش: <b>{top.name}</b> · {constants.RARITY_LABELS[top.rarity]} {stars}",
+            f"🔮 عنصر: <b>{constants.element_label(top.element)}</b> · سطح <code>{top.level}</code>",
+            f"💪 قدرت: <code>{data['powers'][top.id]:,}</code>",
+            f"{get_emoji('gift')} حقوق روزانه (ساعت <code>18:00</code>): <code>{coins:,}</code> طلا و <code>{dna:,}</code> دی‌ان‌ای",
+        ]
+        if data["is_me"]:
+            lines += ["", "🛡 <b>محافظ این گروه خودتی!</b> تا کسی شکستت نده همین‌جا می‌مونی. برای کناره‌گیری بنویس «استعفا»."]
+        elif mine is not None:
+            mult = constants.element_multiplier(mine.element, top.element)
+            edge = "عنصرت برتره ✅" if mult > 1 else "عنصرت ضعیف‌تره ⚠️" if mult < 1 else "عنصرها برابرن"
+            lines += ["", f"⚔️ تو با <b>{mine.name}</b>: قدرت <code>{data['powers'][mine.id]:,}</code> · {edge}",
+                      f"{get_emoji('energy')} چالش: <code>{constants.GUARDIAN_CHALLENGE_ENERGY_COST}</code> انرژی"]
+    lines += ["", guardian_rules()]
+    keyboard = None if data["is_me"] else InlineKeyboardMarkup([_seat_button(top is None)])
+    await update.message.reply_text("\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
 
 
 def _guardian_challenge_sync(chat, tg_user):
@@ -2594,11 +2696,11 @@ def _guardian_challenge_sync(chat, tg_user):
 
     creature = get_active_creature(user)
     if creature is None:
-        raise GameError("اول باید توی پیوی بات /start بزنی تا موجودت رو بگیری.")
+        raise GameError(constants.NO_KAIJU)
 
     # resolve the seat first: energy used to be spent and then the challenge refused
     # («تو خودت همین الان محافظ گروهی!»)
-    guardian = ensure_guardian(group, group_member_creatures(group))
+    guardian = get_guardian(group)
     if guardian is not None and guardian.owner_id == user.id:
         raise GameError(ALREADY_GUARDIAN)
     if guardian is None:   # an empty seat: no fight, no energy (and no mission or card for it)
@@ -2660,14 +2762,43 @@ def _guardian_report_text(report: dict, won: bool) -> str:
     ])
 
 
+async def guardian_take_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«تسخیر» under the guardian's card: anybody in the group may press it, for their own kaiju."""
+    from bot.handlers import group_start
+
+    if await run_db(group_start.has_no_kaiju, update.effective_user):
+        await update.callback_query.answer()
+        await group_start.offer(update, context)
+        return
+    await guardian_challenge(update, context)
+
+
+async def _tell_empty_seat(context, group_ids) -> None:
+    """The groups whose guardian has just gone: the seat is free for the first who asks."""
+    for gid in group_ids:
+        try:
+            await context.bot.send_message(
+                gid, f"{get_emoji('guardian')} <b>جایگاه محافظ این گروه خالی شد!</b>\n"
+                     "اولین نفری که «تسخیر» بزنه، بدون جنگ محافظ می‌شه و هر روز حقوق می‌گیره.",
+                parse_mode="HTML", reply_markup=InlineKeyboardMarkup([_seat_button(True)]))
+        except TelegramError:
+            pass   # not in that group any more
+
+
 async def guardian_challenge(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query   # the button under «محافظ»; None for the word «تسخیر»
     try:
         won, report, completed_missions, speedup_won, moved = await run_db(
             _guardian_challenge_sync, update.effective_chat, update.effective_user
         )
     except GameError as exc:
-        await update.message.reply_text(alert_text(exc, 3500))
+        if query is not None:
+            await query.answer(alert_text(exc), show_alert=True)
+        else:
+            await _reply_error(update.message, exc, update.effective_user.id)
         return
+    if query is not None:
+        await query.answer("👑 محافظ شدی!" if won else "این بار نشد!")
     if report is None:
         text = (f"{get_emoji('guardian')} <b>محافظ این گروه شدی!</b>\n"
                 f"{_RULE}\n"
@@ -2677,7 +2808,10 @@ async def guardian_challenge(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if moved:
         text += "\n\n☝️ هر نفر فقط می‌تونه محافظ یک گروه باشه.\nجایگاهت توی گروه قبلی آزاد شد."
     text += _mission_lines(completed_missions) + _speedup_note(speedup_won)
-    await update.message.reply_text(text, parse_mode="HTML")
+    if query is not None:   # nobody's word is above this message: say whose fight it was
+        text = f"👤 {update.effective_user.mention_html()}\n{text}"
+    await update.effective_message.reply_text(text, parse_mode="HTML")
+    await _tell_empty_seat(context, moved)
 
 
 def _guardian_claim_sync(chat, tg_user):
@@ -2685,7 +2819,7 @@ def _guardian_claim_sync(chat, tg_user):
     user, _ = get_or_create_user(tg_user)
     touch_membership(group, user)
 
-    top = ensure_guardian(group, group_member_creatures(group))
+    top = get_guardian(group)
     if top is None:
         return {"has_guardian": False}
 
@@ -2724,9 +2858,9 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             f"{_RULE}\n"
             f"این گروه در حال حاضر <b>محافظی ندارد</b>!\n\n"
             f"<blockquote>⏰ <b>زمان واریز:</b> حقوق محافظ هر روز ساعت <code>18:00</code> (۶ عصر) به صورت خودکار واریز می‌شود.\n"
-            f"⚔️ <i>برای تصاحب جایگاه محافظ و دریافت پاداش روزانه، کلمه «<b>تسخیر</b>» را ارسال کنید.</i></blockquote>",
+            f"⚔️ <i>جایگاه خالیه: اولین نفری که «<b>تسخیر</b>» بزنه، بدون جنگ محافظ می‌شه و حقوق می‌گیره.</i></blockquote>",
             parse_mode="HTML",
-            reply_markup=add_group_kb,
+            reply_markup=InlineKeyboardMarkup([_seat_button(True), *add_group_kb.inline_keyboard]),
         )
         return
 
@@ -2758,9 +2892,10 @@ async def guardian_claim(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def _guardian_payout_catchup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     from django.utils import timezone as _tz
 
-    from game.guardian import settle_extra_seats
+    from game.guardian import settle_departed_seats, settle_extra_seats
 
     await run_db(settle_extra_seats)
+    await run_db(settle_departed_seats)
     now = _tz.localtime()
     if (now.hour, now.minute) >= (18, 0):  # never pay BEFORE today's 18:00
         await guardian_daily_payout_job(context)
@@ -2824,42 +2959,28 @@ async def guardian_daily_payout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         await asyncio.sleep(0.05)
 
 
-def _guardian_resign_sync(chat, tg_user):
+def _guardian_resign_sync(chat, tg_user) -> None:
     group = get_or_create_group(chat)
     user, _ = get_or_create_user(tg_user)
     touch_membership(group, user)
 
-    from game.guardian import resign_guardian
+    from game.guardian import leave_seat
 
-    if not resign_guardian(group, user, group_member_creatures(group)):
+    if not leave_seat(group.id, user.id):
         raise GameError("😅 تو محافظ فعلی این گروه نیستی که بخوای استعفا بدی. با «محافظ» ببین کیه.")
-    successor = get_guardian(group)
-    if successor is None:
-        return None
-    owner = User.objects.filter(id=successor.owner_id).first()
-    return lab_mention(owner) if owner else str(successor.owner_id)
 
 
 async def guardian_resign(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
-        successor_name = await run_db(_guardian_resign_sync, update.effective_chat, update.effective_user)
+        await run_db(_guardian_resign_sync, update.effective_chat, update.effective_user)
     except GameError as exc:
         await update.message.reply_text(alert_text(exc, 3500))
         return
-    if successor_name:
-        text = (
-            f"{get_emoji('guardian')} <b>از جایگاه محافظ کناره‌گیری کردی.</b>\n"
-            f"{_RULE}\n"
-            f"👑 محافظ جدید گروه: <b>{successor_name}</b>\n"
-            f"<i>هر وقت خواستی دوباره با «تسخیر» جایگاه رو پس بگیر.</i>"
-        )
-    else:
-        text = (
-            f"{get_emoji('guardian')} <b>از جایگاه محافظ کناره‌گیری کردی.</b>\n"
-            f"{_RULE}\n"
-            f"<i>جایگاه محافظ اکنون خالیه — اولین نفری که «تسخیر» بزنه بدون جنگ محافظ می‌شه.</i>"
-        )
-    await update.message.reply_text(text, parse_mode="HTML")
+    await update.message.reply_text(
+        f"{get_emoji('guardian')} <b>از جایگاه محافظ کناره‌گیری کردی.</b>\n"
+        f"{_RULE}\n"
+        "جایگاه الان خالیه؛ اولین نفری که «تسخیر» بزنه، بدون جنگ محافظ می‌شه.",
+        parse_mode="HTML", reply_markup=InlineKeyboardMarkup([_seat_button(True)]))
 
 
 async def gid_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2880,6 +3001,15 @@ async def on_member_left(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     chat = update.effective_chat
     await run_db(group_presence.mark_left, chat.id, chat.title, gone.id)
+    await _guardian_left(context, chat.id, gone.id)
+
+
+async def _guardian_left(context, group_id: int, user_id: int) -> None:
+    """A guardian who leaves the group leaves the seat too, and the group hears about it."""
+    from game.guardian import leave_seat
+
+    if await run_db(leave_seat, group_id, user_id):
+        await _tell_empty_seat(context, [group_id])
 
 
 async def on_members_joined(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2903,6 +3033,7 @@ async def on_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     uid = new.user.id
     if left:
         await run_db(group_presence.mark_left, cm.chat.id, cm.chat.title, uid)
+        await _guardian_left(context, cm.chat.id, uid)
     else:
         await run_db(group_presence.mark_back, cm.chat.id, uid)
 
@@ -2929,6 +3060,8 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(transfer_free_cancel_callback, pattern=r"^frcfree:cancel:"))
     application.add_handler(CallbackQueryHandler(raid_leaderboard_callback, pattern=r"^raidlb(:-?\d+)?$"))
     application.add_handler(CallbackQueryHandler(raid_attack_confirm_callback, pattern=r"^raidatk:\d+$"))
+    application.add_handler(CallbackQueryHandler(raid_swap_callback, pattern=r"^raidswap:\d+(?::\d+)?$"))
+    application.add_handler(CallbackQueryHandler(guardian_take_callback, pattern=r"^gseat:take$"))
     application.add_handler(CallbackQueryHandler(raid_overall_rank_callback, pattern=r"^raidrankall$"))
     application.add_handler(CallbackQueryHandler(pvp_attack_callback, pattern=r"^gatk:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(pvp_attack_confirmed_callback, pattern=r"^gatkc:\d+:\d+$"))

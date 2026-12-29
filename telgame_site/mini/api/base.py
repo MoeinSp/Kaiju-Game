@@ -117,7 +117,7 @@ def _building_dict(user: User, b: Building, upgrade, sh: dict) -> dict:
     elif b.level < top:
         cost, _minutes = B.upgrade_cost_and_minutes(b)
         target = b.level + 1
-        lab_req = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0)
+        lab_req = constants.building_lab_req(btype, target)
         out["next"] = {"target": target, "cost": cost, "seconds": B.upgrade_seconds(b),
                        "lab_req": lab_req, "lab_ok": sh["lab_level"] >= lab_req, "afford": user.coins >= cost}
     if B.produces(btype):

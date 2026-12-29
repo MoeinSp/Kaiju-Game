@@ -389,7 +389,7 @@ _CMD_CATS: dict[str, dict] = {
         ("جدول", "برترین‌های گروه"),
         ("جدول‌ها", "همه‌ی جدول‌ها: آرنا، فصل، لیگ، رید، اتحادها، برج، تف"),
         ("محافظ", "محافظ فعلی گروه"),
-        ("تسخیر", "چالش بده و محافظ شو"),
+        ("تسخیر", "محافظ رو شکست بده و جاش رو بگیر"),
         ("حقوق", "حقوق روزانه‌ی محافظ"),
         ("استعفا", "کناره‌گیری از محافظی"),
     ]},
@@ -1429,7 +1429,7 @@ def _start_card(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
 
 def _require_creature(creature):
     if creature is None:
-        raise GameError("هنوز هیولایی نداری! توی پیوی ربات /start رو بزن.")
+        raise GameError(constants.NO_KAIJU)
 
 
 def _charge_hunt_scout_sync(tg_user):
@@ -1440,7 +1440,7 @@ def _charge_hunt_scout_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
     creature = get_active_creature(user)
     if creature is None:
-        raise GameError("اول باید توی پیوی بات /start بزنی تا موجودت رو بگیری.")
+        raise GameError(constants.NO_KAIJU)
     if sync_energy(user) <= 0:
         return
     cost = scout_cost(creature)
@@ -1939,6 +1939,13 @@ async def handle_group_text(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     # «انتقال …» family: gold, kaiju/creature, or equipment — all reply-based
     norm = keywords.normalize(message.text)
+
+    # a game word from somebody without a kaiju: their egg, right here (bot/handlers/group_start.py)
+    from bot.handlers import group_start
+
+    if sender is not None and group_start.is_play_word(message.text) and await run_db(group_start.has_no_kaiju, sender):
+        await group_start.offer(update, context)
+        return
 
     # «تالار», «بانک», «آهنگری», «معدن طلا», … → one building card with build/upgrade
     building_type = keywords.building_type_for_word(norm)

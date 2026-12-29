@@ -6,6 +6,7 @@ lapsed ones, and settles the first-tap-wins claim.
 
 import asyncio
 import datetime
+import logging
 import os
 
 from django.utils import timezone
@@ -19,6 +20,8 @@ from bot.utils import get_cached_file_id, invalidate_cached_file_id, run_db, saf
 from game import groupdrops
 from game.emoji import get_emoji
 from game.media import get_drop_image_path
+
+logger = logging.getLogger(__name__)
 
 DROPS_INTERVAL_SECONDS = 300  # a spawn check every 5 minutes
 SEND_DELAY = 0.05
@@ -208,6 +211,14 @@ async def drop_claim_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                 win_text,
                 parse_mode="HTML",
             )
+        # a prize was the first thing 9 in 10 group newcomers did, and nothing led them on to a kaiju
+        from bot.handlers import group_start
+
+        try:
+            if await run_db(group_start.has_no_kaiju, update.effective_user):
+                await group_start.offer(update, context, prize=True)
+        except Exception:  # noqa: BLE001 — the prize is theirs either way
+            logger.exception("egg offer after a drop failed")
         # keep the "X won Y" moment up for an hour, then delete it from the group
         if context.job_queue is not None and result.get("message_id"):
             context.job_queue.run_once(

@@ -20,7 +20,6 @@ from django.db import transaction  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from bio_lab.models import Creature, Group, GroupMembership, User  # noqa: E402
-from bio_lab.repository import group_member_creatures  # noqa: E402
 from game import constants, gemkaiju, guardian  # noqa: E402
 from game.creature import GameError  # noqa: E402
 
@@ -56,11 +55,6 @@ def _seat(group: Group) -> int | None:
     return c.owner_id if c else None
 
 
-def _ensure(group: Group):
-    group.refresh_from_db()
-    return guardian.ensure_guardian(group, group_member_creatures(group))
-
-
 def _refused(fn, *args) -> str:
     try:
         fn(*args)
@@ -69,31 +63,27 @@ def _refused(fn, *args) -> str:
     raise AssertionError("not refused")
 
 
-def check_auto():
-    """Empty seats go to the strongest member who guards no other group."""
-    top, mid, low = _user(9000), _user(5000), _user(1000)
-    a, b, c, d = _group(top, mid, low), _group(top, mid), _group(top, mid, low), _group(top, mid, low)
-    assert _ensure(a).owner_id == top.id
-    assert _ensure(b).owner_id == mid.id
-    assert _ensure(c).owner_id == low.id
-    assert _ensure(d) is None and _seat(d) is None
-    assert _ensure(a).owner_id == top.id, "a seat that is taken never moves by itself"
+def check_only_by_asking():
+    """Looking at the seat gives it to nobody; the first who asks gets it, however weak."""
+    top, low = _user(9000), _user(1000)
+    a = _group(top, low)
+    assert guardian.get_guardian(a) is None and _seat(a) is None
+    assert guardian.challenge_guardian(a, low, _active(low)) == (True, None, [])
+    assert _seat(a) == low.id
 
 
-def check_resign():
-    top, mid, low = _user(9000), _user(5000), _user(1000)
-    a, b = _group(top, mid, low), _group(mid)
-    _ensure(a), _ensure(b)
-    assert (_seat(a), _seat(b)) == (top.id, mid.id)
-    assert not guardian.resign_guardian(a, mid, group_member_creatures(a)), "only the guardian can resign"
-    assert guardian.resign_guardian(a, top, group_member_creatures(a))
-    assert (_seat(a), _seat(b)) == (low.id, mid.id), "mid already guards b"
-    assert a.guardian_creature.owner_id == low.id, "the caller's object follows"
-    assert guardian.resign_guardian(a, low, group_member_creatures(a))
-    assert _seat(a) == top.id, "top is free again"
-    c = _group(mid)
-    assert _ensure(c) is None
-    assert guardian.resign_guardian(b, mid, group_member_creatures(b)) and _seat(b) is None
+def check_leave():
+    """Resigning, or leaving the group, empties the seat; nobody is put there."""
+    top, mid = _user(9000), _user(5000)
+    a, b = _group(top, mid), _group(mid)
+    Group.objects.filter(id=a.id).update(guardian_creature=_active(top))
+    Group.objects.filter(id=b.id).update(guardian_creature=_active(mid))
+    assert not guardian.leave_seat(a.id, mid.id), "only the guardian can leave it"
+    assert guardian.leave_seat(a.id, top.id) and _seat(a) is None and _seat(b) == mid.id
+    # left the group while the bot wasn't told: the daily job finds it
+    GroupMembership.objects.filter(group=b, user=mid).update(left_at=timezone.now())
+    guardian.settle_departed_seats()
+    assert _seat(b) is None
 
 
 def check_take():
@@ -103,20 +93,20 @@ def check_take():
     Group.objects.filter(id=a.id).update(guardian_creature=_active(top))
     Group.objects.filter(id=b.id).update(guardian_creature=_active(mid))
     with mock.patch.object(guardian, "resolve_duel_report", lambda x, y: {"winner": y}):
-        assert guardian.challenge_guardian(b, top, _active(top))[::2] == (False, False)
+        assert guardian.challenge_guardian(b, top, _active(top))[::2] == (False, [])
     assert (_seat(a), _seat(b)) == (top.id, mid.id)
     with mock.patch.object(guardian, "resolve_duel_report", lambda x, y: {"winner": x}):
         won, report, moved = guardian.challenge_guardian(b, top, _active(top))
-        assert won and report and moved
-        assert (_seat(a), _seat(b)) == (low.id, top.id)
+        assert won and report and moved == [a.id]
+        assert (_seat(a), _seat(b)) == (None, top.id), "the old seat waits for the next «تسخیر»"
         assert _refused(guardian.challenge_guardian, b, top, _active(top)) == guardian.ALREADY_GUARDIAN
         won, report, moved = guardian.challenge_guardian(a, mid, _active(mid))
-        assert won and not moved, "mid had no seat to leave"
+        assert won and report is None and moved == [], "an empty seat, and mid had none to leave"
     # an empty seat: no fight, and it counts as the one seat too
     c = _group(top)
     won, report, moved = guardian.challenge_guardian(c, top, _active(top))
-    assert won and report is None and moved
-    assert _seat(c) == top.id and _seat(b) is None, "everybody else in b guards a group"
+    assert won and report is None and moved == [b.id]
+    assert _seat(c) == top.id and _seat(b) is None
 
 
 def check_changed_during_duel():
@@ -140,7 +130,7 @@ def check_changed_during_duel():
 def check_owner_change():
     """A kaiju that changes hands leaves its seat: its new owner doesn't become the guardian."""
     old, new, mid = _user(9000), _user(100), _user(5000)
-    a, b = _group(old, mid), _group(mid)
+    a = _group(old, mid)
     kaiju = _active(old)
     Group.objects.filter(id=a.id).update(guardian_creature=kaiju)
     callbacks = []
@@ -150,9 +140,7 @@ def check_owner_change():
     assert _seat(a) == new.id, "(that was the bug)"
     for fn in callbacks:
         fn()
-    assert _seat(a) == mid.id
-    Group.objects.filter(id=b.id).update(guardian_creature=None)
-    assert _ensure(b) is None
+    assert _seat(a) is None
 
 
 def check_settle():
@@ -165,7 +153,7 @@ def check_settle():
     before = Group.objects.filter(guardian_creature__isnull=False).count()
     guardian.settle_extra_seats()
     assert _seat(big) == hog.id
-    assert {_seat(small), _seat(left)} == {lone.id, mid.id}
+    assert _seat(small) is None and _seat(left) is None
     assert guardian.settle_extra_seats() == 0, "nothing left to do"
     assert Group.objects.filter(guardian_creature__isnull=False).count() <= before
 
@@ -209,7 +197,7 @@ def check_gem_offer():
 
 
 def main():
-    checks = (check_auto, check_resign, check_take, check_changed_during_duel, check_owner_change,
+    checks = (check_only_by_asking, check_leave, check_take, check_changed_during_duel, check_owner_change,
               check_settle, check_gem_offer)
     for check in checks:
         with transaction.atomic():

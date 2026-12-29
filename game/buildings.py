@@ -446,7 +446,7 @@ def start_upgrade(user: User, building: Building) -> BuildingUpgrade:
 
     # lab-level gate: reaching a building level needs enough lab level, which only
     # real play earns — so a building (esp. the main hall) can't be speed-maxed early
-    req = constants.BUILDING_LEVEL_LAB_REQ.get(target, 0)
+    req = constants.building_lab_req(building.building_type, target)
     if req > 0:
         from game import lab
 
