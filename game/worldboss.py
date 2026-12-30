@@ -27,6 +27,7 @@ How it runs:
 from __future__ import annotations
 
 import datetime
+import math
 import random
 
 from django.db import transaction
@@ -428,7 +429,8 @@ def _settle(boss_id: int) -> list[tuple]:
             continue
         lines = [
             f"🏆 <b>{boss.name} از پا دراومد!</b>" if dead
-            else f"💨 <b>{boss.name} فرار کرد!</b> سرور <code>{pct}%</code> جونش رو زد.",
+            else f"💨 <b>{boss.name} فرار کرد!</b>\nسرور <code>{boss.max_hp - max(0, boss.current_hp):,}</code> از "
+                 f"<code>{boss.max_hp:,}</code> جونش رو زد (<code>{pct}%</code>).",
             f"رتبه‌ی تو: <b>{rank}</b> از <code>{len(entries)}</code>",
             f"آسیب تو: <code>{e.damage:,}</code>",
         ]
@@ -445,7 +447,7 @@ def _settle(boss_id: int) -> list[tuple]:
             lines.append(f"⏱ کارت سرعت {FULL_HITS_SPEEDUP_MINUTES} دقیقه‌ای (هر {HITS_PER_PLAYER} ضربه رو زدی)")
         if not dead:
             nxt = next((need for need, _tier in MILESTONES if share < need), None)
-            lines.append(f"<i>برای جعبه‌ی بعدی باید <code>{round(nxt * 100)}%</code> جونش زده بشه.</i>" if nxt
+            lines.append(f"<i>برای جعبه‌ی بعدی باید <code>{math.ceil(boss.max_hp * nxt):,}</code> جونش (<code>{round(nxt * 100)}%</code>) زده می‌شد.</i>" if nxt
                          else "<i>فقط یه قدم تا از پا درآوردنش مونده بود!</i>")
         if chests:
             lines.append("\n👇 «باز کردن جعبه‌ها» رو بزن تا ببینی چی گرفتی.")

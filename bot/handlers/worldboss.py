@@ -59,16 +59,18 @@ def _render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
             lines.append(f"هر نفر <code>{worldboss.HITS_PER_PLAYER}</code> ضربه، جایزه برای همه!")
     else:
         pct = round(100 * boss.current_hp / max(1, boss.max_hp))
+        # the exact numbers in groups too, never a bare percent (owner 2026-12-30); their own line, so a phone doesn't break them
+        hp = [f"❤️ {constants.render_bar(boss.current_hp, boss.max_hp, width=10)} <code>{pct}٪</code>",
+              f"جون: <code>{boss.current_hp:,}</code> از <code>{boss.max_hp:,}</code>"]
         lines += [
             f"<b>{boss.name}</b> · {constants.element_label(boss.element)}",
-            f"❤️ {constants.render_bar(boss.current_hp, boss.max_hp, width=10)} <code>{pct}٪</code>",
+            *hp,
             f"⏳ <b>{_fmt(data['seconds_left'])}</b> مونده · 👥 <code>{data['fighters']}</code>",
             f"🗡 ضربه‌های تو: <code>{data['hits_left']}/{worldboss.HITS_PER_PLAYER}</code> · آسیبت: <code>{data['my_damage']:,}</code>",
             f"{get_emoji('energy')} هر ضربه <code>{worldboss.ENERGY_COST}</code> انرژی (داری <code>{data['energy']}</code>)",
         ] if short else [
             f"<b>{boss.name}</b> — {constants.element_label(boss.element)}",
-            f"❤️ [{constants.render_bar(boss.current_hp, boss.max_hp, width=10)}] <code>{pct}٪</code> "
-            f"(<code>{boss.current_hp:,}</code>/<code>{boss.max_hp:,}</code>)",
+            *hp,
             f"⏳ <b>{_fmt(data['seconds_left'])}</b> مونده · 👥 {data['fighters']} مبارز",
             "",
             f"🗡 ضربه‌های تو: <code>{data['hits_left']}/{worldboss.HITS_PER_PLAYER}</code> · آسیب تو: <code>{data['my_damage']:,}</code>",
