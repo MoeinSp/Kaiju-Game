@@ -803,10 +803,9 @@ def _chest_dict(chest, has_sub: bool, other_unlocking: bool, queued_exists: bool
         # what grant_chest_contents pays for a chest won at that cup
         "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
         "has_diamonds": cfg["key"] in ("magical", "mega"),
-        "creature_chance": cfg["creature_chance"],
+        "sure_creature": box["sure_creature"],
         "min_rarity": box["floor"], "max_rarity": box["best"],
-        "diamonds": list(box["diamonds"]), "dust": box["dust"], "shard_chance": box["shard_chance"],
-        "mythic_chance": round(box["mythic_chance"], 3) if box["mythic_chance"] is not None else None,
+        "diamonds": list(box["diamonds"]), "dust": box["dust"],
         "can_start": locked and not other_unlocking,
         "can_queue": locked and other_unlocking and has_sub and not queued_exists,
         "img": asset_img(get_arena_chest_image_path(chest.chest_type, chest.status)),
@@ -826,11 +825,9 @@ def _chest_guide() -> list[dict]:
                          "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
                          "min_rarity": AC.get_guaranteed_rarity(key, lg["min_cup"])})
         out.append({"tier": key, "name": cfg["name"], "unlock_hours": cfg["unlock_hours"],
-                    "creature_chance": cfg["creature_chance"], "has_diamonds": key in ("magical", "mega"),
+                    "sure_creature": cfg["creature_chance"] >= 1, "has_diamonds": key in ("magical", "mega"),
                     "diamonds": list(cfg.get("diamonds", (0, 0))),
                     "dust": int(constants.EQUIP_MAT_ARENA_CHEST_DUST.get(key, 50)),
-                    "mythic_min": AC.MEGA_MYTHIC_CHANCE_MIN if key == "mega" else None,
-                    "mythic_max": AC.MEGA_MYTHIC_CHANCE_MAX if key == "mega" else None,
                     "img": asset_img(get_arena_chest_image_path(key, "locked")), "rows": rows})
     return out
 
@@ -902,7 +899,7 @@ def chest_open(request, user, data):
     reward = {
         "tier": res["tier"], "name": res["name"], "slot": res["slot"],
         "coins": res["coins"], "dna": res["dna"], "diamonds": res.get("diamonds") or 0,
-        "rarity": res["rarity"],
+        "rarity": res["rarity"], **AC.mat_totals([res]),
         "creature": creature_list(user, [creature])[0] if creature is not None else None,
         "item": None if item is None else {
             "id": item.id, "name": item.name, "slot": item.slot, "rarity": item.rarity, "level": item.level,

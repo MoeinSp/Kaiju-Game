@@ -169,6 +169,8 @@ def backpack_open(request, user, data):
     source = need_str(data, "source", ("offer", "pass"))
     from game import creature_pick
 
+    from game.arena_chests import mat_totals
+
     results = reward_chests.open_all(user, source)
     return {
         "count": len(results),
@@ -176,7 +178,7 @@ def backpack_open(request, user, data):
         "mythic_picks": creature_pick.pending_count(user),
         "coins": sum(r["coins"] for r in results),
         "dna": sum(r["dna"] for r in results),
-        "diamonds": sum(r["diamonds"] for r in results),
+        "diamonds": sum(r["diamonds"] for r in results), **mat_totals(results),
         "lines": [html.unescape(clean(worldboss._chest_line(r))) for r in results],
         "creatures": [creature_dict(r["creature"]) for r in results if r.get("creature") is not None],
     }

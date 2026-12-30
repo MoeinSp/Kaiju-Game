@@ -290,14 +290,15 @@
       function vipHtml() {
         var v = d.vip;
         return '<div class="h2">' + K.ic("crown") + "اشتراک VIP</div>" +
-          (v.active ? '<div class="callout good mb">' + K.ic("crown") + "<div>اشتراک فعال: <b>" + K.esc(v.tier_name) + "</b> · " + K.n(v.days_left) + " روز مونده. خرید دوباره، مدتش رو اضافه می‌کنه.</div></div>" : "") +
+          (v.active ? '<div class="callout good mb">' + K.ic("crown") + "<div>اشتراک فعال: <b>" + K.esc(v.tier_name) + "</b> · " + K.n(v.days_left) + " روز مونده. " + (v.upgrade ? "برای طلایی، ارزش روزهای مونده‌ی نقره‌ای از قیمت کم می‌شه." : "با تمدید، 30 روز بهش اضافه می‌شه.") + "</div></div>" : "") +
           '<div class="st-vips">' + v.tiers.map(function (t) {
+            var up = t.key === "gold" ? v.upgrade : null;
             return '<div class="panel st-vip k-' + K.esc(t.key) + '"><img src="' + K.asset("img/vip_" + t.key + ".jpg") + '" alt="">' +
               '<div class="st-vip-b"><b>' + K.esc(t.name) + '</b><span class="sm muted">' + K.n(t.days) + " روزه</span>" +
               '<ul>' + t.perks.slice(0, 4).map(function (p) { return "<li>" + K.ic("check") + K.esc(p) + "</li>"; }).join("") + "</ul>" +
               (t.perks.length > 4 ? '<button class="linkbtn sm" data-act="perks" data-tier="' + t.key + '">همه‌ی ' + K.n(t.perks.length) + " امتیاز</button>" : "") +
               '<button class="btn gold block" data-act="vip" data-tier="' + t.key + '">' +
-              (t.discount ? '<s class="muted">' + K.n(t.list_price) + "</s> " : "") + toman(t.price_toman) + "</button></div></div>";
+              (up ? "ارتقا · " + toman(up.price) : (t.discount ? '<s class="muted">' + K.n(t.list_price) + "</s> " : "") + toman(t.price_toman)) + "</button></div></div>";
           }).join("") + "</div>";
       }
       function customHtml() {
@@ -412,7 +413,9 @@
         });
         K.on(root, "vip", function (el) {
           var t = d.vip.tiers.filter(function (q) { return q.key === el.dataset.tier; })[0]; if (!t) return;
-          order({ kind: "vip", tier: t.key }, el, t.name + " (" + pn(t.days) + " روزه) · " + pn(t.price_toman) + " تومان");
+          var up = t.key === "gold" ? d.vip.upgrade : null;
+          order({ kind: "vip", tier: t.key }, el, up ? "ارتقا به طلایی · " + pn(up.price) + " تومان · از لحظه‌ی پرداخت " + pn(up.days) + " روز طلایی"
+            : t.name + " (" + pn(t.days) + " روزه) · " + pn(t.price_toman) + " تومان");
         });
         K.on(root, "perks", function (el) {
           var t = d.vip.tiers.filter(function (q) { return q.key === el.dataset.tier; })[0]; if (!t) return;

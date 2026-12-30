@@ -97,8 +97,17 @@ def forget_hub(chat_id: int, message_id: int) -> None:
 
 
 def hub_owner(message) -> int | None:
+    """Whose «پایگاه» card stands on this message, or None. After a restart the card's own keyboard still knows."""
     chat = getattr(message, "chat", None)
-    return _HUBS.get((chat.id, message.message_id)) if chat is not None and _HUBS else None
+    if chat is None:
+        return None
+    owner = _HUBS.get((chat.id, message.message_id))
+    if owner is None and getattr(chat, "type", None) in ("group", "supergroup"):
+        for row in getattr(getattr(message, "reply_markup", None), "inline_keyboard", None) or ():
+            for b in row:
+                if (b.callback_data or "").startswith("ghub:"):
+                    return int(b.callback_data.rsplit(":", 1)[1])
+    return owner
 
 
 def owner_of_message(chat_id: int, message_id: int) -> int | None:

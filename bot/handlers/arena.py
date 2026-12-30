@@ -1496,20 +1496,12 @@ def _chest_content_lines(box: dict) -> list[str]:
     lo, hi = box["diamonds"]
     if hi:
         lines.append(f"{get_emoji('diamond')} <code>{lo}</code> تا <code>{hi}</code> الماس")
-    lines.append(f"⚙️ <code>{box['dust']}</code> خاکه فلز "
-                 f"(<code>{round(box['shard_chance'] * 100)}%</code> شانس یه خرده ستاره)")
-    if box["creature_chance"] >= 1:
-        what = f"{get_emoji('hunt')} <b>همیشه یه هیولا</b>"
-    else:
-        what = (f"{get_emoji('hunt')} <code>{round(box['creature_chance'] * 100)}%</code> شانس یه هیولا، "
-                f"وگرنه یه تجهیزات")
-    lines.append(what)
+    lines.append(f"{get_emoji('metal_dust')} <code>{box['dust']}</code> خاکه فلز")
+    lines.append(f"{get_emoji('hunt')} یه هیولا" + ("" if box["sure_creature"] else " یا یه تجهیزات"))
     if box["floor"] == box["best"]:
         quality = f"⭐ کیفیت: <b>{label[box['floor']]}</b>"
     else:
         quality = f"⭐ کیفیت: <b>{label[box['floor']]}</b> تا <b>{label[box['best']]}</b>"
-    if box["mythic_chance"] is not None:
-        quality += f" (شانس {label['mythic']}: <code>{round(box['mythic_chance'] * 100)}%</code>)"
     lines.append(quality)
     return lines
 
@@ -1524,7 +1516,7 @@ def _chests_panel_sync(tg_user):
 
 
 def _arena_chests_help_text(cup: int = 0) -> str:
-    """Odds / unlock / contents — moved off the main panel into an inline Help screen."""
+    """Unlock time and contents — moved off the main panel into an inline Help screen."""
     from game.arena_chests import contents as chest_contents
 
     lines = [
@@ -1533,15 +1525,13 @@ def _arena_chests_help_text(cup: int = 0) -> str:
         "هر برد آرنا یه جعبه می‌ده (اگه جایگاه خالی داشته باشی).",
         "کمیاب‌تر = جایزه بیشتر و زمان باز شدن طولانی‌تر.",
         "",
-        "<b>انواع و شانس برد</b>",
+        "<b>انواع جعبه</b>",
     ]
-    total = sum(t["weight"] for t in ARENA_CHEST_TIERS.values())
     for key, t in ARENA_CHEST_TIERS.items():
-        share = f"{t['weight'] * 100 / total:g}"
         lines.append("")
         lines.append(
             f"{get_emoji(f'chest_{key}', t['emoji'])} <b>{t['name']}</b>\n"
-            f"⏱ <code>{t['unlock_hours']}</code> ساعت · شانس برد <code>{share}٪</code>"
+            f"⏱ <code>{t['unlock_hours']}</code> ساعت"
         )
         box = chest_contents(key, int(cup or 0))
         for row in _chest_content_lines(box):
@@ -1573,7 +1563,7 @@ def _render_chests_text(user, chests: list, has_sub: bool, rem: dict | None = No
     lines = [
         f"{get_emoji('chest_arena')} <b>جعبه‌های نبرد آرنا</b>",
         _ARENA_DIV,
-        "<i>برای درصدها و محتویات هر نوع جعبه، دکمهٔ راهنما رو بزن.</i>",
+        "<i>برای دیدن محتوای هر جعبه، دکمه‌ی راهنما رو بزن.</i>",
         _ARENA_DIV,
         f"<b>جایگاه‌های تو (حداکثر {ARENA_CHEST_MAX_SLOTS} جعبه):</b>\n",
     ]
@@ -1993,13 +1983,13 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
 
     if tier == "mega":
         min_info = ("▫️ کاپ <code>0</code>+: حداقل حماسی\n▫️ کاپ <code>1,500</code>+: حداقل افسانه‌ای\n"
-                    "▫️ شانس اساطیری: از <code>30%</code> در پایین‌ترین لیگ تا <code>70%</code> در بالاترین لیگ")
+                    "▫️ اساطیری هم توش هست")
     elif tier == "magical":
         min_info = ("▫️ کاپ <code>0</code>+: حداقل کمیاب\n▫️ کاپ <code>1,500</code>+: حداقل حماسی\n▫️ کاپ <code>3,500</code>+: حداقل افسانه‌ای\n"
-                    "▫️ توی هر کاپی شانس افسانه‌ای و اساطیری هم هست")
+                    "▫️ توی هر کاپی افسانه‌ای و اساطیری هم توش هست")
     elif tier == "golden":
         min_info = ("▫️ کاپ <code>0</code>+: حداقل معمولی\n▫️ کاپ <code>1,500</code>+: حداقل کمیاب\n▫️ کاپ <code>3,500</code>+: حداقل حماسی\n"
-                    "▫️ شانس کم افسانه‌ای هم هست")
+                    "▫️ افسانه‌ای هم توش هست")
     else:  # silver
         min_info = "▫️ کاپ <code>0</code>+: حداقل معمولی\n▫️ کاپ <code>3,500</code>+: حداقل کمیاب"
 
@@ -2008,8 +1998,7 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
         f"{tier_emoji} <b>راهنمای جوایز {tier_name}</b> ({page_label})",
         _ARENA_DIV,
         f"⏱ زمان بازگشایی پایه: <code>{cfg['unlock_hours']}</code> ساعت",
-        "🎁 محتوا: " + ("<b>همیشه یه هیولا</b>" if cfg["creature_chance"] >= 1
-                        else f"<code>{round(cfg['creature_chance'] * 100)}%</code> یه هیولا، وگرنه یه تجهیزات"),
+        "🎁 محتوا: <b>یه هیولا" + ("</b>" if cfg["creature_chance"] >= 1 else " یا یه تجهیزات</b>"),
         f"🎯 <b>حداقل نایابی هیولا/تجهیزات</b> <i>(بالاترش هم ممکنه)</i>:\n{min_info}",
     ]
     d_lo, d_hi = cfg.get("diamonds", (0, 0))

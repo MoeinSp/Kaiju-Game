@@ -558,7 +558,7 @@ window.K = (function () {
   K.reward = function (o) {
     return new Promise(function (resolve) {
       var chips = [];
-      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["dust", "mdust", "t-coin"], ["energy", "bolt", "t-energy"], ["xp", "xp", "t-xp"]].forEach(function (c) {
+      [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"], ["dust", "mdust", "t-coin"], ["shards", "mshard", "t-gold"], ["energy", "bolt", "t-energy"], ["xp", "xp", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span style="color:var(--text)">+' + Number(o[c[0]]).toLocaleString("en-US") + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       if (o.cup) chips.push('<span class="it t-cup">' + K.ic("trophy") + '<span style="color:var(--text)" class="num">' + (o.cup > 0 ? "+" : "") + o.cup + "</span></span>");

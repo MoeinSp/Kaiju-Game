@@ -330,6 +330,7 @@ def _install_premium_glyph_hook(application: Application) -> None:
     from telegram._utils.defaultvalue import DefaultValue
     from telegram.ext import ExtBot
 
+    from bot.utils import patiently
     from game import ui
     from game.dividers import emojify
     from game.emoji import premiumize_html
@@ -368,6 +369,8 @@ def _install_premium_glyph_hook(application: Application) -> None:
         return any(k in msg for k in ("entit", "too long", "parse", "can't find end"))
 
     def _wrap(orig, field: str | None, limit: int):
+        edits = orig.__name__.startswith("edit_")   # waits when Telegram asks for a break (bot/utils.py)
+
         async def wrapped(self, *args, **kwargs):
             fallback = None
             try:
@@ -390,13 +393,19 @@ def _install_premium_glyph_hook(application: Application) -> None:
                         kwargs[field] = ui.polish_plain(raw)
             except Exception:  # noqa: BLE001 — theming must never block a send
                 pass
-            try:
+            async def call():
+                if edits:
+                    where = (kwargs.get("chat_id"), kwargs.get("message_id"), kwargs.get("inline_message_id"))
+                    return await patiently(lambda: orig(self, *args, **kwargs), where)
                 return await orig(self, *args, **kwargs)
+
+            try:
+                return await call()
             except BadRequest as exc:
                 if fallback is None or not _retryable(exc):
                     raise
                 kwargs[field] = fallback
-                return await orig(self, *args, **kwargs)
+                return await call()
         return wrapped
 
     def _wrap_answer(orig):

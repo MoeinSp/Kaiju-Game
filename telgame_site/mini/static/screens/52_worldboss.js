@@ -183,7 +183,7 @@
       K.on(root, "open-chests", function (el) {
         K.api.post("worldboss/open/", {}, el).then(function (d) {
           var o = d.opened; S = d; draw();
-          K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+          K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards,
                      creatures: o.creatures, text: (o.lines || []).join(" · "), button: "عالیه" });
         }).catch(function () { ctx.reload(); });
       });

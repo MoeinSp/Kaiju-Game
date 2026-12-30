@@ -111,11 +111,13 @@ def open_boxes(request, user, data):
     """Leftover black-market auction chests."""
     from game import reward_chests, worldboss
 
+    from game.arena_chests import mat_totals
+
     results = reward_chests.open_all(user, "blackmarket")
     return {
         "count": len(results), "unopened": _unopened(user),
         "coins": sum(r["coins"] for r in results), "dna": sum(r["dna"] for r in results),
-        "diamonds": sum(r["diamonds"] for r in results),
+        "diamonds": sum(r["diamonds"] for r in results), **mat_totals(results),
         "lines": [clean(worldboss._chest_line(r)) for r in results],
         "creatures": [creature_dict(r["creature"]) for r in results if r.get("creature") is not None],
     }

@@ -2272,6 +2272,8 @@ class PurchaseRequest(models.Model):
     channel_chat_id = models.BigIntegerField(null=True, blank=True)
     channel_message_id = models.BigIntegerField(null=True, blank=True)
     subscription_tier = models.CharField(max_length=16, default="", blank=True)
+    # silver → gold: how many silver days were taken off this order's price (game/subscription.py)
+    upgrade_days = models.FloatField(null=True, blank=True)
     # When set, a paid VIP subscription is activated for this player instead of the buyer.
     gift_to = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name="gift_purchases",

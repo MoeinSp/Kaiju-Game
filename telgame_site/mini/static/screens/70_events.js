@@ -343,7 +343,7 @@
           if (busy) return; busy = true;
           K.api.post("serums/backpack/open/", { source: "pass" }, el).then(function (o) {
             busy = false; d.royal_chests = o.unopened; draw(); tick();
-            return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+            return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards,
                               creatures: o.creatures, text: o.lines.join(" · "), button: o.mythic_picks ? "انتخاب اساطیری" : "عالیه" }).then(function () {
               if (o.mythic_picks) K.go("cp_pick");
             });

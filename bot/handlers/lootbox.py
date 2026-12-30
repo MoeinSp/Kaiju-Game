@@ -71,7 +71,7 @@ async def biocrate_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "━━━━━━━━━━━━━━━━━━━━",
         f"💰 طلا: <code>{coins:,}</code> · 🧬 دی‌ان‌ای: <code>{dna:,}</code>{ticket_line}",
         "",
-        "<i>باکس رو انتخاب کن — درصدها توی راهنمای هر باکسه.</i>",
+        "<i>باکس رو انتخاب کن:</i>",
     ]
     text = "\n".join(lines)
     from game.media import get_feature_image_path
@@ -315,8 +315,6 @@ def _biocrate_detail_text(tier: str, cfg: dict | None = None) -> str:
         "━━━━━━━━━━━━━━━━━━━━",
         f"💰 هزینه طلا: <code>{cfg['gold']:,}</code> {get_emoji('coin')}\n"
         f"🧬 هزینه دی‌ان‌ای: <code>{cfg['dna']:,}</code> {get_emoji('dna')}{hall_note}",
-        "",
-        "<i>برای دیدن درصدها و جزئیات، دکمهٔ راهنما رو بزن.</i>",
     ])
 
 
@@ -355,7 +353,7 @@ def _biocrate_detail_keyboard(tier: str, tickets: int = 0) -> InlineKeyboardMark
             btn("باز کردن (۱×)", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"bc_open:{tier}:1"),
             btn("باز کردن (۱۰×)", emoji_key="btn_biocrate", style=SHOP, callback_data=f"bc_open:{tier}:10"),
         ],
-        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=f"bc_help:{tier}")],
+        [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=f"bc_help:{tier}")],
         [back_btn("menu:biocrate", "بازگشت به لیست")],
     ])
 
@@ -544,7 +542,7 @@ async def diamond_box_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [
         f"{get_emoji('diamond_box')} <b>باکس هیولا</b>",
         "━━━━━━━━━━━━━━━━━━━━",
-        f"{free_banner}<i>باکس رو انتخاب کن — درصدها توی راهنمای هر باکسه.</i>",
+        f"{free_banner}<i>باکس رو انتخاب کن:</i>",
     ]
     await send_screen(
         update,
@@ -577,8 +575,6 @@ def _diamond_box_detail_text(tier: str, is_free: bool = False, pity_left: int | 
         f"{cfg['label']}",
         "━━━━━━━━━━━━━━━━━━━━",
         _diamond_box_cost_line(tier, is_free),
-        "",
-        "<i>برای دیدن درصدها و تضمین، دکمهٔ راهنما رو بزن.</i>",
     ]
     if pity_left is not None and pity_left <= 1 and cfg.get("pity"):
         target = constants.RARITY_LABELS[cfg["pity"]]
@@ -621,7 +617,7 @@ def _diamond_box_detail_keyboard(tier: str, is_free: bool = False) -> InlineKeyb
                 btn(open_label, emoji_key="btn_confirm", style=CONFIRM, callback_data=f"dbox_buy:{tier}"),
                 btn("بسته‌ی 10+1", emoji_key="btn_diamond_box", style=SHOP, callback_data=f"dbox_bulk:{tier}"),
             ],
-            [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=f"dbox_help:{tier}")],
+            [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=f"dbox_help:{tier}")],
             [back_btn("menu:diamond_box", "بازگشت به لیست")],
         ]
     )

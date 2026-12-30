@@ -48,7 +48,7 @@
       var chips = [], box = null;
       if (K.fxHold) K.fxHold();   // 05_fx.js: the bar's numbers wait, then the loot flies into it on close
       [["coins", "coin", "t-coin"], ["dna", "dna", "t-dna"], ["diamonds", "diamond", "t-diamond"],
-       ["dust", "mdust", "t-coin"], ["skin_shards", "skin_shard", "t-dna"], ["xp", "xp", "t-xp"]].forEach(function (c) {
+       ["dust", "mdust", "t-coin"], ["shards", "mshard", "t-gold"], ["skin_shards", "skin_shard", "t-dna"], ["xp", "xp", "t-xp"]].forEach(function (c) {
         if (o[c[0]]) chips.push('<span class="it ' + c[2] + '">' + K.ic(c[1]) + '<span class="num" style="color:var(--text)">+' + num(o[c[0]]) + (c[0] === "xp" ? " XP" : "") + "</span></span>");
       });
       (o.extra || []).forEach(function (h) { chips.push('<span class="it">' + h + "</span>"); });
@@ -216,7 +216,7 @@
         s.lines.map(function (l) { return '<div class="dy-ln' + (l.sub ? " sub" : "") + (l.tone ? " " + l.tone : "") + '">' + (l.tone === "bonus" ? K.ic("spark") : l.tone === "level" ? K.ic("up") : "") + K.esc(l.text) + "</div>"; }).join("") + "</div>";
     }).join("");
     return reveal({ title: "همه رو گرفتی!", coins: r.totals.coins, dna: r.totals.dna, diamonds: r.totals.diamonds,
-                    dust: r.totals.dust, creatures: r.creatures, items: r.items, fresh: true,
+                    dust: r.totals.dust, shards: r.totals.shards, creatures: r.creatures, items: r.items, fresh: true,
                     html: html ? '<div class="pad dy-secs">' + html + "</div>" : "", missions: r.missions });
   }
   function todayHtml(d) {
@@ -378,7 +378,7 @@
             d.boxes.forEach(function (b) { if (b.index === r.index) b.opened = true; });
             mTab = "b";
             if (ctx.alive()) { draw(); tick(); }
-            reveal({ icon: "chest", title: r.name + " باز شد!", coins: r.coins, dna: r.dna, diamonds: r.diamonds, creatures: r.creatures, items: r.items, fresh: true });
+            reveal({ icon: "chest", title: r.name + " باز شد!", coins: r.coins, dna: r.dna, diamonds: r.diamonds, dust: r.dust, shards: r.shards, creatures: r.creatures, items: r.items, fresh: true });
           }, function () { busy = false; ctx.reload(); });
         });
       });

@@ -665,7 +665,7 @@ def _hunt_card(
         )
 
     scout_price = target.get("scout_cost", 0)
-    nxt = btn("حریف بعدی", emoji_key="btn_scout_next", style=NAV,
+    nxt = btn("حریف بعدی", emoji_key="btn_scout_next", style=BATTLE,
               callback_data=_act("hunt_next", user.id))
 
     # Same special events as DM hunt — group used to render them as a 0-power wild
@@ -725,7 +725,7 @@ def _hunt_card(
         f"{get_emoji('energy')} <code>{constants.HUNT_ENERGY_COST}</code> انرژی (داری <code>{energy}</code>)",
     ]
     if scout_price:
-        nxt = btn(f"حریف بعدی ({scout_price:,} طلا)", emoji_key="btn_scout_next", style=NAV,
+        nxt = btn(f"حریف بعدی ({scout_price:,} طلا)", emoji_key="btn_scout_next", style=BATTLE,
                   callback_data=_act("hunt_next", user.id))
     rows = [
         [
@@ -900,9 +900,9 @@ def _mine_card(user, mine: dict, *, workers_mode: bool = False) -> tuple[str, In
 def _box_card(user) -> tuple[str, InlineKeyboardMarkup]:
     """The box chooser: both kinds open right here in the group (scoped to the summoner)."""
     text = (
-        f"{get_emoji('diamond')} <b>باکس‌ها</b>\n\n"
-        "🧬 ژنتیکی (طلا/DNA) یا 👹 هیولا (الماس) — کدوم؟\n"
-        "<i>درصدها توی راهنمای هر باکسه.</i>"
+        f"{get_emoji('biocrate')} <b>باکس‌ها</b>\n\n"
+        f"{get_emoji('coin')} <code>{user.coins:,}</code> · {get_emoji('dna')} <code>{user.dna_fragments:,}</code>"
+        f" · {get_emoji('diamond')} <code>{user.diamonds:,}</code>"
     )
     rows = [
         [
@@ -986,7 +986,7 @@ def _mbox_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
             btn(f"خرید بسته ×{BULK_PAY}", emoji_key="btn_diamond_box", style=SHOP,
                  callback_data=_act("mbox_open", user.id, f"{tier}:bulk")),
         ],
-        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=_act("mbox_help", user.id, tier))],
+        [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=_act("mbox_help", user.id, tier))],
         [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("mbox", user.id))],
     ]
     return text, InlineKeyboardMarkup(rows)
@@ -1011,7 +1011,7 @@ def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
         f"{get_emoji('coin')} طلا: <code>{user.coins:,}</code> · "
         f"{get_emoji('dna')} دی‌ان‌ای: <code>{user.dna_fragments:,}</code>{ticket_line}",
         div,
-        "یه باکس انتخاب کن — درصدها توی راهنما:",
+        "یه باکس انتخاب کن:",
     ]
     rows = []
     from game.lootbox import priced_biocrate_cfg
@@ -1040,7 +1040,7 @@ def _bgx_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
             btn("باز کردن ×۱۰", emoji_key="btn_biocrate", style=SHOP,
                  callback_data=_act("bgx_open", user.id, f"{tier}:10")),
         ],
-        [btn("راهنما · درصدها", emoji_key="btn_report", style=NAV, callback_data=_act("bgx_help", user.id, tier))],
+        [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=_act("bgx_help", user.id, tier))],
         [btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_act("box_genetic", user.id))],
     ]
     return text, InlineKeyboardMarkup(rows)

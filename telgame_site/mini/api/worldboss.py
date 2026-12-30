@@ -187,13 +187,15 @@ def open_chests(request, user, data):
     """«باز کردن جعبه‌ها» — every unopened world-boss reward chest (bot: worldboss_open_callback)."""
     from game import reward_chests
 
+    from game.arena_chests import mat_totals
+
     results = reward_chests.open_all(user, "worldboss")
     new_creatures = [r["creature"] for r in results if r.get("creature") is not None]
     out = _state(User.objects.get(id=user.id))
     out["opened"] = {
         "count": len(results),
         "coins": sum(r["coins"] for r in results), "dna": sum(r["dna"] for r in results),
-        "diamonds": sum(r["diamonds"] for r in results),
+        "diamonds": sum(r["diamonds"] for r in results), **mat_totals(results),
         "lines": [_name(worldboss._chest_line(r)) for r in results],
         "creatures": [creature_dict(c) for c in new_creatures],
     }

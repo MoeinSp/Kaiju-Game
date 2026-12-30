@@ -160,6 +160,46 @@ def activate_subscription(user: User, tier: str, days: int = 30) -> User:
     return user
 
 
+# ── silver → gold ────────────────────────────────────────────────────────────────
+# What is left of the silver one is taken off the price, and 30 gold days start at the payment (owner
+# 2026-12-30: people bought silver, wanted gold and did not know what happens to the old one). Up to 30 silver
+# days count as money; more than that is carried over as gold days of the same worth, as before.
+GOLD_DAYS = 30
+
+
+def upgrade_quote(user: User) -> dict | None:
+    """The price of going from the running silver to gold, or None when there is nothing to upgrade."""
+    if get_subscription_tier(user) != "silver":
+        return None
+    left = (user.subscription_until - timezone.now()).total_seconds() / 86400
+    ratio = SUBSCRIPTION_TIERS["silver"]["price_toman"] / SUBSCRIPTION_TIERS["gold"]["price_toman"]
+    used = min(left, GOLD_DAYS)
+    full, list_price, _d = effective_price("gold")
+    price = int(full * (1 - used / GOLD_DAYS * ratio) // 1000) * 1000
+    return {"price": price, "full": full, "list_price": list_price, "off": full - price, "used_days": used,
+            "left_days": left, "days": GOLD_DAYS + int((left - used) * ratio)}
+
+
+def activate_upgrade(user: User, used_days: float) -> int:
+    """The paid upgrade of an order that took `used_days` silver days off its price. Returns the gold days added.
+    A receipt may be approved hours later, so the running subscription is read again here."""
+    now = timezone.now()
+    ratio = SUBSCRIPTION_TIERS["silver"]["price_toman"] / SUBSCRIPTION_TIERS["gold"]["price_toman"]
+    if get_subscription_tier(user) == "gold":
+        # gold already (a gift, or a second order): only what was really paid for, or an upgrade twice is cheap gold
+        added = datetime.timedelta(days=GOLD_DAYS * (1 - min(used_days, GOLD_DAYS) / GOLD_DAYS * ratio))
+        user.subscription_until += added
+    else:
+        silver = max(datetime.timedelta(0), user.subscription_until - now) if is_subscription_active(user) else datetime.timedelta(0)
+        rest = max(datetime.timedelta(0), silver - datetime.timedelta(days=used_days))
+        added = datetime.timedelta(days=GOLD_DAYS) + rest * ratio
+        user.subscription_until = now + added
+    user.subscription_tier = "gold"
+    user.energy = max(user.energy, 60)
+    user.save(update_fields=["subscription_tier", "subscription_until", "energy"])
+    return round(added.total_seconds() / 86400)
+
+
 def extend_subscription(user: User, days: int) -> User:
     """Admin helper to extend a subscription, or activate silver if currently inactive."""
     if not is_subscription_active(user):

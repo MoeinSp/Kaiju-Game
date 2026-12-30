@@ -137,7 +137,7 @@
         if (busy) return;
         K.api.post("skins/wheel/open/", { key: d.key }, el).then(function (o) {
           after(); set(o.state);
-          return K.reward({ title: o.count + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, creatures: o.creatures, text: o.lines.join(" · "), button: "برگشت به گردونه" });
+          return K.reward({ title: o.count + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards, creatures: o.creatures, text: o.lines.join(" · "), button: "برگشت به گردونه" });
         }).catch(noop);
       }
       function pop(r) {

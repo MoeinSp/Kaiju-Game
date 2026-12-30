@@ -323,11 +323,8 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
             style=BUILD,
             callback_data=_grpa("bldup", owner_id, str(building.id)),
         )])
-    if bank:   # the bank's rules: beside its upgrade when it has one
-        if len(rows) > 2:
-            rows[-1].append(brief.help_button("bank"))
-        else:
-            rows.append([brief.help_button("bank")])
+    if bank:   # the bank's rules
+        rows.append([brief.help_button("bank")])
     return InlineKeyboardMarkup(rows) if rows else None
 
 
@@ -1437,7 +1434,7 @@ def _bank_button_rows(info: dict, owner_id: int | None) -> list:
     return [
         [
             btn("واریز", emoji_key="btn_deposit", style=CONFIRM, callback_data=f"bank_move:in{tail}"),
-            btn("برداشت", emoji_key="btn_collect", style=PRIMARY, callback_data=f"bank_move:out{tail}"),
+            btn("برداشت", emoji_key="btn_collect", style=CONFIRM, callback_data=f"bank_move:out{tail}"),
         ],
         [
             btn(
@@ -1449,7 +1446,7 @@ def _bank_button_rows(info: dict, owner_id: int | None) -> list:
             btn(
                 "حداکثر برداشت" if brief.on() else f"حداکثر برداشت {info['withdraw_now']:,}",
                 emoji_key="btn_collect",
-                style=BUILD,
+                style=CONFIRM,
                 callback_data=f"bank_max:out{tail}",
             ),
         ],

@@ -64,7 +64,7 @@
         K.on(root, "pick", function () { K.go("cp_pick"); });
         K.on(root, "open", function (el) {
           K.api.post("market/open/", {}, el).then(function (o) {
-            return K.reward({ title: "جعبه‌ها باز شد", coins: o.coins, dna: o.dna, diamonds: o.diamonds, creatures: o.creatures });
+            return K.reward({ title: "جعبه‌ها باز شد", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards, creatures: o.creatures });
           }).then(function () { K.reload(); }).catch(noop);
         });
       });

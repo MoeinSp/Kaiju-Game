@@ -20,6 +20,7 @@ _RES = {
     "dna_fragments": ("dna", "دی‌ان‌ای"),
     "diamonds": ("diamond", "الماس"),
     "metal_dust": ("metal_dust", "خاکه‌ی فلز"),
+    "star_shards": ("star_shard", "خرده‌ی ستاره"),
 }
 
 

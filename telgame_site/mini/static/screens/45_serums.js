@@ -250,7 +250,7 @@
           K.api.post("worldboss/open/", {}, el).then(function (o) {
             var opened = o.opened || {};
             d.boss_chests = o.unopened || 0; draw();
-            K.reward({ title: Number(opened.count || 0).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: opened.coins, dna: opened.dna, diamonds: opened.diamonds,
+            K.reward({ title: Number(opened.count || 0).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: opened.coins, dna: opened.dna, diamonds: opened.diamonds, dust: opened.dust, shards: opened.shards,
                        creatures: opened.creatures, text: (opened.lines || []).join(" · "), button: "عالیه" });
           }).catch(function () { ctx.reload(); });
         });
@@ -262,7 +262,7 @@
             if (source === "pass") d.pass_chests = o.unopened; else d.offer_chests = o.unopened;
             if (o.mythic_picks != null) d.mythic_picks = o.mythic_picks;
             draw();
-            return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+            return K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards,
                        creatures: o.creatures, text: o.lines.join(" · "),
                        button: o.mythic_picks ? "انتخاب اساطیری" : "عالیه" }).then(function () {
               if (o.mythic_picks) K.go("cp_pick");
@@ -273,7 +273,7 @@
         K.on(root, "war", function (el) {
           K.api.post("social/alliance/war/open/", {}, el).then(function (o) {
             d.war_chests = o.unopened; draw();
-            K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+            K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards,
                        creatures: o.creatures, text: o.lines.join(" · "), button: "عالیه" });
           }).catch(function () {});
         });

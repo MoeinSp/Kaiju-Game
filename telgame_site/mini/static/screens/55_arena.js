@@ -422,10 +422,8 @@
       "<div><span>طلا و دی‌ان‌ای</span><span>" + K.amounts({ coins: c.coins, dna: c.dna }) + "</span></div>" +
       (c.diamonds && c.diamonds[1] ? '<div><span>الماس</span><span class="t-diamond">' + K.ic("diamond") + " " + K.n(c.diamonds[0]) + " تا " + K.n(c.diamonds[1]) + "</span></div>" : "") +
       (c.dust ? "<div><span>خاکه فلز</span><span>" + K.n(c.dust) + "</span></div>" : "") +
-      (c.shard_chance ? "<div><span>خرده ستاره</span><span>" + K.pct(c.shard_chance) + " شانس</span></div>" : "") +
-      "<div><span>هیولا یا تجهیزات</span><span>" + (c.creature_chance >= 1 ? "همیشه یه هیولا" : K.pct(c.creature_chance) + " هیولا، وگرنه تجهیزات") + "</span></div>" +
-      "<div><span>کیفیت</span><span>" + K.rarTag(c.min_rarity) + (c.max_rarity && c.max_rarity !== c.min_rarity ? " تا " + K.rarTag(c.max_rarity) : "") + "</span></div>" +
-      (c.mythic_chance != null ? "<div><span>شانس " + K.esc(K.rarLabel("mythic")) + "</span><span>" + K.pct(c.mythic_chance) + "</span></div>" : "") + "</div>";
+      "<div><span>هیولا یا تجهیزات</span><span>" + (c.sure_creature ? "یه هیولا" : "یکی از این دو") + "</span></div>" +
+      "<div><span>کیفیت</span><span>" + K.rarTag(c.min_rarity) + (c.max_rarity && c.max_rarity !== c.min_rarity ? " تا " + K.rarTag(c.max_rarity) : "") + "</span></div></div>";
   }
   function guideSheet(guide, mine) {
     var cur = guide[0].tier;
@@ -433,10 +431,9 @@
       var g = guide.filter(function (x) { return x.tier === cur; })[0];
       var box = K.sheet('<div class="grab"></div><div class="pad"><div class="ttl" style="font-size:18px">راهنمای جوایز جعبه‌ها</div>' +
         '<div class="seg mt">' + guide.map(function (x) { return '<button data-tier="' + x.tier + '" class="' + (x.tier === cur ? "on" : "") + '">' + K.esc(x.name.replace("جعبه‌ی ", "").replace("جعبه ", "")) + "</button>"; }).join("") + "</div>" +
-        '<div class="flex">' + (g.img ? '<img class="ar-gimg" src="' + g.img + '" alt="">' : "") + '<div class="grow sm"><div class="b" style="font-size:15px">' + K.esc(g.name) + '</div><div class="muted">بازگشایی: ' + K.n(g.unlock_hours) + " ساعت</div><div class=\"muted\">" + (g.creature_chance >= 1 ? "همیشه یه هیولا" : K.pct(g.creature_chance) + " هیولا، وگرنه یه تجهیزات") + "</div>" +
+        '<div class="flex">' + (g.img ? '<img class="ar-gimg" src="' + g.img + '" alt="">' : "") + '<div class="grow sm"><div class="b" style="font-size:15px">' + K.esc(g.name) + '</div><div class="muted">بازگشایی: ' + K.n(g.unlock_hours) + " ساعت</div><div class=\"muted\">" + (g.sure_creature ? "یه هیولا" : "یه هیولا یا یه تجهیزات") + "</div>" +
         (g.diamonds && g.diamonds[1] ? '<div class="t-diamond">' + K.ic("diamond") + " " + K.n(g.diamonds[0]) + " تا " + K.n(g.diamonds[1]) + " الماس</div>" : "") +
-        (g.dust ? '<div class="muted">' + K.n(g.dust) + " خاکه فلز</div>" : "") +
-        (g.mythic_min != null ? '<div class="muted">شانس ' + K.esc(K.rarLabel("mythic")) + ": از " + K.pct(g.mythic_min) + " تا " + K.pct(g.mythic_max) + " (بسته به لیگ)</div>" : "") + "</div></div>" +
+        (g.dust ? '<div class="muted">' + K.n(g.dust) + " خاکه فلز</div>" : "") + "</div></div>" +
         '<div class="panel ar-guide mt">' + g.rows.map(function (r) {
           return '<div class="' + (r.key === mine ? "me" : "") + '">' + medal(r.key) + '<span class="grow"><b>' + K.esc(r.league) + '</b><small class="muted"> کاپ ' + K.n(r.min_cup) + '+ · حداقل <span class="c-' + r.min_rarity + '">' + K.esc(K.rarLabel(r.min_rarity)) + '</span></small></span><span class="sm">' + K.amounts({ coins: r.coins, dna: r.dna }, " ") + "</span></div>";
         }).join("") + '</div><p class="note">جایزه بر اساس لیگت در لحظه‌ی برد حساب می‌شه.</p></div>');
@@ -483,7 +480,7 @@
           var rw = d.reward;
           K.invalidate("profile/creatures/", "profile/equipment/");
           K.reward({
-            title: rw.name + " باز شد!", icon: "chest", img: c.img ? K.sized(c.img, "m") : "", coins: rw.coins, dna: rw.dna, diamonds: rw.diamonds,
+            title: rw.name + " باز شد!", icon: "chest", img: c.img ? K.sized(c.img, "m") : "", coins: rw.coins, dna: rw.dna, diamonds: rw.diamonds, dust: rw.dust, shards: rw.shards,
             text: rw.creature ? "یه هیولای " + K.rarLabel(rw.rarity) + " آزاد شد." : rw.item ? "یه تجهیزات " + K.rarLabel(rw.rarity) + " گرفتی." : "",
             creatures: rw.creature ? [rw.creature] : [], items: rw.item ? [rw.item] : []
           }).then(function () {

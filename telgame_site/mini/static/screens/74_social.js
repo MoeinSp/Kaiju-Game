@@ -320,7 +320,7 @@
         K.on(root, "war-open", function (el) {
           K.api.post("social/alliance/war/open/", {}, el).then(function (o) {
             a.war_chests = o.unopened; if (ctx.alive()) draw();
-            K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds,
+            K.reward({ title: Number(o.count).toLocaleString("en-US") + " جعبه باز شد!", icon: "chest", coins: o.coins, dna: o.dna, diamonds: o.diamonds, dust: o.dust, shards: o.shards,
                        creatures: o.creatures, text: o.lines.join(" · "), button: "عالیه" });
           }).catch(function () {});
         });

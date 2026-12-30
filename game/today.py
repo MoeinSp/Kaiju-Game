@@ -191,6 +191,10 @@ def collect_all(user: User) -> dict:
         totals["coins"] += int(contents.get("coins", 0) or 0)
         totals["dna_fragments"] += int(contents.get("dna", 0) or 0)
         totals["diamonds"] += int(contents.get("diamonds", 0) or 0)
+        if contents.get("mat_dust"):
+            totals["metal_dust"] = totals.get("metal_dust", 0) + int(contents["mat_dust"])
+        if contents.get("mat_shards"):
+            totals["star_shards"] = totals.get("star_shards", 0) + int(contents["mat_shards"])
         roll = _loot_roll(contents)
         if roll:
             rolls.append(roll)
@@ -278,6 +282,10 @@ def collect_all(user: User) -> dict:
             parts.append(f"<code>+{int(contents['dna']):,}</code> دی‌ان‌ای")
         if contents.get("diamonds"):
             parts.append(f"<code>+{int(contents['diamonds'])}</code> الماس")
+        if contents.get("mat_dust"):
+            parts.append(f"<code>+{int(contents['mat_dust']):,}</code> خاکه")
+        if contents.get("mat_shards"):
+            parts.append(f"<code>+{int(contents['mat_shards'])}</code> خرده ستاره")
         return (" · " + " · ".join(parts)) if parts else ""
 
 

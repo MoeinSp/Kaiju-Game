@@ -4,7 +4,7 @@ import html
 from dataclasses import dataclass
 
 from asgiref.sync import sync_to_async
-from telegram.error import BadRequest
+from telegram.error import BadRequest, RetryAfter
 
 from game import constants
 from game.emoji import get_emoji, premiumize_html
@@ -160,12 +160,14 @@ async def run_db(func, *args, **kwargs):
     return await sync_to_async(_run_db_sync, thread_sensitive=False)(func, args, kwargs)
 
 
+import asyncio
 import atexit
 import json
 import logging
 import os
 import re
 import threading
+from contextvars import ContextVar
 from pathlib import Path
 from telegram import InlineKeyboardMarkup, InputMediaPhoto
 
@@ -510,6 +512,30 @@ def safe_truncate_html(text: str, max_chars: int = 1000) -> str:
     return truncated
 
 
+# ── Telegram's limit on a busy group (about 20 calls a minute) ────────────────────────────────
+# A refused edit used to fall through to «send it again as a new message», which made the group busier and
+# left two cards. The edit waits its turn instead (bot/main.py wraps the edit methods with `patiently`).
+PATIENT: ContextVar[bool] = ContextVar("kaiju_patient_edit", default=False)
+MAX_WAIT = 30
+_edits: dict[tuple, int] = {}   # message → how many edits wait for it (only the last one is made)
+
+
+async def patiently(edit, key: tuple):
+    """`edit()`; when Telegram asks for a break, once more after it. A newer edit of the same message wins."""
+    try:
+        return await edit()
+    except RetryAfter as exc:
+        left = exc.retry_after.total_seconds() if hasattr(exc.retry_after, "total_seconds") else float(exc.retry_after)
+        if left > MAX_WAIT or not PATIENT.get():
+            raise
+        mine = _edits[key] = _edits.get(key, 0) + 1
+        await asyncio.sleep(left + 0.5)
+        if _edits.get(key) != mine:
+            raise BadRequest("Message is not modified") from exc   # every caller takes that as «already fine»
+        _edits.pop(key, None)
+        return await edit()
+
+
 async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
     """Render a screen the right way for however the player got here.
     Supports optional `photo` path. Uses Telegram file_id caching for instant CDN delivery.
@@ -575,6 +601,8 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                             logger.debug("edit_message_media with file_id failed, falling back: %s", ex)
                             invalidate_cached_file_id(valid_photo)
                             cached_fid = None
+                        except RetryAfter:
+                            raise
                         except Exception:
                             invalidate_cached_file_id(valid_photo)
                             cached_fid = None
@@ -614,6 +642,8 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                                     return res
                                 except Exception:
                                     pass
+                    except RetryAfter:
+                        raise
                     except Exception:
                         pass
 
@@ -737,6 +767,8 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                                 pass
                 except Exception:
                     pass
+        except RetryAfter:
+            raise
         except Exception as e:
             logger.warning("Error in send_screen with photo: %s", e)
             pass
@@ -782,6 +814,8 @@ async def _send_screen_impl(update, text, *, photo=None, reply_markup=None, pars
                     return await _deliver_text(text, parse_mode)
                 except Exception:
                     return await _deliver_text(plain_caption, None)
+            except RetryAfter:
+                raise
             except Exception:
                 async def _deliver_text2(body, mode):
                     sent = await query.message.chat.send_message(
@@ -915,6 +949,8 @@ async def _safe_edit_message_text_impl(query, text, **kwargs):
             except Exception:
                 pass
             return sent
+        except RetryAfter:
+            raise
         except Exception:
             sent = await query.message.chat.send_message(text, **kwargs)
             try:
@@ -1019,11 +1055,69 @@ def _hub_keyboard(query, markup):
     if owner is None or (markup is not None and not isinstance(markup, InlineKeyboardMarkup)):
         return markup
     rows = list(markup.inline_keyboard) if markup is not None else []
+    if any((b.callback_data or "").startswith("ghub:") for row in rows for b in row):
+        return markup   # the base card itself
     return InlineKeyboardMarkup([*rows, [btn("منوی پایگاه", emoji_key="btn_buildings", style=BACK, callback_data=f"ghub:home:{owner}")]])
 
 
+def _rich_to_text(rich: RichHtml) -> str:
+    """A table as plain lines («1 · علی · 611»): it has to stand under the base card's picture."""
+    text = re.sub(r"<tr>(?:<th>.*?</th>)+</tr>", "", rich.html, flags=re.S)
+    text = re.sub(r"</t[dh]>\s*<t[dh]>", " · ", text)
+    text = re.sub(r"<br\s*/?>|</(?:tr|p|h\d|li|summary)>", "\n", text)
+    text = re.sub(r"</?(?:table|tr|td|th|p|h\d|ul|ol|li|details|summary)\b[^>]*>", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+async def _hub_edit(query, text, reply_markup):
+    """A section of a group's «پایگاه» card (owner, 2026-12-30): always the SAME message with the SAME picture.
+    A new picture, or a table, made Telegram want a new message in the group; here only the words change."""
+    message = query.message
+    body = premiumize_html(_rich_to_text(text) if isinstance(text, RichHtml) else str(text))
+    photo = bool(getattr(message, "photo", None))
+    body = safe_truncate_html(body, 1024 if photo else 4096)
+    last = None
+    for tried in (body, re.sub(r"</?tg-emoji[^>]*>", "", body), None):
+        plain = tried is None
+        words = html.unescape(re.sub(r"<[^>]+>", "", body)).strip() if plain else tried
+        kw = {"reply_markup": reply_markup, "parse_mode": None if plain else "HTML"}
+        try:
+            sent = await (query.edit_message_caption(caption=words, **kw) if photo else query.edit_message_text(words, **kw))
+            return sent if hasattr(sent, "message_id") else message
+        except BadRequest as exc:
+            if "not modified" in str(exc).lower():
+                return message
+            last = exc
+    raise last
+
+
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
+    token = PATIENT.set(True)
+    try:
+        return await _send_screen(update, text, photo=photo, reply_markup=reply_markup, parse_mode=parse_mode, **kwargs)
+    finally:
+        PATIENT.reset(token)
+
+
+async def safe_edit_message_text(query, text, **kwargs):
+    token = PATIENT.set(True)
+    try:
+        return await _safe_edit_message_text(query, text, **kwargs)
+    finally:
+        PATIENT.reset(token)
+
+
+async def _send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
     from bot.focus import decorate, remember
+    from bot.gates import hub_owner
+
+    tapped = getattr(update, "callback_query", None) or (update if hasattr(update, "data") else None)
+    if tapped is not None and hub_owner(getattr(tapped, "message", None)) is not None:
+        markup = _hub_keyboard(tapped, decorate(_group_keyboard(update, reply_markup)))
+        sent = await _hub_edit(tapped, text, markup)
+        _lock_group_personal_panel(update, sent, reply_markup=markup, callback_data=tapped.data)
+        remember(sent, markup)
+        return sent
 
     reply_markup = _hub_keyboard(getattr(update, "callback_query", None), decorate(_group_keyboard(update, reply_markup)))
     if isinstance(text, RichHtml):
@@ -1060,9 +1154,12 @@ async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode
     return sent
 
 
-async def safe_edit_message_text(query, text, **kwargs):
+async def _safe_edit_message_text(query, text, **kwargs):
     from bot.focus import decorate, remember
+    from bot.gates import hub_owner
 
+    if hub_owner(getattr(query, "message", None)) is not None:
+        return await _send_screen(query, text, reply_markup=kwargs.get("reply_markup"))
     reply_markup = _hub_keyboard(query, decorate(kwargs.get("reply_markup")))
     if reply_markup is not None:
         kwargs["reply_markup"] = reply_markup

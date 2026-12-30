@@ -4545,7 +4545,7 @@ async def autohunt_start_callback(update: Update, context: ContextTypes.DEFAULT_
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([
             [btn(f"همه ({energy})", emoji_key="btn_autohunt", style=BATTLE, callback_data="autohunt_amt:all"),
-             btn(f"نصف ({half})", emoji_key="btn_autohunt", style=NAV, callback_data="autohunt_amt:half")],
+             btn(f"نصف ({half})", emoji_key="btn_autohunt", style=BATTLE, callback_data="autohunt_amt:half")],
             [btn("انرژی دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data="autohunt_amt:custom")],
             [back_btn("menu:hunt", "انصراف")],
         ]),
@@ -4841,7 +4841,7 @@ def _alliance_action_keyboard(in_alliance: bool, can_edit_flag: bool = False,
             [btn("اعضا و مدیریت", emoji_key="btn_members", style=NAV, callback_data="ally_members")],
             [
                 btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit"),
-                btn("جدول واریز", emoji_key="btn_rank", style=NAV, callback_data="ally_dep_log"),
+                btn("جدول واریز", emoji_key="btn_rank", style=BUILD, callback_data="ally_dep_log"),
             ],
         ]
         if can_edit_flag:
@@ -4916,7 +4916,7 @@ def _group_alliance_keyboard(in_alliance: bool) -> InlineKeyboardMarkup:
             [btn("شبیخون به اتحاد", emoji_key="btn_heist", style=BATTLE, callback_data="ally_heist_list")],
             [
                 btn("واریز به خزانه", emoji_key="btn_deposit", style=BUILD, callback_data="ally_deposit"),
-                btn("جدول واریز", emoji_key="btn_rank", style=NAV, callback_data="ally_dep_log"),
+                btn("جدول واریز", emoji_key="btn_rank", style=BUILD, callback_data="ally_dep_log"),
             ],
             [btn("جدول رید اتحاد", emoji_key="btn_raid_table", style=NAV, callback_data="ally_raidtable")],
             [btn("برترین اتحادها", emoji_key="btn_rank", style=NAV, callback_data="ally_top")],
@@ -5697,7 +5697,7 @@ def _ally_dep_render(info: dict, amount: int) -> tuple[str, InlineKeyboardMarkup
         rows.append(step_btns[i:i + 2])
     half = coins // 2
     rows.append([
-        btn(f"نصف ({half:,})" if half else "نصف", emoji_key="btn_deposit", style=NAV,
+        btn(f"نصف ({half:,})" if half else "نصف", emoji_key="btn_deposit", style=CONFIRM,
             callback_data="ally_dep:half"),
         btn(f"حداکثر ({coins:,})", emoji_key="btn_deposit", style=CONFIRM,
             callback_data="ally_dep:max"),

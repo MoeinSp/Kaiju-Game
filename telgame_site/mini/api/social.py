@@ -257,10 +257,12 @@ def alliance_war_open(request, user, data):
     from game import alliance as alliance_mod, worldboss
     from telgame_site.mini.core import creature_dict
 
+    from game.arena_chests import mat_totals
+
     results = alliance_mod.open_war_chests(user)
     return {"count": len(results), "unopened": alliance_mod.unopened_war_chests(user),
             "coins": sum(r["coins"] for r in results), "dna": sum(r["dna"] for r in results),
-            "diamonds": sum(r["diamonds"] for r in results),
+            "diamonds": sum(r["diamonds"] for r in results), **mat_totals(results),
             "lines": [html.unescape(clean(worldboss._chest_line(r))) for r in results],
             "creatures": [creature_dict(r["creature"]) for r in results if r.get("creature") is not None]}
 

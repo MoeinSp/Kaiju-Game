@@ -181,12 +181,14 @@ def open_prizes(request, user, data):
     from game import worldboss
     from telgame_site.mini.core import creature_dict
 
+    from game.arena_chests import mat_totals
+
     results = T.open_prizes(user)
     out = _panel(user)
     out["opened"] = {
         "count": len(results),
         "coins": sum(r["coins"] for r in results), "dna": sum(r["dna"] for r in results),
-        "diamonds": sum(r["diamonds"] for r in results),
+        "diamonds": sum(r["diamonds"] for r in results), **mat_totals(results),
         "lines": [_txt(worldboss._chest_line(r)) for r in results],
         "creatures": [creature_dict(r["creature"]) for r in results if r.get("creature") is not None],
     }

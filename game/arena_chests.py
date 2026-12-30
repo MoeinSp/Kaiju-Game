@@ -150,7 +150,8 @@ def rarity_range(chest_type: str, cup: int) -> str:
 
 def contents(chest_type: str, cup: int) -> dict:
     """What a chest won at `cup` holds — ONE source for the bot card and the Mini App, so
-    the text says exactly what grant_chest_contents pays (no more «تضمینی قطعی ۱۰۰٪»)."""
+    the text says exactly what grant_chest_contents pays. The odds stay ours: players are never
+    shown a percentage (owner, 2026-12-30)."""
     cfg = ARENA_CHEST_TIERS.get(chest_type, ARENA_CHEST_TIERS["silver"])
     mult = league_multiplier(cup)
     floor = get_guaranteed_rarity(cfg["key"], cup)
@@ -160,9 +161,7 @@ def contents(chest_type: str, cup: int) -> dict:
         "coins": round(cfg["base_gold"] * mult), "dna": round(cfg["base_dna"] * mult),
         "diamonds": tuple(cfg.get("diamonds", (0, 0))),
         "dust": int(constants.EQUIP_MAT_ARENA_CHEST_DUST.get(cfg["key"], 50)),
-        "shard_chance": constants.EQUIP_MAT_ARENA_CHEST_SHARD_CHANCE,
-        "creature_chance": cfg["creature_chance"], "floor": floor, "best": best,
-        "mythic_chance": mega_mythic_chance(cup) if cfg["key"] == "mega" else None,
+        "sure_creature": cfg["creature_chance"] >= 1, "floor": floor, "best": best,
     }
 
 
@@ -498,8 +497,14 @@ def open_chest(user: User, chest_id: int) -> dict:
         "creature": creature,
         "item": item,
         "rarity": rarity,
+        "mat_dust": contents["mat_dust"], "mat_shards": contents["mat_shards"], "seals": contents["seals"],
         "next_started": next_started,
     }
+
+
+def mat_totals(results: list[dict]) -> dict:
+    """The forge materials of opened chests, for the Mini App's reveal."""
+    return {"dust": sum(r.get("mat_dust", 0) for r in results), "shards": sum(r.get("mat_shards", 0) for r in results)}
 
 
 def grant_chest_contents(user: User, chest_type: str, cup: int, source: str = "arena_chest") -> dict:

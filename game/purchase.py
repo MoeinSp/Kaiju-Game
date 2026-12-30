@@ -130,9 +130,14 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
     if not cfg:
         raise GameError("سطح اشتراک نامعتبر است.")
     gift_to = _validate_gift_to(user, gift_to)
-    from game.subscription import effective_price
+    from game.subscription import effective_price, upgrade_quote
 
     price, list_price, _discount = effective_price(tier)   # a running «تخفیف اشتراک» is honoured here
+    sale = _sale_percent(price, list_price)
+    # gold for oneself while silver runs = «ارتقا»: the silver days that are left come off the price
+    upgrade = upgrade_quote(user) if tier == "gold" and gift_to is None else None
+    if upgrade:
+        price = upgrade["price"]
     drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT))
     return PurchaseRequest.objects.create(
         user=user,
@@ -144,7 +149,8 @@ def create_subscription_pending(user: User, tier: str, gift_to: User | None = No
         price_toman=price,
         status="awaiting_receipt",
         product=f"vip:{tier}",
-        sale_percent=_sale_percent(price, list_price),
+        sale_percent=sale,
+        upgrade_days=upgrade["used_days"] if upgrade else None,
     )
 
 
@@ -564,7 +570,8 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
                 f"<b>{gift_lab}</b> فعال شد! 🎉"
             )
         else:
-            bits.append(f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
+            bits.append(f"{badge} <b>{_html.escape(str(name))}</b> فعال شد! 🎉\n<code>{res['sub_days']}</code> روز طلایی داری؛ نقره‌ایت با همین عوض شد."
+                        if res.get("sub_days") else f"{badge} <b>{_html.escape(str(name))} (۳۰ روزه)</b> فعال شد! 🎉")
     if res.get("coins"):
         bits.append(f"{int(res['coins']):,} {get_emoji('coin')}")
     if res.get("dna"):
@@ -1105,10 +1112,14 @@ def approve(req_id: int) -> dict:
         gift_to = User.objects.select_for_update().get(id=gift_to_id)
     # Buyer pays; contents / resources / VIP go to the giftee when set.
     beneficiary = gift_to or user
+    sub_days = 0
     if req.subscription_tier:
-        from game.subscription import activate_subscription
+        from game.subscription import activate_subscription, activate_upgrade
 
-        activate_subscription(beneficiary, req.subscription_tier, days=30)
+        if req.upgrade_days is not None and gift_to is None:
+            sub_days = activate_upgrade(beneficiary, req.upgrade_days)
+        else:
+            activate_subscription(beneficiary, req.subscription_tier, days=30)
     notes, chests, picks, refund_note, wheel = [], False, 0, "", ""
     snap = item_snapshot(req)
     if snap:
@@ -1193,7 +1204,7 @@ def approve(req_id: int) -> dict:
         "coins": req.coins,
         "dna": req.dna,
         "diamonds": req.diamonds,
-        "subscription_tier": req.subscription_tier,
+        "subscription_tier": req.subscription_tier, "sub_days": sub_days,
         "gift_to_id": gift_to.id if gift_to else None,
         "gift_to_lab": lab_plain(gift_to) if gift_to else "",
         "price": req.price_toman, "code": req.discount_code, "code_off": req.discount_off,
@@ -1363,7 +1374,7 @@ def request_summary(req: PurchaseRequest) -> str:
         sub = SUBSCRIPTION_TIERS.get(req.subscription_tier)
         name = sub["name"] if sub else req.subscription_tier
         badge = sub["badge"] if sub else "⭐"
-        base = f"{badge} {name} (۳۰ روزه)"
+        base = f"{badge} {'ارتقا از نقره‌ای به طلایی' if getattr(req, 'upgrade_days', None) is not None else name} (۳۰ روزه)"
         if getattr(req, "gift_to_id", None):
             return f"{base} · هدیه برای {lab_plain(req.gift_to)}"
         return base

@@ -1,13 +1,12 @@
 """«پایگاه» / «آزمایشگاه» / «کایجو» in a group: the ten things people do most, on one card (owner 2026-12-30).
 
-Everything opens in place, on the same message: the group gets one card, not one per section. While a
-section stands on that message every keyboard gets a «منوی پایگاه» row (bot/gates.py keeps which
-messages are hubs; bot/utils.py adds the row), so the way back is never lost."""
+Everything opens in place, on the same message and under the same picture: the group gets one card, never a
+new message (bot/utils.py `_hub_edit`). While a section stands on that message every keyboard gets a
+«منوی پایگاه» row (bot/gates.py keeps which messages are hubs), so the way back is never lost."""
 
 from __future__ import annotations
 
 from telegram import InlineKeyboardMarkup, Update
-from telegram.error import TelegramError
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from bio_lab.repository import get_active_creature, get_or_create_user, lab_display
@@ -18,13 +17,14 @@ from game import constants
 from game.creature import GameError
 from game.emoji import get_emoji
 
-# key → (label, icon, colour); two in a row, in this order
+# key → (label, icon, colour); two in a row, in this order. Both of a row have the same colour, and the rows
+# read the same from the top and from the bottom (owner 2026-12-30).
 BUTTONS = {
     "creature": ("هیولای من", "btn_creature", NAV), "upgrade": ("ارتقا و غذا", "btn_upgrade", NAV),
     "hunt": ("شکار", "btn_hunt", BATTLE), "arena": ("آرنا", "btn_arena", BATTLE),
-    "mine": ("معدن‌ها و برداشت", "btn_buildings", BUILD), "bank": ("بانک", "btn_bld_trade_hall", BUILD),
-    "box": ("باکس‌ها", "btn_biocrate", SHOP), "mission": ("مأموریت‌ها", "btn_missions", NAV),
-    "today": ("پاداش امروز", "btn_today", SHOP), "alliance": ("اتحاد", "btn_alliance", NAV),
+    "mine": ("معدن‌ها", "btn_buildings", BUILD), "bank": ("بانک", "btn_bld_trade_hall", BUILD),
+    "box": ("باکس‌ها", "btn_biocrate", SHOP), "today": ("پاداش امروز", "btn_today", SHOP),
+    "mission": ("مأموریت‌ها", "btn_missions", NAV), "alliance": ("اتحاد", "btn_alliance", NAV),
 }
 _CARDS = ("creature", "upgrade", "hunt", "arena", "mine", "box")   # drawn by group_words._render
 
@@ -115,7 +115,6 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     chat_id, message_id = query.message.chat.id, query.message.message_id
     if key == "home":
-        gates.forget_hub(chat_id, message_id)   # its own keyboard has no way back to itself
         try:
             data = await run_db(_sync, update.effective_user)
         except GameError as exc:
@@ -123,7 +122,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         await query.answer()
         text, keyboard = card(data)
-        sent = await safe_edit_message_text(query, text, photo=_photo(data), parse_mode="HTML", reply_markup=keyboard)
+        sent = await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         gates.remember_hub(chat_id, getattr(sent, "message_id", None) or message_id, int(owner_id))
         return
     gates.remember_hub(chat_id, message_id, int(owner_id))   # after a restart too
@@ -132,11 +131,6 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    if gates.hub_owner(query.message) is None:   # a table can't stand on a photo: it came as a new message
-        try:
-            await query.message.delete()
-        except TelegramError:
-            pass   # the photo screens have already deleted it
 
 
 async def _open(update: Update, context: ContextTypes.DEFAULT_TYPE, key: str) -> None:
@@ -150,13 +144,8 @@ async def _open(update: Update, context: ContextTypes.DEFAULT_TYPE, key: str) ->
             await run_db(group_words._charge_hunt_scout_sync, user)
         data = await run_db(group_words._card_sync, user, query.message.chat, key)
         text, keyboard = group_words._render(key, data)
-        photo = None
-        if key in ("creature", "upgrade"):
-            from game.media import get_creature_image_path
-
-            photo = get_creature_image_path(data["creature"])
         await query.answer()
-        await safe_edit_message_text(query, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
         return
     await query.answer()
     if key == "bank":

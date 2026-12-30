@@ -1,8 +1,8 @@
 """«اشتراک‌های ویژه» — VIP Subscriptions management and purchase.
 
 Two tiers:
-- Silver (۲۵۰,۰۰۰ تومان - ۳۰ روزه)
-- Gold (۵۰۰,۰۰۰ تومان - ۳۰ روزه)
+- Silver and Gold, 30 days each (prices: game/subscription.py)
+- while silver runs, buying gold is an upgrade: the silver days left come off the price
 
 After picking a tier (and renew confirm if needed), the shared purchase who-step
 asks «برای خودم» / «برای شخص دیگه» before payment.
@@ -21,7 +21,7 @@ from bot.utils import alert_text, run_db, safe_edit_message_text, send_screen
 from game import botconfig, purchase
 from game.creature import GameError
 from game.emoji import get_emoji
-from game.subscription import SUBSCRIPTION_TIERS, get_subscription_info
+from game.subscription import SUBSCRIPTION_TIERS, get_subscription_info, upgrade_quote
 
 AWAITING_PLAYER_KEY = "awaiting_player_input"
 
@@ -45,6 +45,7 @@ def _sub_panel_sync(tg_user):
     user, _ = get_or_create_user(tg_user)
     info = get_subscription_info(user)
     info["prices"] = _prices_sync()
+    info["upgrade"] = upgrade_quote(user)
     info["pass_skin"] = gold_skin_perk()
     return user, info
 
@@ -63,14 +64,14 @@ def _render_subscription_text(info: dict) -> str:
             f"{get_emoji('sub_vip')} <b>اشتراک</b> · {state}",
             *tier("silver", "نقره‌ای", "⚡ انرژی 60 · صف جعبه · شکار خودکار <code>+25٪</code>"),
             *tier("gold", "طلایی", "همه‌ی نقره‌ای + پاس سلطنتی، گردونه‌ی طلایی و شکار خودکار <code>+50٪</code>"),
-            "", "<i>30 روزه</i>"])
+            "", _own_line(info) or "<i>30 روزه</i>"])
     lines = [f"{get_emoji('sub_vip')} <b>اشتراک‌های ویژه کایجو</b>", "━━━━━━━━━━━━━━━━━━━━"]
     if info["is_active"]:
         tier_emoji = get_emoji(f"sub_{info['tier']}", info["badge"])
         lines += [
             f"✨ اشتراک فعال: {tier_emoji} <b>{info['tier_name']}</b>",
             f"⏳ مونده: <b>{info['days_left']} روز و {info['hours_left']} ساعت</b>",
-            "<i>با خرید دوباره، 30 روز به همین اشتراک اضافه می‌شه.</i>",
+            _own_line(info),
         ]
     else:
         lines.append("وضعیت: <b>بدون اشتراک فعال</b>")
@@ -107,15 +108,27 @@ def _price_line(info: dict, tier: str) -> str:
             f"  ⏳ تخفیف تا {left // 3600} ساعت و {left % 3600 // 60} دقیقه‌ی دیگه")
 
 
+def _own_line(info: dict) -> str:
+    """What buying again does to the running subscription."""
+    up = info.get("upgrade")
+    if up:
+        return f"⬆️ <b>ارتقا به طلایی: <code>{up['price']:,}</code> تومان</b> (روزهای نقره‌ایت ازش کم شده)"
+    return "<i>با تمدید، 30 روز به همین اشتراک اضافه می‌شه.</i>" if info["is_active"] else ""
+
+
 def _buy_label(info: dict, tier: str, name: str) -> str:
     pct = info["prices"][tier][2]
-    return f"خرید {name} ({pct}٪ تخفیف)" if pct else f"خرید {name}"
+    if tier == "gold" and info.get("upgrade"):
+        return "ارتقا به طلایی"
+    if tier == "silver" and info.get("tier") == "gold":
+        return "نقره‌ای"
+    return f"{'تمدید' if info.get('tier') == tier else 'خرید'} {name}" + (f" · {pct}٪ تخفیف" if pct else "")
 
 
 def _render_subscription_keyboard(info: dict, is_group: bool = False) -> InlineKeyboardMarkup:
     rows = [
-        [btn(_buy_label(info, "silver", "اشتراک نقره‌ای"), emoji_key="btn_sub_silver", style=PRIMARY, callback_data="sub_pick:silver")],
-        [btn(_buy_label(info, "gold", "اشتراک طلایی"), emoji_key="btn_sub_gold", style=CONFIRM, callback_data="sub_pick:gold")],
+        [btn(_buy_label(info, "gold", "طلایی"), emoji_key="btn_sub_gold", style=CONFIRM, callback_data="sub_pick:gold")],
+        [btn(_buy_label(info, "silver", "نقره‌ای"), emoji_key="btn_sub_silver", style=PRIMARY, callback_data="sub_pick:silver")],
     ]
     if brief.on():
         rows.append([btn("همه‌ی مزایا", emoji_key="btn_help", style=NAV, callback_data="sub_all")])
@@ -166,6 +179,43 @@ def _sub_who_pending(tier: str, info: dict, origin: str = "sub") -> dict:
     }
 
 
+def _upgrade_card(info: dict, back: str) -> tuple[str, InlineKeyboardMarkup]:
+    """Silver runs and the player wants gold: the sum, and what happens to the silver one."""
+    up = info["upgrade"]
+    text = "\n".join([
+        f"{get_emoji('sub_gold')} <b>ارتقا به طلایی</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"{get_emoji('sub_silver')} نقره‌ایت: {info['days_left']} روز و {info['hours_left']} ساعت مونده",
+        "",
+        f"قیمت طلایی: <code>{up['full']:,}</code> تومان",
+        f"ارزش روزهای نقره‌ای: <code>{up['off']:,}</code> تومان کمتر",
+        f"{get_emoji('coin')} <b>می‌پردازی: <code>{up['price']:,}</code> تومان</b>",
+        "",
+        f"از لحظه‌ی پرداخت <b>{up['days']} روز طلایی</b> داری و نقره‌ای با طلایی عوض می‌شه.",
+    ])
+    return text, InlineKeyboardMarkup([
+        [btn("ادامه و پرداخت", emoji_key="btn_confirm", style=CONFIRM, callback_data="sub_up")],
+        [btn("طلایی برای دوستم", emoji_key="btn_gift", style=NAV, callback_data="sub_conf:gold")],
+        [back_btn(back, "بازگشت")],
+    ])
+
+
+async def sub_up_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«ادامه و پرداخت»: straight to the payment, an upgrade is always one's own."""
+    from bot.handlers.purchase import deliver_payment_screen
+
+    query = update.callback_query
+    if not (botconfig.get_buy_card()[0] or botconfig.zibal_ready()):
+        await query.answer("سیستم پرداخت موقتاً در دسترس نیست.", show_alert=True)
+        return
+    try:
+        req = await run_db(_create_sub_self_sync, update.effective_user, "gold")
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
+    await deliver_payment_screen(query, context, req.id, group_back="menu:subscription")
+
+
 def _create_sub_self_sync(tg_user, tier: str):
     user, _ = get_or_create_user(tg_user)
     return purchase.create_subscription_pending(user, tier)
@@ -213,6 +263,11 @@ async def sub_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     origin = parts[2] if len(parts) > 2 else "sub"
 
     user, info = await run_db(_sub_panel_sync, update.effective_user)
+    if tier == "gold" and info["upgrade"]:
+        text, keyboard = _upgrade_card(info, "menu:subscription")
+        await query.answer()
+        await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=keyboard)
+        return
     if info["is_active"]:
         sub_cfg = SUBSCRIPTION_TIERS.get(tier, {})
         new_days = info["days_left"] + 30
@@ -248,7 +303,7 @@ async def sub_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             f"📦 اشتراک انتخابی: <b>{sub_cfg.get('name', tier)}</b> (۳۰ روزه)\n"
             f"{get_emoji('coin')} مبلغ: <b>{info['prices'][tier][0]:,} تومان</b>\n\n"
             f"⚡️ <b>بعد از تأیید پرداخت: {result_tier}، حدود {new_days} روز.</b>"
-            + ("\n<i>چون رده‌ی انتخابی با اشتراک فعلیت فرق داره، مدت بر اساس ارزش پولی تبدیل می‌شه.</i>"
+            + ("\n<i>طلاییت می‌مونه؛ پول نقره‌ای به روزهای طلایی تبدیل و بهش اضافه می‌شه.</i>"
                if cur_cfg and info["tier"] != tier else ""),
             "━━━━━━━━━━━━━━━━━━━━",
             "ادامه می‌دی؟",
@@ -281,5 +336,6 @@ def register(application) -> None:
     application.add_handler(CommandHandler("subscription", subscription_panel, filters.ChatType.PRIVATE))
     application.add_handler(CommandHandler("vip", subscription_panel, filters.ChatType.PRIVATE))
     application.add_handler(CallbackQueryHandler(sub_all_callback, pattern=r"^sub_all$"))
+    application.add_handler(CallbackQueryHandler(sub_up_callback, pattern=r"^sub_up$"))
     application.add_handler(CallbackQueryHandler(sub_pick_callback, pattern=r"^sub_pick:(silver|gold)(:[a-z_]+)?$"))
     application.add_handler(CallbackQueryHandler(sub_conf_callback, pattern=r"^sub_conf:(silver|gold)(:[a-z_]+)?$"))
