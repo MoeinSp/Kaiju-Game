@@ -853,7 +853,7 @@
             '<span class="pow"><b>' + K.n(it.power) + "</b><small>قدرت</small></span></div>" + matsStrip(d.mats);
           if (d.level < d.need_level) h += '<div class="callout warn mt">' + K.ic("lock") + "<span>قدرت‌ها آهنگری سطح " + K.n(d.need_level) + " لازم دارن (الان " + K.n(d.level) + ").</span></div>";
           h += '<div class="h2">' + K.ic("rune") + "جاهای قدرت</div>";
-          h += '<div class="callout mb">' + K.ic("info") + "<span>هر قدرت چند درصد به قدرت هیولایی که این رو پوشیده اضافه می‌کنه (جمعاً حداکثر " + K.n(d.worn ? d.worn.cap_pct : 20) + "٪). " +
+          h += '<div class="callout mb">' + K.ic("info") + "<span>هر قدرت چند درصد به قدرت هیولایی که این رو پوشیده اضافه می‌کنه (جمعاً حداکثر " + K.n(d.cap_pct) + "٪). " +
             (d.worn ? "«" + K.esc(d.item.on) + "» الان +" + K.n(d.worn.pct) + "٪ می‌گیره · قدرتش " + K.n(d.worn.power) + (d.worn.full ? "؛ به سقف رسیده و قدرت بیشتر اضافه نمی‌کنه" : "") + "."
                     : "الان تن هیچ هیولایی نیست، پس قدرتی اضافه نمی‌کنه.") + "</span></div>";
           h += d.slots.map(function (s) {
@@ -871,18 +871,22 @@
         function act(body, el, msg) {
           return K.api.post("workshop/perk/do/", body, el).then(function (r) {
             d = r; wsDone(r); if (!ctx.alive()) return; draw();
-            celebrate({ icon: "rune", title: msg(r.done), chips: [K.ic("rune") + K.esc(r.done.label)] });
+            celebrate({ icon: "rune", title: msg(r.done), text: r.done.note || "", chips: [K.ic("rune") + K.esc(r.done.label)] });
           }).catch(noop);
         }
+        // the limit of the powers is full: ask before materials are spent for nothing
+        function fullAsk() {
+          return d.full_ask ? K.confirm({ title: "سقف پره", text: d.full_ask + " مواد خرج بشه؟", ok: "آره، خرج کن", danger: true }) : Promise.resolve(true);
+        }
         draw();
-        K.on(root, "eng", function (el) { act({ id: d.item.id, act: "engrave" }, el, function () { return "حکاکی شد!"; }); });
-        K.on(root, "lvl", function (el) { act({ id: d.item.id, act: "level", slot: +el.dataset.i }, el, function () { return "قدرت تقویت شد!"; }); });
+        K.on(root, "eng", function (el) { fullAsk().then(function (yes) { if (yes) act({ id: d.item.id, act: "engrave" }, el, function () { return "حکاکی شد!"; }); }); });
+        K.on(root, "lvl", function (el) { fullAsk().then(function (yes) { if (yes) act({ id: d.item.id, act: "level", slot: +el.dataset.i }, el, function () { return "قدرت تقویت شد!"; }); }); });
         K.on(root, "hyb", function (el) { act({ id: d.item.id, act: "hybrid" }, el, function (x) { return x.first ? "اولین کشف سرور!" : "قدرت دورگه ساخته شد!"; }); });
         K.on(root, "ref", function (el) {
           var i = +el.dataset.i, s = d.slots[i], others = d.slots.filter(function (x) { return !x.empty && x.i !== i; });
           var cost = { cores: d.reforge.cores, shards: d.reforge.shards, dust: d.reforge.dust };
           var lockHtml = d.can_lock && others.length ? '<div class="pad"><div class="sm muted mb">قفل یه قدرت دیگه (کیهانی، +' + d.lock_extra_core + " هسته):</div>" + '<div class="row"><button class="chip on" data-lock="">بدون قفل</button>' + others.map(function (o) { return '<button class="chip" data-lock="' + o.i + '">' + K.esc(o.label) + "</button>"; }).join("") + "</div></div>" : "";
-          var box = K.sheet('<div class="grab"></div><div class="loot"><div class="burst" style="color:var(--bad);background:none;border-color:currentColor">' + K.ic("refresh") + "</div><h3>بازحکاکی «" + K.esc(s.label) + "»؟</h3><p>قدرت فعلی پاک می‌شه و یه قدرت تصادفی سطح I جاش میاد.</p></div>" +
+          var box = K.sheet('<div class="grab"></div><div class="loot"><div class="burst" style="color:var(--bad);background:none;border-color:currentColor">' + K.ic("refresh") + "</div><h3>بازحکاکی «" + K.esc(s.label) + "»؟</h3><p>قدرت فعلی پاک می‌شه و یه قدرت تصادفی سطح I جاش میاد." + (d.full_ask ? " سقف " + K.n(d.cap_pct) + "٪ این هیولا پره، پس قدرتش بیشتر نمی‌شه." : "") + "</p></div>" +
             '<div class="pad">' + needChips(cost, d.mats, d.coins) + "</div>" + lockHtml + '<div class="pad btns" style="margin-top:12px"><button class="btn" data-close>نه</button><button class="btn danger" data-go>بازحکاکی</button></div>');
           var lock = "";
           [].forEach.call(box.querySelectorAll("[data-lock]"), function (b) { b.onclick = function () { lock = b.dataset.lock; [].forEach.call(box.querySelectorAll("[data-lock]"), function (x) { x.classList.toggle("on", x === b); }); }; });
@@ -899,11 +903,11 @@
               b.onclick = function () {
                 var x = list.filter(function (q) { return q.id === +b.dataset.donor; })[0];
                 K.closeSheet();
-                K.confirm({ title: "ادغام انجام بشه؟", danger: true, ok: "ادغام", icon: "link", text: "«" + x.name + " +" + x.level + "» کامل مصرف می‌شه و " + fmt(x.dust) + " خاکه خرج می‌شه." }).then(function (yes) {
+                K.confirm({ title: "ادغام انجام بشه؟", danger: true, ok: "ادغام", icon: "link", text: "«" + x.name + " +" + x.level + "» کامل مصرف می‌شه و " + fmt(x.dust) + " خاکه خرج می‌شه." + (d.full_ask ? " " + d.full_ask : "") }).then(function (yes) {
                   if (!yes) return;
                   K.api.post("workshop/perk/merge/", { id: d.item.id, donor: x.id, key: x.key }).then(function (r2) {
                     d = r2; wsDone(r2); if (!ctx.alive()) return; draw();
-                    celebrate({ icon: "link", title: "سطح قدرت بالا رفت!", chips: [K.ic("rune") + K.esc(r2.done.label)] });
+                    celebrate({ icon: "link", title: "سطح قدرت بالا رفت!", text: r2.done.note || "", chips: [K.ic("rune") + K.esc(r2.done.label)] });
                   }).catch(noop);
                 });
               };

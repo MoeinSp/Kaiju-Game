@@ -236,7 +236,15 @@ def _perk_item_view(user: User, item: Equipment) -> dict:
         "merge_dust": constants.EQUIP_PERK_MERGE_DUST_PER_LEVEL,
         "level": _smith_level(user), "need_level": constants.EQUIP_BLACKSMITH_PERK_LEVEL,
         "worn": {k: worn[k] for k in ("power", "pct", "cap_pct", "full")} if worn else None,
+        "cap_pct": round(perks.PERK_POWER_PCT_CAP * 100),
+        "full_ask": gear_note.FULL_ASK.format(cap=worn["cap_pct"]) if worn and worn["full"] else "",
     }
+
+
+def _gain_note(user: User, item: Equipment, key: str, lvl: int, old_lvl: int = 0) -> str:
+    from game import gear_note
+
+    return gear_note.gain_note(gear_note.perk_screen(user, item), key, lvl, old_lvl)
 
 
 @endpoint()
@@ -295,6 +303,8 @@ def perk_do(request, user, data):
     else:
         raise GameError("درخواست ناقصه.")
     it = Equipment.objects.get(id=item_id)
+    if act != "hybrid":
+        done["note"] = _gain_note(user, it, res["key"], res["lvl"], res["lvl"] - 1 if act == "level" else 0)
     out = _perk_item_view(User.objects.get(id=user.id), it)
     out["done"] = done
     return out
@@ -335,7 +345,8 @@ def perk_merge(request, user, data):
     key = need_str(data, "key", max_len=40)
     res = perks.merge_perk_level(user, target_id, need_int(data, "donor", 1), key)
     out = _perk_item_view(User.objects.get(id=user.id), Equipment.objects.get(id=target_id))
-    out["done"] = {"act": "merge", "label": perks.perk_label(key, res["lvl"]), "donor": res.get("donor_name", "")}
+    out["done"] = {"act": "merge", "label": perks.perk_label(key, res["lvl"]), "donor": res.get("donor_name", ""),
+                   "note": _gain_note(user, Equipment.objects.get(id=target_id), key, res["lvl"], res["lvl"] - 1)}
     return out
 
 

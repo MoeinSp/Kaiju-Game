@@ -153,7 +153,7 @@ PERK_POWER_PCT: dict[str, tuple[float, float, float]] = {
     "undying": (0.090, 0.090, 0.090),        # phoenix (legendary) + stone_skin (common)
     "berserk_exec": (0.100, 0.100, 0.100),   # execute (legendary) + rage (epic)
 }
-PERK_POWER_PCT_CAP = 0.20
+PERK_POWER_PCT_CAP = 0.40   # owner 2026-12-30 (was 0.20: two or three hybrids filled it)
 
 _PERK_BY_RARITY: dict[str, list[str]] = {}
 for _k, _d in PERKS.items():
@@ -224,6 +224,12 @@ def perk_desc(key: str, lvl: int) -> str:
     if key == "venom":
         return desc.format(x=f"{v:g}")
     return desc.format(pct=f"{v * 100:.0f}" if v <= 1 else f"{v:g}")
+
+
+def perk_power(key: str, lvl: int) -> float:
+    """What one power at this level adds, as a fraction (0 for level 0)."""
+    vals = PERK_POWER_PCT.get(key)
+    return vals[min(2, lvl - 1)] if vals and lvl > 0 else 0.0
 
 
 def worn_perks(equipped_items: list[Equipment]) -> list[tuple[str, int]]:

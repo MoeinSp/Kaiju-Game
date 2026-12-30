@@ -14,7 +14,7 @@ those changes, change it here too.
 
 from __future__ import annotations
 
-from game import constants
+from game import constants, perks
 
 # a title too long for half a row → its button
 CONCEPT_BUTTONS = {"missions": "🎯 مأموریت‌ها", "league": "🏆 کاپ و لیگ", "elements": "🔮 عناصر", "events": "📅 رویداد هفته",
@@ -251,7 +251,8 @@ CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
              f"• بازحکاکی: قدرت رو با یکی دیگه عوض کن ({constants.EQUIP_PERK_REFORGE['cores']} هسته، "
              f"{constants.EQUIP_PERK_REFORGE['shards']} خرده، {constants.EQUIP_PERK_REFORGE['dust']:,} خاکه).\n"
              "• تقویت قدرت: سطح I ⟵ II ⟵ III (با هسته، خرده و خاکه).\n"
-             "• قدرت‌های همه‌ی تجهیزات با هم جمع می‌شن، حتی اگه یه قدرت چند بار تکرار شده باشه (جمعاً حداکثر +20٪).\n"
+             "• قدرت‌های همه‌ی تجهیزات با هم جمع می‌شن، حتی اگه یه قدرت چند بار تکرار شده باشه "
+             f"(جمعاً حداکثر +{perks.PERK_POWER_PCT_CAP * 100:g}٪).\n"
              f"• دورگه: دو قدرتِ مخصوص که هر دو III باشن یه قدرت دورگه‌ی مخفی و خیلی قوی می‌سازن "
              f"({constants.EQUIP_PERK_HYBRID_CORES} هسته)."),
             ("💡 نکته‌ها",

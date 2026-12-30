@@ -1567,7 +1567,32 @@ def _perk_worn_lines(worn: dict | None) -> list[str]:
     if not worn:
         return ["<i>تن هیچ هیولایی نیست، پس الان قدرتی اضافه نمی‌کنه.</i>"]
     out = [f"💪 هیولاش الان <b>+{worn['pct']:g}٪</b> می‌گیره (سقف {worn['cap_pct']}٪) · قدرت <code>{worn['power']:,}</code>"]
-    return out + (["⚠️ <i>به سقف قدرت‌های حکاکی رسیدی؛ قدرت بیشتر دیگه اضافه نمی‌شه.</i>"] if worn["full"] else [])
+    return out + (["⚠️ <i>سقف پره؛ قدرت بیشتر دیگه اضافه نمی‌شه.</i>"] if worn["full"] else [])
+
+
+def _perk_note(worn: dict | None, key: str, lvl: int, old_lvl: int = 0) -> str:
+    from game import gear_note
+
+    note = gear_note.gain_note(worn, key, lvl, old_lvl)
+    return f"⚠️ {note}\n" if note else ""
+
+
+async def _perk_full_ask(query, tg_user, item_id: int) -> bool:
+    """The limit is full and this tap would spend materials for no power: ask first (owner 2026-12-30).
+    The way stays open, since a hybrid still needs its two powers. True = the question is on the screen."""
+    from game import gear_note
+
+    if query.data.endswith(":go"):
+        return False
+    worn = (await run_db(_perk_item_sync, tg_user, item_id))[4]
+    if not (worn and worn["full"]):
+        return False
+    await query.answer()
+    await safe_edit_message_text(
+        query, "⚠️ <b>سقف پره</b>\n" + gear_note.FULL_ASK.format(cap=worn["cap_pct"]) + "\n\nمواد خرج بشه؟", parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[btn("آره، خرج کن", style=DANGER, callback_data=query.data + ":go"),
+                                            back_btn(f"perk:item:{item_id}", "انصراف")]]))
+    return True
 
 
 async def perk_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1592,8 +1617,10 @@ def _perk_lvl_sync(tg_user, item_id, slot):
 
 async def perk_lvl_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    _, _, item_id, slot = query.data.split(":")
+    item_id, slot = query.data.split(":")[2:4]
     try:
+        if await _perk_full_ask(query, update.effective_user, int(item_id)):
+            return
         res = await run_db(_perk_lvl_sync, update.effective_user, int(item_id), int(slot))
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
@@ -1603,7 +1630,7 @@ async def perk_lvl_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer(f"⬆️ {perk_label(res['key'], res['lvl'])}")
     user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(item_id))
     text, kb = _perk_item_render(user, item, mats, hybrid, worn)
-    note = f"⬆️ <b>تقویت شد:</b> {perk_label(res['key'], res['lvl'])}\n\n"
+    note = f"⬆️ <b>تقویت شد:</b> {perk_label(res['key'], res['lvl'])}\n{_perk_note(worn, res['key'], res['lvl'], res['lvl'] - 1)}\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1618,6 +1645,8 @@ async def perk_eng_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     query = update.callback_query
     item_id = int(query.data.split(":")[2])
     try:
+        if await _perk_full_ask(query, update.effective_user, item_id):
+            return
         res = await run_db(_perk_eng_sync, update.effective_user, item_id)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
@@ -1627,18 +1656,25 @@ async def perk_eng_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer(f"⚡ {perk_label(res['key'], 1)}!")
     user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, item_id)
     text, kb = _perk_item_render(user, item, mats, hybrid, worn)
-    note = f"✨ <b>حکاکی شد:</b> {perk_label(res['key'], 1)}\n\n"
+    note = f"✨ <b>حکاکی شد:</b> {perk_label(res['key'], 1)}\n{_perk_note(worn, res['key'], 1)}\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
 
 async def perk_refask_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     _, _, item_id, slot = query.data.split(":")
+    try:
+        worn = (await run_db(_perk_item_sync, update.effective_user, int(item_id)))[4]
+    except GameError as exc:
+        await query.answer(alert_text(exc), show_alert=True)
+        return
     await query.answer()
     text = (
         "⚠️ <b>بازحکاکی</b>\n"
         "قدرت فعلی این جا پاک می‌شه و یه قدرت تصادفی سطح I جاش می‌آد."
     )
+    if worn and worn["full"]:
+        text += f"\n\nℹ️ <i>سقف {worn['cap_pct']}٪ این هیولا پره، پس بازحکاکی قدرتش رو بیشتر نمی‌کنه.</i>"
     rows = [[
         btn("تأیید بازحکاکی", style=DANGER, callback_data=f"perk:ref:{item_id}:{slot}"),
         back_btn(f"perk:item:{item_id}", "انصراف"),
@@ -1666,7 +1702,7 @@ async def perk_ref_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await query.answer(f"🔄 {perk_label(res['key'], 1)}")
     user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(item_id))
     text, kb = _perk_item_render(user, item, mats, hybrid, worn)
-    note = f"🔄 قدرت جدید: <b>{perk_label(res['key'], 1)}</b>\n\n"
+    note = f"🔄 قدرت جدید: <b>{perk_label(res['key'], 1)}</b>\n{_perk_note(worn, res['key'], 1)}\n"
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1763,8 +1799,10 @@ def _perk_mergedo_sync(tg_user, target_id, donor_id, key):
 
 async def perk_mergedo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    _, _, target_id, donor_id, key = query.data.split(":", 4)
+    target_id, donor_id, key = query.data.split(":")[2:5]
     try:
+        if await _perk_full_ask(query, update.effective_user, int(target_id)):
+            return
         res = await run_db(_perk_mergedo_sync, update.effective_user, target_id, donor_id, key)
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
@@ -1775,7 +1813,7 @@ async def perk_mergedo_callback(update: Update, context: ContextTypes.DEFAULT_TY
     user, item, mats, hybrid, worn = await run_db(_perk_item_sync, update.effective_user, int(target_id))
     text, kb = _perk_item_render(user, item, mats, hybrid, worn)
     note = (
-        f"⬆️ <b>{perk_label(key, res['lvl'])}</b> — اهداکننده «{res['donor_name']}» مصرف شد.\n\n"
+        f"⬆️ <b>{perk_label(key, res['lvl'])}</b> — اهداکننده «{res['donor_name']}» مصرف شد.\n{_perk_note(worn, key, res['lvl'], res['lvl'] - 1)}\n"
     )
     await safe_edit_message_text(query, note + text, parse_mode="HTML", reply_markup=kb)
 
@@ -1800,13 +1838,13 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(asc_do_callback, pattern=r"^asc:do:(titan|cosmic):\d+$"))
     application.add_handler(CallbackQueryHandler(perk_home_callback, pattern=r"^perk:home$"))
     application.add_handler(CallbackQueryHandler(perk_item_callback, pattern=r"^perk:item:\d+$"))
-    application.add_handler(CallbackQueryHandler(perk_eng_callback, pattern=r"^perk:eng:\d+$"))
-    application.add_handler(CallbackQueryHandler(perk_lvl_callback, pattern=r"^perk:lvl:\d+:\d+$"))
+    application.add_handler(CallbackQueryHandler(perk_eng_callback, pattern=r"^perk:eng:\d+(?::go)?$"))
+    application.add_handler(CallbackQueryHandler(perk_lvl_callback, pattern=r"^perk:lvl:\d+:\d+(?::go)?$"))
     application.add_handler(CallbackQueryHandler(perk_refask_callback, pattern=r"^perk:refask:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_ref_callback, pattern=r"^perk:ref:\d+:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_hyb_callback, pattern=r"^perk:hyb:\d+$"))
     application.add_handler(CallbackQueryHandler(perk_merge_callback, pattern=r"^perk:merge:\d+$"))
-    application.add_handler(CallbackQueryHandler(perk_mergedo_callback, pattern=r"^perk:mergedo:\d+:\d+:[a-z_]+$"))
+    application.add_handler(CallbackQueryHandler(perk_mergedo_callback, pattern=r"^perk:mergedo:\d+:\d+:[a-z_]+(?::go)?$"))
     application.add_handler(CallbackQueryHandler(forge_pick_callback, pattern=r"^forge_pick:"))
     application.add_handler(CallbackQueryHandler(forge_cat_callback, pattern=r"^forge_cat:"))
     application.add_handler(CallbackQueryHandler(forge_do_callback, pattern=r"^forge_do:|^forge_guard:\d+:\d+$"))

@@ -291,13 +291,14 @@ def gear_cap_bonus(equipped_items) -> int:
 
 
 def real_kaiju_power_cap() -> int:
-    """Highest power a player kaiju can actually show: crystal/plasma ceiling, black form 5,
-    four cosmic pieces, and the perk power cap on top. Wheel prizes scale up to THIS, not
-    the older MAX_KAIJU_POWER anchor used by hunts and mines."""
+    """The power that earns the wheel's full prizes: crystal/plasma ceiling, black form 5, four cosmic
+    pieces and 20% of engraved powers. Wheel prizes scale up to THIS, not the older MAX_KAIJU_POWER
+    anchor used by hunts and mines. The limit of the powers went to 40% on 2026-12-30 and this number
+    stayed on purpose: raising it would have cut everybody else's prizes."""
     raw = (PREMIUM_MAX_POWER
            + SHADOW_POWER_PER_LEVEL * SHADOW_MAX_LEVEL
            + 4 * EQUIP_GEAR_CAP_BONUS["cosmic"])
-    return round(raw * 1.20)  # game.perks.PERK_POWER_PCT_CAP
+    return round(raw * 1.20)
 
 
 def power_cap(creature, equipped_items=None) -> int:

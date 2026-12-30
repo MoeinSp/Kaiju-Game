@@ -62,7 +62,8 @@ def lines(note: dict) -> str:
 
 
 def perk_screen(user, item) -> dict:
-    """For the engraving screen of a WORN piece: {"power", "pct", "cap_pct", "full"}, else {}."""
+    """For the engraving screen of a WORN piece: {"power", "pct", "cap_pct", "full", "sum"}, else {}.
+    `full`: one more power adds nothing; `sum` is the share before the limit."""
     if not item.equipped_on_id:
         return {}
     from game import research
@@ -71,5 +72,23 @@ def perk_screen(user, item) -> dict:
     creature = item.equipped_on
     research.attach_research(user, creature)
     worn = get_equipped_items(creature)
+    total = perks.perk_power_sum(worn)
     return {"power": creature_power(creature, worn), "pct": round(perks.perk_power_pct(worn) * 100, 1),
-            "cap_pct": round(perks.PERK_POWER_PCT_CAP * 100), "full": perks.perk_power_sum(worn) > perks.PERK_POWER_PCT_CAP + 0.0001}
+            "cap_pct": round(perks.PERK_POWER_PCT_CAP * 100), "full": total > perks.PERK_POWER_PCT_CAP - 0.0001, "sum": total}
+
+
+FULL_ASK = "قدرت‌های حکاکی این هیولا به سقف {cap}٪ رسیده و این کار الان قدرتی بهش اضافه نمی‌کنه."
+
+
+def gain_note(screen: dict, key: str, lvl: int, old_lvl: int = 0) -> str:
+    """After a power was added or raised: how much of it the limit let through, "" when all of it counts.
+    `screen` = perk_screen AFTER the change."""
+    if not screen:
+        return ""
+    add, cap = perks.perk_power(key, lvl) - perks.perk_power(key, old_lvl), perks.PERK_POWER_PCT_CAP
+    got = max(0.0, min(cap, screen["sum"]) - min(cap, screen["sum"] - add))
+    if got > add - 0.0001:
+        return ""
+    if got < 0.0005:
+        return f"سقف {cap * 100:g}٪ پره؛ این {round(add * 100, 1):g}٪ فعلاً حساب نمی‌شه."
+    return f"از {round(add * 100, 1):g}٪ فقط {round(got * 100, 1):g}٪ حساب می‌شه، چون به سقف {cap * 100:g}٪ رسیدی."
