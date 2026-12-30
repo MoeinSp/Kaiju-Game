@@ -57,7 +57,7 @@ def charge_button_rows(
     )]]
     if quote.get("gold") and int(quote.get("half_amount") or 0) > 0:
         rows.append([btn(
-            f"شارژ نصف · {quote['half_cost']} الماس (+{quote['half_amount']}⚡)",
+            f"شارژ نصف · {quote['half_cost']} الماس",
             emoji_key="btn_charge", style=NAV,
             callback_data=f"enr:askh:{owner_id}{suffix}",
         )])

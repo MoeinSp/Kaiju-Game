@@ -85,7 +85,7 @@ def _render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
         else:
             lines += ["", "⚠️ اول تیمت رو بچین."]
             rows.append([btn("چیدن تیم", emoji_key="btn_team", style=PRIMARY, callback_data="menu:team")])
-        rows.append([btn(f"سیاه‌چال (بعد از مرحله {campaign.MAX_STAGE})", emoji_key="btn_dungeon", style=NAV, callback_data="dg:home")])
+        rows.append([btn(f"سیاه‌چال · بعد از {campaign.MAX_STAGE}", emoji_key="btn_dungeon", style=NAV, callback_data="dg:home")])
         return "\n".join(lines), InlineKeyboardMarkup(rows)
     if not view["has_team"]:
         lines.append(f"\n⚠️ <i>اول از «چیدن تیم» یک تیم ۳ نفره بچین.</i>")

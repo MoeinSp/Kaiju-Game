@@ -75,6 +75,23 @@ def short(n, exact_below: int = 100_000) -> str:
     return num(int(v))
 
 
+def tiny(n) -> str:
+    """For a button: 22,500 · 800K · 11.3M. Rounded down, so it never promises more than there is."""
+    n = int(n)
+    for size, mark in ((1_000_000, "M"), (1_000, "K")):
+        if n >= max(size, 100_000):
+            tenths = n * 10 // size
+            return (f"{tenths // 10}.{tenths % 10}" if tenths % 10 and tenths < 1_000 else str(tenths // 10)) + mark
+    return f"{n:,}"
+
+
+def box_name(label: str) -> str:
+    """«👑 باکس ژنتیکی افسانه‌ای» → «👑 افسانه‌ای», «جعبه‌ی امگا» → «امگا»: the screen's title says the rest."""
+    for word in ("باکس ژنتیکی ", "باکس ", "جعبه‌ی ", "جعبه "):
+        label = label.replace(word, "")
+    return label
+
+
 def pct(v, digits: int = 0) -> str:
     """35% (one decimal under 10% when asked)."""
     try:

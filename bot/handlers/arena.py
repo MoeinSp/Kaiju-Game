@@ -42,6 +42,7 @@ from game.arena import (
     shield_remaining_seconds,
 )
 from game.creature import GameError
+from game.ui import box_name
 from game.daily import check_missions, record_play_action
 from game.emoji import get_emoji
 from game.energy import spend_energy
@@ -532,7 +533,7 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
     if constants.duel_attacker_wins(my_power, my_element, opponent["power"], opp_element):
         verdict = "✅ <b>با این موجود می‌بری!</b>"
     else:
-        verdict = "❌ <b>این حریف از موجودت قوی‌تره</b>\n<i>«تعویض» یا «حریف بعدی» رو بزن.</i>"
+        verdict = "❌ <b>این حریف از موجودت قوی‌تره</b>\n<i>«تعویض» یا «بعدی» رو بزن.</i>"
     lines.append(verdict)
     from bot.handlers.serums import moment_btn, moment_lines, moment_locked_btn, moment_locked_lines
     from game import serums as _serums
@@ -565,7 +566,7 @@ def _render_opponent(user, opponent, my_power, loot, my_element, dna_win,
         [
             details_btn("arena_opp_details", "جزئیات"),
             btn("تعویض", emoji_key="btn_swap", style=NAV, callback_data="arena_swap"),
-            btn("حریف بعدی", emoji_key="btn_recheck", style=NAV, callback_data="arena_find"),   # rightmost: the one pressed most
+            btn("بعدی", emoji_key="btn_recheck", style=NAV, callback_data="arena_find"),   # rightmost: the one pressed most
         ],
         [back_btn("menu:arena", "بازگشت به آرنا")],
     ]
@@ -925,7 +926,7 @@ async def arena_attack_callback(update: Update, context: ContextTypes.DEFAULT_TY
             await query.answer(alert_text(exc), show_alert=True)
             return
         if pending is None:
-            await query.answer("حریفی پیدا نشد، «حریف بعدی» رو بزن.", show_alert=True)
+            await query.answer("حریفی پیدا نشد، «بعدی» رو بزن.", show_alert=True)
             return
     await query.answer()
 
@@ -1621,16 +1622,17 @@ def _render_chests_keyboard(
             name = cfg.get("name", c.chest_type)
             emoji_key = f"btn_chest_{c.chest_type}"
             if c.status == "ready":
-                label = f"باز کردن {name} (اسلات {slot})"
+                label = f"باز کردن جعبه‌ی {slot}"
                 rows.append([btn(label, emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{c.id}")])
             else:
                 if c.status == "unlocking":
-                    st = f"⏳ {_format_remaining((rem or {}).get(c.id, 0))}"
+                    left = max(0, int((rem or {}).get(c.id, 0)))
+                    st = f"⏳ {left // 3600}:{left % 3600 // 60:02d}"
                 elif c.status == "queued":
                     st = "📋 در صف"
                 else:
                     st = "🔒 قفل"
-                label = f"جایگاه {slot}: {name} ({st})"
+                label = f"{slot} · {box_name(name)} · {st}"
                 rows.append([btn(label, emoji_key=emoji_key, style=NAV, callback_data=f"arena_chest_detail:{c.id}")])
 
     rows.append([
@@ -1746,7 +1748,7 @@ async def arena_chest_detail_callback(update: Update, context: ContextTypes.DEFA
     ]
 
     rows, base = [], len(lines)
-    instant = btn("همین الان تمومش کن · رایگان", emoji_key="btn_chest_speedup", style=CONFIRM, callback_data=f"arena_chest_speedup:{chest.id}")
+    instant = btn("باز کردن رایگان", emoji_key="btn_chest_speedup", style=CONFIRM, callback_data=f"arena_chest_speedup:{chest.id}")
     if chest.status == "ready":
         lines.append(f"وضعیت: {get_emoji('gift')} <b>آماده باز کردن است!</b>")
         rows.append([btn("باز کردن جعبه", emoji_key="btn_chest_open", style=SHOP, callback_data=f"arena_chest_open:{chest.id}")])
@@ -1813,7 +1815,7 @@ async def arena_chest_start_callback(update: Update, context: ContextTypes.DEFAU
 
     if secs <= 10:   # the first chest of a newcomer: they watch the lock give way
         name, total = ARENA_CHEST_TIERS.get(chest.chest_type, {}).get("name", "جعبه"), secs + 1
-        free = InlineKeyboardMarkup([[btn("همین الان تمومش کن · رایگان", emoji_key="btn_chest_speedup", style=CONFIRM,
+        free = InlineKeyboardMarkup([[btn("باز کردن رایگان", emoji_key="btn_chest_speedup", style=CONFIRM,
                                           callback_data=f"arena_chest_speedup:{chest_id}")]])
         if not await live.countdown(update, total, lambda left: (live.chest_frame(name, left, total), free)):
             return
@@ -1875,7 +1877,7 @@ async def arena_chest_speedup_callback(update: Update, context: ContextTypes.DEF
     await query.answer()
     keyboard = InlineKeyboardMarkup([
         [
-            btn("تأیید بازگشایی", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"arena_chest_speedup_do:{chest_id}"),
+            btn("بازش کن", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"arena_chest_speedup_do:{chest_id}"),
             btn("انصراف", emoji_key="btn_cancel", style=DANGER, callback_data=f"arena_chest_detail:{chest_id}"),
         ]
     ])
@@ -1977,8 +1979,8 @@ async def arena_chest_rewards_callback(update: Update, context: ContextTypes.DEF
     tier_tabs = []
     for t_key, t_cfg in ARENA_CHEST_TIERS.items():
         is_sel = (t_key == tier)
-        short_name = t_cfg["name"].replace("جعبه ", "")
-        label = f"• {short_name} •" if is_sel else short_name
+        short_name = box_name(t_cfg["name"])
+        label = f"• {short_name}" if is_sel else short_name
         tier_tabs.append(btn(label, emoji_key=f"btn_chest_{t_key}", style=PRIMARY if is_sel else NAV, callback_data=f"arena_chest_rewards:{t_key}:{page}"))
 
     if tier == "mega":

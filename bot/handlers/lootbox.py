@@ -6,7 +6,7 @@ from bio_lab.repository import get_or_create_user
 from bot import live
 from bot.buttons import CONFIRM, NAV, SHOP, back_btn, btn
 from bot.utils import RichHtml, html_table, rich_page, run_db, safe_edit_message_text, send_screen
-from game import constants
+from game import constants, ui
 from game.creature import GameError
 from game.emoji import get_emoji
 from game.lootbox import (
@@ -56,7 +56,7 @@ def _biocrate_list_keyboard(tickets: int = 0) -> InlineKeyboardMarkup:
     for tier in constants.BIOCRATE_TIER_ORDER:
         cfg = constants.BIOCRATE_TIERS[tier]
         rows.append([btn(
-            cfg['label'],
+            ui.box_name(cfg['label']),
             style=SHOP, callback_data=f"bc_pick:{tier}",
         )])
     rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
@@ -188,7 +188,7 @@ def _seal_row(summary: dict) -> list | None:
     got = sum(int(prizes.get(k, 0)) - int(prizes.get("over_" + k, 0)) for k in _ALCHEMY_PRIZE)   # the ones that became gold are not seals
     if not got or not summary.get("seal_ok"):
         return None
-    return [btn(f"{got} مُهر گرفتی؛ برو سر کوره", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")]
+    return [btn("برو سر کوره", emoji_key="btn_alchemy", style=SHOP, callback_data="menu:blackmarket")]
 
 
 def _quick_melt_row(context, summary: dict) -> list | None:
@@ -206,7 +206,7 @@ def _quick_melt_row(context, summary: dict) -> list | None:
     context.user_data["bc_melt"] = {"tok": tok, "items": items, "sel": [d["id"] for d in items if d["on"]]}
     if len(items) == 1 and items[0]["on"]:
         # a single box gave one piece: melt it in one tap (a mythic still goes through the list, unticked)
-        return [btn(f"ذوب همین تجهیز · {items[0]['dust']:,} خاکه", emoji_key="btn_forge", style=SHOP,
+        return [btn(f"ذوب · {items[0]['dust']:,} خاکه", emoji_key="btn_forge", style=SHOP,
                     callback_data=f"bc_mdo:{tok}")]
     return [btn(f"ذوب تجهیزات ({len(items)})", emoji_key="btn_forge", style=SHOP, callback_data=f"bc_melt:{tok}")]
 
@@ -350,8 +350,8 @@ def _biocrate_help_text(tier: str, cfg: dict | None = None) -> RichHtml:
 def _biocrate_detail_keyboard(tier: str, tickets: int = 0) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            btn("باز کردن (۱×)", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"bc_open:{tier}:1"),
-            btn("باز کردن (۱۰×)", emoji_key="btn_biocrate", style=SHOP, callback_data=f"bc_open:{tier}:10"),
+            btn("باز کردن ×1", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"bc_open:{tier}:1"),
+            btn("باز کردن ×10", emoji_key="btn_biocrate", style=SHOP, callback_data=f"bc_open:{tier}:10"),
         ],
         [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=f"bc_help:{tier}")],
         [back_btn("menu:biocrate", "بازگشت به لیست")],
@@ -517,9 +517,9 @@ def _diamond_box_list_keyboard(free_tiers: set[str] | None = None) -> InlineKeyb
     rows = []
     for tier, cfg in constants.DIAMOND_BOX_TIERS.items():
         if tier in free_tiers:
-            label = f"{cfg['label']} (رایگان)"
+            label = f"{ui.box_name(cfg['label'])} · رایگان"
         else:
-            label = f"{cfg['label']}"
+            label = ui.box_name(cfg['label'])
         rows.append([btn(label, style=SHOP, callback_data=f"dbox_pick:{tier}")])
     rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return InlineKeyboardMarkup(rows)
@@ -608,9 +608,9 @@ def _diamond_box_help_text(tier: str, pity_left: int | None = None) -> RichHtml:
 
 def _diamond_box_detail_keyboard(tier: str, is_free: bool = False) -> InlineKeyboardMarkup:
     if tier in ("bronze", "silver") and is_free:
-        open_label = "باز کردن رایگان"
+        open_label = "رایگان باز کن"
     else:
-        open_label = "خرید و باز کردن"
+        open_label = "خرید"
     return InlineKeyboardMarkup(
         [
             [
@@ -718,7 +718,7 @@ async def diamond_box_buy_callback(update: Update, context: ContextTypes.DEFAULT
     await query.answer()
     keyboard = InlineKeyboardMarkup([
         [
-            btn("تأیید و باز کردن", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"dbox_do_buy:{tier}"),
+            btn("تأیید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"dbox_do_buy:{tier}"),
             back_btn(f"dbox_pick:{tier}", "انصراف"),
         ],
     ])

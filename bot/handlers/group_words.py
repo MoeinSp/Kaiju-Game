@@ -27,7 +27,7 @@ from bot.utils import (
     RichHtml, html_table, prepend_to_body, rich_page, run_db, safe_edit_message_text, send_screen,
 )
 from config import BOT_USERNAME
-from game import constants, keywords, word_reward
+from game import constants, keywords, ui, word_reward
 from game.creature import GameError, combat_rating, effective_stats
 from game.emoji import get_emoji
 from game.energy import sync_energy
@@ -725,7 +725,7 @@ def _hunt_card(
         f"{get_emoji('energy')} <code>{constants.HUNT_ENERGY_COST}</code> انرژی (داری <code>{energy}</code>)",
     ]
     if scout_price:
-        nxt = btn(f"حریف بعدی ({scout_price:,} طلا)", emoji_key="btn_scout_next", style=BATTLE,
+        nxt = btn(f"بعدی · {scout_price:,} طلا", emoji_key="btn_scout_next", style=BATTLE,
                   callback_data=_act("hunt_next", user.id))
     rows = [
         [
@@ -813,7 +813,7 @@ def _arena_card(user, opponent, loot, shielded_for, data=None) -> tuple[str, Inl
         [
             details_btn(_act("arena_details", user.id), "جزئیات"),
             btn("تعویض", emoji_key="btn_swap", style=NAV, callback_data=_act("arena_swap", user.id)),
-            btn("حریف بعدی", emoji_key="btn_recheck", style=NAV, callback_data=_act("arena_find", user.id)),
+            btn("بعدی", emoji_key="btn_recheck", style=NAV, callback_data=_act("arena_find", user.id)),
         ],
         [btn("بازگشت به آرنا", emoji_key="btn_back", style=BACK, callback_data=_act("arena_back", user.id))],
     ]
@@ -937,7 +937,7 @@ def _mbox_list_card(user) -> tuple[str, InlineKeyboardMarkup]:
             cost_str = "رایگان"
         else:
             cost_str = f"{cfg['cost_diamonds']} 💎"
-        rows.append([btn(f"{cfg['label']} ({cost_str})", emoji_key="btn_diamond_box", style=SHOP,
+        rows.append([btn(f"{ui.box_name(cfg['label'])} · {cost_str}", emoji_key="btn_diamond_box", style=SHOP,
                          callback_data=_act("mbox_pick", user.id, tier))])
     rows.append([btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_scoped("box", user.id))])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
@@ -983,7 +983,7 @@ def _mbox_detail_card(user, tier: str) -> tuple[str, InlineKeyboardMarkup]:
     rows = [
         [
             btn(buy_label, emoji_key="btn_confirm", style=CONFIRM, callback_data=_act("mbox_open", user.id, f"{tier}:1")),
-            btn(f"خرید بسته ×{BULK_PAY}", emoji_key="btn_diamond_box", style=SHOP,
+            btn(f"بسته ×{BULK_PAY}", emoji_key="btn_diamond_box", style=SHOP,
                  callback_data=_act("mbox_open", user.id, f"{tier}:bulk")),
         ],
         [btn("راهنما", emoji_key="btn_report", style=NAV, callback_data=_act("mbox_help", user.id, tier))],
@@ -1019,7 +1019,7 @@ def _box_genetic_card(user) -> tuple[str, InlineKeyboardMarkup]:
     for t in constants.BIOCRATE_TIER_ORDER:
         cfg = priced_biocrate_cfg(user, t)
         rows.append([btn(
-            f"{cfg['label']} ({cfg['gold']:,} طلا)",
+            f"{ui.box_name(cfg['label'])} · {cfg['gold']:,} طلا",
             emoji_key="btn_biocrate", style=SHOP, callback_data=_act("bgx_pick", user.id, t)
         )])
     rows.append([btn("بازگشت", emoji_key="btn_back", style=BACK, callback_data=_scoped("box", user.id))])
@@ -1162,7 +1162,7 @@ def _casino_card(user) -> tuple[str, InlineKeyboardMarkup]:
             cost = "رایگان"
         else:
             cost = f"{t['cost']} " + ("الماس" if t["currency"] == "diamonds" else "طلا")
-        rows.append([btn(f"{t['label']} ({cost})", emoji_key="btn_casino", style=SHOP, callback_data=_act("casino_pick", user.id, t["key"]))])
+        rows.append([btn(t["label"].replace(" (قرعه‌کشی)", "") if t["daily"] else f"{t['label']} · {cost}", emoji_key="btn_casino", style=SHOP, callback_data=_act("casino_pick", user.id, t["key"]))])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -1324,7 +1324,7 @@ def _breeding_card(user, jobs, built, egg_count=0, max_jobs=1) -> tuple[str, Inl
                 lines.append(f"\n💞 جفت{num} توی غار:\n▫️ <b>{job.parent_a.name}</b> + <b>{job.parent_b.name}</b>")
                 lines.append(f"⏳ زمان باقی‌مانده: {_cave_left_text(left)}")
                 price = cave_finish_price(job)
-                rows.append([btn(f"تسریع با الماس{num} ({price} الماس)", emoji_key="btn_instant", style=PRIMARY,
+                rows.append([btn(f"تسریع{num} · {price} الماس", emoji_key="btn_instant", style=PRIMARY,
                                  callback_data=_act("cave_rush", user.id, str(job.id)))])
         if jobs and len(jobs) < max_jobs:
             lines.append(f"\n➕ جا برای <code>{max_jobs - len(jobs)}</code> جفت دیگه هست (از پیوی بفرست).")
@@ -3336,7 +3336,7 @@ def _render_expedition_card(exp_id: int, creator_name: str, target_name: str, me
     )
     kb = InlineKeyboardMarkup([
         [
-            btn("پیوستن به کاروان", emoji_key="btn_exp_join", style=PRIMARY, callback_data=f"exp_join:{exp_id}"),
+            btn("پیوستن", emoji_key="btn_exp_join", style=PRIMARY, callback_data=f"exp_join:{exp_id}"),
             btn("حرکت کاروان", emoji_key="btn_exp_launch", style=BATTLE, callback_data=f"exp_launch:{exp_id}"),
         ]
     ])

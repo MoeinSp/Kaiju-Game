@@ -29,6 +29,11 @@ def _panel_sync(tg_user):
     )
 
 
+def _short_title(item) -> str:
+    """«افر هفتگی افسانه‌ای» → «افر هفتگی», «افر روزانه انرژی» → «افر انرژی», for its button."""
+    return item.title.replace("افر روزانه ", "افر ").replace("افر هفتگی افسانه‌ای", "افر هفتگی")
+
+
 def _brief_shop(offers, coins, diamonds, special_items, gem, ancient) -> tuple[str, InlineKeyboardMarkup]:
     """A group's shop: the two kaijus of the day in the text, every price on its own button."""
     from game import itemshop
@@ -48,7 +53,7 @@ def _brief_shop(offers, coins, diamonds, special_items, gem, ancient) -> tuple[s
     if packs:
         tomans = [it.price_toman for it in packs if it.price_toman]
         lines += ["", "🎁 بسته‌ها" + (f" از <code>{min(tomans):,}</code> تومان" if tomans else "") + " 👇"]
-        rows += [[btn(f"{it.emoji} {it.title} · {itemshop.price_text(it).replace('💎', 'الماس')}", style=SHOP, callback_data=f"sitem_buy:{it.id}")]
+        rows += [[btn(f"{it.emoji} {_short_title(it)} · {itemshop.price_text(it).replace('💎', 'الماس').replace('تومان', 'ت')}", style=SHOP, callback_data=f"sitem_buy:{it.id}")]
                  for it in packs]
     if offers:
         lines.append("🍗 غذا · ⏱ کارت سرعت · ⚡ انرژی 👇")
@@ -119,7 +124,7 @@ def _render(offers, coins, diamonds, special_items=None, gem=None, ancient=None,
         sitem_btns = []
         for it in special_items:
             lines.append(f"• {it.emoji} <b>{it.title}</b> — <code>{itemshop.price_text(it)}</code>")
-            sitem_btns.append(btn(f"{it.emoji} {it.title}", style=SHOP, callback_data=f"sitem_buy:{it.id}"))
+            sitem_btns.append(btn(f"{it.emoji} {_short_title(it)}", style=SHOP, callback_data=f"sitem_buy:{it.id}"))
         for i in range(0, len(sitem_btns), 2):
             rows.append(sitem_btns[i:i+2])
 
@@ -249,7 +254,7 @@ def _render_qty_picker(offer: dict, coins: int, diamonds: int) -> tuple[str, Inl
 
     action_row = []
     if max_qty > 1 and max_qty not in valid_presets:
-        action_row.append(btn(f"خرید حداکثر ({max_qty:,})", emoji_key="btn_buy", style=BUILD, callback_data=f"shop_do_buy:{key}:{max_qty}"))
+        action_row.append(btn(f"همه · {max_qty:,}", emoji_key="btn_buy", style=BUILD, callback_data=f"shop_do_buy:{key}:{max_qty}"))
     action_row.append(btn("تعداد دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data=f"shop_custom_qty:{key}"))
     rows.append(action_row)
     rows.append([back_btn("menu:shop", "بازگشت به فروشگاه")])

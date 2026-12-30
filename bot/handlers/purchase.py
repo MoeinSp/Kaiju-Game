@@ -529,7 +529,7 @@ def _custom_preview_sync(tg_user, coins, dna, diamonds) -> dict:
 
 def _zibal_pay_btn(req_id: int, *, url: str | None = None):
     """Gateway button: live URL when we already have a track, else callback fallback."""
-    label = "💳 پرداخت با درگاه بانکی آنلاین"
+    label = "💳 پرداخت آنلاین"
     if url:
         return btn(label, emoji_key="btn_buy", style=PRIMARY, url=url)
     return btn(

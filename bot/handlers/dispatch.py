@@ -140,7 +140,7 @@ def _panel_render(data: dict, note: str = "") -> tuple[str, InlineKeyboardMarkup
     for o in open_offers:
         lines.append(_offer_line(o))
         if not full:
-            rows.append([btn(f"{o['title']} ({o['hours']} ساعت)", emoji_key="btn_dispatch", style=BATTLE,
+            rows.append([btn(f"{dispatch.SHORT_TITLES.get(o['title'], o['title'])} · {o['hours']} ساعت", emoji_key="btn_dispatch", style=BATTLE,
                              callback_data=f"dsp:offer:{o['idx']}:0")])
     if full and open_offers:
         lines += ["", "<i>جایگاه‌هات پره؛ یکی که برگشت می‌تونی مأموریت بعدی رو بفرستی.</i>"]

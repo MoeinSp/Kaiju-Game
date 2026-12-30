@@ -57,7 +57,7 @@ def _render(v: dict, prize: dict | None) -> tuple[str, InlineKeyboardMarkup]:
     if gold["available"]:
         rows.append([btn("چرخوندن گردونه‌ی طلایی", emoji_key="btn_sub_gold", style=CONFIRM, callback_data="wheel:spin:gold")])
     elif not gold["member"] and not v["gold_hidden"]:
-        rows.append([btn("باز کردن گردونه‌ی طلایی (اشتراک طلایی)", emoji_key="btn_sub_gold", style=SHOP, callback_data="sub_pick:gold")])
+        rows.append([btn("گردونه‌ی طلایی با اشتراک", emoji_key="btn_sub_gold", style=SHOP, callback_data="sub_pick:gold")])
     rows.append([back_btn("menu:hub_city", "بازگشت به شهر")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 

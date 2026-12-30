@@ -80,15 +80,16 @@ def _render(tickets, items, selected: set, filt: str, page: int, back=None):
     # rarity tabs (colored via RARITY_LABELS: 🔴 mythic, 🟠 legendary, …)
     tab_row = []
     for t in _TABS:
-        label = f"همه ({counts['all']})" if t == "all" else f"{constants.RARITY_LABELS[t]} ({counts[t]})"
-        tab_row.append(btn(("• " if filt == t else "") + label, style=NAV, callback_data=f"etx:tab:{t}"))
+        name = "همه" if t == "all" else constants.RARITY_LABELS[t]
+        # the open one: «•» in the place of its circle
+        tab_row.append(btn((f"• {name.split()[-1]}" if filt == t else name) + f" {counts[t]}", style=NAV, callback_data=f"etx:tab:{t}"))
     rows.append(tab_row)
     # item toggles for this page
     for it in chunk:
         mark = f"{get_emoji('confirm')}" if it.id in selected else "⬜️"
         lvl = f" +{it.level}" if it.level > 1 else ""
         rows.append([btn(
-            f"{mark} {constants.RARITY_LABELS[it.rarity]} {it.name}{lvl} → {ticket_value(it)}🎟",
+            f"{mark} {constants.RARITY_LABELS[it.rarity].split()[0]} {it.name}{lvl} · {ticket_value(it)}🎟",
             style=LIST, callback_data=f"etx:t:{it.id}",
         )])
     if pages > 1:
@@ -183,7 +184,7 @@ async def etx_go_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"<b>{gain}</b> 🎟 می‌گیری. مطمئنی؟",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[
-                btn(f"✅ بله، تبدیل کن ({gain}🎟)", emoji_key="btn_confirm", style=CONFIRM, callback_data="etx:confirm"),
+                btn(f"✅ تبدیل · {gain}🎟", emoji_key="btn_confirm", style=CONFIRM, callback_data="etx:confirm"),
                 btn("نه", emoji_key="btn_cancel", style=DANGER, callback_data="etx:back"),
             ]]),
         )

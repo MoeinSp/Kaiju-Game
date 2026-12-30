@@ -130,8 +130,8 @@ def browse_render(data: dict, st: dict) -> tuple[str | RichHtml, InlineKeyboardM
     rows.append([btn(f"ورود: {JOIN_FA[st['j']]}", emoji_key="btn_filter", style=NAV, callback_data="ab:j"),
                  btn(f"اندازه: {SIZE_FA[st['z']]}", emoji_key="btn_filter", style=NAV, callback_data="ab:z")])
     # btn() drops a leading emoji (the premium icon takes its place): the state is spelled out
-    rows.append([btn("فقط قابل‌ورود: " + ("روشن" if st["r"] else "خاموش"), emoji_key="btn_filter", style=PRIMARY if st["r"] else NAV, callback_data="ab:r"),
-                 btn("دنبال عضو: " + ("روشن" if st["c"] else "خاموش"), emoji_key="btn_filter", style=PRIMARY if st["c"] else NAV, callback_data="ab:c")])
+    rows.append([btn("بازها: " + ("روشن" if st["r"] else "خاموش"), emoji_key="btn_filter", style=PRIMARY if st["r"] else NAV, callback_data="ab:r"),
+                 btn("عضوگیری: " + ("روشن" if st["c"] else "خاموش"), emoji_key="btn_filter", style=PRIMARY if st["c"] else NAV, callback_data="ab:c")])
     nav = []
     if data["has_prev"]:
         nav.append(btn("قبلی", emoji_key="btn_prev", style=NAV, callback_data="ab:p:-1"))
@@ -370,7 +370,7 @@ def manage_render(v: dict) -> tuple[str, InlineKeyboardMarkup]:
              f"{get_emoji('ally_invite')} دعوت‌های امروز: <code>{v['sent_today']}/{R.INVITE_DAILY}</code> · منتظر جواب: <code>{len(v['invites'])}</code>"]
     rows = [[btn("دعوت بازیکن", emoji_key="btn_ally_invite", style=PRIMARY, callback_data="ainv_new")],
             [btn("آگهی جذب", emoji_key="btn_ally_recruit", style=NAV, callback_data="arec_note"),
-             btn("دنبال عضو: " + ("روشن" if v["recruiting"] else "خاموش"), emoji_key="btn_ally_recruit",
+             btn("عضوگیری: " + ("روشن" if v["recruiting"] else "خاموش"), emoji_key="btn_ally_recruit",
                  style=CONFIRM if v["recruiting"] else NAV, callback_data="arec_tog")],
             [btn("لینک جدید", emoji_key="btn_ally_link", style=NAV, callback_data="arec_link")]]
     for inv in v["invites"][:8]:

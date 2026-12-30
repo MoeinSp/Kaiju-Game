@@ -8,7 +8,7 @@ from bio_lab.repository import creature_name, get_or_create_user
 from bot import brief, live
 from bot.buttons import BUILD, CONFIRM, DANGER, LIST, NAV, PRIMARY, SHOP, back_btn, back_only_keyboard, btn
 from bot.utils import mission_reward_text, run_db, safe_edit_message_text, send_screen
-from game import constants
+from game import constants, ui
 from game.workers import (assign, assigned_creatures, creature_mine_influence,
                           free_creatures, unassign, worker_bonus, worker_slots)
 from game.buildings import (
@@ -135,13 +135,13 @@ def _buildings_keyboard(building_rows, newcomer, upgrading_ids, busy_count, slot
         if b.level == 0:
             state = "ساخته‌نشده" if unlocked else f"تالار سطح {unlock_level_for(b.building_type)}"
         else:
-            state = f"سطح {b.level}" + (f" (+{pending:,})" if pending else "")
-        busy_tag = " (ارتقا)" if b.id in upgrading_ids else ""
-        rows.append([btn(f"{label} — {state}{busy_tag}", emoji_key=f"btn_bld_{b.building_type}" if unlocked else "btn_locked",
+            state = f"سطح {b.level}" + (f" · +{pending:,}" if pending else "")
+        busy_tag = " · ارتقا" if b.id in upgrading_ids else ""
+        rows.append([btn(f"{label.replace('آزمایشگاه دی', 'دی')} · {state}{busy_tag}", emoji_key=f"btn_bld_{b.building_type}" if unlocked else "btn_locked",
                          style=LIST if unlocked else NAV, callback_data=f"bld_pick:{b.id}")])
     if slots < constants.MAX_BUILDER_SLOTS and newcomer is None:
         rows.append([btn(
-            "کارگر دوم (دو ارتقا با هم)" if brief.on() else "خرید کارگر دوم",
+            "کارگر دوم" if brief.on() else "خرید کارگر دوم",
             emoji_key="btn_workers",
             style=SHOP, callback_data="bld_buy_builder",
         )])
@@ -299,7 +299,7 @@ def group_building_keyboard(view: dict, owner_id: int) -> InlineKeyboardMarkup:
         need = unlock_level_for(building.building_type)
         if hall_id and view.get("hall_level", 0) < constants.building_max_level(constants.MAIN_BUILDING):
             rows.append([btn(
-                f"ارتقای تالار مِهر (نیاز سطح {need})",
+                f"تالار مِهر · باید {need} باشه",
                 emoji_key="btn_bld_main_hall",
                 style=BUILD,
                 callback_data=_grpa("bldup", owner_id, str(hall_id)),
@@ -1438,13 +1438,13 @@ def _bank_button_rows(info: dict, owner_id: int | None) -> list:
         ],
         [
             btn(
-                "حداکثر واریز" if brief.on() else f"حداکثر واریز {info['deposit_left']:,}",
+                "واریز همه" if brief.on() else f"واریز همه · {ui.tiny(info['deposit_left'])}",
                 emoji_key="btn_deposit",
                 style=CONFIRM,
                 callback_data=f"bank_max:in{tail}",
             ),
             btn(
-                "حداکثر برداشت" if brief.on() else f"حداکثر برداشت {info['withdraw_now']:,}",
+                "برداشت همه" if brief.on() else f"برداشت همه · {ui.tiny(info['withdraw_now'])}",
                 emoji_key="btn_collect",
                 style=CONFIRM,
                 callback_data=f"bank_max:out{tail}",

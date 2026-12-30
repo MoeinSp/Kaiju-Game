@@ -62,7 +62,7 @@ from bot.utils import (
     RichHtml, html_table, mission_reward_text, rich_page, run_db, safe_edit_message_text, send_screen,
 )
 from config import BOT_USERNAME, OWNER_TELEGRAM_ID
-from game import botconfig, constants, dividers, keywords, lessons
+from game import botconfig, constants, dividers, keywords, lessons, ui
 
 
 def _is_admin_user(user_id: int | None) -> bool:
@@ -176,11 +176,11 @@ def creature_picker_frame(creatures, filt, page, page_size, tab_cb, nav_cb):
     counts = {}
     for c in creatures:
         counts[c.rarity] = counts.get(c.rarity, 0) + 1
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({len(creatures)})", style=NAV, callback_data=tab_cb("all"))]
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {len(creatures)}", style=NAV, callback_data=tab_cb("all"))]
     for r in reversed(constants.RARITY_ORDER):
         if counts.get(r):
             lbl = constants.RARITY_LABELS[r].split()[0]
-            tabs.append(btn(("• " if filt == r else "") + f"{lbl} ({counts[r]})", style=NAV, callback_data=tab_cb(r)))
+            tabs.append(btn(("• " if filt == r else "") + f"{lbl} {counts[r]}", style=NAV, callback_data=tab_cb(r)))
     tab_rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
     filtered = creatures if filt == "all" else [c for c in creatures if c.rarity == filt]
     filtered = sorted(filtered, key=lambda c: (rank.get(c.rarity, 0), c.star_level, c.level), reverse=True)
@@ -571,7 +571,7 @@ def part_upgrade_rows(creature, step: int, cb) -> list[list[InlineKeyboardButton
             label = word + (f" ×{step}" if step > 1 else "")
         else:
             lvl = getattr(creature, f"{part}_lvl")
-            label = f"{word} {lvl}/{cap} · سقف" if lvl >= cap else f"{word} {lvl}/{cap} · +{min(step, cap - lvl)}"
+            label = f"{word} {lvl} · کامل" if lvl >= cap else f"{word} {lvl}/{cap} · +{min(step, cap - lvl)}"
         return btn(label, emoji_key=_PART_KEYS[part], style=BUILD, callback_data=cb(part))
 
     return [[one("wings"), one("armor")], [one("fangs"), one("poison")]]
@@ -718,12 +718,12 @@ def _upgrade_render(user, ranked, filt: str, page: int, *, energy: int | None = 
     for c, _p in ranked:
         counts[c.rarity] = counts.get(c.rarity, 0) + 1
     # the open tab is the green one (and keeps its «•» for clients without button colours)
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({len(ranked)})",
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {len(ranked)}",
                 style=(CONFIRM if filt == "all" else NAV), callback_data="upg_page:all:0")]
     for r in reversed(constants.RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
-            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} {counts[r]}", emoji_key=f"btn_rarity_{r}",
                             style=(CONFIRM if filt == r else NAV), callback_data=f"upg_page:{r}:0"))
     rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
@@ -920,12 +920,12 @@ async def equip_slot_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     if candidates:
         # rarity tabs (only rarities present among the candidates) + «همه»
         counts = row["rarity_counts"]
-        tabs = [btn(("• " if filt == "all" else "") + f"همه ({len(candidates)})",
+        tabs = [btn(("• " if filt == "all" else "") + f"همه {len(candidates)}",
                     style=NAV, callback_data=f"upg_slot:{creature_id}:{slot}:all:0")]
         for r in reversed(constants.RARITY_ORDER):
             if counts.get(r):
                 mark = "• " if filt == r else ""
-                tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+                tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} {counts[r]}", emoji_key=f"btn_rarity_{r}",
                                 style=NAV, callback_data=f"upg_slot:{creature_id}:{slot}:{r}:0"))
         rows += [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
@@ -1074,7 +1074,7 @@ def guide_home_text_and_keyboard(is_first_run: bool = False) -> tuple[str, Inlin
     concept_buttons = []
     for key, (emoji_key, title, _blurb, _rows) in guide.CONCEPTS.items():
         lines.append(f"{get_emoji(emoji_key)} <b>{title}</b>")
-        concept_buttons.append(btn(title, style=CONFIRM, callback_data=f"guide:c_{key}"))
+        concept_buttons.append(btn(guide.CONCEPT_BUTTONS.get(key, title), style=CONFIRM, callback_data=f"guide:c_{key}"))
 
     lines += ["", _CARD_DIV, f"{get_emoji('settings')} <b>کجا چیکار کنم؟</b>",
               "<i>هر بخش منو چیه و چه‌کار می‌کنه.</i>", ""]
@@ -2542,12 +2542,12 @@ def _collection_render(ranked, filt: str = "all", page: int = 0) -> tuple[str, I
         counts[c.rarity] = counts.get(c.rarity, 0) + 1
 
     # rarity tabs — «همه» plus only rarities the player actually owns, rarest first
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({len(creatures)})", style=NAV,
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {len(creatures)}", style=NAV,
                 callback_data="coll_page:all:0")]
     for r in reversed(constants.RARITY_ORDER):
         if counts.get(r):
             label = constants.RARITY_LABELS[r].split()[0]
-            tabs.append(btn(("• " if filt == r else "") + f"{label} ({counts[r]})", style=NAV,
+            tabs.append(btn(("• " if filt == r else "") + f"{label} {counts[r]}", style=NAV,
                             callback_data=f"coll_page:{r}:0"))
     rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
@@ -2565,7 +2565,7 @@ def _collection_render(ranked, filt: str = "all", page: int = 0) -> tuple[str, I
             rows.append([btn(f"{c.star_level}★ · سطح {c.level} · فعال", emoji_key="btn_star", style=CONFIRM, callback_data=f"coll_pick:{c.id}")])
         else:
             rows.append([
-                btn(f"{c.star_level} ستاره • سطح {c.level}", emoji_key="btn_star", style=NAV, callback_data=f"coll_pick:{c.id}"),
+                btn(f"{c.star_level}⭐ · سطح {c.level}", style=NAV, callback_data=f"coll_pick:{c.id}"),
                 btn("انتخاب", emoji_key="btn_confirm", style=PRIMARY, callback_data=f"coll_select:{c.id}"),
             ])
     nav = []
@@ -2982,8 +2982,8 @@ def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max
         view["rarity"] = "all"
     if view["element"] not in elements:
         view["element"] = "all"
-    tabs = [("all", f"همه ({len(scored)})")] + [
-        (r, f"{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})") for r in reversed(constants.RARITY_ORDER) if counts.get(r)]
+    tabs = [("all", f"همه {len(scored)}")] + [
+        (r, f"{constants.RARITY_LABELS[r].split()[-1]} {counts[r]}") for r in reversed(constants.RARITY_ORDER) if counts.get(r)]
     tabs = [btn(("• " if view["rarity"] == key else "") + label, style=NAV, callback_data=f"devour_tab:{target.id}:{key}")
             for key, label in tabs]
     rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)] if len(tabs) > 2 else []
@@ -3005,7 +3005,7 @@ def _devour_list_render(target, scored, selected: set[int], page: int, xp_to_max
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
             btn(f"{mark} {creature_name(c)} ({rarity_short})", style=LIST, callback_data=f"devour_tog:{target.id}:{c.id}"),
-            btn(("مهم · " if c.id in worth else "") + f"{c.star_level}★ · {xp:,} تجربه", emoji_key="btn_star", style=NAV, callback_data=f"devour_tog:{target.id}:{c.id}"),
+            btn(("مهم" if c.id in worth else f"{c.star_level}★") + f" · {xp:,} XP", emoji_key="btn_star", style=NAV, callback_data=f"devour_tog:{target.id}:{c.id}"),
         ])
     if total_pages > 1:
         nav = []
@@ -3248,7 +3248,7 @@ async def devour_multi_callback(update: Update, context: ContextTypes.DEFAULT_TY
     await safe_edit_message_text(
         query, "\n".join(lines), parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(safe + [
-            [btn((f"بله، حتی {len(precious)} تا مهم رو ببلعه" if precious else f"بله، {len(chosen)} تا رو ببلعه"),
+            [btn(("بله، مهم‌ها رو هم بخور" if precious else f"بله، {len(chosen)} تا رو ببلعه"),
                  emoji_key="btn_devour", style=DANGER,
                  callback_data=f"devour_ok:{target_id}")],
             [btn("نه، برگرد", emoji_key="btn_cancel", style=NAV, callback_data=f"devour_page:{target_id}:0")],
@@ -5697,9 +5697,9 @@ def _ally_dep_render(info: dict, amount: int) -> tuple[str, InlineKeyboardMarkup
         rows.append(step_btns[i:i + 2])
     half = coins // 2
     rows.append([
-        btn(f"نصف ({half:,})" if half else "نصف", emoji_key="btn_deposit", style=CONFIRM,
+        btn(f"نصف · {ui.tiny(half)}" if half else "نصف", emoji_key="btn_deposit", style=CONFIRM,
             callback_data="ally_dep:half"),
-        btn(f"حداکثر ({coins:,})", emoji_key="btn_deposit", style=CONFIRM,
+        btn(f"همه · {ui.tiny(coins)}", emoji_key="btn_deposit", style=CONFIRM,
             callback_data="ally_dep:max"),
     ])
     rows.append([
@@ -5903,7 +5903,7 @@ async def alliance_heist_list_callback(update: Update, context: ContextTypes.DEF
         return
     await query.answer()
     rows = [
-        [btn(f"{a.name} — {a.treasury_gold:,} طلا", emoji_key="btn_heist", style=BATTLE, callback_data=f"heist_pick:{a.id}")]
+        [btn(f"{a.name} · {ui.tiny(a.treasury_gold)}", emoji_key="btn_heist", style=BATTLE, callback_data=f"heist_pick:{a.id}")]
         for a in targets
     ]
     rows.append([back_btn("menu:alliance_info")])

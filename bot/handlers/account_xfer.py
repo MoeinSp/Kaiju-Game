@@ -52,7 +52,7 @@ def _panel_keyboard(live: dict | None) -> InlineKeyboardMarkup:
     rows = []
     if live:
         rows.append([btn("🚫 باطل کردن توکن", style=DANGER, callback_data="axfer_cmd:revoke")])
-        rows.append([btn("🔑 توکن جدید (قبلی باطل می‌شه)", style=CONFIRM, callback_data="axfer_cmd:ttl")])
+        rows.append([btn("🔑 توکن جدید", style=CONFIRM, callback_data="axfer_cmd:ttl")])
     else:
         row = []
         for hours, label in TOKEN_TTL_CHOICES:

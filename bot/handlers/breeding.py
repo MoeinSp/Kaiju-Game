@@ -107,11 +107,11 @@ def _tab_rows(cands: list, filt: str, cb) -> list:
     """A row (or two) of rarity-filter tabs — only rarities the player actually has,
     plus «همه». `cb(filter_value)` builds each tab's callback_data."""
     counts = _rarity_counts(cands)
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({len(cands)})", style=NAV, callback_data=cb("all"))]
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {len(cands)}", style=NAV, callback_data=cb("all"))]
     for r in reversed(constants.RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
-            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} ({counts[r]})", emoji_key=f"btn_rarity_{r}", style=NAV, callback_data=cb(r)))
+            tabs.append(btn(f"{mark}{constants.RARITY_LABELS[r].split()[-1]} {counts[r]}", emoji_key=f"btn_rarity_{r}", style=NAV, callback_data=cb(r)))
     return [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
 
@@ -236,11 +236,11 @@ def _panel_render(view: dict) -> tuple[str, InlineKeyboardMarkup]:
                 else:
                     lines.append(f"🔥 گرمش کن تا <code>{w['minutes'] // 60}</code> ساعت زودتر تخم بذارن · رایگان "
                                  f"(امروز <code>{w['left']}</code> بار دیگه)\n")
-                    rows.append([btn(f"گرم کن{job_num} · {w['minutes'] // 60} ساعت کمتر", emoji_key="btn_cave_warm",
+                    rows.append([btn(f"گرم کن{job_num} · -{w['minutes'] // 60} ساعت", emoji_key="btn_cave_warm",
                                      style=CONFIRM, callback_data=f"brd_warm:{j['id']}")])
                 rows.append(
                     [
-                        btn(f"فوری‌کن{job_num} ({j['finish_price']} الماس)", emoji_key="btn_instant", style=PRIMARY, callback_data=f"brd_cave_finish_ask:{j['id']}"),
+                        btn(f"فوری{job_num} · {j['finish_price']} 💎", emoji_key="btn_instant", style=PRIMARY, callback_data=f"brd_cave_finish_ask:{j['id']}"),
                         btn(f"لغو{job_num}", emoji_key="btn_cancel", style=DANGER, callback_data=f"brd_cancel:{j['id']}"),
                     ]
                 )

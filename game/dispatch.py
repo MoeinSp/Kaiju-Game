@@ -100,6 +100,10 @@ TEMPLATES = (
     ("forest", "🌲", "شکار آرام در جنگل مه‌آلود", "یه گشت بی‌سروصدا لای درخت‌های کهن‌سال.", "mixed"),
 )
 _TEMPLATE_BY_KEY = {t[0]: t for t in TEMPLATES}
+# title → the place alone, for its button
+SHORT_TITLES = dict(zip((t[2] for t in TEMPLATES), (
+    "خرابه‌های باستانی", "رگه‌ی گمشده", "کاروان بازرگان", "لاشه‌ی کشتی", "مرداب", "لانه‌ی وحشی", "فسیل کهن",
+    "مرز پایگاه", "شهاب‌سنگ", "جنگل مه‌آلود"), strict=True))
 
 # minimum rarity an offer may ask for, by duration (picked per offer from these)
 _MIN_RARITY_OPTIONS = {

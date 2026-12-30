@@ -146,7 +146,7 @@ async def egg_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         + f"\n👣 <b>قدم 1 از 3: اولین شکار</b>\nهمین‌جا بنویس «{hunt}» و به یه حریف ضعیف‌تر حمله کن.")
     keyboard = InlineKeyboardMarkup([
         [btn("بزن بریم شکار", emoji_key="btn_hunt", style=CONFIRM, callback_data=f"grp:hunt:{user.id}")],
-        [btn("ادامه توی پیوی: 2 کایجوی رایگان", emoji_key="btn_gift", style=PRIMARY, url=private_url(chat, query.message.message_id))],
+        [btn("ادامه · 2 کایجوی رایگان", emoji_key="btn_gift", style=PRIMARY, url=private_url(chat, query.message.message_id))],
     ])
     await _post(update, text, born["photo"], keyboard)
     if owner_id:   # their own egg card is over; the welcome message stays for the others

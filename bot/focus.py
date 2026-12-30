@@ -17,7 +17,7 @@ _BACK = re.compile(r"^menu:(?:hub_|cat_|upgrade$)")
 _POINT: ContextVar[tuple | None] = ContextVar("kaiju_lesson_point", default=None)
 # the last screen this update showed: (message, its keyboard); lesson.py hangs the prize button on it
 _LAST: ContextVar[tuple | None] = ContextVar("kaiju_last_screen", default=None)
-_NEVER = re.compile(r"انصراف|بازگشت|\(0\)$")   # not the way on: cancel, back, a category with nothing in it
+_NEVER = re.compile(r"انصراف|بازگشت|\(0\)$|(?<!\d) 0$")   # not the way on: cancel, back, a category with nothing in it
 
 
 def remember(sent, markup) -> None:

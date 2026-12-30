@@ -501,11 +501,7 @@ def _boosts_render(info: dict) -> tuple[str, InlineKeyboardMarkup]:
             f"   {status}"
         )
         if info["is_manager"]:
-            label = (
-                f"{b['emoji']} تمدید {b['title']} · +{info['hours']}س · {b['cost']:,}"
-                if b["active"]
-                else f"{b['emoji']} خرید {b['title']} · {b['cost']:,}"
-            )
+            label = f"{'تمدید' if b['active'] else 'خرید'} {alliance_boosts.BOOSTS[b['key']]['short']} · {b['cost']:,}"
             rows.append([btn(label, style=SHOP, callback_data=f"ally_boost_buy:{b['key']}")])
     if not info["is_manager"]:
         lines.append("\n<i>فقط رهبر یا قائم‌مقام اتحاد می‌تونه بوست بخره.</i>")

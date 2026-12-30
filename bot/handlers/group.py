@@ -2602,7 +2602,7 @@ def _guardian_sync(chat, tg_user) -> dict:
 
 
 def _seat_button(empty: bool) -> list:
-    return [btn("تسخیر بدون جنگ" if empty else "تسخیر جایگاه", emoji_key="btn_guardian_challenge", style=BATTLE,
+    return [btn("تسخیر" if empty else "تسخیر جایگاه", emoji_key="btn_guardian_challenge", style=BATTLE,
                 callback_data="gseat:take")]
 
 

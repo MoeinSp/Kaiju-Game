@@ -16,6 +16,10 @@ from __future__ import annotations
 
 from game import constants
 
+# a title too long for half a row → its button
+CONCEPT_BUTTONS = {"missions": "🎯 مأموریت‌ها", "league": "🏆 کاپ و لیگ", "elements": "🔮 عناصر", "events": "📅 رویداد هفته",
+                   "festival": "🎪 جشنواره", "gear": "🔱 تایتان"}
+
 CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
     "beginner": (
         "book",

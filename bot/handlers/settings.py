@@ -29,11 +29,15 @@ def _hub(user, private: bool) -> tuple[str, InlineKeyboardMarkup]:
             + "\n\n<i>انیمیشن دوست نداری؟ هرکدوم رو جدا خاموش کن تا نتیجه همون لحظه بیاد.</i>"), InlineKeyboardMarkup(rows)
 
 
+_SHORT = {"برج، سیاه‌چال و کمپین": "برج و کمپین", "تولد هیولا و اسکین": "تولد هیولا", "گزارش کامل نبرد": "گزارش نبرد"}
+
+
 def _place(user, key: str) -> tuple[str, InlineKeyboardMarkup]:
     place = next(p for p in fx.view(user) if p["key"] == key)
     lines = [f"{get_emoji('gear')} <b>انیمیشن‌های {place['title']}</b>", dividers.line()]
     lines += [f"{i['emoji']} <b>{i['title']}</b>\n<i>{i['desc']}</i>" for i in place["items"]]
-    buttons = [btn(f"{i['title']}: {'روشن' if i['on'] else 'خاموش'}", emoji_key="btn_check" if i["on"] else "btn_cancel",
+    # on / off is the ✅ / ❌ and the colour
+    buttons = [btn(_SHORT.get(i["title"], i["title"]), emoji_key="btn_check" if i["on"] else "btn_cancel",
                    style=CONFIRM if i["on"] else DANGER, callback_data=f"fx:t:{i['key']}") for i in place["items"]]
     rows = [buttons[n:n + 2] for n in range(0, len(buttons), 2)]
     every = place["on"] == place["of"]

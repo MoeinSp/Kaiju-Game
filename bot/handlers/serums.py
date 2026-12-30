@@ -144,7 +144,7 @@ def _lab_keyboard(st: dict) -> InlineKeyboardMarkup:
         mid.append(btn("حذف سرم", emoji_key="btn_delete", style=NAV, callback_data="sr:d"))
     if not st.get("group"):
         mid.append(btn(
-            "اعلان آماده‌شدن: " + ("روشن" if st.get("notify") else "خاموش"),
+            "اعلان: " + ("روشن" if st.get("notify") else "خاموش"),
             emoji_key="btn_notify", style=NAV, callback_data="sr:n",
         ))
     if mid:
@@ -273,7 +273,7 @@ def _mini_render(st: dict, note: str = "", just: tuple[str, int] | None = None) 
     # a full shelf: the ways to make room right under the message
     if st["capacity"] and st["stock_total"] + len(st["queue"]) >= st["capacity"]:
         shelf = [k for k in st["kinds"] if k["stock"]]
-        dels = [btn(f"حذف {k['label']} (×{k['stock']})", emoji_key="btn_delete", style=DANGER,
+        dels = [btn(f"حذف {k['label']}", emoji_key="btn_delete", style=DANGER,
                     callback_data=f"sr:dk:s:{k['key']}:1") for k in shelf]
         rows += [dels[i:i + 2] for i in range(0, len(dels), 2)]
         if st["stock_total"] + len(st["queue"]) > 1:
@@ -355,7 +355,7 @@ def _all_ask(st: dict) -> tuple[str, InlineKeyboardMarkup]:
     if st["stock_total"]:
         body.append(f"📦 <code>{st['stock_total']}</code> سرم روی قفسه دور ریخته می‌شه (بدون برگشت دی‌ان‌ای).")
     body.append("<i>سرمی که برای کاری انتخاب کردی (📌) سر جاش می‌مونه.</i>")
-    return _ask_render("🗑 <b>حذف همه‌ی سرم‌ها</b>", body, "بله، همه رو حذف کن", "sr:dax", "sr:mini" if st.get("group") else "sr:d")
+    return _ask_render("🗑 <b>حذف همه‌ی سرم‌ها</b>", body, "بله، حذف کن", "sr:dax", "sr:mini" if st.get("group") else "sr:d")
 
 
 def _ask_render(title: str, body: list[str], yes_label: str, yes_cb: str, no_cb: str) -> tuple[str, InlineKeyboardMarkup]:

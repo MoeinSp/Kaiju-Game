@@ -68,7 +68,7 @@ def _render(view: dict, filt: str = "all", page: int = 0) -> tuple[str, InlineKe
         rarity_short = constants.RARITY_LABELS[c.rarity].split()[0]
         rows.append([
             btn(f"{mark}{creature_name(c)} ({rarity_short})", style=PRIMARY if on else LIST, callback_data=f"dteam_tog:{c.id}"),
-            btn(f"{constants.element_label(c.element)} | سطح {c.level} | {c.star_level}⭐", style=PRIMARY if on else NAV,
+            btn(f"{'برق' if c.element == 'electric' else constants.ELEMENT_WORDS.get(c.element, '—')} · سطح {c.level}", style=PRIMARY if on else NAV,
                 callback_data=f"dteam_tog:{c.id}"),
         ])
     rows += nav_rows

@@ -98,7 +98,7 @@ def _spin_rows(st: dict) -> list:
         if st["balance"] >= st["rest"] and not st["sure"]:
             rows.append([btn("پشت سر هم، تا خود اسکین", emoji_key="btn_skin", style=PRIMARY, callback_data=f"skw:a:{slug}")])
     elif st["going"]:
-        rows.append([btn(f"خرید الماس (این چرخش {st['price']:,} می‌خواد)", emoji_key="btn_buy", style=SHOP, callback_data="menu:buy_open")])
+        rows.append([btn("خرید الماس", emoji_key="btn_buy", style=SHOP, callback_data="menu:buy_open")])
     return rows
 
 

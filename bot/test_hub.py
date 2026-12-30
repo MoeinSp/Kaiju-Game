@@ -144,3 +144,20 @@ class CardTests(TestCase):
             async_to_sync(group_hub.callback)(update, SimpleNamespace(user_data={}, bot=None))
             self.assertTrue(stranger.answer.await_args.kwargs.get("show_alert"), key)
         stranger.edit_message_caption.assert_not_called()
+
+
+class LabelTests(SimpleTestCase):
+    def test_short_numbers_never_promise_more(self):
+        from game import ui
+
+        for n, want in ((0, "0"), (22_500, "22,500"), (99_999, "99,999"), (100_000, "100K"), (799_999, "799K"), (800_000, "800K"),
+                        (4_500_000, "4.5M"), (9_000_000, "9M"), (11_347_840, "11.3M"), (250_999_999, "250M")):
+            self.assertEqual(ui.tiny(n), want)
+        self.assertEqual([ui.box_name(x) for x in ("👑 باکس ژنتیکی افسانه‌ای", "🟣 باکس حماسی", "جعبه‌ی امگا", "جعبه طلایی")],
+                         ["👑 افسانه‌ای", "🟣 حماسی", "امگا", "طلایی"])
+
+    def test_an_empty_tab_is_never_pointed_at(self):
+        from bot.focus import _NEVER
+
+        self.assertTrue(_NEVER.search("نایاب 0") and _NEVER.search("نایاب (0)"))
+        self.assertFalse(_NEVER.search("نایاب 10"))

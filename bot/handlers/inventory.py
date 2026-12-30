@@ -141,7 +141,7 @@ def _inv_home_render(counts: dict, is_group: bool = False) -> tuple[str, InlineK
     rows.append([btn("آهنگری", emoji_key="btn_forge", style=SHOP, callback_data="menu:blacksmith")])
     if not is_group:
         rows.append([
-            btn("بازیافت به طلا", emoji_key="btn_recycle", style=SHOP, callback_data="rcy:menu"),
+            btn("بازیافت", emoji_key="btn_recycle", style=SHOP, callback_data="rcy:menu"),
             btn("ذوب در کوره", emoji_key="btn_forge", style=BUILD, callback_data="melt:menu"),
         ])
         rows.append([back_btn("menu:hub_creature", "بازگشت به هیولا")])
@@ -264,13 +264,13 @@ def _equipped_on_cell(item: Equipment) -> str:
 def _rarity_tab_rows(slot, counts, filt):
     """Rarity filter tabs for one equipment slot — only rarities the player owns here,
     plus «همه», exactly like the collection picker so gear is split by نایابی."""
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({sum(counts.values())})",
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {sum(counts.values())}",
                 style=NAV, callback_data=f"inv_cat:{slot}:all:0")]
     for r in reversed(constants.EQUIP_RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
             label = constants.equip_rarity_label(r).split()[-1]
-            tabs.append(btn(f"{mark}{label} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+            tabs.append(btn(f"{mark}{label} {counts[r]}", emoji_key=f"btn_rarity_{r}",
                             style=NAV, callback_data=f"inv_cat:{slot}:{r}:0"))
     return [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
 
@@ -626,7 +626,7 @@ def _forge_home_render(user, counts: dict, mats: dict) -> tuple[str, InlineKeybo
     ])
     rows.append([
         btn("قدرت‌ها", emoji_key="btn_perk", style=PRIMARY, callback_data="perk:home"),
-        btn(f"تبدیل مواد ({mats['dust_ready']})" if mats["dust_ready"] else "تبدیل مواد",
+        btn("تبدیل مواد",
             emoji_key="btn_forge", style=SHOP, callback_data="melt:craft"),
     ])
     rows.append([btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")])
@@ -648,13 +648,13 @@ def _forge_cat_render(user, slot, counts: dict, chunk: list, filt: str, page: in
             InlineKeyboardMarkup([[back_btn("menu:blacksmith", "بازگشت به آهنگری")]]),
         )
     # rarity tabs (only what the player owns in this slot) + «همه», like the collection
-    tabs = [btn(("• " if filt == "all" else "") + f"همه ({sum(counts.values())})",
+    tabs = [btn(("• " if filt == "all" else "") + f"همه {sum(counts.values())}",
                 style=NAV, callback_data=f"forge_cat:{slot}:all:0")]
     for r in reversed(constants.EQUIP_RARITY_ORDER):
         if counts.get(r):
             mark = "• " if filt == r else ""
             label = constants.equip_rarity_label(r).split()[-1]
-            tabs.append(btn(f"{mark}{label} ({counts[r]})", emoji_key=f"btn_rarity_{r}",
+            tabs.append(btn(f"{mark}{label} {counts[r]}", emoji_key=f"btn_rarity_{r}",
                             style=NAV, callback_data=f"forge_cat:{slot}:{r}:0"))
     rows = [tabs[i:i + 3] for i in range(0, len(tabs), 3)]
     for i in chunk:
@@ -1031,9 +1031,8 @@ def _melt_menu_render(summary: dict, note: str = "") -> tuple[str, InlineKeyboar
     for key in ("low", "common", "rare", "epic", "legendary", "mythic"):
         count, dust, shards = summary.get(key, (0, 0, 0))
         if count:
-            shard_bit = f" · ~{shards} خرده" if shards else ""
             rows.append([btn(
-                f"{_MELT_LABELS[key]} ({count}) · {dust:,} خاکه{shard_bit}",
+                f"{_MELT_LABELS[key] if key == 'low' else _MELT_LABELS[key].split()[0]} {count:,} تا · {dust:,} خاکه",
                 style=BUILD, callback_data=f"melt:ask:{key}",
             )])
     if not rows:
@@ -1211,11 +1210,11 @@ def _asc_home_render(data: dict) -> tuple[str, InlineKeyboardMarkup]:
     ]
     rows = [
         [btn(
-            f"تکامل به تایتان ({len(data['titan_bases'])} پایه)",
+            f"تکامل به تایتان · {len(data['titan_bases'])}",
             emoji_key="btn_rarity_titan", style=CONFIRM, callback_data="asc:pick:titan",
         )],
         [btn(
-            f"تکامل به کیهانی ({len(data['cosmic_bases'])} پایه)",
+            f"تکامل به کیهانی · {len(data['cosmic_bases'])}",
             emoji_key="btn_rarity_cosmic", style=CONFIRM, callback_data="asc:pick:cosmic",
         )],
         [btn("راهنمای تایتان و کیهانی", emoji_key="btn_help", style=NAV, callback_data="guide:c_gear")],
@@ -1542,9 +1541,11 @@ def _perk_item_render(user, item, mats, hybrid_key, worn=None) -> tuple[str, Inl
         lvl = int(entry.get("lvl", 1))
         if entry["key"] in PERKS and lvl < 3:
             cost = constants.EQUIP_PERK_LEVELUP[lvl]
+            # one tap spends it: the price stands in the text, the button has no room for it
+            lines.append(f"⬆️ تقویت جای {i + 1}: <code>{cost['cores']}</code> هسته · <code>{cost['shards']}</code> خرده · "
+                         f"<code>{cost['dust']:,}</code> خاکه")
             rows.append([btn(
-                f"تقویت جای {i + 1} به سطح {'II' if lvl == 1 else 'III'} "
-                f"({cost['cores']} هسته · {cost['shards']} خرده · {cost['dust'] // 1000}k خاکه)",
+                f"تقویت جای {i + 1} به {'II' if lvl == 1 else 'III'}",
                 emoji_key="btn_perk", style=BUILD, callback_data=f"perk:lvl:{item.id}:{i}",
             )])
         rows.append([btn(

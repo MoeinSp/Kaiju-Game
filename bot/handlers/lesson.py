@@ -433,7 +433,7 @@ async def _after(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             following["blocked"] = blocked
             if blocked == "power":
                 following["point"] = ()   # no arrow back into the fight, on the next screens either
-            await _offer(update, btn("نگهبان بعدی قوی‌تره؛ بریم سراغ ارتقا" if blocked == "power" else f"آماده شد! بریم سراغ {label}", emoji_key="btn_next", style=CONFIRM, callback_data="step:go"))
+            await _offer(update, btn("بریم سراغ ارتقا" if blocked == "power" else f"آماده شد! بریم سراغ {label}", emoji_key="btn_next", style=CONFIRM, callback_data="step:go"))
     except Exception:  # noqa: BLE001 — a nicety: «قدم بعدی» in the menu pays the step too
         logger.exception("lesson prize button failed")
 
@@ -451,7 +451,7 @@ def _with_prize(markup, button=None) -> InlineKeyboardMarkup | None:
                 new.append(focus.unmark(b))
         if new:
             kept.append(new)
-    return InlineKeyboardMarkup([[button or btn("قدم انجام شد! جایزه‌ت رو بگیر", emoji_key="btn_gift", style=CONFIRM,
+    return InlineKeyboardMarkup([[button or btn("جایزه‌ت رو بگیر", emoji_key="btn_gift", style=CONFIRM,
                                                 callback_data=focus.LESSON_CB)]] + kept)
 
 

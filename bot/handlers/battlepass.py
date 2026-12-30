@@ -156,12 +156,12 @@ def _render(user, st: dict, is_group: bool = False) -> tuple[str, InlineKeyboard
     if st["has_claimable"]:
         rows.append([btn("دریافت جوایز", emoji_key="btn_confirm", style=CONFIRM, callback_data="pass_claim")])
     if skin and skin["ready"]:
-        rows += ([[btn(f"گرفتن {battlepass.SKIN_SHARDS} تکه‌ی اسکین (این اسکین رو داری)", emoji_key="btn_gift", style=CONFIRM, callback_data="pass_skin:shards")]]
+        rows += ([[btn(f"گرفتن {battlepass.SKIN_SHARDS} تکه‌ی اسکین", emoji_key="btn_gift", style=CONFIRM, callback_data="pass_skin:shards")]]
                  if skin["all_owned"] else
                  [[btn(f"گرفتن اسکین {o['name']} ({o['species']})", emoji_key="btn_gift", style=CONFIRM, callback_data=f"pass_skin:{o['slug']}")]
                   for o in skin["options"] if not o["owned"]])
     if st["royal_chests"]:
-        rows.append([btn(f"باز کردن جعبه‌های پاس ({st['royal_chests']})", emoji_key="btn_chest_open", style=CONFIRM,
+        rows.append([btn(f"جعبه‌های پاس · {st['royal_chests']}", emoji_key="btn_chest_open", style=CONFIRM,
                          callback_data=f"rc:open:{battlepass.ROYAL_CHEST_SOURCE}")])
     if not st["premium"]:
         rows.append(

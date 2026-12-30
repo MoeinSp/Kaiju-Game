@@ -188,7 +188,7 @@ class ShopTests(Brief):
         self.assertIn("750", self.small(text))
         self.assertIn("خریدیش", text)
         labels = " | ".join(b.text for row in keyboard.inline_keyboard for b in row)
-        for part in ("موش · 400", "49,000 تومان", "12 ساعت · 30 الماس", "20 الماس", "750 الماس"):
+        for part in ("موش · 400", "49,000 ت", "12 ساعت · 30 الماس", "20 الماس", "750 الماس"):
             self.assertIn(part, labels)
         self.assertEqual(data(keyboard), ["gemk_buy", "sitem_buy:4", "shop_buy:cap_small", "shop_buy:speedup720", "shop_buy:energy"])
         self.assertIn("نیست", shop._render([], 5, 6)[0])

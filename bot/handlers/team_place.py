@@ -43,7 +43,7 @@ def offer_rows(offer: dict, cb) -> list[list]:
             rows.append([btn(f"{title}: جای {_short(creature_name(c, mark=False))} ({power:,}){tail}", emoji_key=key,
                              style=CONFIRM if c.id == weakest else LIST, callback_data=cb(kind, c.id))])
     if offer["defense_free"]:
-        rows.append([btn("دفاع: جای خالی داره، بیاد توش", emoji_key="btn_defense_team", style=CONFIRM,
+        rows.append([btn("بیاد توی تیم دفاع", emoji_key="btn_defense_team", style=CONFIRM,
                          callback_data=cb(team_place.DEFENSE, 0))])
     return rows
 
