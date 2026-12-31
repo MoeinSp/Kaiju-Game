@@ -71,7 +71,7 @@ def _campaign(row) -> str:
 
 
 def _from_payload(payload: str) -> str:
-    from bio_lab.models import AdCampaign, Alliance, FriendChallenge, SpitMatch
+    from bio_lab.models import AdCampaign, Alliance, FriendChallenge, SkillContest, SpitMatch
     from game import ads
 
     if payload in _START:
@@ -88,6 +88,9 @@ def _from_payload(payload: str) -> str:
     if head == "duel":
         row = FriendChallenge.objects.filter(code=rest).first()
         return "لینک چالش دوئل" + (f" از {_person(row.challenger_id)}" if row else "")
+    if head == "spit" and rest[:1] == "t":
+        room = SkillContest.objects.filter(code=rest[1:]).first()
+        return "لینک نبرد رکوردی" + (f" از {_person(room.host_id)}" if room else "")
     if head == "spit":
         row = SpitMatch.objects.filter(code=rest[1:]).first() if rest[:1] == "c" else (
             SpitMatch.objects.filter(id=int(rest[1:])).first() if rest[:1] == "m" and rest[1:].isdigit() else None)

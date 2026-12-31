@@ -1015,7 +1015,8 @@ window.K = (function () {
   var HUB_HALL = { battle: [
     ["", ["hunt", "arena"]],
     ["چالش‌ها", ["dungeon", "tower", "boss", "campaign"]],
-    ["رویدادها و جوایز", ["tournament", "chests", "dispatch", "spit"]]
+    ["رویدادها و جوایز", ["tournament", "chests", "dispatch"]],
+    ["رقابت با دوستان", ["contest", "spit"]]
   ], more: [
     ["", ["shop", "skins"]],
     ["جوایز روزانه", ["missions", "wheel", "achievements"]],

@@ -224,10 +224,10 @@ def play(user, token, turn, move, boost=False):
     user = User.objects.select_for_update().get(pk=user.pk)
     row = AbilityDuel.objects.select_for_update().filter(user=user, expires__gt=timezone.now()).first()
     if not row or str(row.token) != token:
-        raise GameError("فرصت نشانه‌گیری تموم شده.")
+        raise GameError("فرصت چالش مهارتی تموم شده.")
     s = row.state
-    if s.get("game") == "aim":
-        raise GameError("مینی‌اپ رو دوباره باز کن تا نشانه‌گیری فعال بشه.")
+    if s.get("game") in aim.GAMES:
+        raise GameError("مینی‌اپ رو دوباره باز کن تا چالش مهارتی فعال بشه.")
     if turn < s["turn"] or s["turn"] == len(s["plan"]) or s.get("lives",3)<=0:
         return public(row)  # safe retry after lost network response
     item = next((m for m in (s.get("moves") or choices(s["level"])) if m["id"] == move), None)

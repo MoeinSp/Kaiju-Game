@@ -122,7 +122,7 @@ class DuelTests(TestCase):
         token = pack(self.u,hunt.TOKEN_KIND,card)
         r = hunt.attack.__wrapped__(None,self.u,{"token":token})
         self.assertEqual(r["ability"]["main"],r["won"])
-        self.assertEqual(r["ability"]["game"], "aim")
+        self.assertIn(r["ability"]["game"], ab.aim.GAMES)
         with self.assertRaises(GameError):
             hunt.attack.__wrapped__(None,self.u,{"token":token})
 
@@ -132,7 +132,7 @@ class DuelTests(TestCase):
         result, missions = arena._attack_tx(self.u,card)
         r=arena._result(result, missions)
         self.assertEqual(r["ability"]["main"],r["won"])
-        self.assertEqual(r["ability"]["game"], "aim")
+        self.assertIn(r["ability"]["game"], ab.aim.GAMES)
         self.assertEqual(r["ability"]["level"],20)
 
 

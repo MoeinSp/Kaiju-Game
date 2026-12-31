@@ -290,8 +290,10 @@ def make_link(user: User, game: str) -> SpitMatch:
 
 
 def parse_link(payload: str | None) -> str | None:
-    """`/start spit_<param>` → the param: how | m<match id> | c<invite code>."""
+    """`/start spit_<param>` → how | m<match id> | c<invite code> | t<record contest>."""
     param = payload[5:] if payload and payload.startswith("spit_") else ""
+    if param.startswith("t") and len(param) == 13 and all(c in "0123456789abcdef" for c in param[1:]):
+        return param
     if param == "how" or (param[:1] in ("m", "c") and 1 < len(param) <= 16 and param.isalnum()):
         return param
     return None

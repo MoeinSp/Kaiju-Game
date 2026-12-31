@@ -659,6 +659,11 @@ ALIASES: dict[str, str] = {
     "تقویم ورود": "login_cal",
     "فال کایجو": "fortune",  # never a bare «فال»: people say it in normal chat
     "تفبازی": "spit",
+    "نشانه گیری": "spit",
+    "تیراندازی": "spit",
+    "قفل مداری": "spit",
+    "برش شهاب": "spit",
+    "نبرد رکوردی": "spit",
     "تف بازی قایم باشک": "spit",
     "تف بازی قایم باشک تفی": "spit",
     "قایم باشک تفی": "spit",

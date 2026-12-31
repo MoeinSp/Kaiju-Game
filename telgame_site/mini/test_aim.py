@@ -1,4 +1,5 @@
 import json
+import math
 from unittest.mock import patch
 
 from django.test import RequestFactory, TestCase
@@ -12,6 +13,9 @@ from .core import GameError
 
 class AimTests(TestCase):
     def setUp(self):
+        picker = patch.object(aim, "pick_game", return_value="aim")
+        self.pick = picker.start()
+        self.addCleanup(picker.stop)
         self.u = User.objects.create(id=574, cup=1450)
         self.c = Creature.objects.create(owner=self.u, name="سیمرغ", element="fire", level=20)
 
@@ -209,3 +213,53 @@ class AimTests(TestCase):
                 self.assertLess(t["closes"], field["active"])
         self.assertLess(first["targets"][-1]["rate"], second["targets"][0]["rate"])
         self.assertIsNone(self.finish(second, [None]*3)["reward"])
+
+    def test_games_are_chosen_once_and_use_the_same_payout_rules(self):
+        for game in ("orbit", "slash"):
+            with self.subTest(game=game):
+                self.pick.return_value = game
+                self.pick.reset_mock()
+                initial = self.offer(mode="revenge")
+                self.assertEqual(initial["game"], game)
+                token = initial["token"]
+                with self.assertRaises(GameError):
+                    abilities.play(self.u, token, 0, "guard")
+                self.pick.return_value = "aim"
+                state = aim.wave(self.u, token, 0)
+                for number in (1, 2):
+                    self.assertEqual(aim.wave(self.u, token, number-1), state)
+                    self.assertEqual(state["game"], game)
+                    if game == "orbit":
+                        shots = [[t["cross"], 180, 160] for t in state["targets"]]
+                    else:
+                        shots = []
+                        for t in state["targets"]:
+                            a = math.radians(t["angle"])
+                            shots.append([500, 180+round(math.cos(a)*90), 160+round(math.sin(a)*90), 180, 160])
+                    state = self.finish(state, shots)
+                    self.assertEqual(state["score"], 9*number)
+                self.pick.assert_called_once_with()
+                self.assertEqual(state["reward"]["stones"], 1)
+                self.assertEqual(aim.wave(self.u, token, 2), state)
+        self.assertEqual(CombatAcademy.objects.get(user=self.u).stones, 2)
+
+    def test_orbit_timing_focus_and_perks(self):
+        target = dict(angle=90, cross=800, rate=.3, direction=-1)
+        s = dict(game="orbit", radius=25, core=11, grace=True, targets=[target]*3)
+        taps = [[ms, 170, 170] for ms in (800, 900, 950)]
+        self.assertEqual(aim.score_shots(s, taps), [3, 2, 1])
+        self.assertEqual(aim.score_shots(s, taps), [3, 2, 0])
+        s.update(radius=32, core=17)
+        self.assertEqual(aim.score_shots(s, [[870, 1, 1], taps[2], [1144, 20, 10]], [2, 100]), [3, 2, 3])
+
+    def test_swipe_direction_bounds_and_deadline(self):
+        target = dict(angle=0, flight=900, speed=100)
+        s = dict(game="slash", radius=25, core=11, grace=True, targets=[target]*3)
+        correct = [450, 200, 150, 100, 150]
+        late = [960, *correct[1:]]
+        self.assertEqual(aim.score_shots(s, [correct, late, [500, 50, 150, 100, 150]]), [3, 0, 0])
+        self.assertEqual(aim.score_shots(s, [late, [500, 200, 100, 100, 150], [500, 106, 150, 100, 150]], [0, 500]), [3, 2, 0])
+        self.assertTrue(s["grace"])
+        for bad in ([450, 200, 150], [450, 200, 150, -1, 55], [0, 0, 0, 0, 321]):
+            with self.assertRaises(GameError):
+                aim.score_shots(s, [bad, None, None])

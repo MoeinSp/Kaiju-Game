@@ -27,6 +27,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes, InlineQueryHandler
 from bio_lab.models import Creature, SpitMatch
 from bio_lab.repository import get_or_create_user, lab_mention, lab_plain
 from bot.buttons import BATTLE, CONFIRM, DANGER, NAV, PRIMARY, btn
+from bot.handlers import trials
 from bot.utils import alert_text, run_db
 from config import BOT_USERNAME
 from game import constants, spit_texts, spitgame
@@ -207,6 +208,8 @@ def _invite_card(m: SpitMatch) -> tuple[str, InlineKeyboardMarkup | None]:
     keys = [btn(spit_texts.GAMES[g]["title"], emoji_key=f"btn_spit_{g}", style=BATTLE, callback_data=f"spit:go:{m.id}:{g}")
             for g in games]
     rows = [keys[:2], keys[2:]] if len(keys) > 2 else [keys]
+    if not m.game and not m.b_id:
+        rows.extend(trials.choices())
     rows.append([btn("بی‌خیال", emoji_key="btn_cancel", style=DANGER, callback_data=f"spit:no:{m.id}"),
                  btn("راهنما", emoji_key="btn_help", style=NAV, url=_link("how"))])
     return "\n\n".join(lines), InlineKeyboardMarkup(rows)
@@ -308,6 +311,13 @@ async def group_word(update: Update, context: ContextTypes.DEFAULT_TYPE, norm: s
         return
     if now - _invited_at.get(user.id, -INVITE_GAP) < INVITE_GAP or not _may_send(chat_id, WORD_LIMIT):
         return
+    trial = trials.game_of(norm)
+    if trial:
+        card = await run_db(_group_card_sync, user, trial)
+        if card:
+            _invited_at[user.id] = now
+            await message.reply_photo(_pic(trial), caption=card[0], parse_mode="HTML", reply_markup=card[1])
+        return
     rep, target_id = message.reply_to_message, None
     # (in a forum topic, a message that replies to nothing «replies» to the topic's first one)
     if rep is not None and getattr(rep, "forum_topic_created", None) is None:
@@ -348,6 +358,9 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     parts = query.data.split(":")
     verb, numbers = parts[1], [int(p) for p in parts[2:] if p.isdigit()]
+    if verb == "rc":
+        await trials.tap(update, context)
+        return
     if verb in ("iv", "ix"):
         await _inline_tap(update, context, verb, parts)
         return
@@ -409,6 +422,10 @@ def _how_text() -> str:
 
 def _link_sync(tg_user, param: str) -> dict:
     out = {"ready": Creature.objects.filter(owner_id=tg_user.id).exists(), "open": False}
+    if param[0] == "t":
+        from bio_lab.models import SkillContest
+        out["open"] = SkillContest.objects.filter(code=param[1:], expires__gt=timezone.now()).exists()
+        return out
     if param[0] == "m":
         out["open"] = param[1:].isdecimal() and SpitMatch.objects.filter(id=int(param[1:]), status=SpitMatch.LIVE).exists()
         return out
@@ -423,10 +440,14 @@ async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     """«تف‌بازی» in the private chat, and the group's «راهنما» button."""
     button = _open_button("باز کردن تف‌بازی", "spit")
     rows = [[button]] if button else []
+    if button:
+        keys = [_open_button(title, "contest_"+game) for game, (title, _, _) in trials.GAMES.items()]
+        rows += [keys[:2], keys[2:]]
     rows.append([btn("دعوت رفیق توی هر چتی", emoji_key="btn_friends", style=BATTLE, switch_inline_query="")])
     rows.append([btn("آموزش بازی با آیدی", emoji_key="btn_tutorial", style=NAV, callback_data="tut:o:spit_inline")])
     week = await run_db(_week_text_sync, update.effective_user)
-    await update.effective_message.reply_text(_how_text() + week, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
+    rules = "\n\n🏆 <b>نبرد رکوردی</b>\n2 تا 10 نفر، هر نفر 3 جان. بالاترین امتیاز می‌بره. اسکیل، جایزه و کاپ نداره."
+    await update.effective_message.reply_text(_how_text() + week + rules, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 
 
 def _week_text_sync(tg_user) -> str:
@@ -462,7 +483,10 @@ async def start_link(update: Update, context: ContextTypes.DEFAULT_TYPE, param: 
         return False
     if late and not info["open"]:
         return False
-    if param[0] == "m":
+    if param[0] == "t":
+        text = "🏆 نبرد رکوردی" if info["open"] else "این اتاق بسته شده."
+        button = _open_button("نبرد رکوردی", "trial_"+param[1:] if info["open"] else "contest")
+    elif param[0] == "m":
         text, button = f"{get_emoji('spit')} <b>تف‌بازی</b>\nبازیت آماده‌ست.", _open_button("رفتن به بازی", f"spit_{param}")
     elif not info["open"]:
         text, button = "این دعوت دیگه باز نیست. خودت یه تف‌بازی شروع کن!", _open_button("باز کردن تف‌بازی", "spit")
@@ -489,7 +513,7 @@ async def send_started(context: ContextTypes.DEFAULT_TYPE, payload: dict) -> Non
         pass
 
 
-# ── inline mode: «@bot» in any chat → the three games ─────────────────────────
+# ── inline mode: «@bot» in any chat → spit games and record contests ──────────
 # The invite is a picture card; the game itself is played in the Mini App (owner 2026-12-04: the
 # match drawn as a chat message didn't look good). A message sent through inline mode belongs to
 # the sender, not the bot, so Telegram shows neither premium emoji nor coloured buttons on it:
@@ -511,6 +535,8 @@ def _pic(game: str, thumb: bool = False) -> str | None:
 
     origin = base_url()
     name = f"spit_inv_{game or 'all'}{'_t' if thumb else ''}.jpg"
+    if game in trials.GAMES:
+        name = f"trial_{game}{'_t' if thumb else ''}.jpg"
     try:   # Telegram keeps a picture by its URL: a new file needs a new URL
         ver = int((Path(__file__).resolve().parents[2] / "telgame_site/mini/static/img" / name).stat().st_mtime)
     except OSError:
@@ -550,6 +576,8 @@ def _rich_text(rich: bool, text: str) -> str:
 
 
 def _inline_invite(user, game: str, rich: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+    if game in trials.GAMES:
+        return trials.invite(user, game, rich)
     games = [game] if game else list(spit_texts.GAMES)
     stamp, tail = _stamp(), ":g" if rich else ""
     ask = spit_texts.pick_line(user.id + stamp, "ask", spit_texts.ASK_ALL).format(a=_who(user))
@@ -562,6 +590,9 @@ def _inline_invite(user, game: str, rich: bool = False) -> tuple[str, InlineKeyb
     keys = [_key(rich, spit_texts.GAMES[g]["title"] if len(games) > 1 else "قبول می‌کنم، بزن بریم!", "🎮", f"btn_spit_{g}", BATTLE,
                  callback_data=f"spit:iv:{user.id}:{g}:{stamp}{tail}") for g in games]
     rows = [[k] for k in keys]
+    if not game:
+        lines.append("🏆 نبرد رکوردی با 2 تا 10 نفر هم می‌تونی بسازی.")
+        rows.extend(trials.choices())
     rows.append([_key(rich, "راهنما", "❓", "btn_help", NAV, url=_link("how")),
                  _key(rich, "بی‌خیال", "✖️", "btn_cancel", DANGER, callback_data=f"spit:ix:{user.id}{tail}")])
     return _rich_text(rich, "\n\n".join(lines)), InlineKeyboardMarkup(rows)
@@ -627,16 +658,21 @@ def _inline_card_plain(m: SpitMatch, main_app: bool, rich: bool) -> tuple[str, I
     return text, InlineKeyboardMarkup(rows + crowd_rows)
 
 
-def _inline_results_sync(tg_user) -> list | None:
+def _inline_results_sync(tg_user, query="", main_app=True) -> list | None:
     from telegram import InlineQueryResultPhoto
 
     user, _ = get_or_create_user(tg_user)
     if user.is_banned or _pic("") is None:
         return None
-    out = []
+    if query.startswith("trial_"):
+        return trials.shared(user, query[6:], main_app)
+    chosen = trials.game_of(query)
+    if chosen:
+        return [trials.photo(user, chosen)]
+    out = [trials.photo(user, game) for game in trials.GAMES]
     for g in [*spit_texts.GAMES, ""]:
         text, markup = _inline_invite(user, g)
-        info = spit_texts.GAMES.get(g) or {"title": "هر سه بازی", "tag": "حریفت خودش انتخاب کنه کدوم بازی"}
+        info = spit_texts.GAMES.get(g) or {"title": "همهٔ بازی‌ها", "tag": "تف‌بازی و نبرد رکوردی"}
         out.append(InlineQueryResultPhoto(
             id=g or "all", photo_url=_pic(g), thumbnail_url=_pic(g, thumb=True), photo_width=1280, photo_height=720,
             title=info["title"], description=info["tag"], caption=text, parse_mode="HTML", reply_markup=markup))
@@ -649,6 +685,8 @@ def _guest_result_sync(tg_user, game: str):
     user, _ = get_or_create_user(tg_user)
     if user.is_banned or _pic(game) is None:
         return None
+    if game in trials.GAMES:
+        return trials.photo(user, game, rich=True)
     text, markup = _inline_invite(user, game, rich=True)
     return InlineQueryResultPhoto(id=f"g{game or 'all'}", photo_url=_pic(game), thumbnail_url=_pic(game, thumb=True),
                                   photo_width=1280, photo_height=720, caption=text, parse_mode="HTML", reply_markup=markup)
@@ -667,7 +705,8 @@ async def on_guest(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     try:
         if msg.guest_query_id and msg.from_user is not None and not msg.from_user.is_bot:
-            result = await run_db(_guest_result_sync, msg.from_user, game_of(msg.text or msg.caption or ""))
+            text = msg.text or msg.caption or ""
+            result = await run_db(_guest_result_sync, msg.from_user, trials.game_of(text) or game_of(text))
             if result is not None:
                 await context.bot.answer_guest_query(msg.guest_query_id, result)
     except TelegramError as exc:
@@ -684,11 +723,11 @@ async def on_inline(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if skins_group.is_inline(query.query or ""):   # «بفرست برای دوستات» of the skin card
         await skins_group.on_inline(update, context)
         return
-    results = await run_db(_inline_results_sync, query.from_user)
+    results = await run_db(_inline_results_sync, query.from_user, (query.query or "").strip(), _main_app(context.bot))
     try:
         await query.answer(
             results or [], cache_time=30, is_personal=True,
-            button=InlineQueryResultsButton(text="راهنمای تف‌بازی", start_parameter="spit_how"))
+            button=InlineQueryResultsButton(text="راهنمای بازی با دوستان", start_parameter="spit_how"))
     except TelegramError as exc:   # a query older than ~10 s can't be answered any more
         logger.info("spit inline answer failed: %s", exc)
 
@@ -799,7 +838,7 @@ async def on_group_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     head, _sep, rest = text.partition(" ")
     if not bot.username or head.lower() != f"@{bot.username.lower()}":
         return
-    game = game_of(rest)
+    game = trials.game_of(rest) or game_of(rest)
     now = time.monotonic()
     if now - _invited_at.get(user.id, -INVITE_GAP) < INVITE_GAP / 3 or not _may_send(message.chat_id, WORD_LIMIT):
         return
@@ -871,7 +910,8 @@ _NTH_RANK = {1: "اول", 2: "دوم", 3: "سوم"}
 
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(
-        on_tap, pattern=r"^spit:(?:go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
+        on_tap, pattern=r"^spit:(?:rc:\d{1,15}:(?:aim|orbit|slash):\d{1,10}:[01]:[A-Za-z0-9_-]{12}|"
+                r"go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
                 r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2}|iv:\d{1,15}:(?:hide|far|luck):\d{1,10}(?::g)?|ix:\d{1,15}(?::g)?)$"))
     application.add_handler(InlineQueryHandler(on_inline))
     # before everything, metrics included: a guest message must reach no other handler

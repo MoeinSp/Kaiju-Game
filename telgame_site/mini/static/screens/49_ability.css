@@ -60,3 +60,16 @@ body.aim-open :is(#view,#hud,#tabs,#topbar) *::after{animation-play-state:paused
 .aim-final:not([hidden]){position:absolute;inset:0;margin:auto;display:flex;align-items:center;justify-content:center;flex-direction:column;width:138px;height:138px;border-radius:50%;background:radial-gradient(circle closest-side,#0b1424 92%,transparent 94%),conic-gradient(#ffce76 var(--score),#364967 0);font-size:14px}
 .aim-final b{color:#ffe0a2;font-size:42px}
 @media(max-height:670px){.aim-duel:not(.aim-live) .aim-stage{max-width:max(180px,calc((95dvh - 315px)*1.125))}}
+/* The dial and meteor use static art. Only transform and opacity change in flight. */
+.trial-orbit .aim-marker,.trial-dial{position:absolute;width:76.666667%;height:auto;aspect-ratio:1;left:11.666667%;top:6.875%;pointer-events:none;direction:ltr}
+.trial-slash .aim-marker,.trial-cut{direction:ltr}
+.trial-orbit .aim-stage{cursor:pointer}
+.trial-slash .aim-stage{cursor:grab}
+.trial-slash .aim-stage:active{cursor:grabbing}
+.trial-slash .aim-marker:before{content:"";position:absolute;inset:-72% 24% 43%;background:linear-gradient(transparent,#f34324b0 68%,#ffb850);clip-path:polygon(0 100%,8% 30%,34% 64%,52% 0,68% 60%,94% 24%,100% 100%)}
+.trial-slash .aim-marker:after{content:"";position:absolute;inset:18% 49% auto;height:235%;z-index:-1;background:linear-gradient(#ffb34888,transparent)}
+.trial-limit{position:absolute;top:82.5%;left:5%;right:5%;height:3px;background:linear-gradient(90deg,transparent,#ff534e 12%,#ff9b72 50%,#ff534e 88%,transparent);box-shadow:0 0 12px #fb343a;pointer-events:none}
+.trial-limit:after,.trial-limit:before{content:"";position:absolute;left:5%;width:10px;height:10px;background:#ff745c;transform:translateY(-4px) rotate(45deg)}
+.trial-limit:after{left:92%}
+.trial-cut{height:4px;position:absolute;border-radius:4px;transform-origin:0 50%;background:#fff;box-shadow:0 0 9px #35f5ff;opacity:0;pointer-events:none}
+.trial-complete :is(.trial-dial,.trial-limit){display:none}

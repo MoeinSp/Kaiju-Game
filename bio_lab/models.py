@@ -2510,6 +2510,29 @@ class AbilityDuel(models.Model):
     state = models.JSONField()
 
 
+class SkillContest(models.Model):
+    """Private leaderboard. One shared course for every participant."""
+    host = models.ForeignKey(User, related_name="+", on_delete=models.CASCADE)
+    capacity = models.PositiveSmallIntegerField(default=2)
+    card_id = models.CharField(max_length=180, null=True, unique=True)
+    code = models.CharField(max_length=12, unique=True)
+    seed = models.CharField(max_length=32)
+    game = models.CharField(max_length=12)
+    expires = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(capacity__range=(2, 10)), name="skill_room_capacity")]
+
+
+class SkillContestEntry(models.Model):
+    contest = models.ForeignKey(SkillContest, related_name="entries", on_delete=models.CASCADE)
+    user = models.ForeignKey(User, related_name="+", on_delete=models.CASCADE)
+    run = models.JSONField(default=dict)
+
+    class Meta:
+        unique_together = ("contest", "user")
+
+
 class CombatAcademy(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
     stones = models.PositiveIntegerField(default=0)
