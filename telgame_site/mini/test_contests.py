@@ -208,6 +208,36 @@ class ContestTests(TestCase):
                         far = max(t["cross"], c["active"]-t["cross"])*t["rate"]
                         self.assertLess(far + c["radius"]*1.5, 360)
 
+    def test_leaving_a_running_wave_costs_a_life(self):
+        code = self.invite()
+        a = contests.step(self.a, code, 0, visit="one")
+        self.assertEqual(contests.step(self.a, code, 0, visit="one"), a)   # a lost answer, same screen
+        back = contests.step(self.a, code, 0, visit="two")
+        self.assertEqual((back["lives"], back["wave"], back["targets"]), (2, 0, a["targets"]))
+        self.advance(code)
+        with self.assertRaisesMessage(GameError, "صفحه"):
+            contests.step(self.a, code, 1, [None]*3, visit="one")
+        shots = [[t["cross"], 1, 1] for t in back["targets"]]
+        self.assertEqual(contests.step(self.a, code, 1, shots, visit="two")["score"], 10)
+        self.assertEqual(contests.step(self.a, code, 0, visit="three")["lives"], 1)
+        end = contests.step(self.a, code, 0, visit="four")
+        self.assertEqual((end["lives"], end["done"], end["score"]), (0, True, 10))
+
+    def test_a_quiet_room_gets_its_final_table(self):
+        code = contests.manage(self.a, "create", game="orbit", capacity=10)["match"]["code"]
+        contests.manage(self.b, "join", code)
+        contests.manage(self.a, "finish", code)
+        self.assertEqual(contests.lobby(self.a, code)["match"]["result"], "")
+        SkillContest.objects.filter(code=code).update(
+            expires=timezone.now()+contests.LIFETIME-contests.CLOSE_AFTER-timedelta(seconds=5))
+        m = contests.lobby(self.a, code)["match"]
+        self.assertTrue(m["result"])
+        self.assertFalse(m["waiting"] or m["link"])
+        for fn, args in ((contests.manage, (self.c, "join", code)), (contests.step, (self.b, code, 0)),
+                         (contests.lobby, (self.c, code))):
+            with self.assertRaisesMessage(GameError, "تموم شده"):
+                fn(*args)
+
     def test_long_run_and_combo_cap(self):
         code = self.invite()
         state = contests.step(self.a, code, 0)

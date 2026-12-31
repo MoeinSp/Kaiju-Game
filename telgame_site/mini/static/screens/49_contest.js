@@ -19,8 +19,8 @@
     if(m.me.done)return "منتظر ثبت رکوردها";
     return "در حال رقابت";
   }
-  function row(p){
-    const status=p.done?"پایان · زنجیره "+n(p.best):p.started?n(p.lives)+" جان · موج "+n(p.wave+1):"آماده";
+  function row(p,final){
+    const status=final&&!p.done?"بازی رو تموم نکرد":p.done?"پایان · زنجیره "+n(p.best):p.started?n(p.lives)+" جان · موج "+n(p.wave+1):"آماده";
     return '<li class="rc-rank'+(p.mine?' mine':'')+'"><i>'+n(p.rank)+'</i><span><bdi>'+esc(p.name)+'</bdi>'+
       (p.mine?' · تو':'')+(p.host?' · میزبان':'')+'<small>'+status+'</small></span><b>'+n(p.score)+'</b></li>';
   }
@@ -58,14 +58,14 @@
       root.innerHTML='<section class="rc-page"><div class="rc-room"><img src="'+esc(picture(m.game))+'" alt=""><h2>'+games[m.game]+
         '</h2><strong>'+outcome(m)+'</strong><div class="rc-meta"><span>'+n(filled)+' از '+n(m.capacity)+' نفر</span><span>'+
         (m.result?"نتیجهٔ نهایی":"رکورد فعلی")+' · '+n(m.players[0].score)+'</span></div></div>'+
-        (!m.me?button("join","قبول دعوت","main"):!m.me.done?button("play",m.me.started?"ادامهٔ رقابت":"ورود به میدان","main"):"")+
+        (!m.me?button("join","قبول دعوت","main"):!m.me.done&&!m.result?button("play",m.me.started?"ادامهٔ رقابت":"ورود به میدان","main"):"")+
         (m.link?'<div class="rc-code"><b dir="ltr">'+m.code+'</b>'+button("copy","کپی کد")+'</div>'+button("share","دعوت در تلگرام"):"")+
         (host&&filled>1?button("seal",confirm==="seal"?"تأیید بستن ورود":"بستن ورود با همین "+n(filled)+" نفر"):"")+
-        '<h3>جدول '+(m.result?"نهایی":"رقابت")+'</h3><ol class="rc-board">'+m.players.map(row).join("")+'</ol>'+
+        '<h3>جدول '+(m.result?"نهایی":"رقابت")+'</h3><ol class="rc-board">'+m.players.map(p=>row(p,!!m.result)).join("")+'</ol>'+
         '<p>هر نفر یک فرصت داره. 3 خطا یا 2 دقیقه بی‌حرکتی بعد از شروع، بازی رو تموم می‌کنه. موج‌ها تموم نمی‌شن، فقط سخت‌تر می‌شن و هیچ اسکیل یا پژوهشی اثر نداره.'+
-        (m.waiting?' برای نتیجهٔ نهایی اتاق باید پر بشه یا میزبان ورود رو ببنده.':'')+'</p>'+
+        (m.waiting?' برای نتیجهٔ نهایی اتاق باید پر بشه، میزبان ورود رو ببنده یا 6 ساعت کسی بازی نکنه.':'')+'</p>'+
         '<div class="rc-code">'+button("home","همهٔ مسابقه‌ها")+
-        (host&&filled===1?button("cancel",confirm==="cancel"?"تأیید لغو":"لغو دعوت","danger"):m.me&&!m.me.done?
+        (host&&filled===1?button("cancel",confirm==="cancel"?"تأیید لغو":"لغو دعوت","danger"):m.me&&!m.me.done&&!m.result?
          button("finish",confirm==="finish"?"تأیید پایان":"پایان با همین امتیاز","danger"):"")+'</div></section>';
     }
     async function read(){
@@ -80,7 +80,10 @@
         if(fresh!==last){last=fresh;room(data.match)}
         if(!match.result&&match.me)poll=setTimeout(read,5000);
       }catch(err){
-        if(ctx.alive()&&!busy)root.innerHTML='<div class="rc-page"><p>'+esc(err.message)+'</p>'+button("home","همهٔ مسابقه‌ها")+'</div>';
+        if(!ctx.alive()||busy)return;
+        const offline=!err.status||err.status>=500;
+        if(offline&&match){poll=setTimeout(read,5000);return}   // a short drop must not wipe the room
+        root.innerHTML='<div class="rc-page"><p>'+esc(err.message)+'</p>'+(offline?button("retry","تلاش دوباره","main"):"")+button("home","همهٔ مسابقه‌ها")+'</div>';
       }
     }
     root.onclick=async e=>{
@@ -95,6 +98,7 @@
         game=b.dataset.game;
         root.querySelectorAll("[data-game]").forEach(el=>el.setAttribute("aria-pressed",String(el===b)));return;
       }
+      if(act==="retry")return read();
       if(act==="home")return K.replace("contest",{});
       if(act==="room")return go(b.dataset.code);
       if(act==="share")return send(match);

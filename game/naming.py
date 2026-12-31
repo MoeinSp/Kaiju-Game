@@ -43,7 +43,7 @@ def validate_name(raw: str) -> str:
     if len(name) > NAME_MAX_LEN:
         raise GameError(f"اسم باید حداکثر {NAME_MAX_LEN} حرف باشه — یه اسم کوتاه‌تر بفرست.")
     if any(ch in _FORBIDDEN for ch in name):
-        raise GameError("اسم نباید شامل کاراکترهای «< > &» یا خط جدید باشه.")
+        raise GameError("توی اسم علامت بزرگ‌تر، کوچیک‌تر، & یا خط جدید نذار.")
     assert_clean(name, what="اسم هیولا")
     return name
 

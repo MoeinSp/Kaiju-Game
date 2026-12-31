@@ -63,7 +63,7 @@
       K.toast("برای بازی مرورگر به‌روز لازم داری.","err");return Promise.resolve();
     }
     return K.abilityDuel({versus:true,game:match.game,token:match.code,field:match.field,
-      radius:24,core:10,skills:[],score:match.me.score,lives:match.me.lives,scores:match.players.filter(p=>!p.mine).map(p=>p.score)});
+      radius:24,core:10,skills:[],resumed:match.me.started,score:match.me.score,lives:match.me.lives,scores:match.players.filter(p=>!p.mine).map(p=>p.score)});
   };
   K.abilityDuel=function(initial,fight){
     const versus=!!initial?.versus;
@@ -71,6 +71,7 @@
       return K.duel(fight);
     return new Promise(resolve=>{
       const dialog=document.createElement("dialog"), esc=K.esc;
+      const visit=Math.random().toString(36).slice(2,14);   // this opening of the screen (contests.step)
       const lite=K.lite||matchMedia("(prefers-reduced-motion: reduce)").matches;
       const field=initial.field,trial=trials[initial.game];
       const orbit=initial.game==="orbit",slash=initial.game==="slash";
@@ -90,7 +91,7 @@
         '<button class="aim-focus" disabled>تمرکز · کند کردن هدف</button>'+
         '<div class="aim-panel"><h3></h3><div data-msg aria-live="polite"></div><button data-start></button></div>'+
         '<details><summary>'+(versus?"قوانین رقابت و صدا":"مهارت‌های فعال")+' <span>'+initial.skills.map(m=>'<i style="background-position:'+((m.icon%3)*50)+'% '+[0,45,91][Math.floor(m.icon/3)]+'%"></i>').join("")+'</span></summary>'+
-        (versus?'<p>هر موج از قبلی سریع‌تره و هدفش کوچیک‌تر. الگو و سرعت برای همه یکیه. اسکیل، پژوهش و تمرکز غیرفعالن. از سومین ضربهٔ موفق پشت سر هم 1 امتیاز و از ششمین ضربه 2 امتیاز اضافه می‌گیری. ضربهٔ 1 امتیازی زنجیره رو قطع می‌کنه. بعد از شروع، 2 دقیقه بی‌حرکتی مسابقه‌ت رو تموم می‌کنه.</p>':'')+
+        (versus?'<p>هر موج از قبلی سریع‌تره و هدفش کوچیک‌تر. الگو و سرعت برای همه یکیه. اسکیل، پژوهش و تمرکز غیرفعالن. از سومین ضربهٔ موفق پشت سر هم 1 امتیاز و از ششمین ضربه 2 امتیاز اضافه می‌گیری. ضربهٔ 1 امتیازی زنجیره رو قطع می‌کنه. خروج وسط موج یک جان کم می‌کنه. بعد از شروع، 2 دقیقه بی‌حرکتی مسابقه‌ت رو تموم می‌کنه.</p>':'')+
         initial.skills.map(m=>'<p><b>'+esc(m.name)+' · '+m.rank+'</b> '+esc(m.desc)+'</p>').join("")+
         (initial.energy?'<p>کنترل انرژی · موج دوم 6٪ کندتر</p>':'')+(initial.grace?'<p>استقامت · یک خطای نزدیک به لبه 1 امتیاز دارد.</p>':'')+
         '<label>صدا <input type="range" min="0" max="70" value="'+K.combatVolume()+'"></label></details>';
@@ -414,7 +415,7 @@
         panel("در حال ثبت…",versus?"ثبت رکورد": "نتیجهٔ نبرد اصلی محفوظ است.");
         marker.style.visibility="hidden";
         try{
-          const next=await K.api.post(versus?"contest/play/":"ability/aim/",{token:s.token,wave,shots:inputs,focus},null,true);
+          const next=await K.api.post(versus?"contest/play/":"ability/aim/",{token:s.token,wave,shots:inputs,focus,...(versus?{visit}:{})},null,true);
           if(closed)return;
           s=next;
           if(versus){hearts=s.lives;total=s.score}
@@ -450,7 +451,7 @@
         marker.style.transform=transform(180,slash?137:160);
         if(slash)tiles[0].style.transform="rotate(-45deg)";
       }
-      if(versus)panel(n(hearts)+" جان · هر موج سخت‌تر",trial.hint+". هر خطا یک جان کم می‌کنه. همه بدون اسکیل بازی می‌کنن. از 3 ضربهٔ پیاپی امتیاز اضافه می‌گیری.",s.score?"ادامهٔ رقابت":"شروع رقابت",()=>request(0));
+      if(versus)panel(n(hearts)+" جان · هر موج سخت‌تر",(initial.resumed?"وسط موج بیرون رفتی؛ با ادامه، یک جان کم می‌شه. ":"")+trial.hint+". هر خطا یک جان کم می‌کنه. همه بدون اسکیل بازی می‌کنن. از 3 ضربهٔ پیاپی امتیاز اضافه می‌گیری.",s.score?"ادامهٔ رقابت":"شروع رقابت",()=>request(0));
       else panel("برای پاداش "+s.goal+" از 18 بگیر",trial.intro,"شروع "+trial.name,()=>request(0));
       dialog.showModal();
       document.body.classList.add("aim-open");

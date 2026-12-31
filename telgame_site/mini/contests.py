@@ -14,6 +14,7 @@ from game.creature import GameError
 from . import aim
 
 LIFETIME = timedelta(days=1)
+CLOSE_AFTER = timedelta(hours=6)   # a quiet room with a finished run gets its final table by itself
 LIVES = 3
 
 
@@ -64,6 +65,17 @@ def _now():
     return int(timezone.now().timestamp()*1000)
 
 
+def _over(m, runs, now):
+    """Nobody played for a while: the table is final, even with empty seats or a player who never came."""
+    quiet = now - int((m.expires - LIFETIME).timestamp()*1000) > CLOSE_AFTER.total_seconds()*1000
+    return quiet and len(runs) >= 2 and any(run["done"] for run in runs)
+
+
+def _is_over(m):
+    now = _now()
+    return _over(m, [_run(run, now) for run in m.entries.values_list("run", flat=True)], now)
+
+
 def _members():
     return SkillContestEntry.objects.select_related("user").only(
         "contest_id", "user_id", "user__lab_name", "run").order_by("pk")
@@ -84,11 +96,12 @@ def summary(m, user):
     players.sort(key=lambda p: -p["score"])
     for i, player in enumerate(players):
         player["rank"] = players[i-1]["rank"] if i and player["score"] == players[i-1]["score"] else i+1
-    waiting = len(players) < m.capacity
+    over = _over(m, players, now)
+    waiting = len(players) < m.capacity and not over
     if not me and not waiting:
-        raise GameError("ظرفیت این اتاق پر شده.")
+        raise GameError("این رقابت تموم شده." if over else "ظرفیت این اتاق پر شده.")
     result = ""
-    if not waiting and all(p["done"] for p in players):
+    if over or not waiting and all(p["done"] for p in players):
         result = "loss" if me["rank"] > 1 else ("draw" if players[1]["rank"] == 1 else "win")
     return dict(code=m.code, game=m.game, field=aim_field(m.game), me=me, players=players,
                 waiting=waiting, capacity=m.capacity, result=result, expires=int(m.expires.timestamp()),
@@ -133,7 +146,7 @@ def create(user, game, capacity, *, card_id=None):
             return existing
     # A chat card is opened by whoever taps it first, often not the host, and never fills up by
     # itself: it has its own, wider limit and an answer that makes sense to a guest.
-    waiting = (SkillContest.objects.filter(host=user, expires__gt=now, card_id__isnull=not card_id)
+    waiting = (SkillContest.objects.filter(host=user, expires__gt=now+LIFETIME-CLOSE_AFTER, card_id__isnull=not card_id)
                .annotate(size=Count("entries")).filter(size__lt=F("capacity")).count())
     if card_id and waiting >= MAX_CARDS:
         raise GameError("این بازیکن الان دعوت باز زیادی داره. خودت یه دعوت تازه بفرست.")
@@ -162,6 +175,8 @@ def manage(user, action, code=None, game=None, capacity=2):
             if not entry:
                 if count >= m.capacity:
                     raise GameError("ظرفیت این اتاق پر شده.")
+                if _is_over(m):
+                    raise GameError("این رقابت تموم شده.")
                 m.entries.create(user=user)
                 m.expires = timezone.now()+LIFETIME
                 m.save(update_fields=["expires"])
@@ -198,7 +213,10 @@ def _record(run, points):
 
 
 @transaction.atomic
-def step(user, code, number, shots=None, focus=None):
+def step(user, code, number, shots=None, focus=None, visit=None):
+    """`visit` names one opening of the game screen. Coming back to a wave that was already
+    running costs a life; else leaving after every miss would make it free. A retry of a lost
+    answer comes from the same screen and costs nothing."""
     m = _get(code, True)
     if focus is not None:
         raise GameError("تمرکز توی رقابت چندنفره غیرفعاله.")
@@ -210,7 +228,18 @@ def step(user, code, number, shots=None, focus=None):
     index = run["wave"]
     if type(number) is not int or number < 0 or number > index+1:
         raise GameError("ترتیب موج‌ها درست نیست.")
+    if not run["done"] and _is_over(m):
+        raise GameError("این رقابت تموم شده.")
     if not run["done"]:
+        other = "started" in run and visit != run.get("visit")
+        if number == 0:
+            if other:
+                run.update(lives=run["lives"]-1, combo=0, last=[])
+                run.pop("started")
+                run["done"] = run["lives"] <= 0
+            run["visit"] = visit
+        elif other:
+            raise GameError("این مسابقه توی یه صفحهٔ دیگه باز شده.")
         if number == index+1:
             if "started" not in run:
                 raise GameError("هنوز شروع نکردی.")

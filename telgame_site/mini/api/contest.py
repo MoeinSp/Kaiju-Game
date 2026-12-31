@@ -16,8 +16,9 @@ def change(request, user, data):
 
 @endpoint("POST", track=False)
 def play(request, user, data):
-    return contests.step(user, need_str(data, "token", max_len=12), data.get("wave"),
-                         data.get("shots"), data.get("focus"))
+    visit = data.get("visit")
+    return contests.step(user, need_str(data, "token", max_len=12), data.get("wave"), data.get("shots"),
+                         data.get("focus"), visit[:16] if isinstance(visit, str) else None)
 
 
 routes = [("", lobby), ("change/", change), ("play/", play)]

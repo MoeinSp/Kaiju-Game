@@ -630,7 +630,15 @@ def due_pings(now=None) -> list[tuple[int, str, str, None]]:
     now = now or timezone.now()
     today = _today()
     out = []
-    for row in SerumLab.objects.select_for_update().filter(notify=True, ping_armed=True).select_related("user"):
+    # Only the lab rows, and never waiting for one: this used to lock every such PLAYER too, in no
+    # fixed order, and deadlocked with their own taps. A row in use is looked at next time.
+    from django.db import connection
+
+    has = connection.features   # not on the local SQLite
+    due = (SerumLab.objects.select_for_update(of=("self",) if has.has_select_for_update_of else (),
+                                              skip_locked=has.has_select_for_update_skip_locked)
+           .filter(notify=True, ping_armed=True).select_related("user").order_by("pk"))
+    for row in due:
         level = lab_level(row.user)
         _advance(row, level, now)
         if any(_lefts(row, level, now)):   # still brewing

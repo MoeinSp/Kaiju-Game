@@ -1187,7 +1187,7 @@
         if (old != null && old !== String(n)) pop(el, [{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], 420);
       }
       function drawBoxes() {
-        var el = q("#sp-boxes"), out = "", can = !locked(), mine = S.status !== "live" ? null : S.ready[me()] ? S.view.mine.pick.box : choice.box;
+        var el = q("#sp-boxes"), out = "", can = !locked(), mine = S.status !== "live" ? null : S.ready[me()] ? ((S.view.mine || {}).pick || {}).box : choice.box;
         el.hidden = S.status !== "live";
         for (var n = 1; n <= S.view.boxes; n++) {
           out += '<button class="sp-box' + (mine === n ? " mine" : mine ? " not" : "") + '" data-act="box" data-n="' + n + '"' + (can ? "" : " disabled") + ' aria-label="جعبه‌ی ' + n + '" style="--i:' + n + '">' +

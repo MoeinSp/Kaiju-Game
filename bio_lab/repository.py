@@ -286,9 +286,16 @@ def lock_row(obj):
     balance: the second tap then waits for the first and sees its result.
 
     Only non-relational columns are refreshed, so cached relations (e.g. a
-    select_related `user.alliance` an async renderer reads later) stay loaded."""
+    select_related `user.alliance` an async renderer reads later) stay loaded.
+
+    `no_key`: two lockers still wait for each other, but a transaction that only POINTS at this
+    row (a new log/mission row of the same player) does not. With the full lock those two
+    could deadlock at COMMIT and one player's tap was lost."""
     model = type(obj)
-    model.objects.select_for_update().filter(pk=obj.pk).values_list("pk", flat=True).first()
+    from django.db import connection
+
+    no_key = connection.features.has_select_for_no_key_update   # not on the local SQLite
+    model.objects.select_for_update(no_key=no_key).filter(pk=obj.pk).values_list("pk", flat=True).first()
     fields = [f.name for f in model._meta.concrete_fields if not f.is_relation and not f.primary_key]
     obj.refresh_from_db(fields=fields)
     return obj

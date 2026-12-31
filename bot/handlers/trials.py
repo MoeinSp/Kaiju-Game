@@ -110,8 +110,16 @@ async def tap(update, context):
     except TelegramError:
         await q.answer("کارت به‌روز نشد. دوباره بزن.", show_alert=True)
         return
+    # Telegram may refuse a startapp link here: then the private chat, which has the button.
+    link = markup.inline_keyboard[0][0].url
+    for url in dict.fromkeys((link, spit._link("t"+link.rsplit("_", 1)[1].removeprefix("t")))):
+        try:
+            await q.answer(url=url)
+            return
+        except TelegramError:
+            continue
     try:
-        await q.answer(url=markup.inline_keyboard[0][0].url)
-    except TelegramError:
         await q.answer("اتاق آماده‌ست. ورود و جدول امتیازها رو بزن.")
+    except TelegramError:
+        pass
 

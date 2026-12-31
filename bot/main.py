@@ -451,6 +451,9 @@ def main() -> None:
     # strictly one-at-a-time, so one slow handler (or a JobQueue tick) never blocks
     # everyone else's taps. Paired with the thread-pool run_db (bot/utils), this is
     # what keeps the bot responsive under load — NOT any outgoing rate limit.
+    from bot.net import install_connect_retry
+
+    install_connect_retry()
     builder = Application.builder().token(BOT_TOKEN).concurrent_updates(True)
     builder = builder.connect_timeout(30.0).read_timeout(30.0).write_timeout(30.0).get_updates_read_timeout(30.0)
     if PROXY_URL:

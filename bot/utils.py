@@ -964,6 +964,8 @@ async def _safe_edit_message_text_impl(query, text, **kwargs):
     except BadRequest as exc:
         if "Message is not modified" in str(exc):
             return getattr(query, "message", None)
+        if "no text in the message" in str(exc).lower():   # a video or a file: its words are not a text to edit
+            return await query.message.chat.send_message(text, **kwargs)
         if any(k in str(exc).lower() for k in ("document_invalid", "parse", "entity", "tag", "start tag")):
             try:
                 clean_kwargs = dict(kwargs)
@@ -1091,6 +1093,21 @@ async def _hub_edit(query, text, reply_markup):
     raise last
 
 
+async def _rich_over(bot, message, rich: RichHtml, markup):
+    """A table screen in place of `message`. A new message only when this one can't become a table:
+    «not modified» or Telegram's «wait» used to add another copy at every tap."""
+    where = (message.chat_id, message.message_id, "rich")
+    try:
+        return await patiently(lambda: bot_edit_rich(bot, message.chat_id, message.message_id, rich, reply_markup=markup), where)
+    except RetryAfter:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        if "message is not modified" in str(exc).lower():
+            return message
+    return await patiently(lambda: bot_send_rich(bot, message.chat_id, rich, reply_markup=markup,
+                                                 reply_to_message_id=message.message_id), where)
+
+
 async def send_screen(update, text, *, photo=None, reply_markup=None, parse_mode="HTML", **kwargs):
     token = PATIENT.set(True)
     try:
@@ -1126,15 +1143,7 @@ async def _send_screen(update, text, *, photo=None, reply_markup=None, parse_mod
         chat = getattr(update, "effective_chat", None) or getattr(msg, "chat", None)
         bot = _update_bot(update)
         if q is not None and getattr(q, "message", None) is not None:
-            try:
-                sent = await bot_edit_rich(
-                    bot, q.message.chat_id, q.message.message_id, text, reply_markup=reply_markup,
-                )
-            except Exception:
-                sent = await bot_send_rich(
-                    bot, q.message.chat_id, text, reply_markup=reply_markup,
-                    reply_to_message_id=q.message.message_id,
-                )
+            sent = await _rich_over(bot, q.message, text, reply_markup)
         else:
             reply_to = getattr(msg, "message_id", None)
             sent = await bot_send_rich(
@@ -1166,24 +1175,7 @@ async def _safe_edit_message_text(query, text, **kwargs):
     if isinstance(text, RichHtml):
         bot = query.get_bot()
         msg = getattr(query, "message", None)
-        try:
-            sent = await bot_edit_rich(
-                bot, msg.chat_id, msg.message_id, text, reply_markup=reply_markup,
-            )
-        except BadRequest as exc:
-            if "Message is not modified" in str(exc):
-                sent = msg
-            else:
-                # Fallback: send a fresh rich message if the old one wasn't rich-editable.
-                sent = await bot_send_rich(
-                    bot, msg.chat_id, text, reply_markup=reply_markup,
-                    reply_to_message_id=msg.message_id,
-                )
-        except Exception:
-            sent = await bot_send_rich(
-                bot, msg.chat_id, text, reply_markup=reply_markup,
-                reply_to_message_id=getattr(msg, "message_id", None),
-            )
+        sent = await _rich_over(bot, msg, text, reply_markup)
         class _U:
             callback_query = query
             effective_chat = getattr(msg, "chat", None)
