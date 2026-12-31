@@ -4,7 +4,7 @@
   const desc={aim:"هدف متحرک",orbit:"توقف عقربه",slash:"برش در جهت فلش",random:"یکی از سه بازی"};
   const picture=g=>K.asset(g==="random"?"img/duel-champion.jpg":"img/trial_"+g+"_t.jpg");
   const esc=K.esc,n=K.n;
-  K.hub("battle",{id:"contest",title:"نبرد رکوردی",sub:"2 تا 10 نفر · هر موج سخت‌تر",icon:"target",
+  K.hub("battle",{id:"contest",title:"نبرد رکوردی",sub:"دو نفره یا چندنفره · با جایزه",icon:"target",
     color:"#6ceadc",go:"contest",order:59,img:picture("orbit")});
   K.onLink.push(go=>{
     if(go==="contest"||/^contest_(aim|orbit|slash)$/.test(go))return K.go("contest",{game:go.split("_")[1]});
@@ -38,15 +38,17 @@
     const code=params.code||"";
     const path="contest/"+(code?"?code="+encodeURIComponent(code):"");
     const go=c=>K.go("contest",{code:c});
+    const size=()=>capacity===2?'<b>دو نفره</b>'+button("crowd","تبدیل به چندنفره","wide"):
+      '<b>چندنفره</b>'+button("less","−")+'<strong>'+n(capacity)+' نفر</strong>'+button("more","+")+button("duo","دو نفره","wide");
     function lobby(matches){
       root.innerHTML='<section class="rc-page"><div class="rc-intro"><b>رکوردت رو به چالش بکش</b>'+
-        '<p>2 تا 10 نفر، هر نفر 3 جان. هر موج سریع‌تر و سخت‌تر می‌شه. مسیر برای همه یکیه، اسکیل‌ها خاموشن. هم‌زمان یا جدا بازی کنین و بالاترین امتیاز رو بگیرین.</p></div>'+
+        '<p>هر نفر 3 جان داره. هر موج سریع‌تر و سخت‌تر می‌شه. مسیر برای همه یکیه، اسکیل‌ها خاموشن. هم‌زمان یا جدا بازی کنین و بالاترین امتیاز رو بگیرین.</p></div>'+
         '<div class="rc-grid">'+Object.keys(games).map(g=>'<button data-rc="pick" data-game="'+g+'" aria-pressed="'+(game===g)+
         '"><img alt="" src="'+esc(picture(g))+'"><b>'+games[g]+'</b><small>'+desc[g]+'</small></button>').join("")+'</div>'+
-        '<div class="rc-size"><b>ظرفیت اتاق</b>'+button("less","−")+'<strong data-capacity>2 نفر</strong>'+button("more","+")+'</div>'+
+        '<div class="rc-size">'+size()+'</div>'+
         button("create","ساخت اتاق و دعوت","main")+
         '<div class="rc-code"><input dir="ltr" maxlength="12" placeholder="کد دعوت" aria-label="کد دعوت" autocomplete="off" spellcheck="false">'+button("open","ورود با کد")+'</div>'+
-        '<p>بدون هزینه، کاپ یا لوت. دعوت‌ها و نتایج تا 24 ساعت بعد از آخرین بازی می‌مونن.</p>'+
+        '<p>برد مثل تف‌بازی جایزه داره و توی همون سقف روزانه و جدول هفتگی حساب می‌شه. هزینه و کاپ نداره. دعوت‌ها و نتایج تا 24 ساعت بعد از آخرین بازی می‌مونن.</p>'+
         '<h3>مسابقه‌های من</h3>'+matches.map(m=>'<button class="rc-row" data-rc="room" data-code="'+m.code+'"><span>'+
         games[m.game]+' · '+n(m.players.length)+' از '+n(m.capacity)+' نفر<small>'+outcome(m)+' · '+m.code+'</small></span><b>'+n(m.me.score)+' امتیاز'+'</b></button>').join("")+
         (matches.length?"":'<p>هنوز مسابقه‌ای نداری.</p>')+'</section>';
@@ -60,10 +62,12 @@
         (m.result?"نتیجهٔ نهایی":"رکورد فعلی")+' · '+n(m.players[0].score)+'</span></div></div>'+
         (!m.me?button("join","قبول دعوت","main"):!m.me.done&&!m.result?button("play",m.me.started?"ادامهٔ رقابت":"ورود به میدان","main"):"")+
         (m.link?'<div class="rc-code"><b dir="ltr">'+m.code+'</b>'+button("copy","کپی کد")+'</div>'+button("share","دعوت در تلگرام"):"")+
+        (m.result?K.winPrize(m).map(x=>'<div class="rc-prize">'+x+'</div>').join(""):"")+
+        (host&&m.capacity===2?button("many","تبدیل به چندنفره"):host&&filled===1?button("two","تبدیل به دو نفره"):"")+
         (host&&filled>1?button("seal",confirm==="seal"?"تأیید بستن ورود":"بستن ورود با همین "+n(filled)+" نفر"):"")+
         '<h3>جدول '+(m.result?"نهایی":"رقابت")+'</h3><ol class="rc-board">'+m.players.map(p=>row(p,!!m.result)).join("")+'</ol>'+
         '<p>هر نفر یک فرصت داره. 3 خطا یا 2 دقیقه بی‌حرکتی بعد از شروع، بازی رو تموم می‌کنه. موج‌ها تموم نمی‌شن، فقط سخت‌تر می‌شن و هیچ اسکیل یا پژوهشی اثر نداره.'+
-        (m.waiting?' برای نتیجهٔ نهایی اتاق باید پر بشه، میزبان ورود رو ببنده یا 6 ساعت کسی بازی نکنه.':'')+'</p>'+
+        (m.waiting?' برای نتیجهٔ نهایی اتاق باید پر بشه، میزبان ورود رو ببنده، یا همه تموم کنن و 30 دقیقه خبری نشه.':'')+'</p>'+
         '<div class="rc-code">'+button("home","همهٔ مسابقه‌ها")+
         (host&&filled===1?button("cancel",confirm==="cancel"?"تأیید لغو":"لغو دعوت","danger"):m.me&&!m.me.done&&!m.result?
          button("finish",confirm==="finish"?"تأیید پایان":"پایان با همین امتیاز","danger"):"")+'</div></section>';
@@ -91,8 +95,12 @@
       if(!b||busy)return;
       const act=b.dataset.rc;
       if(act==="less"||act==="more"){
-        capacity=Math.min(10,Math.max(2,capacity+(act==="more"?1:-1)));
-        root.querySelector("[data-capacity]").textContent=capacity+" نفر";return;
+        capacity=Math.min(10,Math.max(3,capacity+(act==="more"?1:-1)));
+        root.querySelector(".rc-size").innerHTML=size();return;
+      }
+      if(act==="crowd"||act==="duo"){
+        capacity=act==="crowd"?10:2;
+        root.querySelector(".rc-size").innerHTML=size();return;
       }
       if(act==="pick"){
         game=b.dataset.game;
@@ -116,7 +124,8 @@
       busy=true;clearTimeout(poll);b.disabled=true;
       try{
         if(act==="play"){await K.playContest(match);if(ctx.alive())ctx.reload();return}
-        const data=await K.api.post("contest/change/",{action:act,game,code,capacity});
+        const resize=act==="many"||act==="two";
+        const data=await K.api.post("contest/change/",{action:resize?"resize":act,game,code,capacity:act==="many"?10:act==="two"?2:capacity});
         if(!ctx.alive())return;
         if(act==="create")go(data.match.code);
         else if(data.cancelled)K.replace("contest",{});

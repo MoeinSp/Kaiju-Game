@@ -358,7 +358,7 @@ async def on_tap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     parts = query.data.split(":")
     verb, numbers = parts[1], [int(p) for p in parts[2:] if p.isdigit()]
-    if verb == "rc":
+    if verb in ("rc", "rt", "rj", "rw", "rx"):
         await trials.tap(update, context)
         return
     if verb in ("iv", "ix"):
@@ -446,7 +446,7 @@ async def private_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     rows.append([btn("دعوت رفیق توی هر چتی", emoji_key="btn_friends", style=BATTLE, switch_inline_query="")])
     rows.append([btn("آموزش بازی با آیدی", emoji_key="btn_tutorial", style=NAV, callback_data="tut:o:spit_inline")])
     week = await run_db(_week_text_sync, update.effective_user)
-    rules = "\n\n🏆 <b>نبرد رکوردی</b>\n2 تا 10 نفر، هر نفر 3 جان. بالاترین امتیاز می‌بره. اسکیل، جایزه و کاپ نداره."
+    rules = "\n\n🏆 <b>نبرد رکوردی</b>\nدو نفره‌ست و با یه دکمه تا 10 نفر می‌شه. هر نفر 3 جان داره و بالاترین امتیاز می‌بره. جایزه‌ی برد، سقف روزانه و جدول هفتگیش با تف‌بازی یکیه. اسکیل‌ها خاموشن."
     await update.effective_message.reply_text(_how_text() + week + rules, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -591,7 +591,7 @@ def _inline_invite(user, game: str, rich: bool = False) -> tuple[str, InlineKeyb
                  callback_data=f"spit:iv:{user.id}:{g}:{stamp}{tail}") for g in games]
     rows = [[k] for k in keys]
     if not game:
-        lines.append("🏆 نبرد رکوردی با 2 تا 10 نفر هم می‌تونی بسازی.")
+        lines.append("🏆 نبرد رکوردی هم هست؛ دو نفره یا تا 10 نفر.")
         rows.extend(trials.choices())
     rows.append([_key(rich, "راهنما", "❓", "btn_help", NAV, url=_link("how")),
                  _key(rich, "بی‌خیال", "✖️", "btn_cancel", DANGER, callback_data=f"spit:ix:{user.id}{tail}")])
@@ -665,7 +665,7 @@ def _inline_results_sync(tg_user, query="", main_app=True) -> list | None:
     if user.is_banned or _pic("") is None:
         return None
     if query.startswith("trial_"):
-        return trials.shared(user, query[6:], main_app)
+        return trials.shared(user, query[6:])
     chosen = trials.game_of(query)
     if chosen:
         return [trials.photo(user, chosen)]
@@ -910,7 +910,7 @@ _NTH_RANK = {1: "اول", 2: "دوم", 3: "سوم"}
 
 def register(application) -> None:
     application.add_handler(CallbackQueryHandler(
-        on_tap, pattern=r"^spit:(?:rc:\d{1,15}:(?:aim|orbit|slash):\d{1,10}:[01]:[A-Za-z0-9_-]{12}|"
+        on_tap, pattern=r"^spit:(?:r[ct]:\d{1,15}:(?:aim|orbit|slash):\d{1,10}:[01]{1,2}:[A-Za-z0-9_-]{12}|r[jwx]:[a-f0-9]{12}|"
                 r"go:\d{1,15}:(?:hide|far|luck)|(?:no|again|me):\d{1,15}|(?:lie|wind|redo|ok):\d{1,15}:\d{1,2}|"
                 r"[cnb]:\d{1,15}:\d{1,2}:\d{1,2}|iv:\d{1,15}:(?:hide|far|luck):\d{1,10}(?::g)?|ix:\d{1,15}(?::g)?)$"))
     application.add_handler(InlineQueryHandler(on_inline))
@@ -926,5 +926,6 @@ def register(application) -> None:
                             group=-8)
     if application.job_queue is not None:
         application.job_queue.run_repeating(spit_job, interval=JOB_SECONDS, first=15, name="spit_job")
+        application.job_queue.run_repeating(trials.job, interval=trials.JOB_SECONDS, first=17, name="contest_job")
         application.job_queue.run_repeating(prune_job, interval=86400, first=1800, name="spit_prune")
         application.job_queue.run_repeating(week_job, interval=1800, first=120, name="spit_week")

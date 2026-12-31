@@ -58,6 +58,18 @@
     if(s.grace&&distance<=limit+12){s.grace=false;return 1}
     return 0;
   }
+  // a contest's prize is the «تف‌بازی» one (game/spitgame.py): server gives {prize, rival_cap, newbie}
+  K.winPrize=function(m){
+    const p=m.prize,cap=m.rival_cap,out=[];
+    if(p){
+      const what=p.kind==="speedup"?K.ic("clock")+K.n(p.n)+" کارت سرعت "+K.n(p.min||30)+" دقیقه‌ای":
+        p.kind==="dust"?K.ic("mdust")+" "+K.n(p.n)+" خاکهٔ فلز":K.amounts({[p.kind]:p.n});
+      out.push("جایزهٔ برد "+K.n(p.nth||1)+" امروز: <b>"+what+"</b>");
+    }
+    if(m.newbie)out.push((m.newbie.guest?"اولین بازیت! خوش اومدی: ":"با یه تازه‌وارد بازی کردی: ")+"<b>"+K.amounts({diamonds:m.newbie.n})+"</b>");
+    if(cap)out.push(cap.last?"این آخرین جایزهٔ امروز با این حریف بود. تا فردا یکی دیگه پیدا کن.":"امروز از این حریف "+K.n(cap.n)+" جایزه گرفتی. تا فردا یکی دیگه پیدا کن.");
+    return out;
+  };
   K.playContest=function(match){
     if(!Element.prototype.animate||!document.createElement("dialog").showModal){
       K.toast("برای بازی مرورگر به‌روز لازم داری.","err");return Promise.resolve();
@@ -430,7 +442,7 @@
             const result=({win:"قهرمان شدی!",loss:"رتبهٔ "+n(place()),draw:"اول مشترک!"})[s.result];
             sound(s.result==="win"?"win":s.result==="loss"?"lose":"wave");
             panel(result||"رکوردت ثبت شد",(s.timed_out?"مهلت بازی تموم شد · ":"")+"بهترین زنجیره "+n(s.best)+
-              (s.scores.length?" · بالاترین امتیاز "+n(Math.max(s.score,s.scores[0])):" · منتظر رقیب"),"تابلوی رقابت",()=>dialog.close());
+              (s.scores.length?" · بالاترین امتیاز "+n(Math.max(s.score,s.scores[0])):" · منتظر رقیب")+K.winPrize(s).map(x=>"<br>"+x).join(""),"تابلوی رقابت",()=>dialog.close());
             return;
           }
           final.hidden=false;final.style.setProperty("--score",s.score*20+"deg");

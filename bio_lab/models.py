@@ -2519,6 +2519,14 @@ class SkillContest(models.Model):
     seed = models.CharField(max_length=32)
     game = models.CharField(max_length=12)
     expires = models.DateTimeField(db_index=True)
+    # The chat card (`card_id`) shows the live table: `rev` goes up with every change, `shown` is
+    # the `rev` it was last drawn with, `rich` = the bot sent it itself (Premium emoji work).
+    rich = models.BooleanField(default=False)
+    rev = models.PositiveIntegerField(default=0)
+    shown = models.PositiveIntegerField(default=0)
+    deadline = models.DateTimeField(null=True, blank=True, db_index=True)   # when time alone changes something
+    done = models.BooleanField(default=False)                               # the result is final and paid
+    prize = models.JSONField(default=dict)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(capacity__range=(2, 10)), name="skill_room_capacity")]

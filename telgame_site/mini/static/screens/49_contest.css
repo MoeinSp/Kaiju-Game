@@ -31,6 +31,8 @@
 .rc-size .rc-btn{width:44px;font:700 22px/1 sans-serif;color:#95f7ee}
 .rc-size strong{min-width:52px;color:#ffda90;text-align:center}
 .rc-size b{margin-left:auto}
+.rc-page .rc-size .wide{width:auto;padding:10px 12px;font:inherit;font-weight:bold;white-space:nowrap}
+.rc-prize{margin:9px 0;padding:9px 12px;border:1px solid #a5803f;border-radius:12px;background:#2b2415;color:#ffe6b3;text-align:center}
 .rc-meta{margin-top:54px}
 .rc-meta>span{padding:3px 10px;background:#070c1ede;border:1px solid #ffffff36;border-radius:20px;font-size:12px}
 .rc-board{margin:0;padding:0;display:grid;gap:5px}

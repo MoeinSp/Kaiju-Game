@@ -1,20 +1,30 @@
-"""Private record contests. No stake, loot, equipment, or writes to arena progression."""
+"""Record contests: two players by default, up to ten when the host says so. No stake, equipment or
+arena progression; the winner is paid exactly like a «تف‌بازی» win (game/spitgame.record_result).
+
+Every change goes through `_after`, with the room's row locked: it closes runs whose time is up,
+decides and pays the final result once, and bumps `rev` so the bot redraws the card's live table
+(bot/handlers/trials.py). Lock order: room, then users; never a room while holding a user."""
+import logging
 import math
 import random
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db import transaction
-from django.db.models import Count, F, Prefetch
+from django.db.models import Count, F, Prefetch, Q
 from django.utils import timezone
 
 from bio_lab.models import SkillContest, SkillContestEntry, User
 from config import BOT_USERNAME
+from game import spitgame
 from game.creature import GameError
 from . import aim
 
+logger = logging.getLogger(__name__)
+
 LIFETIME = timedelta(days=1)
 CLOSE_AFTER = timedelta(hours=6)   # a quiet room with a finished run gets its final table by itself
+ALL_DONE_AFTER = timedelta(minutes=30)   # the same when everyone who came has finished and seats are free
 LIVES = 3
 
 
@@ -65,10 +75,27 @@ def _now():
     return int(timezone.now().timestamp()*1000)
 
 
+def _ms(delta):
+    return int(delta.total_seconds()*1000)
+
+
+def _quiet_limit(runs):
+    """How long nobody may play before the table is final, or None when it can't be."""
+    if len(runs) < 2 or not any(run["done"] for run in runs):
+        return None
+    return _ms(ALL_DONE_AFTER if all(run["done"] for run in runs) else CLOSE_AFTER)
+
+
+def _last_play(m):
+    return int((m.expires - LIFETIME).timestamp()*1000)
+
+
 def _over(m, runs, now):
-    """Nobody played for a while: the table is final, even with empty seats or a player who never came."""
-    quiet = now - int((m.expires - LIFETIME).timestamp()*1000) > CLOSE_AFTER.total_seconds()*1000
-    return quiet and len(runs) >= 2 and any(run["done"] for run in runs)
+    """The table is final: everyone played, or nobody did for a while (free seats, a player who never came)."""
+    if m.done or len(runs) >= m.capacity and all(run["done"] for run in runs):
+        return True
+    limit = _quiet_limit(runs)
+    return limit is not None and now - _last_play(m) > limit
 
 
 def _is_over(m):
@@ -76,35 +103,112 @@ def _is_over(m):
     return _over(m, [_run(run, now) for run in m.entries.values_list("run", flat=True)], now)
 
 
+def _pay(m, seats):
+    """The prize of a finished contest: [(user, run)] → what `m.prize` keeps. Both the winner and the
+    next one must have really played (a wave each); a shared first place pays no win."""
+    played = sorted((s for s in seats if s[1]["wave"]), key=lambda s: -s[1]["score"])
+    if len(played) < 2:
+        return {}
+    (first, top), (second, next_) = played[:2]
+    draw = top["score"] == next_["score"]
+    got = spitgame.record_result(first, second, m.game, draw)
+    if not draw:
+        got["win"] = first.pk
+    if got.get("newbie"):
+        bonus = got["newbie"]
+        host = first if bonus["side"] == 0 else second
+        got["newbie"] = dict(n=bonus["n"], guest=bonus["guest"], host=host.pk if bonus["host"] else None)
+    return got
+
+
+def _after(m):
+    """Call after every change, with the room's row locked: see the module docstring."""
+    now = _now()
+    seats = []
+    for entry in m.entries.select_related("user").order_by("pk"):
+        run = _run(entry.run, now)
+        if run.get("timed_out") and "started" in run:
+            run.pop("started")
+            entry.run = run
+            entry.save(update_fields=["run"])
+        seats.append((entry.user, run))
+    runs = [run for _, run in seats]
+    if not m.done:
+        if _over(m, runs, now):
+            m.done, m.prize = True, _pay(m, seats)
+        elif m.expires <= timezone.now():      # a day passed and there is nothing to compare
+            m.done = True
+    ends = [int(m.expires.timestamp()*1000)] + [run["started"]+aim.GRACE_MS for run in runs if "started" in run and not run["done"]]
+    limit = _quiet_limit(runs)
+    if limit is not None:
+        ends.append(_last_play(m) + limit)
+    m.deadline = None if m.done else datetime.fromtimestamp(min(ends)/1000 + 1, tz=timezone.get_current_timezone())
+    m.rev += 1
+    m.save(update_fields=["done", "prize", "deadline", "rev"])
+
+
+@transaction.atomic
+def settle(pk):
+    """Something ended by the clock alone: a player's 2 minutes, a quiet room, the day itself."""
+    m = SkillContest.objects.select_for_update().filter(pk=pk, done=False).first()
+    if m and (m.deadline is None or m.deadline <= timezone.now()):
+        _after(m)
+
+
+def tick():
+    """The bot's job: settle what is due, then name the rooms whose card is out of date."""
+    due = Q(deadline__lte=timezone.now()) | Q(deadline__isnull=True)
+    for pk in list(SkillContest.objects.filter(due, done=False).order_by("pk").values_list("pk", flat=True)[:50]):
+        try:
+            settle(pk)
+        except Exception:  # noqa: BLE001 — one broken room must not stop the others
+            logger.exception("record contest %s could not be settled", pk)
+    return list(SkillContest.objects.filter(card_id__isnull=False, shown__lt=F("rev"))
+                .order_by("pk").values_list("pk", flat=True)[:30])
+
+
 def _members():
     return SkillContestEntry.objects.select_related("user").only(
-        "contest_id", "user_id", "user__lab_name", "run").order_by("pk")
+        "contest_id", "user_id", "user__lab_name", "user__first_name", "run").order_by("pk")
 
 
-def summary(m, user):
+def board(m, uid=None):
+    """The ranked players, whether seats are open and whether the result is final."""
     now = _now()
     players = []
-    me = None
     for entry in m.entries.all():
         run = _run(entry.run, now)
-        player = dict(name=entry.user.lab_name or "بازیکن", host=entry.user_id == m.host_id,
-                      mine=entry.user_id == user.pk, started="started" in run or run["done"],
-                      **{k: run[k] for k in ("score", "lives", "wave", "done", "best")})
-        if player["mine"]:
-            me = player
-        players.append(player)
+        players.append(dict(name=entry.user.lab_name or entry.user.first_name or "بازیکن", host=entry.user_id == m.host_id, id=entry.user_id,
+                            mine=entry.user_id == uid, started="started" in run or run["done"],
+                            **{k: run[k] for k in ("score", "lives", "wave", "done", "best")}))
     players.sort(key=lambda p: -p["score"])
     for i, player in enumerate(players):
         player["rank"] = players[i-1]["rank"] if i and player["score"] == players[i-1]["score"] else i+1
     over = _over(m, players, now)
-    waiting = len(players) < m.capacity and not over
+    return players, len(players) < m.capacity and not over, over
+
+
+def _won(m, uid):
+    """What this player got from the finished contest."""
+    got = m.prize or {}
+    bonus = got.get("newbie") or {}
+    mine = got.get("win") == uid
+    return dict(prize=got.get("prize") if mine else None, rival_cap=got.get("rival_cap") if mine else None,
+                newbie=dict(n=bonus["n"], guest=bonus["guest"] == uid) if bonus and uid in (bonus["guest"], bonus["host"]) else None)
+
+
+def summary(m, user):
+    players, waiting, over = board(m, user.pk)
+    for player in players:
+        player.pop("id")
+    me = next((p for p in players if p["mine"]), None)
     if not me and not waiting:
         raise GameError("این رقابت تموم شده." if over else "ظرفیت این اتاق پر شده.")
     result = ""
-    if over or not waiting and all(p["done"] for p in players):
+    if over and len(players) > 1:
         result = "loss" if me["rank"] > 1 else ("draw" if players[1]["rank"] == 1 else "win")
     return dict(code=m.code, game=m.game, field=aim_field(m.game), me=me, players=players,
-                waiting=waiting, capacity=m.capacity, result=result, expires=int(m.expires.timestamp()),
+                waiting=waiting, capacity=m.capacity, result=result, expires=int(m.expires.timestamp()), **_won(m, user.pk),
                 link=f"https://t.me/{BOT_USERNAME}?startapp=trial_{m.code}" if me and waiting else "")
 
 
@@ -125,14 +229,18 @@ def _view(m, user):
 
 def lobby(user, code):
     if code:
-        return dict(match=summary(_get(code), user), res=None)
+        m = _get(code)
+        if not m.done and (m.deadline is None or m.deadline <= timezone.now()):
+            settle(m.pk)
+            m = _get(code)
+        return dict(match=summary(m, user), res=None)
     rows = (SkillContest.objects.filter(entries__user=user, expires__gt=timezone.now())
             .prefetch_related(Prefetch("entries", queryset=_members())).order_by("-expires")[:40])
     return dict(matches=[summary(m, user) for m in rows], res=None)
 
 
 @transaction.atomic
-def create(user, game, capacity, *, card_id=None):
+def create(user, game, capacity, *, card_id=None, rich=False):
     if game not in aim.GAMES + ("random",) or type(capacity) is not int or not 2 <= capacity <= MAX_PLAYERS:
         raise GameError("بازی و تعداد بازیکن‌ها رو بررسی کن.")
     User.objects.select_for_update().get(pk=user.pk)
@@ -152,13 +260,15 @@ def create(user, game, capacity, *, card_id=None):
         raise GameError("این بازیکن الان دعوت باز زیادی داره. خودت یه دعوت تازه بفرست.")
     if not card_id and waiting >= 3:
         raise GameError("اول یکی از سه دعوت بازت رو ببند.")
-    stale = list(SkillContest.objects.filter(expires__lte=now).order_by("expires").values_list("pk", flat=True)[:12])
+    old = now-timedelta(hours=1)   # (its card is closed by then)
+    stale = list(SkillContest.objects.filter(expires__lte=old).order_by("expires").values_list("pk", flat=True)[:12])
     if stale:
-        SkillContest.objects.filter(pk__in=stale, expires__lte=now).delete()
+        SkillContest.objects.filter(pk__in=stale, expires__lte=old).delete()
     m = SkillContest.objects.create(host=user, game=aim.pick_game() if game == "random" else game,
-                                    capacity=capacity, card_id=card_id, seed=secrets.token_hex(16),
+                                    capacity=capacity, card_id=card_id, rich=rich, seed=secrets.token_hex(16),
                                     code=secrets.token_hex(6), expires=now+LIFETIME)
     m.entries.create(user=user)
+    _after(m)
     return m
 
 
@@ -180,18 +290,34 @@ def manage(user, action, code=None, game=None, capacity=2):
                 m.entries.create(user=user)
                 m.expires = timezone.now()+LIFETIME
                 m.save(update_fields=["expires"])
+                _after(m)
         elif action == "cancel" and host and count == 1:
-            m.delete()
+            if m.card_id:   # its card still has to say so (nobody can open an expired room)
+                m.expires = timezone.now()
+                m.save(update_fields=["expires"])
+                _after(m)
+            else:
+                m.delete()
             return dict(cancelled=True, res=None)
         elif action == "seal" and host and 2 <= count < m.capacity:
             m.capacity = count
             m.save(update_fields=["capacity"])
+            _after(m)
+        elif action == "resize" and host and count < m.capacity and not _is_over(m):
+            # «تبدیل به چندنفره» and back, while a seat is still free
+            if type(capacity) is not int or not max(2, count) <= capacity <= MAX_PLAYERS:
+                raise GameError("تعداد بازیکن‌ها درست نیست.")
+            if capacity != m.capacity:
+                m.capacity = capacity
+                m.save(update_fields=["capacity"])
+                _after(m)
         elif action == "finish" and entry:
             run = _run(entry.run, _now())
             run.update(done=True, lives=0)
             run.pop("started", None)
             entry.run = run
             entry.save(update_fields=["run"])
+            _after(m)
         else:
             raise GameError("این کار ممکن نیست.")
     return dict(match=_view(m, user), res=None)
@@ -265,9 +391,10 @@ def step(user, code, number, shots=None, focus=None, visit=None):
             entry.save(update_fields=["run"])
             m.expires = timezone.now()+LIFETIME
             m.save(update_fields=["expires"])
+            _after(m)
     view = _view(m, user)
     return dict(**course(m, run["wave"]), **run, versus=True, token=m.code, scores=[p["score"] for p in view["players"] if not p["mine"]],
-                result=view["result"], res=None, field=aim_field(m.game))
+                result=view["result"], res=None, **{k: view[k] for k in ("prize", "rival_cap", "newbie")}, field=aim_field(m.game))
 
 
 def aim_field(game):

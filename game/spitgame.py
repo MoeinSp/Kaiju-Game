@@ -46,7 +46,7 @@ BOT_SKILL = 0.6
 
 ACTION = "spit_win"           # DailyActionLog key (its cap lives in ENERGY_CAPS) and ledger source
 EXTRA = "spit_extra"          # DailyActionLog key: today's paid 4th+ wins (no cap, just counted)
-REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier")   # a win by timeout / leaving pays nothing
+REAL_WINS = ("ko", "hearts", "closer", "points", "targets", "soaked", "drier", "record")   # a win by timeout / leaving pays nothing
 # Prizes (owner 2026-12-04: bigger, the 2nd and 3rd win pay too, a weekly top 3, never diamonds).
 # Power plays no part in who wins; the gold / دی‌ان‌ای of a prize follow the winner's strongest kaiju
 # (game/rewards.py: spit_first, spit_small, spit_extra, spit_week).
@@ -419,6 +419,17 @@ def _finish(m: SpitMatch, end: dict) -> None:
                 m.state["prize"] = prize
                 if paid + 1 >= RIVAL_PRIZE_MAX:
                     m.state["rival_cap"] = {"n": RIVAL_PRIZE_MAX, "side": end["winner"], "last": True}
+
+
+def record_result(first: User, second: User, game: str, draw: bool = False) -> dict:
+    """The end of a record contest (telgame_site/mini/contests.py), inside its transaction. It is
+    kept as one finished match, so its prize, the day's and the rival's limits, the newcomer bonus
+    and the weekly table are the very same ones as in «تف‌بازی» (owner 2026-12-31).
+    `second` is the best of the others. Returns {"prize", "rival_cap", "newbie"}, whichever apply."""
+    m = SpitMatch(a=first, b=second, game=game, state={})
+    _finish(m, {"winner": None if draw else 0, "why": "draw" if draw else "record"})
+    m.save()
+    return {k: m.state[k] for k in ("prize", "rival_cap", "newbie") if m.state.get(k)}
 
 
 def _resolve(m: SpitMatch) -> None:

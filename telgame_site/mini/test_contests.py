@@ -1,11 +1,12 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+from asgiref.sync import async_to_sync, sync_to_async
 from django.test import TestCase
 from django.urls import resolve
 from django.utils import timezone
 
-from bio_lab.models import SkillContest, User
+from bio_lab.models import Creature, SkillContest, User
 from game.creature import GameError
 from . import contests
 
@@ -159,16 +160,16 @@ class ContestTests(TestCase):
             data = item.reply_markup.inline_keyboard[0][0].callback_data
             self.assertLessEqual(len(data.encode()), 64)
             with self.assertRaises(GameError):
-                trials.activate(data.replace(":slash:", ":aim:"), "card", True)
-            _, buttons = trials.activate(data, "card", True)
-            trials.activate(data, "card", True)
+                trials.activate(data.replace(":slash:", ":aim:"), "card", self.a)
+            trials.activate(data, "card", self.a)
+            trials.activate(data, "card", self.a)
             room = SkillContest.objects.get()
-            self.assertEqual(room.capacity, 10)
-            link = buttons.inline_keyboard[0][0].url
-            self.assertIn("startapp=trial_"+room.code, link)
+            self.assertEqual((room.capacity, room.entries.count()), (2, 1))
+            _, buttons = trials.room_card(room)
+            self.assertIn("startapp=trial_"+room.code, buttons.inline_keyboard[0][0].url)
             card, = spit._inline_results_sync(self.a, "trial_"+room.code)
-            self.assertEqual(card.reply_markup.inline_keyboard[0][0].url, link)
-            self.assertFalse(trials.shared(self.b, room.code, True))
+            self.assertEqual(card.reply_markup.inline_keyboard[0][0].callback_data, "spit:rj:"+room.code)
+            self.assertFalse(trials.shared(self.b, room.code))
             self.assertEqual(spitgame.parse_link("spit_t"+room.code), "t"+room.code)
 
     def test_endless_course_and_difficulty(self):
@@ -268,3 +269,239 @@ class ContestTests(TestCase):
         SkillContest.objects.filter(code=code).update(expires=timezone.now()-timedelta(seconds=1))
         with self.assertRaises(GameError):
             contests.lobby(self.a, code)
+
+
+class CardTests(TestCase):
+    """The chat card: two players unless the host changes it, a live table, «تف‌بازی» prizes."""
+
+    def setUp(self):
+        from types import SimpleNamespace as N
+        self.a, self.b, self.c = [User.objects.create(id=i, lab_name=f"<lab {i}>") for i in (751, 752, 753)]
+        for user in (self.a, self.b, self.c):
+            Creature.objects.create(owner=user, name="رخش", element="electric")
+        self.patches = [patch("bot.handlers.spit.get_or_create_user", side_effect=lambda u: (u, False)),
+                        patch("bot.handlers.miniapp.base_url", return_value="https://example.org")]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.bot = N(edit_message_caption=AsyncMock(), bot=N(has_main_web_app=True))
+        from bot.handlers import spit, trials
+        spit._sent_at.clear()
+        spit._INLINE_SHOWN.clear()
+        trials._drawn_at.clear()
+
+    def tap(self, user, data, card="card"):
+        from types import SimpleNamespace as N
+        from bot.handlers import trials
+        q = N(data=data, inline_message_id=card, message=None, from_user=user, answer=AsyncMock())
+
+        async def direct(fn, *args):
+            return await sync_to_async(fn)(*args)
+        with patch.object(trials, "run_db", direct):
+            async_to_sync(trials.tap)(N(callback_query=q), N(bot=self.bot))
+        return q.answer.call_args
+
+    def job(self):
+        from types import SimpleNamespace as N
+        from bot.handlers import trials
+
+        async def direct(fn, *args):
+            return await sync_to_async(fn)(*args)
+        with patch.object(trials, "run_db", direct):
+            async_to_sync(trials.job)(N(bot=self.bot))
+
+    def shown(self):
+        return self.bot.edit_message_caption.call_args.kwargs
+
+    def buttons(self, markup):
+        return [b for row in markup.inline_keyboard for b in row]
+
+    def invitation(self, many=False):
+        from bot.handlers import trials
+        _, markup = trials.invite(self.a, "orbit", many=many)
+        return [b.callback_data for b in self.buttons(markup)]
+
+    def play(self, user, code, hits):
+        """One wave with `hits` good shots, then the player ends the run."""
+        state = contests.step(user, code, 0)
+        entry = SkillContest.objects.get(code=code).entries.get(user=user)
+        entry.run["started"] -= 9000
+        entry.save()
+        shots = [[t["cross"], 1, 1] if i < hits else None for i, t in enumerate(state["targets"])]
+        contests.step(user, code, 1, shots)
+        return contests.manage(user, "finish", code)["match"]
+
+    def test_two_players_by_default_and_only_the_host_changes_it(self):
+        accept, more = self.invitation()
+        self.assertIn("چندنفره", self.buttons(trials_invite(self.a))[1].text)
+        self.assertTrue(self.tap(self.b, more).kwargs["show_alert"])
+        self.bot.edit_message_caption.assert_not_called()
+        self.tap(self.a, more)
+        self.assertIn("تا 10 نفر", self.shown()["caption"])
+        many, fewer = [b.callback_data for b in self.buttons(self.shown()["reply_markup"])]
+        self.tap(self.a, fewer)
+        self.assertIn("دو نفره", self.shown()["caption"])
+        self.assertFalse(SkillContest.objects.exists())       # still nothing saved
+        self.tap(self.b, many)
+        room = SkillContest.objects.get()
+        self.assertEqual((room.capacity, room.host_id, room.entries.count()), (10, self.a.pk, 2))
+        self.assertTrue(self.tap(self.a, more).kwargs["show_alert"])   # too late for the old button
+
+    def test_a_card_sent_before_the_update_still_opens(self):
+        from bot.handlers import spit, trials
+        payload = f"spit:rc:{self.a.pk}:orbit:{spit._stamp()}:0"
+        self.tap(self.b, payload+":"+trials._signature(payload))
+        self.assertEqual(SkillContest.objects.get().capacity, 10)
+
+    def test_second_rival_is_refused_and_the_host_can_open_more_seats(self):
+        accept, _ = self.invitation()
+        self.tap(self.a, accept)
+        room = SkillContest.objects.get()
+        more, = [b.callback_data for b in self.buttons(self.shown()["reply_markup"]) if b.callback_data]
+        self.assertTrue(self.tap(self.b, more).kwargs["show_alert"])
+        self.tap(self.b, accept)
+        self.assertIn("ظرفیت", self.tap(self.c, accept).args[0])
+        room.refresh_from_db()
+        self.assertEqual((room.capacity, room.entries.count()), (2, 2))
+        self.assertTrue(self.tap(self.a, more).kwargs["show_alert"])    # full: too late to change
+        self.tap(self.a, self.invitation()[0], card="other")
+        room = SkillContest.objects.get(card_id="other")
+        self.tap(self.a, f"spit:rw:{room.code}", card="other")
+        room.refresh_from_db()
+        self.assertEqual(room.capacity, 10)
+        self.tap(self.b, accept, card="other")
+        self.tap(self.a, f"spit:rx:{room.code}", card="other")
+        room.refresh_from_db()
+        self.assertEqual(room.capacity, 2)
+
+    def test_the_table_follows_the_game_in_the_same_message(self):
+        from bot.handlers import trials
+        self.tap(self.b, self.invitation()[0])
+        code = SkillContest.objects.get().code
+        self.assertIn("&lt;lab 752&gt;", self.shown()["caption"])
+        contests.step(self.b, code, 0)
+        count = self.bot.edit_message_caption.call_count
+        self.job()
+        self.assertEqual(self.bot.edit_message_caption.call_count, count)     # drawn a moment ago
+        trials._drawn_at.clear()
+        self.job()
+        self.assertIn("موج 1 · 3 جان", self.shown()["caption"])
+        self.job()
+        self.assertEqual(self.bot.edit_message_caption.call_count, count+1)   # nothing new
+        self.play(self.a, code, 3)
+        self.play(self.b, code, 1)
+        self.job()                                                            # the end doesn't wait
+        text = self.shown()["caption"]
+        self.assertIn("🏆 <b>&lt;lab 751&gt;</b> برد!", text)
+        self.assertIn("اولین برد امروز", text)
+        self.assertEqual(self.shown()["inline_message_id"], "card")
+        self.assertLess(len(text), 1024)
+
+    def test_a_win_pays_like_spit_and_shares_its_limits(self):
+        from game import spitgame
+        prizes = []
+        for i in range(4):
+            code = contests.manage(self.a, "create", game="orbit")["match"]["code"]
+            contests.manage(self.b, "join", code)
+            self.play(self.a, code, 3)
+            self.assertEqual(self.play(self.b, code, 1)["prize"], None)
+            mine = contests.lobby(self.a, code)["match"]
+            self.assertEqual(mine["result"], "win")
+            prizes.append(mine["prize"]["nth"])
+            contests.settle(SkillContest.objects.get(code=code).pk)           # never twice
+        self.assertEqual(prizes, [1, 2, 3, 4])
+        self.assertEqual(spitgame.wins_today(self.a), 4)
+        self.assertEqual(spitgame.prizes_paid(self.a), 3)
+        self.assertEqual(spitgame.week_table(), [(self.a.pk, 3)])             # 3 a day over one rival
+        self.assertEqual(spitgame.wins_today(self.b), 0)
+        self.assertEqual(spitgame.tick(), [])
+
+    def test_no_prize_for_a_rival_who_did_not_play_or_a_shared_first_place(self):
+        from game import spitgame
+        for hits in (None, 3):
+            code = contests.manage(self.a, "create", game="orbit")["match"]["code"]
+            contests.manage(self.b, "join", code)
+            self.play(self.a, code, 3)
+            m = self.play(self.b, code, hits) if hits else contests.manage(self.b, "finish", code)["match"]
+            self.assertTrue(m["result"])
+            self.assertIsNone(contests.lobby(self.a, code)["match"]["prize"])
+        self.assertEqual(spitgame.prizes_paid(self.a), 0)
+
+    def test_newcomer_bonus_is_paid_once_for_both(self):
+        User.objects.filter(pk=self.a.pk).update(started_at=timezone.now()-timedelta(days=30),
+                                                 created_at=timezone.now()-timedelta(days=30))
+        before = {u.pk: User.objects.get(pk=u.pk).diamonds for u in (self.a, self.b)}
+        for i in range(2):
+            code = contests.manage(self.a, "create", game="orbit")["match"]["code"]
+            contests.manage(self.b, "join", code)
+            self.play(self.a, code, 3)
+            m = self.play(self.b, code, 1)
+            self.assertEqual(m["newbie"], dict(n=50, guest=True) if not i else None)
+        for user in (self.a, self.b):
+            self.assertEqual(User.objects.get(pk=user.pk).diamonds, before[user.pk]+50)
+
+    def test_the_clock_ends_a_room_without_anybody_looking(self):
+        code = contests.manage(self.a, "create", game="orbit", capacity=10)["match"]["code"]
+        contests.manage(self.b, "join", code)
+        self.play(self.a, code, 3)
+        contests.step(self.b, code, 0)
+        room = SkillContest.objects.get(code=code)
+        entry = room.entries.get(user=self.b)
+        entry.run.update(started=entry.run["started"]-200000, wave=1)
+        entry.save()
+        SkillContest.objects.filter(pk=room.pk).update(deadline=timezone.now()-timedelta(seconds=1))
+        contests.tick()                          # his 2 minutes are over, the table still waits
+        room.refresh_from_db()
+        self.assertFalse(room.done)
+        self.assertTrue(room.entries.get(user=self.b).run["done"])
+        self.assertLess(room.deadline, timezone.now()+timedelta(minutes=31))
+        SkillContest.objects.filter(pk=room.pk).update(
+            deadline=timezone.now(), expires=timezone.now()+contests.LIFETIME-timedelta(minutes=31))
+        contests.tick()
+        room.refresh_from_db()
+        self.assertTrue(room.done)
+        self.assertEqual(room.prize["win"], self.a.pk)
+
+    def test_a_cancelled_or_forgotten_card_says_it_is_closed(self):
+        self.tap(self.a, self.invitation()[0])
+        contests.manage(self.a, "cancel", SkillContest.objects.get().code)
+        self.job()
+        self.assertIn("بسته شد", self.shown()["caption"])
+        self.assertIn("قدیمی", self.tap(self.b, self.invitation()[0]).args[0])
+
+    def test_a_shared_room_gets_its_table_too(self):
+        code = contests.manage(self.a, "create", game="orbit")["match"]["code"]
+        self.tap(self.b, f"spit:rj:{code}", card="chat")
+        room = SkillContest.objects.get()
+        self.assertEqual((room.card_id, room.entries.count()), ("chat", 2))
+        self.assertIn("همه اومدن", self.shown()["caption"])
+
+    def test_ten_long_names_fit_in_a_caption(self):
+        from bot.handlers import trials
+        room = contests.create(self.a, "orbit", 10)
+        for i in range(9):
+            user = User.objects.create(id=900+i, lab_name="آزمایشگاه خیلی خیلی بلند"+str(i)*20)
+            room.entries.create(user=user, run=dict(wave=120, lives=3, score=98765, started=contests._now()))
+        text, _ = trials.room_card(room)
+        import re
+        plain = re.sub(r"<[^>]+>", "", text)        # Telegram counts the text without its tags
+        self.assertLess(len(plain), 1024)
+        self.assertEqual(plain.count("موج 121"), 9)
+
+    def test_a_dead_card_is_left_alone(self):
+        from telegram.error import BadRequest
+        self.tap(self.a, self.invitation()[0])
+        contests.manage(self.b, "join", SkillContest.objects.get().code)
+        from bot.handlers import trials
+        trials._drawn_at.clear()
+        self.bot.edit_message_caption.side_effect = BadRequest("message to edit not found")
+        self.job()
+        count = self.bot.edit_message_caption.call_count
+        trials._drawn_at.clear()
+        self.job()
+        self.assertEqual(self.bot.edit_message_caption.call_count, count)
+
+
+def trials_invite(user):
+    from bot.handlers import trials
+    return trials.invite(user, "orbit")[1]
