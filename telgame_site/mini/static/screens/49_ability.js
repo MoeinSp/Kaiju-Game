@@ -90,7 +90,7 @@
         '<button class="aim-focus" disabled>تمرکز · کند کردن هدف</button>'+
         '<div class="aim-panel"><h3></h3><div data-msg aria-live="polite"></div><button data-start></button></div>'+
         '<details><summary>'+(versus?"قوانین رقابت و صدا":"مهارت‌های فعال")+' <span>'+initial.skills.map(m=>'<i style="background-position:'+((m.icon%3)*50)+'% '+[0,45,91][Math.floor(m.icon/3)]+'%"></i>').join("")+'</span></summary>'+
-        (versus?'<p>الگو و سرعت برای همه یکیه. اسکیل، پژوهش و تمرکز غیرفعالن. از سومین ضربهٔ موفق پشت سر هم 1 امتیاز و از ششمین ضربه 2 امتیاز اضافه می‌گیری. ضربهٔ 1 امتیازی زنجیره رو قطع می‌کنه. بعد از شروع، 2 دقیقه بی‌حرکتی مسابقه‌ت رو تموم می‌کنه.</p>':'')+
+        (versus?'<p>هر موج از قبلی سریع‌تره و هدفش کوچیک‌تر. الگو و سرعت برای همه یکیه. اسکیل، پژوهش و تمرکز غیرفعالن. از سومین ضربهٔ موفق پشت سر هم 1 امتیاز و از ششمین ضربه 2 امتیاز اضافه می‌گیری. ضربهٔ 1 امتیازی زنجیره رو قطع می‌کنه. بعد از شروع، 2 دقیقه بی‌حرکتی مسابقه‌ت رو تموم می‌کنه.</p>':'')+
         initial.skills.map(m=>'<p><b>'+esc(m.name)+' · '+m.rank+'</b> '+esc(m.desc)+'</p>').join("")+
         (initial.energy?'<p>کنترل انرژی · موج دوم 6٪ کندتر</p>':'')+(initial.grace?'<p>استقامت · یک خطای نزدیک به لبه 1 امتیاز دارد.</p>':'')+
         '<label>صدا <input type="range" min="0" max="70" value="'+K.combatVolume()+'"></label></details>';
@@ -205,9 +205,16 @@
         c.lineCap="round";c.lineJoin="round";c.strokeStyle="#fff4be";c.lineWidth=7;
         c.beginPath();c.moveTo(-20,0);c.lineTo(20,0);c.moveTo(5,-16);c.lineTo(21,0);c.lineTo(5,16);c.stroke();
       }
-      if(orbit)paintDial();
-      else if(slash)paintMeteor();
-      else tiles.forEach((tile,i)=>paint(tile,i===1));
+      let drawn="";
+      function draw(){   // the record contest shrinks the target every wave
+        const size=s.radius+":"+s.core;
+        if(size===drawn)return;
+        drawn=size;
+        if(orbit)paintDial();
+        else if(slash)paintMeteor();
+        else tiles.forEach((tile,i)=>paint(tile,i===1));
+      }
+      draw();
       function at(time,fn){
         timers.push(setTimeout(()=>{if(!closed)fn()},Math.max(0,time-performance.now())));
       }
@@ -393,12 +400,12 @@
         else at(time+s.slot,submit);
       }
       function beginWave(){
-        focus=null;slot=-1;results=[];shots=[null,null,null];playing=true;
+        focus=null;slot=-1;results=[];shots=[null,null,null];playing=true;draw();
         total=s.score;
         if(versus){hearts=s.lives;combo=s.combo}
         dialog.classList.add("aim-live");$("details").open=false;dialog.scrollTop=0;
         meter(s.score,s.wave+1);
-        panel(versus?"موج "+n(s.wave+1):s.wave?"موج دوم · سریع‌تر":"آماده",trial.hint);
+        panel(versus?"موج "+n(s.wave+1)+(s.wave?" · سخت‌تر":""):s.wave?"موج دوم · سریع‌تر":"آماده",trial.hint);
         sound("wave");
         const time=performance.now()+(versus&&s.wave?430:650);
         at(time-195,()=>prepareShot(0,time));
@@ -443,7 +450,7 @@
         marker.style.transform=transform(180,slash?137:160);
         if(slash)tiles[0].style.transform="rotate(-45deg)";
       }
-      if(versus)panel(n(hearts)+" جان · موج‌های بی‌پایان",trial.hint+". هر خطا یک جان کم می‌کنه. همه بدون اسکیل بازی می‌کنن. از 3 ضربهٔ پیاپی امتیاز اضافه می‌گیری.",s.score?"ادامهٔ رقابت":"شروع رقابت",()=>request(0));
+      if(versus)panel(n(hearts)+" جان · هر موج سخت‌تر",trial.hint+". هر خطا یک جان کم می‌کنه. همه بدون اسکیل بازی می‌کنن. از 3 ضربهٔ پیاپی امتیاز اضافه می‌گیری.",s.score?"ادامهٔ رقابت":"شروع رقابت",()=>request(0));
       else panel("برای پاداش "+s.goal+" از 18 بگیر",trial.intro,"شروع "+trial.name,()=>request(0));
       dialog.showModal();
       document.body.classList.add("aim-open");

@@ -185,6 +185,29 @@ class ContestTests(TestCase):
                 if game == "aim":
                     self.assertLess(t["closes"], last["active"])
 
+    def test_every_wave_is_harder_than_the_one_before(self):
+        def room_for_error(c, i):   # what a player really has: time and space
+            t = c["targets"][i]
+            if c["game"] == "orbit":
+                return c["radius"]*3/t["rate"], c["core"]*2.5/t["rate"]
+            if c["game"] == "slash":
+                return t["flight"], c["radius"]*1.5
+            return c["radius"]/t["rate"], c["core"]/t["rate"]
+        for game in contests.aim.GAMES:
+            m = SkillContest(seed="sample", game=game)
+            waves = [contests.course(m, w) for w in range(61)]
+            for i in range(contests.aim.PER_WAVE):
+                for before, after in zip(waves, waves[1:]):
+                    self.assertTrue(all(b < a for a, b in zip(room_for_error(before, i), room_for_error(after, i))),
+                                    (game, i, room_for_error(before, i), room_for_error(after, i)))
+            for c in waves:
+                for t in c["targets"]:
+                    if game == "slash":
+                        self.assertLess(t["flight"], c["active"])
+                    if game == "orbit":   # the needle never meets the arc a second time
+                        far = max(t["cross"], c["active"]-t["cross"])*t["rate"]
+                        self.assertLess(far + c["radius"]*1.5, 360)
+
     def test_long_run_and_combo_cap(self):
         code = self.invite()
         state = contests.step(self.a, code, 0)

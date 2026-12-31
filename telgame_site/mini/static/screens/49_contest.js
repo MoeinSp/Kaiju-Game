@@ -4,7 +4,7 @@
   const desc={aim:"هدف متحرک",orbit:"توقف عقربه",slash:"برش در جهت فلش",random:"یکی از سه بازی"};
   const picture=g=>K.asset(g==="random"?"img/duel-champion.jpg":"img/trial_"+g+"_t.jpg");
   const esc=K.esc,n=K.n;
-  K.hub("battle",{id:"contest",title:"نبرد رکوردی",sub:"2 تا 10 نفر · 3 جان · بی‌نهایت",icon:"target",
+  K.hub("battle",{id:"contest",title:"نبرد رکوردی",sub:"2 تا 10 نفر · هر موج سخت‌تر",icon:"target",
     color:"#6ceadc",go:"contest",order:59,img:picture("orbit")});
   K.onLink.push(go=>{
     if(go==="contest"||/^contest_(aim|orbit|slash)$/.test(go))return K.go("contest",{game:go.split("_")[1]});
@@ -40,7 +40,7 @@
     const go=c=>K.go("contest",{code:c});
     function lobby(matches){
       root.innerHTML='<section class="rc-page"><div class="rc-intro"><b>رکوردت رو به چالش بکش</b>'+
-        '<p>2 تا 10 نفر، هر نفر 3 جان. مسیر و سرعت یکیه، اسکیل‌ها خاموشن. هم‌زمان یا جدا بازی کنین و بالاترین امتیاز رو بگیرین.</p></div>'+
+        '<p>2 تا 10 نفر، هر نفر 3 جان. هر موج سریع‌تر و سخت‌تر می‌شه. مسیر برای همه یکیه، اسکیل‌ها خاموشن. هم‌زمان یا جدا بازی کنین و بالاترین امتیاز رو بگیرین.</p></div>'+
         '<div class="rc-grid">'+Object.keys(games).map(g=>'<button data-rc="pick" data-game="'+g+'" aria-pressed="'+(game===g)+
         '"><img alt="" src="'+esc(picture(g))+'"><b>'+games[g]+'</b><small>'+desc[g]+'</small></button>').join("")+'</div>'+
         '<div class="rc-size"><b>ظرفیت اتاق</b>'+button("less","−")+'<strong data-capacity>2 نفر</strong>'+button("more","+")+'</div>'+
@@ -62,7 +62,7 @@
         (m.link?'<div class="rc-code"><b dir="ltr">'+m.code+'</b>'+button("copy","کپی کد")+'</div>'+button("share","دعوت در تلگرام"):"")+
         (host&&filled>1?button("seal",confirm==="seal"?"تأیید بستن ورود":"بستن ورود با همین "+n(filled)+" نفر"):"")+
         '<h3>جدول '+(m.result?"نهایی":"رقابت")+'</h3><ol class="rc-board">'+m.players.map(row).join("")+'</ol>'+
-        '<p>هر نفر یک فرصت داره. 3 خطا یا 2 دقیقه بی‌حرکتی بعد از شروع، بازی رو تموم می‌کنه. موج‌ها بی‌پایانن و هیچ اسکیل یا پژوهشی اثر نداره.'+
+        '<p>هر نفر یک فرصت داره. 3 خطا یا 2 دقیقه بی‌حرکتی بعد از شروع، بازی رو تموم می‌کنه. موج‌ها تموم نمی‌شن، فقط سخت‌تر می‌شن و هیچ اسکیل یا پژوهشی اثر نداره.'+
         (m.waiting?' برای نتیجهٔ نهایی اتاق باید پر بشه یا میزبان ورود رو ببنده.':'')+'</p>'+
         '<div class="rc-code">'+button("home","همهٔ مسابقه‌ها")+
         (host&&filled===1?button("cancel",confirm==="cancel"?"تأیید لغو":"لغو دعوت","danger"):m.me&&!m.me.done?

@@ -45,7 +45,7 @@ def invite(user, game, rich=False, room=None, main_app=True):
     size = room.capacity if room else contests.MAX_PLAYERS
     text = (f"{emoji} <b>{title}</b> · تا {size} نفر\n\n"
             f"{spit._who(user)} به نبرد رکوردی دعوتت کرده!\n{hint}.\n"
-            "3 جان، موج‌های بی‌پایان و شرایط برابر برای همه. اسکیل‌ها خاموشن.\n"
+            "3 جان داری و هر موج سخت‌تر می‌شه. شرایط برای همه برابره. اسکیل‌ها خاموشن.\n"
             "بیشترین امتیاز برنده‌ست. جدول رتبه‌ها توی مینی‌اپه.")
     if room:
         url = f"https://t.me/{BOT_USERNAME}?startapp=trial_{room.code}" if main_app else spit._link("t"+room.code)

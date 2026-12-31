@@ -1,4 +1,5 @@
 """Private record contests. No stake, loot, equipment, or writes to arena progression."""
+import math
 import random
 import secrets
 from datetime import timedelta
@@ -17,26 +18,34 @@ LIVES = 3
 
 
 def course(match, wave):
-    """All seats can advance independently without storing an unlimited target history."""
+    """All seats can advance independently without storing an unlimited target history.
+
+    Every wave is harder than the one before, with no plateau (owner 2026-12-31): `ease` goes
+    1 → 0, the pace rises with it and the target shrinks. In «orbit» the time a tap may be off
+    is exactly in proportion to `ease`; a finger is less exact than a clock, so the other two
+    shrink by the square root and get the rest from speed."""
     rng = random.Random(f"{match.seed}:{wave}")
-    difficulty = min(wave, 14)
-    active = 1180 - difficulty*23
+    ease = 10 / (10 + wave)
+    pace = 1 + .75*(1 - ease)
+    size = ease*pace if match.game == "orbit" else math.sqrt(ease*pace)
+    least = {"aim": (7, 3), "orbit": (3, 1.2), "slash": (6, 2.5)}[match.game]   # still drawable
+    active = round(700 + 480*ease)
     slot = active + 330
     targets = []
     for i in range(aim.PER_WAVE):
         if match.game == "aim":
             opens = rng.randrange(active//4, active//2)
             targets.append(dict(phase=rng.randrange(6283), offset=rng.randrange(6283),
-                                rate=24900 + 1350*difficulty + 1800*i, ratio=rng.choice([93, 117, 129]),
-                                direction=rng.choice([-1, 1]), opens=opens, closes=opens+345-10*difficulty))
+                                rate=24900 + 1500*min(wave, 400) + 1800*i, ratio=rng.choice([93, 117, 129]),
+                                direction=rng.choice([-1, 1]), opens=opens, closes=opens + round(90 + 255*ease)))
         elif match.game == "orbit":
             targets.append(dict(angle=rng.randrange(360), cross=rng.randrange(int(active*.39), int(active*.64)),
-                                lead=active//7, rate=.335 + .014*difficulty + .012*i, direction=rng.choice([-1, 1])))
+                                lead=active//7, rate=round(.335*pace + .012*i, 4), direction=rng.choice([-1, 1])))
         else:
             angles = [a for a in range(0, 360, 45) if not targets or a != targets[-1]["angle"]]
-            targets.append(dict(angle=rng.choice(angles), speed=100, flight=1020-25*difficulty-30*i))
-    return dict(game=match.game, radius=24, core=10, grace=False, energy=False,
-                slot=slot, active=active, targets=targets)
+            targets.append(dict(angle=rng.choice(angles), speed=100, flight=round(280 + 740*ease - 30*i*ease)))
+    return dict(game=match.game, radius=max(least[0], round(24*size, 2)), core=max(least[1], round(10*size, 2)),
+                grace=False, energy=False, slot=slot, active=active, targets=targets)
 
 
 def _run(data, now):
