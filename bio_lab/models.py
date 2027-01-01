@@ -1165,6 +1165,27 @@ class AnnouncementMark(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class Mailing(models.Model):
+    """«پیام به خریدارها» (game/mailing.py): one message from the web panel to the players who paid. The bot
+    sends it in id order; `last_user_id` is the last player it took, so a restart goes on from there."""
+    DRAFT, SENDING, DONE, STOPPED = "draft", "sending", "done", "stopped"
+
+    text = models.TextField()
+    days = models.PositiveIntegerField(default=0)   # paid in the last N days; 0 = ever
+    button = models.CharField(max_length=24, blank=True, default="")   # "deal:13", "pack:5", "store", …
+    label = models.CharField(max_length=64, blank=True, default="")
+    status = models.CharField(max_length=10, default=DRAFT, db_index=True)
+    test = models.BooleanField(default=False)   # «send me a copy first», taken by the bot
+    total = models.PositiveIntegerField(default=0)
+    sent = models.PositiveIntegerField(default=0)
+    blocked = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    last_user_id = models.BigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+
 class ReferralWeekPrize(models.Model):
     """One row per ISO week whose «top inviters» prize was paid — the unique week makes the
     payout happen once even if two processes run the job (game/referral.py)."""

@@ -909,6 +909,73 @@ def rewards_panel(request):
     })
 
 
+# --- a message to the players who paid (game/mailing.py) ----------------------
+
+
+MAILING_DAYS = (7, 30, 90)
+
+
+@staff_member_required(login_url="panel:login")
+def mailing_panel(request):
+    import html
+
+    from bio_lab.models import Mailing
+    from game import mailing
+    from panel import shop
+
+    form = None
+    if request.method == "POST":
+        action, pk = _post_action(request), _int(request, "id")
+        try:
+            if action == "save":
+                form = {k: (request.POST.get(k) or "") for k in ("text", "button", "label", "who", "days")}
+                form["id"] = pk
+                days = shop.number(form["days"], "تعداد روز", low=1, high=mailing.MAX_DAYS) if form["who"] == "custom" else _int(request, "who")
+                mail = mailing.save(pk, text=form["text"], days=days, button=form["button"], label=form["label"])
+                return redirect(reverse("panel:mailing") + f"?draft={mail.pk}")
+            if action == "test":
+                mailing.ask_test(pk)
+                messages.success(request, "تا چند ثانیه‌ی دیگه فقط برای خودت میاد.")
+                return redirect(reverse("panel:mailing") + f"?draft={pk}")
+            if action == "start":
+                messages.success(request, f"ارسال به {mailing.start(pk).total:,} نفر شروع شد.")
+            elif action == "stop":
+                messages.success(request, "ارسال متوقف شد." if mailing.stop(pk) else "این ارسال دیگه تموم شده بود.")
+            elif action == "delete":
+                mailing.delete(pk)
+                messages.success(request, "پیش‌نویس پاک شد.")
+            return redirect("panel:mailing")
+        except GameError as exc:
+            messages.error(request, str(exc))
+            if form is None:
+                return redirect("panel:mailing")
+
+    choices = mailing.buttons()
+    titles = {b["key"]: b["title"] for b in choices}
+    draft = None
+    if form is None:
+        raw = request.GET.get("draft") or ""
+        draft = Mailing.objects.filter(pk=int(raw), status=Mailing.DRAFT).first() if raw.isdecimal() and len(raw) < 10 else None
+        form = {"id": 0, "text": "", "button": choices[1]["key"], "label": "", "who": "0", "days": ""}
+        if draft is not None:
+            preset = draft.days == 0 or draft.days in MAILING_DAYS
+            form = {"id": draft.pk, "text": html.unescape(draft.text), "button": draft.button, "label": draft.label,
+                    "who": str(draft.days) if preset else "custom", "days": "" if preset else draft.days}
+    groups = [{"value": "0", "label": "هر کسی که تا حالا خرید کرده", "n": mailing.buyers().count()}]
+    groups += [{"value": str(d), "label": f"خرید توی {d} روز اخیر", "n": mailing.buyers(d).count()} for d in MAILING_DAYS]
+    past = list(Mailing.objects.exclude(pk=draft.pk if draft else 0).order_by("-id")[:20])
+    for m in past:
+        m.button_title = titles.get(m.button, m.label)
+        m.seen = m.sent + m.blocked + m.failed
+        m.percent = min(100, round(100 * m.seen / m.total)) if m.total else 0
+    return render(request, "panel/mailing.html", {
+        "page": "mailing", "form": form, "draft": draft, "groups": groups, "buttons": choices, "past": past,
+        "draft_total": mailing.buyers(draft.days).count() if draft else 0, "draft_button": titles.get(draft.button, "") if draft else "",
+        "draft_gone": bool(draft and draft.button not in titles), "busy": any(m.status == Mailing.SENDING for m in past),
+        "max_text": mailing.MAX_TEXT, "max_label": mailing.MAX_LABEL,
+    })
+
+
 # --- discount codes (game/discounts.py) -------------------------------------
 
 

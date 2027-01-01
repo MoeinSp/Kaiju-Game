@@ -44,5 +44,6 @@ urlpatterns = [
     path("offers/pack/<int:pk>/", views.offer_pack, name="offer_pack"),
     path("shop/", views.shop_panel, name="shop"),
     path("discounts/", views.discounts_panel, name="discounts"),
+    path("mailing/", views.mailing_panel, name="mailing"),
     path("auctions/", views.auctions, name="auctions"),
 ]

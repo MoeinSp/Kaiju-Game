@@ -478,6 +478,9 @@ def main() -> None:
     from bot.handlers import newbie as newbie_handlers
 
     comeback_handlers.register(application)   # «هدیه‌ی برگشت» (cbk:…)
+    from bot.handlers import mailing as mailing_handlers
+
+    mailing_handlers.register(application)   # «پیام به خریدارها», written in the web panel
     newbie_handlers.register(application)   # «تقویم تازه‌وارد» (nb:…)
     from bot.handlers import tour as tour_handlers
 

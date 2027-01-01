@@ -1,0 +1,117 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}پیام به خریدارها — پنل Kaiju Legends{% endblock %}
+{% block head %}{% include "panel/_offers_css.html" %}
+<style>
+  .ml{max-width:860px}
+  .ml textarea{width:100%; min-height:190px; line-height:1.9; resize:vertical}
+  .ml-tools{display:flex; gap:6px; margin-bottom:8px; align-items:center}
+  .ml-tools button{padding:4px 12px; font-size:13px}
+  .ml-tools small{margin-inline-start:auto; color:var(--muted)}
+  .ml h3{margin-top:22px} .ml .card h3:first-of-type{margin-top:0}
+  .ml .fo-places small{color:var(--muted)}
+  .ml-two{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+  .ml-two label{display:flex; flex-direction:column; gap:6px; color:var(--ink-2); font-size:13px; min-width:0}
+  .ml-two input,.ml-two select{width:100%}
+  .ml-msg{max-width:430px; background:#1d2b3a; border-radius:14px 14px 4px 14px; padding:11px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14.5px}
+  .ml-key{max-width:430px; margin-top:5px; background:#2f6fd6; color:#fff; text-align:center; border-radius:10px; padding:8px 12px; font-size:14px; font-weight:600}
+  .ml-acts{display:flex; flex-wrap:wrap; gap:8px; margin-top:16px}
+  .ml-acts form{display:contents}
+  .ml-bar{height:7px; border-radius:9px; background:var(--panel-3); overflow:hidden; margin:10px 0 6px}
+  .ml-bar i{display:block; height:100%; background:var(--accent)}
+  .ml-past{border-top:1px solid var(--line); padding:13px 0}
+  .ml-past:first-of-type{border-top:0}
+  .ml-past p{margin:6px 0; color:var(--ink-2); font-size:13.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line}
+</style>{% endblock %}
+{% block content %}
+{% localize off %}
+<div class="ml">
+<div class="page-head"><div><h2>پیام به خریدارها</h2><p class="lead">یه پیام با یه دکمه، فقط برای بازیکن‌هایی که خرید پولی داشتن. ربات خودش می‌فرسته.</p></div></div>
+
+{% if draft %}
+<div class="card" id="draft">
+  <h3>پیش‌نمایش</h3>
+  <div class="ml-msg">{{ draft.text|safe }}</div>
+  {% if draft.button %}<div class="ml-key">{{ draft.label }}</div>{% endif %}
+  <p class="hint" style="margin:14px 0 0">گیرنده: <b>{{ draft_total|num }}</b> نفر ({% if draft.days %}خرید توی {{ draft.days }} روز اخیر{% else %}هر کسی که تا حالا خرید کرده{% endif %}){% if draft.button %} · دکمه: {{ draft_button }}{% endif %}</p>
+  {% if draft_gone %}<p class="hint" style="color:#ff9a9a; margin:6px 0 0">دکمه‌ی این پیام دیگه توی فروش نیست. یکی دیگه انتخاب کن.</p>{% endif %}
+  <div class="ml-acts">
+    <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ draft.id }}">
+      <button name="action" value="test">اول فقط برای خودم</button>
+      <button class="green" name="action" value="start"{% if not draft_total or draft_gone %} disabled{% endif %} onclick="return confirm('این پیام برای {{ draft_total|num }} نفر بره؟ پیامی که رفت برنمی‌گرده.')">ارسال به {{ draft_total|num }} نفر</button>
+      <button name="action" value="delete">پاک کردن پیش‌نویس</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<form method="post" class="card">
+  {% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{ form.id }}">
+  <h3>برای کی؟</h3>
+  <div class="fo-places">
+    {% for g in groups %}<label><input type="radio" name="who" value="{{ g.value }}"{% if form.who == g.value %} checked{% endif %}><span>{{ g.label }}<small>{{ g.n|num }} نفر</small></span></label>{% endfor %}
+    <label><input type="radio" name="who" value="custom"{% if form.who == "custom" %} checked{% endif %}><span>چند روز اخیر، دلخواه<small><input name="days" id="ml-days" value="{{ form.days }}" inputmode="numeric" dir="ltr" placeholder="مثلاً 14" autocomplete="off" style="width:110px; height:auto; margin-top:5px"></small></span></label>
+  </div>
+
+  <h3>متن</h3>
+  <div class="ml-tools"><button type="button" data-tag="b"><b>پررنگ</b></button><button type="button" data-tag="i"><i>کج</i></button><small id="ml-left" class="num"></small></div>
+  <textarea name="text" id="ml-text" maxlength="{{ max_text }}" required>{{ form.text }}</textarea>
+
+  <h3>دکمه‌ی زیر پیام</h3>
+  <div class="ml-two">
+    <label>چی رو باز کنه؟
+      <select name="button" id="ml-button">{% for b in buttons %}<option value="{{ b.key }}" data-label="{{ b.label }}"{% if b.key == form.button %} selected{% endif %}>{{ b.title }}</option>{% endfor %}</select></label>
+    <label>نوشته‌ی دکمه
+      <input name="label" id="ml-label" value="{{ form.label }}" maxlength="{{ max_label }}" autocomplete="off"></label>
+  </div>
+  <div class="ml-acts"><button class="blue">{% if form.id %}ذخیره و پیش‌نمایش{% else %}پیش‌نمایش{% endif %}</button>{% if form.id %}<a class="btn" href="{% url 'panel:mailing' %}">پیام جدید</a>{% endif %}</div>
+  <p class="hint" style="margin:10px 0 0">با این دکمه هنوز چیزی فرستاده نمی‌شه.</p>
+</form>
+
+{% if past %}
+<div class="card"><h3>پیام‌های قبلی</h3>
+  {% for m in past %}
+  <div class="ml-past">
+    <div class="of-pills">
+      <span class="pill {% if m.status == 'done' %}on{% elif m.status == 'stopped' %}off{% endif %}">{% if m.status == 'done' %}فرستاده شد{% elif m.status == 'sending' %}در حال ارسال{% elif m.status == 'stopped' %}متوقف شد{% else %}پیش‌نویس{% endif %}</span>
+      <span class="pill">{% if m.days %}خریدارهای {{ m.days }} روز اخیر{% else %}همه‌ی خریدارها{% endif %}</span>
+      {% if m.button %}<span class="pill">{{ m.button_title }}</span>{% endif %}
+      <span class="pill num">{{ m.started_at|default:m.created_at|date:"m/d H:i" }}</span>
+    </div>
+    <p>{{ m.text|striptags }}</p>
+    {% if m.status != 'draft' %}
+    {% if m.status == 'sending' %}<div class="ml-bar"><i style="width:{{ m.percent }}%"></i></div>{% endif %}
+    <div class="hint" style="margin:0">رسید به <b>{{ m.sent|num }}</b> از {{ m.total|num }} نفر{% if m.blocked %} · {{ m.blocked|num }} نفر ربات رو بلاک کردن{% endif %}{% if m.failed %} · به {{ m.failed|num }} نفر نرسید{% endif %}</div>
+    {% endif %}
+    {% if m.status == 'sending' %}<div class="ml-acts"><form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ m.id }}"><button class="red" name="action" value="stop">توقف ارسال</button></form></div>
+    {% elif m.status == 'draft' %}<div class="ml-acts"><a class="btn" href="?draft={{ m.id }}">ادامه</a></div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+</div>
+{% endlocalize %}
+<script>
+(function () {
+  var text = document.getElementById("ml-text"), left = document.getElementById("ml-left");
+  var pick = document.getElementById("ml-button"), label = document.getElementById("ml-label"), days = document.getElementById("ml-days");
+  function size() { left.textContent = text.value.length.toLocaleString("en-US") + " / " + text.maxLength.toLocaleString("en-US"); }
+  text.addEventListener("input", size); size();
+  document.querySelectorAll("[data-tag]").forEach(function (b) {
+    b.onclick = function () {
+      var a = text.selectionStart, z = text.selectionEnd, t = b.dataset.tag;
+      text.setRangeText("<" + t + ">" + text.value.slice(a, z) + "</" + t + ">", a, z, "end");
+      if (a === z) text.selectionStart = text.selectionEnd = a + t.length + 2;
+      text.focus(); size();
+    };
+  });
+  function own() { return pick.options[pick.selectedIndex].dataset.label; }
+  var last = own();
+  if (!label.value) label.value = last;
+  pick.onchange = function () { if (!label.value || label.value === last) label.value = own(); last = own(); label.disabled = !pick.value; };
+  label.disabled = !pick.value;
+  days.onfocus = function () { document.querySelector('[name=who][value=custom]').checked = true; };
+  {% if busy %}setTimeout(function () { if (!text.value) location.reload(); }, 6000);{% endif %}
+})();
+</script>
+{% endblock %}
