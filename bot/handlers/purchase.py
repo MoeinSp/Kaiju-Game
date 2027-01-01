@@ -49,7 +49,7 @@ _RES_TITLE = {"coins": f"{get_emoji('coin')} طلا", "dna": f"{get_emoji('dna')
 _RES_UNIT_WORD = {"coins": "طلا", "dna": "عدد", "diamonds": "عدد"}
 
 
-def _amount_screen(context, is_sub: bool = True, is_group: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+def _amount_screen(context, is_sub: bool = True) -> tuple[str, InlineKeyboardMarkup]:
     from game import globalsale
 
     prices = botconfig.get_buy_prices()
@@ -100,7 +100,7 @@ def _amount_screen(context, is_sub: bool = True, is_group: bool = False) -> tupl
         rows.append([btn("صفر کردن", emoji_key="btn_reset", style=DANGER, callback_data="buy_reset")])
     if is_sub:
         rows.append([back_btn("menu:buy_open", "بازگشت")])
-    elif not is_group:
+    else:
         rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -117,8 +117,6 @@ def _store_screen(
     packs: list[dict],
     custom_ok: bool,
     deals: dict | None = None,
-    *,
-    is_group: bool = False,
 ) -> tuple[str, InlineKeyboardMarkup]:
     """Buy-store home: daily/weekly deals, owner packs, optional custom amount."""
     from game import globalsale
@@ -185,8 +183,7 @@ def _store_screen(
         lines.append("مقدار مورد نظرت رو بساز و پرداخت کن:")
     if custom_ok:
         rows.append([btn("مقدار دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data="buy_custom_home")])
-    if not is_group:
-        rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
+    rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -209,7 +206,6 @@ def _purchase_is_group(update: Update) -> bool:
 
 async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    is_group = _purchase_is_group(update)
     buy_link = botconfig.get_buy_link()
     card_ok = bool(botconfig.get_buy_card()[0])
     pay_ok = card_ok or botconfig.zibal_ready()
@@ -220,8 +216,7 @@ async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             burl, btitle = buy_link
             await query.answer()
             rows = [[btn(btitle or "ورود به درگاه خرید", emoji_key="btn_buy", style=PRIMARY, url=burl)]]
-            if not is_group:
-                rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
+            rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
             await safe_edit_message_text(
                 query,
                 f"💎 <b>خرید طلا و الماس</b>\n\nجهت خرید بسته‌ها و الماس به درگاه رسمی زیر مراجعه کنید:\n\n{burl}",
@@ -240,9 +235,9 @@ async def buy_open_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     await query.answer()
     if packs or has_deals:
-        text, kb = _store_screen(packs, custom_ok, deals, is_group=is_group)
+        text, kb = _store_screen(packs, custom_ok, deals)
     else:
-        text, kb = _amount_screen(context, is_sub=False, is_group=is_group)
+        text, kb = _amount_screen(context, is_sub=False)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -255,9 +250,7 @@ async def buy_custom_home_callback(update: Update, context: ContextTypes.DEFAULT
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     await query.answer()
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(
-        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
-    )
+    text, kb = _amount_screen(context, is_sub=bool(packs))
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -308,9 +301,7 @@ async def buy_deal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await query.answer(alert_text(exc), show_alert=True)
         try:
             packs, custom_ok, deals = await run_db(_store_state_for, update.effective_user)
-            body, kb = _store_screen(
-                packs, custom_ok, deals, is_group=_purchase_is_group(update),
-            )
+            body, kb = _store_screen(packs, custom_ok, deals)
             await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
         except Exception:  # noqa: BLE001 — alert already shown; redraw is best-effort
             pass
@@ -354,9 +345,7 @@ async def buy_deal_done_callback(update: Update, context: ContextTypes.DEFAULT_T
     if state is None:
         return
     packs, custom_ok, deals = state
-    body, kb = _store_screen(
-        packs, custom_ok, deals, is_group=_purchase_is_group(update),
-    )
+    body, kb = _store_screen(packs, custom_ok, deals)
     await safe_edit_message_text(query, body, parse_mode="HTML", reply_markup=kb)
 
 
@@ -442,9 +431,7 @@ async def buy_adjust_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     amounts[res] = max(0, min(purchase.MAX_UNITS.get(res, 0), amounts.get(res, 0) + delta))
     await query.answer()
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(
-        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
-    )
+    text, kb = _amount_screen(context, is_sub=bool(packs))
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -452,9 +439,7 @@ async def buy_reset_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     await update.callback_query.answer("صفر شد.")
     packs = await run_db(purchase.list_active_packs)
-    text, kb = _amount_screen(
-        context, is_sub=bool(packs), is_group=_purchase_is_group(update),
-    )
+    text, kb = _amount_screen(context, is_sub=bool(packs))
     await safe_edit_message_text(update.callback_query, text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -1334,11 +1319,10 @@ async def buy_cancel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data[_AMOUNTS_KEY] = {"coins": 0, "dna": 0, "diamonds": 0}
     packs, custom_ok, deals = await run_db(_store_state_for, update.effective_user)
     has_deals = bool((deals or {}).get("daily") or (deals or {}).get("weekly"))
-    is_group = _purchase_is_group(update)
     if packs or has_deals:
-        text, kb = _store_screen(packs, custom_ok, deals, is_group=is_group)
+        text, kb = _store_screen(packs, custom_ok, deals)
     else:
-        text, kb = _amount_screen(context, is_sub=False, is_group=is_group)
+        text, kb = _amount_screen(context, is_sub=False)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=kb)
 
 

@@ -7595,6 +7595,9 @@ async def route_private_keyword(update: Update, context: ContextTypes.DEFAULT_TY
         if guided is not None and len(_newcomer_specs(menu_action, guided, _locked_actions_for(hall_level))) < 2:
             await me(update, context)
             return True
+        if menu_action == "hub_shop":
+            await shop_panel(update, context)
+            return True
         title, keyboard = _hub_keyboard(menu_action, _locked_actions_for(hall_level),
                                         dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided, cup=cup)
         from game.media import get_feature_image_path
@@ -7696,6 +7699,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             await query.answer()
             await _show_group_alliance(update, edit=True)
             return
+        if action == "hub_shop":   # the shop's first menu is the same in a group (bot/handlers/store.py)
+            action = "shop"
         if action.startswith(("hub_", "cat_")) or action in ("me", "today"):
             await query.answer(
                 "منوی کامل ربات فقط توی پیوی ربات بازه — همون‌جا /start بزن.",
@@ -7730,6 +7735,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         hub_key = action[4:] if action.startswith("cat_") else action
         if guided is not None and len(_newcomer_specs(hub_key, guided, _locked_actions_for(hall_level))) < 2:
             await me(update, context)   # nothing to choose from in there yet
+            return
+        if hub_key in ("hub_shop", "shop"):
+            await shop_panel(update, context)
             return
         title, keyboard = _hub_keyboard(hub_key, _locked_actions_for(hall_level), hide_locked=hall_level <= 1,
                                         dungeon=await run_db(_dungeon_open_sync, update.effective_user), guided=guided, cup=cup)

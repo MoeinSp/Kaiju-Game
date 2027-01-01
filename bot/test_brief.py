@@ -178,28 +178,13 @@ class EventTests(Brief):
 
 
 class ShopTests(Brief):
-    def test_prices_are_on_the_buttons(self):
-        kaiju = {"claimed": False, "maxed": False, "name": "بلورزاد", "rarity": "mythic", "element": "fire", "price": 750}
-        pack = SimpleNamespace(id=4, emoji="🎁", title="بسته", price_toman=49000, price_coins=0, price_diamonds=0)
-        offers = [{"key": "cap_small", "emoji": "🐭", "title": "موش (غذای هیولا)", "price": 400, "currency": "coins"},
-                  {"key": "speedup720", "emoji": "⏱", "title": "کارت سرعت 12 ساعت", "price": 30, "currency": "diamonds"},
-                  {"key": "energy", "emoji": "⚡", "title": "شارژ کامل انرژی", "price": 20, "currency": "diamonds"}]
-        text, keyboard = shop._render(offers, 5, 6, [pack], kaiju, {**kaiju, "claimed": True}, is_group=True)
-        self.assertIn("750", self.small(text))
-        self.assertIn("خریدیش", text)
-        labels = " | ".join(b.text for row in keyboard.inline_keyboard for b in row)
-        for part in ("موش · 400", "49,000 ت", "12 ساعت · 30 الماس", "20 الماس", "750 الماس"):
-            self.assertIn(part, labels)
-        self.assertEqual(data(keyboard), ["gemk_buy", "sitem_buy:4", "shop_buy:cap_small", "shop_buy:speedup720", "shop_buy:energy"])
-        self.assertIn("نیست", shop._render([], 5, 6)[0])
-
     def test_subscription_with_a_discount(self):
         info = {"is_active": True, "tier": "gold", "tier_name": "طلایی", "badge": "x", "days_left": 3, "hours_left": 4,
                 "prices": {"silver": (100000, 100000, 0, 0), "gold": (250000, 500000, 50, 7300)}}
         text = self.small(subscription._render_subscription_text(info))
         for part in ("3 روز", "50٪", "250,000", "<s>500,000</s>", "2 ساعت"):
             self.assertIn(part, text)
-        self.assertIn("sub_all", data(subscription._render_subscription_keyboard(info, is_group=True)))
+        self.assertIn("sub_all", data(subscription._render_subscription_keyboard(info)))
 
 
 class ProgressTests(TestCase):

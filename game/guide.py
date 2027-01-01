@@ -224,7 +224,7 @@ CONCEPTS: dict[str, tuple[str, str, str, tuple[tuple[str, str], ...]]] = {
              f"خرده‌ی ستاره: از سیاه‌چال، غول سرگردان، ذوب اساطیری، یا {constants.EQUIP_DUST_PER_SHARD} خاکه = 1 خرده "
              f"(روزی {constants.EQUIP_DUST_TO_SHARD_DAILY} بار).\n"
              f"هسته‌ی ستاره: {constants.EQUIP_SHARDS_PER_CORE} خرده = 1 هسته (هفته‌ای {constants.EQUIP_SHARD_TO_CORE_WEEKLY} بار، از شنبه)، "
-             "یا شانسی از سیاه‌چال کابوس.\n"
+             "شانسی از سیاه‌چال کابوس، یا «پک هفتگی هسته»ی فروشگاه.\n"
              "تکه‌ی کیهان: فقط از فروشگاه و هدیه‌های ویژه."),
             ("🔱 ساختن تایتان",
              f"آهنگری سطح {constants.EQUIP_BLACKSMITH_ASCEND_LEVEL} ⟵ «تکامل» ⟵ «تکامل به تایتان».\n"

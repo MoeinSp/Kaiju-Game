@@ -15,7 +15,7 @@ _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫", "012345678
 # the form asks the price of this many units, so nobody types 0.05
 PRICE_UNIT = {"coins": 10_000, "dna": 1_000, "diamonds": 1}
 CADENCES = (("", "همیشه توی فروشگاه"), ("daily", "افر روزانه (نوبتی)"), ("weekly", "افر هفتگی (نوبتی)"))
-AMOUNTS = {"coins": "طلا", "diamonds": "الماس", "dna": "دی‌ان‌ای", "metal_dust": "خاکه‌ی فلز", "star_shards": "خرده‌ی ستاره",
+AMOUNTS = {"coins": "طلا", "diamonds": "الماس", "dna": "دی‌ان‌ای", "metal_dust": "خاکه‌ی فلز", "star_shards": "خرده‌ی ستاره", "star_cores": "هسته‌ی ستاره",
            "dungeon_keys": "کلید سیاه‌چال", "shadow_cores": "هسته‌ی سایه", "cosmic_fragments": "تکه‌ی کیهان"}
 ART_LABELS = {"gold_5": "گنج طلا", "gold_4": "صندوق طلا", "hub_chests": "جعبه‌ها", "hub_boxes": "کپسول شانسی", "hub_vip": "تاج VIP",
               "hub_energy": "انرژی", "hub_fusion": "ادغام", "hub_shop": "فروشگاه", "hub_dungeon": "سیاه‌چال", "hub_pass": "بلیت"}
@@ -163,7 +163,7 @@ def save_item(pk: int, post, ends_at) -> ShopItem:
         price_toman=toman, price_coins=coins, price_diamonds=diamonds,
         contents_json=json.dumps(read_contents(post.get("contents"), old), ensure_ascii=False),
         max_per_user=number(post.get("max_per_user"), "سقف خرید هر نفر", high=100_000),
-        sort_order=number(post.get("sort_order"), "ترتیب", high=10_000),
+        sort_order=number(post.get("sort_order"), "ترتیب", low=-100, high=10_000),   # below 0: a deal that is always on
         offer_cadence=cadence, offer_period_limit=number(post.get("offer_period_limit") or 1, "سقف خرید هر نوبت", low=1, high=1000),
         is_offer=bool(post.get("is_offer")), offer_ends_at=ends_at,
         offer_discount=number(post.get("offer_discount"), "برچسب تخفیف", high=90), offer_art=art,

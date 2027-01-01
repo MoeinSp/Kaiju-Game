@@ -248,7 +248,8 @@ async def panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if update.effective_chat.type != "private":
         await send_screen(update, f"{get_emoji('crown')} <b>گردونه‌ی اسکین</b>\nتوی پیوی ربات یا مینی‌اپ بازش کن.", parse_mode="HTML",
-                          reply_markup=InlineKeyboardMarkup([[btn("باز کردن", emoji_key="btn_skin_wheel", style=PRIMARY, url=app_link("summon"))]]))
+                          reply_markup=InlineKeyboardMarkup([[btn("باز کردن", emoji_key="btn_skin_wheel", style=PRIMARY, url=app_link("summon"))],
+                                                                             [back_btn("menu:hub_shop", "فروشگاه")]]))
         return
     try:
         await _show(update, "l")

@@ -125,14 +125,14 @@ def _buy_label(info: dict, tier: str, name: str) -> str:
     return f"{'تمدید' if info.get('tier') == tier else 'خرید'} {name}" + (f" · {pct}٪ تخفیف" if pct else "")
 
 
-def _render_subscription_keyboard(info: dict, is_group: bool = False) -> InlineKeyboardMarkup:
+def _render_subscription_keyboard(info: dict, all_perks: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [btn(_buy_label(info, "gold", "طلایی"), emoji_key="btn_sub_gold", style=CONFIRM, callback_data="sub_pick:gold")],
         [btn(_buy_label(info, "silver", "نقره‌ای"), emoji_key="btn_sub_silver", style=PRIMARY, callback_data="sub_pick:silver")],
     ]
     if brief.on():
         rows.append([btn("همه‌ی مزایا", emoji_key="btn_help", style=NAV, callback_data="sub_all")])
-    if not is_group:
+    if not all_perks:
         rows.append([back_btn("menu:hub_shop", "بازگشت به فروشگاه")])
     return InlineKeyboardMarkup(rows)
 
@@ -143,13 +143,12 @@ async def sub_all_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     _user, info = await run_db(_sub_panel_sync, update.effective_user)
     await query.answer()
     with brief.full():
-        text, keyboard = _render_subscription_text(info), _render_subscription_keyboard(info, is_group=True)
+        text, keyboard = _render_subscription_text(info), _render_subscription_keyboard(info, all_perks=True)
     await safe_edit_message_text(query, text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(
         [*keyboard.inline_keyboard, [back_btn("menu:subscription", "بازگشت")]]))
 
 
 async def subscription_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    is_group = bool(update.effective_chat and update.effective_chat.type in ("group", "supergroup"))
     awaiting = context.user_data.get(AWAITING_PLAYER_KEY) or {}
     if awaiting.get("action") == "purchase_gift_lookup":
         context.user_data.pop(AWAITING_PLAYER_KEY, None)
@@ -158,7 +157,7 @@ async def subscription_panel(update: Update, context: ContextTypes.DEFAULT_TYPE)
     clear_gift_pending(context)
     user, info = await run_db(_sub_panel_sync, update.effective_user)
     text = _render_subscription_text(info)
-    keyboard = _render_subscription_keyboard(info, is_group=is_group)
+    keyboard = _render_subscription_keyboard(info)
 
     from game.media import get_feature_image_path
     photo = get_feature_image_path("subscription")

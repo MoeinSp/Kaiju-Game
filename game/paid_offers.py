@@ -24,7 +24,7 @@ CADENCE_WEEKLY = "weekly"
 CADENCES = (CADENCE_DAILY, CADENCE_WEEKLY)
 
 DAILY_SLOTS = 2
-WEEKLY_SLOTS = 1
+WEEKLY_SLOTS = 2   # «پک هفتگی هسته» is pinned to one, the other rotates
 
 # An unpaid-looking draft may already be PAID (the receipt photo comes later), so a new day
 # alone must not delete it: only drafts at least this old are dropped.
@@ -114,7 +114,7 @@ def next_sale_text(item: ShopItem) -> str:
     if item.id not in {it.id for it in pool}:
         return ""
     if cadence == CADENCE_WEEKLY:
-        return "هفته‌ی بعد" if len(pool) <= WEEKLY_SLOTS else ""
+        return "هفته‌ی بعد" if len(pool) <= WEEKLY_SLOTS or item.sort_order < 0 else ""
     today = timezone.localdate()
     for n in range(1, 31):
         key = f"d:{(today + timedelta(days=n)).isoformat()}"
@@ -288,6 +288,17 @@ def record_purchase(user: User, item: ShopItem, period_key_override: str | None 
 def ensure_dust_daily_offer() -> ShopItem:
     """Upsert the pinned daily dust+shard deal (idempotent by title)."""
     return seed_demo_catalog(only_titles={"افر روزانه خاکه"})[0]
+
+
+def ensure_core_weekly_offer() -> ShopItem:
+    """«پک هفتگی هسته» (owner, 2027-01-01): star cores once a week, 500,000 Toman. Made once after the
+    deploy; the amount and the price are then the owner's, in the panel. 10 cores ≈ two weeks of a busy
+    player's own (4 from shards + a couple from the nightmare dungeon), or one cosmic ascension."""
+    return ShopItem.objects.get_or_create(title="پک هفتگی هسته", defaults={
+        "emoji": "🌟", "price_toman": 500_000, "contents_json": json.dumps([{"type": "star_cores", "amount": 10}]),
+        "is_active": True, "is_offer": True, "offer_art": "hub_forge", "offer_cadence": CADENCE_WEEKLY,
+        "offer_period_limit": 1, "sort_order": -1,
+    })[0]
 
 
 def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:

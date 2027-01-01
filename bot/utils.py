@@ -1043,7 +1043,7 @@ def _group_keyboard(update, markup):
     chat = getattr(update, "effective_chat", None) or getattr(getattr(q, "message", None), "chat", None)
     if getattr(chat, "type", None) not in ("group", "supergroup"):
         return markup
-    dead = ("menu:hub_city", "menu:hub_shop", "menu:hub_base", "menu:hub_growth", "menu:me")
+    dead = ("menu:hub_city", "menu:hub_base", "menu:hub_growth", "menu:me")
     rows = [[b for b in row if b.callback_data not in dead] for row in markup.inline_keyboard]
     return InlineKeyboardMarkup([r for r in rows if r]) if any(rows) else None
 

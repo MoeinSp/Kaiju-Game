@@ -5,8 +5,8 @@ import json
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, filters
 
-from bot import brief
 from bot.gates import hall_gated
+from bot.handlers import store
 from bot.utils import alert_text
 from bio_lab.repository import get_or_create_user
 from bot.buttons import BUILD, CONFIRM, DANGER, NAV, PRIMARY, SHOP, back_btn, btn
@@ -17,158 +17,8 @@ from game.emoji import get_emoji
 
 
 def _panel_sync(tg_user):
-    from game import gemkaiju, itemshop
     user, _ = get_or_create_user(tg_user)
-    return (
-        shop.offers_with_remaining(user),
-        user.coins,
-        user.diamonds,
-        itemshop.list_items(active_only=True),
-        gemkaiju.gem_offer(user),
-        gemkaiju.ancient_offer(user),
-    )
-
-
-def _short_title(item) -> str:
-    """«افر هفتگی افسانه‌ای» → «افر هفتگی», «افر روزانه انرژی» → «افر انرژی», for its button."""
-    return item.title.replace("افر روزانه ", "افر ").replace("افر هفتگی افسانه‌ای", "افر هفتگی")
-
-
-def _brief_shop(offers, coins, diamonds, special_items, gem, ancient) -> tuple[str, InlineKeyboardMarkup]:
-    """A group's shop: the two kaijus of the day in the text, every price on its own button."""
-    from game import itemshop
-
-    lines = ["🛒 <b>فروشگاه روزانه</b>", f"💰 <code>{coins:,}</code> · {get_emoji('diamond')} <code>{diamonds:,}</code>", ""]
-    rows: list = []
-    for pick, tag, callback in ((gem, "", "gemk_buy"), (ancient, " (باستانی)", "gemk_ancient_buy")):
-        if not pick:
-            continue
-        if pick["claimed"] or pick["maxed"]:
-            lines.append(f"{'🔮 کایجوی باستانی' if tag else '💎 کایجوی الماسی'}: " + ("خریدیش ✅" if pick["claimed"] else "همه رو 5 ستاره کردی ⭐"))
-            continue
-        mark = constants.RARITY_LABELS[pick["rarity"]].split()[0]
-        lines.append(f"{mark} {pick['name']}{tag} — <code>{pick['price']:,}</code> {get_emoji('diamond')}")
-        rows.append([btn(f"خرید {pick['name']} · {pick['price']:,} الماس", emoji_key="btn_creature", style=SHOP, callback_data=callback)])
-    packs = list(special_items or [])
-    if packs:
-        tomans = [it.price_toman for it in packs if it.price_toman]
-        lines += ["", "🎁 بسته‌ها" + (f" از <code>{min(tomans):,}</code> تومان" if tomans else "") + " 👇"]
-        rows += [[btn(f"{it.emoji} {_short_title(it)} · {itemshop.price_text(it).replace('💎', 'الماس').replace('تومان', 'ت')}", style=SHOP, callback_data=f"sitem_buy:{it.id}")]
-                 for it in packs]
-    if offers:
-        lines.append("🍗 غذا · ⏱ کارت سرعت · ⚡ انرژی 👇")
-
-    def price(o: dict) -> str:
-        return f"{o['price']:,}" + (" الماس" if o["currency"] == "diamonds" else "")
-
-    food, cards, rest = [], [], []
-    for o in offers:
-        data = f"shop_buy:{o['key']}"
-        if o["key"].startswith("cap_"):
-            food.append(btn(f"{o['emoji']} {o['title'].split('(')[0].strip()} · {price(o)}", style=SHOP, callback_data=data))
-        elif o["key"].startswith("speedup"):
-            cards.append(btn(f"{o['title'].replace('کارت سرعت', '').strip()} · {price(o)}", emoji_key="btn_speed_card", style=SHOP, callback_data=data))
-        else:
-            rest.append(btn(f"{o['emoji']} {o['title']} · {price(o)}", style=SHOP, callback_data=data))
-    rows += [row for group in (food, cards) for row in (group[i:i + 2] for i in range(0, len(group), 2))] + [[b] for b in rest]
-    if not rows:
-        lines.append("الان چیزی برای فروش نیست. بعداً سر بزن.")
-    return "\n".join(lines).strip(), InlineKeyboardMarkup(rows)
-
-
-def _render(offers, coins, diamonds, special_items=None, gem=None, ancient=None, is_group: bool = False) -> tuple[str, InlineKeyboardMarkup]:
-    from game import itemshop
-    if brief.on():
-        return _brief_shop(offers, coins, diamonds, special_items, gem, ancient)
-    lines = [
-        "🛒 <b>فروشگاه روزانه</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"💰 موجودی طلا: <code>{coins:,}</code>",
-        f"💎 موجودی الماس: <code>{diamonds:,}</code>",
-        "━━━━━━━━━━━━━━━━━━━━",
-    ]
-    rows: list = []
-
-    # 1. 💎 Daily Gem Kaiju (if active)
-    # (no name once it's bought: the pick can change the same day, e.g. after a fusion to 5★)
-    if gem:
-        if gem["claimed"]:
-            lines.append("💎 <b>کایجوی الماسی امروز:</b> <i>خریداری شد ✅</i>")
-        elif gem["maxed"]:
-            lines.append("💎 <b>کایجوی الماسی:</b> <i>همه رو 5 ستاره کردی</i> ⭐")
-        else:
-            label = constants.RARITY_LABELS[gem["rarity"]]
-            lines.append(f"💎 <b>کایجوی الماسی:</b> {gem['name']} ({label}) — <code>{gem['price']:,}</code> 💎")
-            rows.append([btn(f"💎 خرید {gem['name']}", emoji_key="btn_creature", style=SHOP, callback_data="gemk_buy")])
-
-    if ancient:
-        if ancient["claimed"]:
-            lines.append("🔮 <b>کایجوی باستانی امروز:</b> <i>خریداری شد ✅</i>")
-        elif ancient["maxed"]:
-            lines.append("🔮 <b>کایجوی باستانی:</b> <i>همه رو 5 ستاره کردی</i> ⭐")
-        else:
-            label = constants.RARITY_LABELS[ancient["rarity"]]
-            el = constants.ELEMENT_LABELS.get(ancient["element"], ancient["element"])
-            lines.append(
-                f"🔮 <b>کایجوی باستانی:</b> {ancient['name']} ({label} · {el}) — "
-                f"<code>{ancient['price']:,}</code> 💎"
-            )
-            rows.append([btn(
-                f"🔮 خرید باستانی {ancient['name']}", emoji_key="btn_creature", style=SHOP,
-                callback_data="gemk_ancient_buy",
-            )])
-
-    # 2. 🛍 Special Items / Packs (if active)
-    if special_items:
-        lines.append(f"\n🛍 <b>بسته‌های ویژه:</b>")
-        sitem_btns = []
-        for it in special_items:
-            lines.append(f"• {it.emoji} <b>{it.title}</b> — <code>{itemshop.price_text(it)}</code>")
-            sitem_btns.append(btn(f"{it.emoji} {_short_title(it)}", style=SHOP, callback_data=f"sitem_buy:{it.id}"))
-        for i in range(0, len(sitem_btns), 2):
-            rows.append(sitem_btns[i:i+2])
-
-    # Categorize daily offers:
-    food_offers = [o for o in offers if o["key"].startswith("cap_")]
-    speedup_offers = [o for o in offers if o["key"].startswith("speedup")]
-    other_offers = [o for o in offers if not o["key"].startswith("cap_") and not o["key"].startswith("speedup")]
-
-    # 3. 🍗 Food / XP Capsules
-    if food_offers:
-        lines.append(f"\n🍗 <b>غذای هیولا (XP):</b>")
-        food_row = []
-        for o in food_offers:
-            cur = "الماس" if o["currency"] == "diamonds" else "طلا"
-            lines.append(f"• {o['emoji']} {o['title']}: <code>{o['price']:,}</code> {cur}")
-            short_name = o['title'].split("(")[0].strip()
-            food_row.append(btn(f"{o['emoji']} {short_name}", style=SHOP, callback_data=f"shop_buy:{o['key']}"))
-        rows.append(food_row)
-
-    # 4. ⏱ Speedup Cards
-    if speedup_offers:
-        lines.append(f"\n⏱ <b>کارت‌های سرعت:</b>")
-        speedup_row = []
-        for o in speedup_offers:
-            cur = "الماس" if o["currency"] == "diamonds" else "طلا"
-            lines.append(f"• {o['title']}: <code>{o['price']:,}</code> {cur}")
-            short_name = o['title'].replace("کارت سرعت", "").strip()
-            speedup_row.append(btn(short_name, emoji_key="btn_speed_card", style=SHOP, callback_data=f"shop_buy:{o['key']}"))
-        rows.append(speedup_row)
-
-    # 5. ⚡ Other offers (e.g. energy)
-    if other_offers:
-        other_row = []
-        for o in other_offers:
-            cur = "الماس" if o["currency"] == "diamonds" else "طلا"
-            lines.append(f"• {o['emoji']} {o['title']}: <code>{o['price']:,}</code> {cur}")
-            other_row.append(btn(f"{o['emoji']} {o['title']}", style=SHOP, callback_data=f"shop_buy:{o['key']}"))
-        rows.append(other_row)
-
-    if not offers and not special_items and not gem and not ancient:
-        lines.append("\n<i>الان آفری موجود نیست. بعداً سر بزن.</i>")
-    if not is_group:
-        rows.append([back_btn("menu:hub_shop")])
-    return "\n".join(lines).strip(), InlineKeyboardMarkup(rows)
+    return shop.offers_with_remaining(user), user.coins, user.diamonds
 
 
 _SHOWN_OFFERS_KEY = "shop_shown_offers"
@@ -183,29 +33,20 @@ def _remember_offers(context, offers) -> None:
 
 
 async def shop_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    is_group = bool(update.effective_chat and update.effective_chat.type in ("group", "supergroup"))
-    offers, coins, diamonds, special_items, gem, ancient = await run_db(_panel_sync, update.effective_user)
-    _remember_offers(context, offers)
-    text, keyboard = _render(offers, coins, diamonds, special_items, gem, ancient, is_group=is_group)
-    from game.media import get_feature_image_path
-    photo = get_feature_image_path("shop")
-    await send_screen(update, text, photo=photo, parse_mode="HTML", reply_markup=keyboard)
+    await store.home(update, context)
+
+
+async def _bought(update, context, cat: str, head: str) -> None:
+    """After a purchase: what was bought, above the shelf it came from."""
+    shown = await store.page(update, context, cat)
+    await safe_edit_message_text(
+        update.callback_query, f"{head}\n━━━━━━━━━━━━━━━━━━━━\n" + shown["text"], parse_mode="HTML", reply_markup=shown["markup"],
+    )
 
 
 def _buy_sync(tg_user, key, shown_price, shown_currency, count=1):
-    from game import gemkaiju, itemshop
     user, _ = get_or_create_user(tg_user)
-    offer = shop.buy(user, key, count=count, shown_price=shown_price, shown_currency=shown_currency)
-    user.refresh_from_db()  # buy() charges via a locked re-fetch; outer instance is stale
-    return (
-        offer,
-        shop.offers_with_remaining(user),
-        user.coins,
-        user.diamonds,
-        itemshop.list_items(active_only=True),
-        gemkaiju.gem_offer(user),
-        gemkaiju.ancient_offer(user),
-    )
+    return shop.buy(user, key, count=count, shown_price=shown_price, shown_currency=shown_currency)
 
 
 def is_quantity_offer(offer_or_key) -> bool:
@@ -257,7 +98,7 @@ def _render_qty_picker(offer: dict, coins: int, diamonds: int) -> tuple[str, Inl
         action_row.append(btn(f"همه · {max_qty:,}", emoji_key="btn_buy", style=BUILD, callback_data=f"shop_do_buy:{key}:{max_qty}"))
     action_row.append(btn("تعداد دلخواه", emoji_key="btn_custom_amt", style=NAV, callback_data=f"shop_custom_qty:{key}"))
     rows.append(action_row)
-    rows.append([back_btn("menu:shop", "بازگشت به فروشگاه")])
+    rows.append([back_btn("store:food", "بازگشت")])
 
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -277,7 +118,7 @@ async def _render_shop_confirm(query, title: str, emoji: str, price: int, curren
     keyboard = InlineKeyboardMarkup([
         [
             btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"shop_confirm_buy:{key}:{count}"),
-            back_btn("menu:shop", "انصراف"),
+            back_btn("store:food", "انصراف"),
         ],
     ])
     await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
@@ -286,7 +127,7 @@ async def _render_shop_confirm(query, title: str, emoji: str, price: int, curren
 async def shop_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     key = query.data.split(":")[1]
-    offers, coins, diamonds, special_items, gem, ancient = await run_db(_panel_sync, update.effective_user)
+    offers, coins, diamonds = await run_db(_panel_sync, update.effective_user)
     _remember_offers(context, offers)
     target_offer = next((o for o in offers if o["key"] == key), None)
     if target_offer is None:
@@ -310,28 +151,21 @@ async def shop_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     try:
-        offer, offers, coins, diamonds, special_items, gem, ancient = await run_db(
+        offer = await run_db(
             _buy_sync, update.effective_user, key, price, currency, count=1
         )
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    _remember_offers(context, offers)
     await query.answer(f"✅ خریدی: {shop.offer_reward_text(offer)}")
-    text, keyboard = _render(offers, coins, diamonds, special_items, gem, ancient)
-    await safe_edit_message_text(
-        query,
-        f"✅ <b>خرید موفق:</b> {offer['emoji']} {offer['title']}\n\n━━━━━━━━━━━━━━━━━━━━\n" + text,
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
+    await _bought(update, context, "food", f"✅ <b>خرید موفق:</b> {offer['emoji']} {offer['title']}")
 
 
 async def shop_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     _, key, raw_count = query.data.split(":")
     count = int(raw_count)
-    offers, coins, diamonds, special_items, gem, ancient = await run_db(_panel_sync, update.effective_user)
+    offers, coins, diamonds = await run_db(_panel_sync, update.effective_user)
     _remember_offers(context, offers)
     target_offer = next((o for o in offers if o["key"] == key), None)
     if target_offer is None:
@@ -350,23 +184,16 @@ async def shop_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     try:
-        offer, offers, coins, diamonds, special_items, gem, ancient = await run_db(
+        offer = await run_db(
             _buy_sync, update.effective_user, key, unit_price, currency, count=count
         )
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    _remember_offers(context, offers)
     await query.answer(f"✅ خریدی: {shop.offer_reward_text(offer)}")
-    text, keyboard = _render(offers, coins, diamonds, special_items, gem, ancient)
     cur = "الماس" if offer["currency"] == "diamonds" else "طلا"
-    await safe_edit_message_text(
-        query,
-        f"✅ <b>خرید موفق ({count:,} عدد):</b> {offer['emoji']} {offer['title']}\n"
-        f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>\n\n━━━━━━━━━━━━━━━━━━━━\n" + text,
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
+    await _bought(update, context, "food", f"✅ <b>خرید موفق ({count:,} عدد):</b> {offer['emoji']} {offer['title']}\n"
+                  f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>")
 
 
 async def shop_confirm_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -376,30 +203,23 @@ async def shop_confirm_buy_callback(update: Update, context: ContextTypes.DEFAUL
     count = int(raw_count)
     shown = context.user_data.get(_SHOWN_OFFERS_KEY, {}).get(key, {})
     try:
-        offer, offers, coins, diamonds, special_items, gem, ancient = await run_db(
+        offer = await run_db(
             _buy_sync, update.effective_user, key, shown.get("price"), shown.get("currency"), count=count
         )
     except GameError as exc:
         await query.answer(alert_text(exc), show_alert=True)
         return
-    _remember_offers(context, offers)
     await query.answer(f"✅ خریدی: {shop.offer_reward_text(offer)}")
-    text, keyboard = _render(offers, coins, diamonds, special_items, gem, ancient)
     tot_price = offer.get("total_price", offer["price"] * count)
     cur = "الماس" if offer["currency"] == "diamonds" else "طلا"
-    await safe_edit_message_text(
-        query,
-        f"✅ <b>خرید موفق ({count:,} عدد):</b> {offer['emoji']} {offer['title']}\n"
-        f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>\n\n━━━━━━━━━━━━━━━━━━━━\n" + text,
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
+    await _bought(update, context, "food", f"✅ <b>خرید موفق ({count:,} عدد):</b> {offer['emoji']} {offer['title']}\n"
+                  f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>")
 
 
 async def shop_custom_qty_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     key = query.data.split(":")[1]
-    offers, coins, diamonds, special_items, gem, ancient = await run_db(_panel_sync, update.effective_user)
+    offers, coins, diamonds = await run_db(_panel_sync, update.effective_user)
     _remember_offers(context, offers)
     target_offer = next((o for o in offers if o["key"] == key), None)
     if target_offer is None:
@@ -423,14 +243,14 @@ async def shop_custom_qty_callback(update: Update, context: ContextTypes.DEFAULT
         "لطفاً <b>تعداد</b> مورد نظر خود را ارسال کنید:\n"
         "<i>(مثال: <code>20</code>)</i>",
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[back_btn("menu:shop", "انصراف")]]),
+        reply_markup=InlineKeyboardMarkup([[back_btn("store:food", "انصراف")]]),
     )
 
 
 async def handle_custom_qty_buy(update: Update, context: ContextTypes.DEFAULT_TYPE, key: str, qty: int, shown_price, shown_currency) -> None:
     message = update.effective_message
     if shown_currency == "diamonds":
-        offers, coins, diamonds, special_items, gem, ancient = await run_db(_panel_sync, update.effective_user)
+        offers, coins, diamonds = await run_db(_panel_sync, update.effective_user)
         target_offer = next((o for o in offers if o["key"] == key), None)
         if target_offer is None and not shown_price:
             await message.reply_text("این آیتم دیگه توی فروشگاه امروز نیست. دوباره فروشگاه رو باز کن.")
@@ -451,28 +271,27 @@ async def handle_custom_qty_buy(update: Update, context: ContextTypes.DEFAULT_TY
         keyboard = InlineKeyboardMarkup([
             [
                 btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"shop_confirm_buy:{key}:{qty}"),
-                back_btn("menu:shop", "انصراف"),
+                back_btn("store:food", "انصراف"),
             ],
         ])
         await message.reply_text("\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
         return
 
     try:
-        offer, offers, coins, diamonds, special_items, gem, ancient = await run_db(
+        offer = await run_db(
             _buy_sync, update.effective_user, key, shown_price, shown_currency, count=qty
         )
     except GameError as exc:
         await message.reply_text(f"⚠️ {exc}")
         return
-    _remember_offers(context, offers)
-    text, keyboard = _render(offers, coins, diamonds, special_items, gem, ancient)
+    shown = await store.page(update, context, "food")
     tot_price = offer.get("total_price", offer["price"] * qty)
     cur = "الماس" if offer["currency"] == "diamonds" else "طلا"
     await message.reply_text(
         f"✅ <b>خرید موفق ({qty:,} عدد):</b> {offer['emoji']} {offer['title']}\n"
-        f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>\n\n━━━━━━━━━━━━━━━━━━━━\n" + text,
+        f"💳 کل مبلغ پرداختی: <code>{tot_price:,} {cur}</code>\n\n━━━━━━━━━━━━━━━━━━━━\n" + shown["text"],
         parse_mode="HTML",
-        reply_markup=keyboard,
+        reply_markup=shown["markup"],
     )
 
 
@@ -612,41 +431,14 @@ async def shield_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 
 # ── 🛍 owner-authored item shop / packs ───────────────────────────────────────
-def _item_shop_sync(tg_user):
-    from game import gemkaiju, itemshop
-    user, _ = get_or_create_user(tg_user)
-    return (
-        shop.offers_with_remaining(user),
-        user.coins,
-        user.diamonds,
-        itemshop.list_items(active_only=True),
-        gemkaiju.gem_offer(user),
-        gemkaiju.ancient_offer(user),
-    )
-
-
-def _item_shop_render(items, coins, diamonds, gem=None, ancient=None) -> tuple[str, InlineKeyboardMarkup]:
-    return _render([], coins, diamonds, items, gem, ancient)
-
-
 async def item_shop_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await shop_panel(update, context)
 
 
 def _item_buy_sync(tg_user, item_id):
-    from game import gemkaiju, itemshop
+    from game import itemshop
     user, _ = get_or_create_user(tg_user)
-    result = itemshop.buy(user, item_id)
-    user.refresh_from_db(fields=["coins", "diamonds"])  # buy() charged a re-fetched row
-    return (
-        result,
-        shop.offers_with_remaining(user),
-        user.coins,
-        user.diamonds,
-        itemshop.list_items(active_only=True),
-        gemkaiju.gem_offer(user),
-        gemkaiju.ancient_offer(user),
-    )
+    return itemshop.buy(user, item_id)
 
 
 async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -659,7 +451,7 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     if item.price_toman:   # real money: show what it holds, then the card-to-card flow
-        from game import itemshop
+        from game import globalsale, itemshop
 
         await query.answer()
         lines = [
@@ -667,20 +459,20 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             "━━━━━━━━━━━━━━━━━━━━",
             f"📦 بسته: {item.emoji} <b>{item.title}</b>\n"
             f"🎁 محتویات: <i>{itemshop.content_summary(json.loads(item.contents_json))}</i>\n"
-            f"💰 قیمت: <b>{item.price_toman:,} تومان</b>",
+            f"💰 قیمت: <b>{globalsale.apply(item.price_toman):,} تومان</b>",
             "",
             "پرداخت کارت‌به‌کارته: کارت رو می‌بینی، واریز می‌کنی و عکس رسید رو همین‌جا می‌فرستی.",
         ]
         keyboard = InlineKeyboardMarkup([[
             btn("پرداخت", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"sitem_pay:{item.id}"),
-            back_btn("menu:shop", "انصراف"),
+            back_btn("store:packs", "انصراف"),
         ]])
         await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
         return
 
     # If it costs diamonds, ask for confirmation
     if item.price_diamonds > 0:
-        _, _, diamonds, _, _, _ = await run_db(_panel_sync, update.effective_user)
+        _, _, diamonds = await run_db(_panel_sync, update.effective_user)
         await query.answer()
         contents = json.loads(item.contents_json)
         from game import itemshop
@@ -697,7 +489,7 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         keyboard = InlineKeyboardMarkup([
             [
                 btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"sitem_do_buy:{item.id}"),
-                back_btn("menu:shop", "انصراف"),
+                back_btn("store:packs", "انصراف"),
             ],
         ])
         await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
@@ -757,8 +549,8 @@ async def item_pay_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "item_id": item_id,
         "label": preview["title"],
         "price": preview["price"],
-        "cancel_cb": "menu:shop",
-        "group_back": "menu:shop",
+        "cancel_cb": "store:packs",
+        "group_back": "store:packs",
     })
 
 
@@ -766,46 +558,33 @@ async def item_do_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
     try:
-        result, offers, coins, diamonds, items, gem, ancient = await run_db(_item_buy_sync, update.effective_user, item_id)
+        result = await run_db(_item_buy_sync, update.effective_user, item_id)
     except GameError as exc:
         if await show_gold_error(query, exc):
             return
         await query.answer(alert_text(exc), show_alert=True)
         return
     await query.answer("✅ خریداری شد!")
-    text, keyboard = _render(offers, coins, diamonds, items, gem, ancient)
     got = "، ".join(result["notes"])
-    await safe_edit_message_text(
-        query,
-        f"✅ <b>خرید موفق: {result['emoji']} {result['title']}</b>\n"
-        f"🎁 دریافتی: <i>{got}</i>\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n" + text,
-        parse_mode="HTML",
-        reply_markup=keyboard,
-    )
+    await _bought(update, context, "packs", f"✅ <b>خرید موفق: {result['emoji']} {result['title']}</b>\n🎁 دریافتی: <i>{got}</i>\n")
+
+
+def _gem_sync(tg_user, kind: str):
+    from game import gemkaiju
+    user, _ = get_or_create_user(tg_user)
+    return (gemkaiju.ancient_offer if kind == "ancient" else gemkaiju.gem_offer)(user), user.diamonds
 
 
 def _gem_buy_sync(tg_user, kind: str = "gem", ref: str | None = None):
-    from game import gemkaiju, itemshop
+    from game import gemkaiju
     user, _ = get_or_create_user(tg_user)
-    result = (gemkaiju.buy_ancient_kaiju if kind == "ancient" else gemkaiju.buy_gem_kaiju)(user, ref)
-    user.refresh_from_db(fields=["coins", "diamonds"])
-    return (
-        result,
-        shop.offers_with_remaining(user),
-        user.coins,
-        user.diamonds,
-        itemshop.list_items(active_only=True),
-        gemkaiju.gem_offer(user),
-        gemkaiju.ancient_offer(user),
-    )
+    return (gemkaiju.buy_ancient_kaiju if kind == "ancient" else gemkaiju.buy_gem_kaiju)(user, ref)
 
 
 async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     kind = "ancient" if query.data.startswith("gemk_ancient") else "gem"
-    offers, coins, diamonds, items, gem, ancient = await run_db(_panel_sync, update.effective_user)
-    offer = ancient if kind == "ancient" else gem
+    offer, diamonds = await run_db(_gem_sync, update.effective_user, kind)
     title = (offer or {}).get("title") or ("کایجوی باستانی" if kind == "ancient" else "کایجوی الماسی")
     if not offer or offer.get("claimed"):
         await query.answer(f"آفر {title} امروز فعال نیست یا دریافت شده.", show_alert=True)
@@ -831,7 +610,7 @@ async def gem_kaiju_buy_callback(update: Update, context: ContextTypes.DEFAULT_T
     keyboard = InlineKeyboardMarkup([
         [
             btn("تأیید و خرید", emoji_key="btn_confirm", style=CONFIRM, callback_data=f"{confirm_cb}:{offer['ref']}"),
-            back_btn("menu:shop", "انصراف"),
+            back_btn("store:kaiju", "انصراف"),
         ],
     ])
     await safe_edit_message_text(query, "\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
@@ -842,9 +621,7 @@ async def gem_kaiju_do_buy_callback(update: Update, context: ContextTypes.DEFAUL
     kind = "ancient" if "ancient" in query.data else "gem"
     ref = query.data.partition(":")[2] or None   # (a confirm screen from before this has none)
     try:
-        result, offers, coins, diamonds, items, gem, ancient = await run_db(
-            _gem_buy_sync, update.effective_user, kind, ref,
-        )
+        result = await run_db(_gem_buy_sync, update.effective_user, kind, ref)
     except GameError as exc:
         if await show_gold_error(query, exc):
             return
@@ -855,16 +632,12 @@ async def gem_kaiju_do_buy_callback(update: Update, context: ContextTypes.DEFAUL
     )
     await query.answer(f"✅ {title} خریداری شد!")
     c = result["creature"]
-    text, keyboard = _render(offers, coins, diamonds, items, gem, ancient)
-    await safe_edit_message_text(
-        query,
+    await _bought(
+        update, context, "kaiju",
         f"✅ <b>{title} خریده شد!</b>\n"
         f"🧬 <b>{c.name}</b> ({constants.RARITY_LABELS[c.rarity]}) به کلکسیونت اضافه شد.\n"
         f"💎 هزینه: <code>{result['price']:,}</code> الماس\n\n"
-        f"از «🗂 کلکسیون» می‌تونی فعالش کنی یا برای فیوژن استفاده کنی.\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n" + text,
-        parse_mode="HTML",
-        reply_markup=keyboard,
+        f"از «🗂 کلکسیون» می‌تونی فعالش کنی یا برای فیوژن استفاده کنی.\n",
     )
 
 
@@ -1090,6 +863,7 @@ def register(application) -> None:
     application.add_handler(CallbackQueryHandler(group_shield_buy_callback, pattern=r"^gshield_buy:"))
     application.add_handler(CallbackQueryHandler(group_shield_do_buy_callback, pattern=r"^gshield_do_buy:"))
     application.add_handler(CommandHandler("items", hall_gated("item_shop", item_shop_panel), filters.ChatType.PRIVATE))
+    application.add_handler(CallbackQueryHandler(store.callback, pattern=r"^store:"))
     application.add_handler(CallbackQueryHandler(item_buy_callback, pattern=r"^sitem_buy:\d+$"))
     application.add_handler(CallbackQueryHandler(item_do_buy_callback, pattern=r"^sitem_do_buy:\d+$"))
     application.add_handler(CallbackQueryHandler(item_pay_callback, pattern=r"^sitem_pay:\d+$"))

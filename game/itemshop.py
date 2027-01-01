@@ -296,9 +296,14 @@ def _parse_content_line(line: str) -> dict:
         if not n or n <= 0:
             raise GameError(f"مقدار خرده‌ی ستاره توی «{line}» درست نیست.")
         return {"type": "star_shards", "amount": n}
+    if head in ("هسته", "هسته‌ی", "star_cores", "core", "cores"):
+        n = _to_int(rest[0]) if rest else None
+        if not n or n <= 0:
+            raise GameError(f"مقدار هسته‌ی ستاره توی «{line}» درست نیست.")
+        return {"type": "star_cores", "amount": n}
 
     raise GameError(
-        f"خط «{line}» رو نشناختم. کلمه‌های مجاز: سکه، جم، dna، کارت، هیولا، تجهیزات، خاکه، خرده."
+        f"خط «{line}» رو نشناختم. کلمه‌های مجاز: سکه، جم، dna، کارت، هیولا، تجهیزات، خاکه، خرده، هسته."
     )
 
 
@@ -365,7 +370,7 @@ def content_summary(contents: list[dict]) -> str:
 # dungeon keys, shadow cores, and pick-your-species tickets. Granted by grant_contents.
 EXTRA_TYPES = (
     "chest", "vip", "dungeon_keys", "shadow_cores", "creature_pick", "skin",
-    "cosmic_fragments", "metal_dust", "star_shards",
+    "cosmic_fragments", "metal_dust", "star_shards", "star_cores",
 )
 
 
@@ -398,6 +403,8 @@ def extra_label(c: dict) -> str:
         return f"{c['amount']:,} خاکه‌ی فلز"
     if t == "star_shards":
         return f"{c['amount']:,} خرده‌ی ستاره"
+    if t == "star_cores":
+        return f"{c['amount']:,} هسته‌ی ستاره"
     return f"{c['amount']} هسته‌ی سایه"
 
 
@@ -426,6 +433,15 @@ def list_items(active_only: bool = True) -> list[ShopItem]:
     if active_only:
         qs = qs.filter(is_active=True)
     return list(qs.order_by("sort_order", "id"))
+
+
+def shelf_items() -> list[ShopItem]:
+    """The packs on the shop's own shelf: the daily / weekly deals are sold in the buy store, which
+    knows which of them are on today, and an offer past its end is gone."""
+    from django.db.models import Q
+
+    return list(ShopItem.objects.filter(is_active=True, offer_cadence="")
+                .exclude(Q(is_offer=True) & Q(offer_ends_at__lte=timezone.now())).order_by("sort_order", "id"))
 
 
 def get_item(item_id: int) -> ShopItem | None:
@@ -541,7 +557,7 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
 
             grant_cosmic_fragment(user, int(c["amount"]), reason="itemshop")
             notes.append(extra_label(c))
-        elif t in ("metal_dust", "star_shards"):
+        elif t in ("metal_dust", "star_shards", "star_cores"):
             from game.forge_mats import add as add_mats
 
             kwargs = {t: int(c["amount"]), "source": "offer"}
