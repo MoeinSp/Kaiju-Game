@@ -352,6 +352,7 @@ def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -
         if existing.gift_to_id != want_id:
             existing.gift_to = gift_to
             existing.save(update_fields=["gift_to"])
+        _follow_hall(existing, user)
         return existing
 
     if cadence:
@@ -372,7 +373,13 @@ def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -
     drop_drafts(PurchaseRequest.objects.filter(user=user, status__in=_OPEN_DRAFT).exclude(shop_item=item))
 
     sale = globalsale.active_sync()
-    snapshot = {"id": item.id, "title": item.title, "contents": json.loads(item.contents_json)}
+    from game import itemshop
+    from game.buildings import main_hall_level
+
+    # what the buyer was shown: gold and DNA at the buyer's own main hall, a gift too
+    hall = main_hall_level(user)
+    snapshot = {"id": item.id, "title": item.title, "contents": itemshop.contents_for(user, item, hall),
+                "full": json.loads(item.contents_json), "hall": hall}
     if cadence:
         from game import paid_offers
 
@@ -383,6 +390,41 @@ def create_item_pending(user: User, item_id: int, gift_to: User | None = None) -
         shop_item=item, item_json=json.dumps(snapshot, ensure_ascii=False), gift_to=gift_to,
         product=f"item:{item.id}", sale_percent=_sale_percent(price, item.price_toman),
     )
+
+
+def _follow_hall(req: PurchaseRequest, user: User) -> None:
+    """An open draft was written at the hall of that moment. The store now shows more gold because the
+    main hall went up: the order must not stay behind it. (It never goes down.)"""
+    import json
+
+    from game import itemshop
+    from game.buildings import main_hall_level
+
+    snap, hall = item_snapshot(req) or {}, main_hall_level(user)
+    if "full" in snap and hall > int(snap.get("hall") or 0):
+        snap.update(contents=itemshop.at_hall(snap["full"], hall), hall=hall)
+        req.item_json = json.dumps(snap, ensure_ascii=False)
+        req.save(update_fields=["item_json"])
+
+
+def is_buyer(user: User) -> bool:
+    """Has this player ever paid for something (pack, offer, VIP, wallet charge)? The limits that keep
+    throwaway accounts from trading are not for them (owner 2027-01-01)."""
+    return PurchaseRequest.objects.filter(user_id=user.pk, status="approved", price_toman__gt=0).exists()
+
+
+def _free_newcomer(user: User) -> bool:
+    """Right BEFORE the first purchase is marked approved: open every section of the menu and say whether
+    there was anything to lift. The trade limits themselves ask `is_buyer`."""
+    from game import bank, story, transfer
+
+    if is_buyer(user):
+        return False
+    guided = story.guided_step(user) is not None or story.bot_guided_step(user) is not None
+    if guided:
+        user.coach_seen = [*(user.coach_seen or []), story.SHOW_ALL_KEY]
+        user.save(update_fields=["coach_seen"])
+    return guided or bank.is_young(user) or transfer.maturity_problem(user) is not None
 
 
 def item_snapshot(req: PurchaseRequest) -> dict | None:
@@ -620,6 +662,9 @@ def player_approved_html(res: dict, *, ref: str = "", method: str = "zibal") -> 
             f"{get_emoji('confirm')} <b>خریدت تأیید شد!</b>\n"
             f"{get_emoji('gift')} به حسابت اضافه شد: " + (" · ".join(bits) if bits else "—")
         )
+
+    if res.get("freed"):
+        body += "\n\n🔓 محدودیت‌های تازه‌واردها برات برداشته شد: انتقال، بانک و همه‌ی بخش‌ها باز شدن."
 
     extras = [f"سفارش <code>#{int(res.get('req_id') or 0)}</code>"]
     if ref:
@@ -1169,6 +1214,7 @@ def approve(req_id: int) -> dict:
     beneficiary.dna_fragments += req.dna
     beneficiary.diamonds += req.diamonds
     beneficiary.save(update_fields=["coins", "dna_fragments", "diamonds"])
+    freed = int(req.price_toman or 0) > 0 and _free_newcomer(user)
     req.status = "approved"
     req.reviewed_at = timezone.now()
     req.save(update_fields=["status", "reviewed_at"])
@@ -1216,6 +1262,7 @@ def approve(req_id: int) -> dict:
         "picks": picks if gift_to is None else 0,
         "pick_label": pick_label,
         "pick_rarity": pick_rarity,
+        "freed": freed,   # the newcomer limits were lifted by this purchase
         "wheel": wheel,   # «شارژ کیف پول»: the exclusive the player is on the way to
         "summary": request_summary(req),
     }

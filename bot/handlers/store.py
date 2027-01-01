@@ -36,7 +36,7 @@ def _state(tg_user, is_group: bool) -> dict:
     user, _ = get_or_create_user(tg_user)
     locked = private._locked_actions_for(hall) - {story_action}
     return {
-        "user": user, "locked": locked, "group": is_group,
+        "user": user, "hall": hall, "locked": locked, "group": is_group,
         "hide_locked": hall <= 1,                      # a newcomer sees only what works, as in the other menus
         "guided": None if is_group else guided,        # the group's word always opened the whole shop
         "offers": shop.offers_with_remaining(user), "packs": itemshop.shelf_items(),
@@ -138,16 +138,19 @@ def _food(st: dict) -> tuple[list, list]:
 
 
 def _packs(st: dict) -> tuple[list, list]:
-    import json
-
     from game import globalsale, itemshop
 
     sale = globalsale.active_sync()
     lines, rows = [], []
+    scaled = False
     for it in st["packs"]:
+        contents = itemshop.contents_for(st["user"], it, st["hall"])
+        scaled |= itemshop.is_deal(it) and any(c["type"] in itemshop.HALL_SCALED for c in contents)
         price = f"{globalsale.apply(it.price_toman, sale):,} ت" if it.price_toman else itemshop.price_text(it).replace("💎", "الماس")
-        lines.append(f"{it.emoji} <b>{it.title}</b>: {itemshop.content_summary(json.loads(it.contents_json or '[]'))}")
+        lines.append(f"{it.emoji} <b>{it.title}</b>: {itemshop.content_summary(contents)}")
         rows.append([btn(f"{it.emoji} {it.title} · {price}", style=SHOP, callback_data=f"sitem_buy:{it.id}")])
+    if scaled and itemshop.hall_note(st["hall"]):
+        lines += ["", "🏛 " + itemshop.hall_note(st["hall"])]
     return lines, rows
 
 

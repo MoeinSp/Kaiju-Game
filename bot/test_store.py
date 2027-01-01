@@ -110,7 +110,8 @@ class CorePackTests(Store):
 
     def test_price_and_contents(self):
         self.assertEqual(self.item.price_toman, 500_000)
-        self.assertEqual(itemshop.content_summary(json.loads(self.item.contents_json)), "10 هسته‌ی ستاره")
+        self.assertEqual(itemshop.content_summary(json.loads(self.item.contents_json)),
+                         "10 هسته‌ی ستاره + 5× کارت سرعت 60 دقیقه + 5× 🐱 گربه (غذای هیولا)")
         self.item.price_toman = 400_000
         self.item.save()
         self.assertEqual(paid_offers.ensure_core_weekly_offer().price_toman, 400_000)   # the owner's edit stays

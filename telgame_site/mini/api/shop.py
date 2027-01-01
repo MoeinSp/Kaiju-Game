@@ -298,12 +298,15 @@ def offers_payload(user) -> list[dict]:
     """The «پیشنهاد ویژه» packs this player can buy now (game.itemshop.active_offers), as the
     Mini App shows them: the popup, the home-screen bubble and the top of the shop."""
     from game import globalsale, itemshop
+    from game.buildings import main_hall_level
 
     out = []
-    for o in itemshop.active_offers(user):
+    offers = itemshop.active_offers(user)
+    hall = main_hall_level(user) if offers else None
+    for o in offers:
         it = o["item"]
         try:
-            contents = json.loads(it.contents_json)
+            contents = itemshop.contents_for(user, it, hall)
         except (ValueError, TypeError):
             contents = []
         art = it.offer_art or ("gold_5" if any(c.get("type") == "coins" for c in contents) else "hub_chests")
@@ -341,6 +344,7 @@ def _store_payload(user) -> dict:
     from bio_lab.models import ShopItemPurchase
     from bot.handlers.shop import is_quantity_offer
     from game import gemkaiju, itemshop, shop
+    from game.buildings import main_hall_level
     from game.arena import group_shield_remaining_seconds, shield_remaining_seconds
 
     offers = []
@@ -361,9 +365,10 @@ def _store_payload(user) -> dict:
     special = itemshop.list_items(active_only=True)
     bought = dict(ShopItemPurchase.objects.filter(user=user, item__in=special).values_list("item_id", "count")) if special else {}
     items = []
+    hall = main_hall_level(user) if special else None
     for it in special:
         try:
-            contents = json.loads(it.contents_json)
+            contents = itemshop.contents_for(user, it, hall)
         except (ValueError, TypeError):
             contents = []
         items.append({
@@ -733,7 +738,8 @@ def paid(request, user):
     link = botconfig.get_buy_link()
     packs = [dict(p, contents=clean(p["contents"]), img=_pack_art(p)) for p in purchase.list_active_packs()] \
         if botconfig.packs_ready() else []
-    from game import globalsale, paid_offers
+    from game import globalsale, itemshop, paid_offers
+    from game.buildings import main_hall_level
 
     sale = globalsale.active_sync()
     presets = []
@@ -752,7 +758,7 @@ def paid(request, user):
     deals = paid_offers.list_for_user(user)
     for bucket in deals.values():
         for d in bucket:
-            d["gets"] = clean(d.get("gets") or "")
+            d["gets"] = _summary(d["contents"])   # with the word «الماس»: the app strips the 💎
             d["title"] = clean(d["title"])
     pending = _pending(user)
     pay_ok = bool(botconfig.get_buy_card()[0]) or botconfig.zibal_ready()
@@ -774,6 +780,7 @@ def paid(request, user):
         "packs": packs, "presets": presets, "vip": _vip_data(user),
         "offers": offers_payload(user),
         "deals": deals,
+        "hall_note": itemshop.hall_note(main_hall_level(user)) if any(deals.values()) or itemshop.active_offers(user) else "",
         "sale": sale_info,
         "zibal": botconfig.zibal_ready(),
         "card": bool(botconfig.get_buy_card()[0]),

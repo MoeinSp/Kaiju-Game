@@ -314,6 +314,43 @@ def _rarity_word(rarity: str) -> str:
     return parts[-1] if parts else rarity
 
 
+# ── offers by main hall (owner 2027-01-01) ────────────────────────────────────
+# An offer is written for the highest hall. These parts of it are smaller below that
+# (constants.offer_hall_scale); everything else is the same for everybody.
+HALL_SCALED = ("coins", "dna")
+
+
+def is_deal(item: ShopItem) -> bool:
+    return bool(item.price_toman or item.is_offer)
+
+
+def at_hall(contents: list[dict], hall: int) -> list[dict]:
+    """What a player with this main hall gets from contents written for the highest one."""
+    scale = constants.offer_hall_scale(hall)
+    return [{**c, "amount": max(1, round(c["amount"] * scale))} if c["type"] in HALL_SCALED else c for c in contents]
+
+
+def contents_for(user: User, item: ShopItem, hall: int | None = None) -> list[dict]:
+    """What THIS player gets from the item: the one way to show, order or pay its contents.
+    `hall`: their main hall, when the caller already knows it."""
+    contents = json.loads(item.contents_json or "[]")
+    if not is_deal(item) or not any(c["type"] in HALL_SCALED for c in contents):
+        return contents
+    if hall is None:
+        from game.buildings import main_hall_level
+
+        hall = main_hall_level(user)
+    return at_hall(contents, hall)
+
+
+def hall_note(hall: int) -> str:
+    """The line under a list of offers; "" when the player already gets everything."""
+    scale, top = constants.offer_hall_scale(hall), constants.building_max_level(constants.MAIN_BUILDING)
+    if scale >= 1:
+        return ""
+    return f"طلا و دی‌ان‌ای افرها با تالار مِهر بیشتر می‌شه: سطح {max(1, hall)} = {round(scale * 100)}٪ · سطح {top} = 100٪"
+
+
 # ── rendering ─────────────────────────────────────────────────────────────────
 def content_summary(contents: list[dict]) -> str:
     """One line for shop cards. Identical lines collapse to ``N× …`` so two mythic
@@ -342,9 +379,9 @@ def content_summary(contents: list[dict]) -> str:
             add("انرژی کامل")
         elif t == "xp_capsule":
             cap = constants.XP_CAPSULES.get(c.get("tier"), {})
-            add(f"{cap.get('emoji', '🧪')} {cap.get('label', 'کپسول اکسپی')}", c.get("count", 1))
+            add(f"{cap.get('emoji', '🧪')} {cap.get('label', 'کپسول اکسپی')} (غذای هیولا)", c.get("count", 1))
         elif t == "speedup":
-            add(f"کارت سرعت {c['minutes']}دقیقه", c["count"])
+            add(f"کارت سرعت {c['minutes']} دقیقه", c["count"])
         elif t == "creature_pick":
             add(f"{_rarity_word(c.get('rarity') or 'mythic')} دلخواه", c.get("count", 1))
         elif t == "creature":
@@ -518,7 +555,7 @@ def grant_contents(user: User, contents: list[dict], ref: int | None = None) -> 
         elif t == "speedup":
             from game.buildings import grant_speedup_card
             grant_speedup_card(user, c["minutes"], count=c["count"])
-            notes.append(f"{c['count']}× کارت سرعت {c['minutes']}دقیقه")
+            notes.append(f"{c['count']}× کارت سرعت {c['minutes']} دقیقه")
         elif t == "creature":
             cr = _make_creature(user, c["rarity"], c.get("element"), c.get("name"))
             notes.append(f"هیولای {constants.RARITY_LABELS[c['rarity']]} «{cr.name}»")
@@ -601,8 +638,7 @@ def buy(user: User, item_id: int) -> dict:
         user.diamonds -= item.price_diamonds
     user.save(update_fields=["coins", "diamonds"])
 
-    contents = json.loads(item.contents_json)
-    notes = grant_contents(user, contents, ref=item.id)
+    notes = grant_contents(user, contents_for(user, item), ref=item.id)
     if purchase is not None:
         purchase.count += 1
         purchase.save(update_fields=["count"])

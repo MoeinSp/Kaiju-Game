@@ -40,7 +40,12 @@ def _age_days(user) -> float:
 
 
 def is_young(user) -> bool:
-    return _age_days(user) < constants.BANK_NEW_ACCOUNT_DAYS
+    """Under the newcomers' daily receive cap: a young account that never bought anything."""
+    if _age_days(user) >= constants.BANK_NEW_ACCOUNT_DAYS:
+        return False
+    from game.purchase import is_buyer
+
+    return not is_buyer(user)
 
 
 def _used(user, action: str) -> int:

@@ -1157,6 +1157,20 @@ def hall_scaled_cost(base: int, hall_level: int, full_at: int | None = None) -> 
     return max(1, round(int(base) * hall_price_scale(hall_level, full_at)))
 
 
+# Gold and DNA inside an offer (owner 2027-01-01): what the owner types is the amount at the HIGHEST main
+# hall; hall 1 gets this share of it and the halls in between grow evenly. A hall 7 in
+# BUILDING_MAX_LEVEL_BY_TYPE makes 7 the full amount, nothing else to change.
+OFFER_HALL_MIN_SCALE = 0.5
+
+
+def offer_hall_scale(hall_level: int) -> float:
+    top = building_max_level("main_hall")
+    if top <= 1:
+        return 1.0
+    lvl = max(1, min(int(hall_level or 1), top))
+    return OFFER_HALL_MIN_SCALE + (1 - OFFER_HALL_MIN_SCALE) * (lvl - 1) / (top - 1)
+
+
 # Whoever plays without a kaiju is told what to do, in words that work in a group and in the private chat
 # (a game WORD in a group shows the egg itself: bot/handlers/group_start.py).
 NO_KAIJU = "هنوز کایجو نداری! توی گروه بنویس «شروع» یا توی پیوی ربات /start رو بزن تا تخمت بشکنه و کایجوت رو بگیری."

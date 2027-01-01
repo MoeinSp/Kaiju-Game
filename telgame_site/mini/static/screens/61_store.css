@@ -9,7 +9,7 @@
 .st-otime { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); }
 .st-otime svg { width: 13px; height: 13px; }
 .st-oprice { margin-top: 4px; font-weight: 700; font-size: 15px; color: var(--good); }
-.st-oprice s { color: var(--muted); font-weight: 400; margin-inline-end: 6px; }
+.st-oprice s { color: var(--muted); font-weight: 400; margin-inline: 0; margin-left: 6px; }
 .st-offer:active { transform: scale(.985); }
 .st-offer.out { opacity: .55; filter: grayscale(.35); pointer-events: none; }
 .st-offer.out .st-oprice { filter: grayscale(1); }
@@ -81,3 +81,5 @@
 .st-spin { display: block; width: 46px; height: 46px; margin: 4px auto 0; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); animation: st-spin 1s linear infinite; }
 @keyframes st-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .st-spin { animation-duration: 3s; } }
+/* what an offer holds: up to five lines, so its small parts are seen too */
+.st-gets{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;line-height:1.7}

@@ -222,7 +222,7 @@
           '<img src="' + K.asset(o.art) + '" alt="">' +
           (bought ? '<span class="st-ribbon ok">خریداری شده</span>' : (waiting ? '<span class="st-ribbon wait">در انتظار</span>' : (o.discount ? '<span class="st-ribbon">-' + K.n(o.discount) + "٪</span>" : ""))) +
           '<span class="st-obody"><small class="of-kick">' + K.ic("flame") + K.esc(kick) + "</small>" +
-          "<b>" + K.esc(o.title) + '</b><span class="sm muted cut">' + K.esc(o.gets || "") + "</span>" +
+          "<b>" + K.esc(o.title) + '</b><span class="sm muted st-gets">' + K.esc(o.gets || "") + "</span>" +
           (endAt ? '<span class="st-otime">' + K.ic("clock") + "ریست تا <span class=\"num\" data-oend=\"" + endAt + "\">" + fmtLeft(o.ends_in) + "</span></span>" : "") +
           (status ? '<span class="sm ' + (bought ? "t-good" : "muted") + '">' + status + "</span>" :
             (o.left != null ? '<span class="sm muted">باقی‌مونده: ' + K.n(o.left) + "</span>" : "")) +
@@ -257,7 +257,7 @@
               '<img src="' + K.asset(o.art) + '" alt="">' +
               (sold ? '<span class="st-ribbon ok">خریداری شده</span>' : (o.discount ? '<span class="st-ribbon">-' + K.n(o.discount) + "٪</span>" : "")) +
               '<span class="st-obody"><small class="of-kick">' + K.ic("flame") + "پیشنهاد ویژه</small>" +
-              "<b>" + K.esc(o.title) + '</b><span class="sm muted cut">' + K.esc(o.gets || "") + "</span>" +
+              "<b>" + K.esc(o.title) + '</b><span class="sm muted st-gets">' + K.esc(o.gets || "") + "</span>" +
               (endAt ? '<span class="st-otime">' + K.ic("clock") + "تموم تا <span class=\"num\" data-oend=\"" + endAt + "\">" + fmtLeft(o.ends_in) + "</span></span>" : "") +
               (sold ? '<span class="sm t-good">سقفت پر شد ✅</span>' : (left != null ? '<span class="sm muted">باقی‌مونده: ' + K.n(left) + "</span>" : "")) +
               '<span class="st-oprice">' + (K.offers ? K.offers.price(o, true) : toman(o.price_toman || 0)) + "</span></span></button>";
@@ -340,6 +340,7 @@
           '<button class="btn sm gold" data-act="pay">ادامه پرداخت</button>' +
           '<button class="btn sm ghost t-bad" data-act="cancelpay">لغو</button></div></div>';
         html += dealsHtml() + offersHtml();
+        if (d.hall_note) html += '<div class="callout mt">' + K.ic("hall") + '<div class="sm">' + K.esc(d.hall_note) + "</div></div>";
         if (!d.ready) {
           html += K.state("cart", "خرید درون‌برنامه‌ای فعلاً بسته‌ست", d.link ? "از درگاه رسمی خرید کن." : "به‌زودی راه می‌افته.",
             d.link ? '<button class="btn primary" data-act="link">' + K.esc(d.link.title || "ورود به درگاه خرید") + "</button>" : "");

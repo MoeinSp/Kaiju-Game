@@ -84,8 +84,12 @@ def _source_blocked_until(src: User, *, now=None):
     now = now or timezone.now()
     ready = src.account_transfer_ready_at
     created = src.created_at or now
-    age_ready = created + ACCOUNT_TRANSFER_COOLDOWN
-    until = age_ready
+    until = created + ACCOUNT_TRANSFER_COOLDOWN
+    if until > now:
+        from game.purchase import is_buyer
+
+        if is_buyer(src):   # the age gate is for throwaway accounts; the cooldown below stays
+            until = now
     if ready is not None and ready > until:
         until = ready
     if until <= now:

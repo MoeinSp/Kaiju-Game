@@ -482,7 +482,10 @@ def bonus_blockers(user: User, alliance: Alliance) -> list[str]:
     if lab.lab_level(user) < BONUS_MIN_LAB:
         out.append("lab")
     if user.created_at and user.created_at > now - datetime.timedelta(days=BONUS_MIN_ACCOUNT_DAYS):
-        out.append("account_age")
+        from game.purchase import is_buyer
+
+        if not is_buyer(user):
+            out.append("account_age")
     week = [(timezone.localdate() - datetime.timedelta(days=i)).isoformat() for i in range(7)]
     if DailyActionLog.objects.filter(user=user, day__in=week).values("day").distinct().count() < BONUS_MIN_ACTIVE_DAYS:
         out.append("activity")

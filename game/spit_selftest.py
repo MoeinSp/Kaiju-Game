@@ -751,7 +751,8 @@ def check_words() -> None:
     assert len({texts._Deck(m).deal("x", texts.MID) for m in range(200)}) == len(texts.MID)
     assert set(texts.TODO) == set(GAMES) and set(texts.GADGET_NOTES) == set(texts.GADGETS)
     assert set(texts.DARES) == set(GAMES)
-    assert set(sg.REAL_WINS) < set(texts.END) and {"timeout", "quit", "draw", "asleep"} < set(texts.END)
+    assert set(sg.REAL_WINS) - {"record"} < set(texts.END)   # "record": a record contest, it has its own card
+    assert {"timeout", "quit", "draw", "asleep"} < set(texts.END)
     from telgame_site.mini.core import clean
 
     for line in [*texts.EMOTES.values(), *texts.GADGETS.values(), *texts.GADGET_NOTES.values(), *words, *(h for g in texts.GAMES.values() for h in g["how"]), texts.TIMING]:

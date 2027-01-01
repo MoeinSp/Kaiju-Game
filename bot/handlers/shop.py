@@ -441,6 +441,14 @@ def _item_buy_sync(tg_user, item_id):
     return itemshop.buy(user, item_id)
 
 
+def _item_contents_sync(tg_user, item) -> str:
+    """What this player gets from the item, as one line."""
+    from game import itemshop
+
+    user, _ = get_or_create_user(tg_user)
+    return itemshop.content_summary(itemshop.contents_for(user, item))
+
+
 async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     item_id = int(query.data.split(":")[1])
@@ -451,14 +459,15 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     if item.price_toman:   # real money: show what it holds, then the card-to-card flow
-        from game import globalsale, itemshop
+        from game import globalsale
 
         await query.answer()
+        gets = await run_db(_item_contents_sync, update.effective_user, item)
         lines = [
             "🛍 <b>خرید بسته‌ی ویژه</b>",
             "━━━━━━━━━━━━━━━━━━━━",
             f"📦 بسته: {item.emoji} <b>{item.title}</b>\n"
-            f"🎁 محتویات: <i>{itemshop.content_summary(json.loads(item.contents_json))}</i>\n"
+            f"🎁 محتویات: <i>{gets}</i>\n"
             f"💰 قیمت: <b>{globalsale.apply(item.price_toman):,} تومان</b>",
             "",
             "پرداخت کارت‌به‌کارته: کارت رو می‌بینی، واریز می‌کنی و عکس رسید رو همین‌جا می‌فرستی.",
@@ -474,13 +483,13 @@ async def item_buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if item.price_diamonds > 0:
         _, _, diamonds = await run_db(_panel_sync, update.effective_user)
         await query.answer()
-        contents = json.loads(item.contents_json)
+        gets = await run_db(_item_contents_sync, update.effective_user, item)
         from game import itemshop
         lines = [
             f"🛍 <b>تأیید خرید آیتم ویژه</b>",
             f"━━━━━━━━━━━━━━━━━━━━",
             f"📦 آیتم: {item.emoji} <b>{item.title}</b>\n"
-            f"🎁 محتویات: <i>{itemshop.content_summary(contents)}</i>\n"
+            f"🎁 محتویات: <i>{gets}</i>\n"
             f"💰 قیمت: <b>{itemshop.price_text(item)}</b>\n"
             f"💎 موجودی الماس: <code>{diamonds:,} الماس</code>",
             "━━━━━━━━━━━━━━━━━━━━",

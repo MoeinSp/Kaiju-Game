@@ -190,11 +190,11 @@ def cleanup_stale_awaiting(user: User) -> int:
     return n
 
 
-def _deal_dict(user: User, item: ShopItem) -> dict:
+def _deal_dict(user: User, item: ShopItem, hall: int) -> dict:
     from game import itemshop
 
     try:
-        contents = json.loads(item.contents_json)
+        contents = itemshop.contents_for(user, item, hall)
     except (TypeError, ValueError):
         contents = []
     limit = int(item.offer_period_limit or 1)
@@ -214,6 +214,7 @@ def _deal_dict(user: User, item: ShopItem) -> dict:
         "label": CADENCE_LABEL.get(item.offer_cadence, "افر"),
         "gets": itemshop.content_summary(contents),
         "contents": contents,
+        "hall_note": itemshop.hall_note(hall) if any(c["type"] in itemshop.HALL_SCALED for c in contents) else "",
         "price": v["price"],
         "discount": v["discount"],
         "original": v["original"],
@@ -234,12 +235,14 @@ def _deal_dict(user: User, item: ShopItem) -> dict:
 def list_for_user(user: User) -> dict:
     """``{"daily": [...], "weekly": [...]}`` for the buy store."""
     from game import globalsale
+    from game.buildings import main_hall_level
 
+    hall = main_hall_level(user)
     cleanup_stale_awaiting(user)
     globalsale.active_sync()
     return {
-        CADENCE_DAILY: [_deal_dict(user, it) for it in live_items(CADENCE_DAILY)],
-        CADENCE_WEEKLY: [_deal_dict(user, it) for it in live_items(CADENCE_WEEKLY)],
+        CADENCE_DAILY: [_deal_dict(user, it, hall) for it in live_items(CADENCE_DAILY)],
+        CADENCE_WEEKLY: [_deal_dict(user, it, hall) for it in live_items(CADENCE_WEEKLY)],
     }
 
 
@@ -285,6 +288,40 @@ def record_purchase(user: User, item: ShopItem, period_key_override: str | None 
     row.save(update_fields=["count"])
 
 
+# A little food and a few speed cards in every offer, for variety (owner 2027-01-01: «نه زیاد»).
+# (up to this price, 60-minute cards, cats)
+EXTRAS = ((100_000, 2, 2), (250_000, 3, 3), (None, 5, 5))
+
+
+def with_extras(contents: list[dict], price_toman: int) -> list[dict]:
+    """The contents plus speed cards and monster food, each only when the offer has none of its kind.
+    Skins and wallet charges are not offers of goods: left alone."""
+    have = {c["type"] for c in contents}
+    if not contents or have & {"skin", "credit"}:
+        return contents
+    cards, food = next((c, f) for top, c, f in EXTRAS if top is None or int(price_toman or 0) <= top)
+    out = list(contents)
+    if "speedup" not in have:
+        out.append({"type": "speedup", "minutes": 60, "count": cards})
+    if "xp_capsule" not in have:
+        out.append({"type": "xp_capsule", "tier": "large", "count": food})
+    return out
+
+
+def add_extras() -> list[str]:
+    """Run once after the deploy: `with_extras` on every active offer. Returns the titles it changed."""
+    changed = []
+    with transaction.atomic():
+        for item in ShopItem.objects.select_for_update().filter(Q(price_toman__gt=0) | Q(is_offer=True), is_active=True):
+            contents = json.loads(item.contents_json or "[]")
+            new = with_extras(contents, item.price_toman)
+            if new != contents:
+                item.contents_json = json.dumps(new, ensure_ascii=False)
+                item.save(update_fields=["contents_json"])
+                changed.append(item.title)
+    return changed
+
+
 def ensure_dust_daily_offer() -> ShopItem:
     """Upsert the pinned daily dust+shard deal (idempotent by title)."""
     return seed_demo_catalog(only_titles={"افر روزانه خاکه"})[0]
@@ -295,7 +332,7 @@ def ensure_core_weekly_offer() -> ShopItem:
     deploy; the amount and the price are then the owner's, in the panel. 10 cores ≈ two weeks of a busy
     player's own (4 from shards + a couple from the nightmare dungeon), or one cosmic ascension."""
     return ShopItem.objects.get_or_create(title="پک هفتگی هسته", defaults={
-        "emoji": "🌟", "price_toman": 500_000, "contents_json": json.dumps([{"type": "star_cores", "amount": 10}]),
+        "emoji": "🌟", "price_toman": 500_000, "contents_json": json.dumps(with_extras([{"type": "star_cores", "amount": 10}], 500_000)),
         "is_active": True, "is_offer": True, "offer_art": "hub_forge", "offer_cadence": CADENCE_WEEKLY,
         "offer_period_limit": 1, "sort_order": -1,
     })[0]
@@ -391,7 +428,7 @@ def seed_demo_catalog(only_titles: set[str] | None = None) -> list[ShopItem]:
                 "price_coins": 0,
                 "price_diamonds": 0,
                 "price_toman": s["price"],
-                "contents_json": json.dumps(s["contents"], ensure_ascii=False),
+                "contents_json": json.dumps(with_extras(s["contents"], s["price"]), ensure_ascii=False),
                 "is_active": True,
                 "is_offer": True,
                 "offer_ends_at": None,

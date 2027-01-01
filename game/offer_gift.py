@@ -59,8 +59,10 @@ def catalog() -> list[dict]:
     return out
 
 
-def _contents_for(kind: str, offer_id: int) -> tuple[str, str, list]:
-    """(title, emoji, contents) for one catalog entry."""
+def _contents_for(user: User, kind: str, offer_id: int) -> tuple[str, str, list]:
+    """(title, emoji, contents) for one catalog entry, as this player would get it."""
+    from game import itemshop
+
     if kind == "pack":
         p = PurchasePack.objects.filter(id=offer_id, active=True).first()
         if p is None:
@@ -78,7 +80,7 @@ def _contents_for(kind: str, offer_id: int) -> tuple[str, str, list]:
         if it is None or not it.price_toman:
             raise GameError("این افر پیدا نشد یا غیرفعاله.")
         try:
-            contents = json.loads(it.contents_json or "[]")
+            contents = itemshop.contents_for(user, it)
         except (TypeError, ValueError) as exc:
             raise GameError("محتوای این افر خراب است.") from exc
         return it.title, it.emoji or "🎁", contents
@@ -89,7 +91,7 @@ def gift(user: User, kind: str, offer_id: int) -> dict:
     """Grant the pack/deal contents to `user`. Returns {title, emoji, notes}."""
     from game import itemshop
 
-    title, emoji, raw = _contents_for(kind, offer_id)
+    title, emoji, raw = _contents_for(user, kind, offer_id)
     contents = [c for c in raw if c]
     if not contents:
         raise GameError("این افر محتوایی برای اهدا نداره.")

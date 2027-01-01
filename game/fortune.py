@@ -50,7 +50,11 @@ def seconds_until_next() -> int:
 
 
 def _is_new(user: User) -> bool:
-    return bool(user.created_at) and timezone.now() - user.created_at < datetime.timedelta(days=NEW_ACCOUNT_DAYS)
+    if not user.created_at or timezone.now() - user.created_at >= datetime.timedelta(days=NEW_ACCOUNT_DAYS):
+        return False
+    from game.purchase import is_buyer
+
+    return not is_buyer(user)
 
 
 def _roll_kind(user: User) -> str:

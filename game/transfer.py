@@ -155,10 +155,24 @@ def _check_equip_blacksmith(receiver: User, item: Equipment) -> None:
         )
 
 
+_BUY_LIFTS = "\n\n🔓 با اولین خرید تومانی از فروشگاه، این محدودیت برات برداشته می‌شه."
+
+
 def _check_account_maturity_gate(sender: User) -> None:
     """Anti-abuse gate: sender must have an account at least 3 days old
-    and have at least 100 Arena wins.
+    and have at least 100 Arena wins, or have bought something (purchase.is_buyer).
     This restriction ONLY applies to sending, allowing new players to freely receive items/creatures."""
+    problem = maturity_problem(sender)
+    if problem is None:
+        return
+    from game.purchase import is_buyer
+
+    if not is_buyer(sender):
+        raise GameError(problem + _BUY_LIFTS)
+
+
+def maturity_problem(sender: User) -> str | None:
+    """Why this account is too new to send anything (None = it isn't); buyers are not looked at here."""
     from bio_lab.models import AttackLog
 
     now = timezone.now()
@@ -168,7 +182,7 @@ def _check_account_maturity_gate(sender: User) -> None:
     if sender.created_at:
         age_days = (now - sender.created_at).total_seconds() / 86400.0
         if age_days < min_age_days:
-            raise GameError(
+            return (
                 f"🔒 محدودیت امنیت انتقال:\n\n"
                 f"اکانت فرستنده باید حداقل {min_age_days} روز قدمت داشته باشه "
                 f"(قدمت فعلی شما: {int(age_days)} روز)."
@@ -183,11 +197,12 @@ def _check_account_maturity_gate(sender: User) -> None:
         .annotate(n=Count("id")).values_list("n", flat=True)
     )
     if wins < min_arena_wins:
-        raise GameError(
+        return (
             f"🔒 محدودیت تجربه انتقال:\n\n"
             f"برای انتقال باید حداقل {min_arena_wins} پیروزی در آرنا داشته باشی "
             f"(پیروزی‌های فعلی شما: {wins} برد)."
         )
+    return None
 
 
 def _creature_reqs(star_level: int) -> dict:

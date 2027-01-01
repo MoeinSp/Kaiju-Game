@@ -163,6 +163,9 @@ def _store_screen(
                     label = f"🔥{d['discount']}% · {d['emoji']} {d['title']}"
                 rows.append([btn(label[:64], emoji_key="btn_shop", style=SHOP, callback_data=f"buy_deal:{d['id']}")])
         lines.append(_RULE)
+    note = next((d["hall_note"] for bucket in deals.values() for d in bucket if d["hall_note"]), "")
+    if note:
+        lines += [f"🏛 {note}", _RULE]
     if packs:
         lines.append("🎁 <b>پک‌های ویژه</b>")
         lines.append("")
