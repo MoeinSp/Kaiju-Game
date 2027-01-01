@@ -159,6 +159,7 @@ Mini App's own copy (same origin); if it fails the system font takes over.
     <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8 6 12l4 4M6 12h10"/></symbol>
     <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
     <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z"/><circle cx="8" cy="8" r="1.4"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M3.5 13.5h17M12 9v11.5M12 9C9 9 7 7.8 7 6a2 2 0 0 1 2-2c2 0 3 2.500 3 5 0-2.500 1-5 3-5a2 2 0 0 1 2 2c0 1.800-2 3-5 3Z"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-dna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3c0 6 10 6 10 12 0 3-2 5-2 6M17 3c0 6-10 6-10 12 0 3 2 5 2 6"/><path d="M8.5 7h7M8.5 17h7"/></symbol>
   </defs>
@@ -184,7 +185,9 @@ Mini App's own copy (same origin); if it fails the system font takes over.
       <a href="{% url 'panel:channels' %}" class="{% if page == 'channels' %}on{% endif %}"><svg><use href="#i-radio"/></svg>جوین اجباری</a>
       <a href="{% url 'panel:ads' %}" class="{% if page == 'ads' %}on{% endif %}"><svg><use href="#i-trend"/></svg>جذب و تبلیغ</a>
       <a href="{% url 'panel:rewards' %}" class="{% if page == 'rewards' %}on{% endif %}"><svg><use href="#i-chart"/></svg>جایزه‌ها</a>
-      <a href="{% url 'panel:shop' %}" class="{% if page == 'shop' %}on{% endif %}"><svg><use href="#i-layers"/></svg>فروشگاه و قیمت‌ها</a>
+      <div class="sep">فروش</div>
+      <a href="{% url 'panel:offers' %}" class="{% if page == 'offers' %}on{% endif %}"><svg><use href="#i-gift"/></svg>پک‌ها و افرها</a>
+      <a href="{% url 'panel:shop' %}" class="{% if page == 'shop' %}on{% endif %}"><svg><use href="#i-layers"/></svg>قیمت مقدار آزاد</a>
       <a href="{% url 'panel:discounts' %}" class="{% if page == 'discounts' %}on{% endif %}"><svg><use href="#i-tag"/></svg>کد تخفیف</a>
       <div class="sep">سیستم</div>
       <a href="{% url 'panel:backups' %}" class="{% if page == 'backups' %}on{% endif %}"><svg><use href="#i-disk"/></svg>پشتیبان‌گیری</a>

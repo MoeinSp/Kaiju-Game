@@ -979,57 +979,116 @@ def discounts_panel(request):
 
 @staff_member_required(login_url="panel:login")
 def shop_panel(request):
-    """Prices of the free amount, packs and shop items: the same rows the bot's admin menu edits."""
-    from bio_lab.models import PurchasePack, ShopItem
-    from game import botconfig, itemshop, purchase
+    """Prices of the free amount: the same rows the bot's admin menu edits."""
+    from game import botconfig
     from panel import shop
 
-    typed = {}
     if request.method == "POST":
-        action, pk = _post_action(request), _int(request, "id")
         try:
-            if action == "prices":
+            if _post_action(request) == "prices":
                 shop.save_prices(request.POST)
                 messages.success(request, "قیمت‌ها ذخیره شد. مینی‌اپ همین الان، ربات تا 2 دقیقه‌ی دیگه.")
-            elif action == "pack":
-                messages.success(request, f"پک «{shop.save_pack(pk, request.POST)['title']}» ذخیره شد.")
-            elif action == "pack_toggle":
-                p = purchase.toggle_pack(pk)
-                messages.success(request, f"پک «{p['title']}» {'روشن' if p['active'] else 'خاموش'} شد.")
-            elif action == "pack_delete":
-                purchase.delete_pack(pk)
-                messages.success(request, "پک پاک شد.")
-            elif action == "item":
-                item = shop.save_item(pk, request.POST, _local_dt(request.POST.get("offer_ends_at")))
-                messages.success(request, f"آیتم «{item.title}» ذخیره شد.")
-            elif action == "item_toggle":
-                messages.success(request, "آیتم روشن شد." if itemshop.toggle_item(pk) else "آیتم خاموش شد.")
-            elif action == "item_delete":
-                itemshop.delete_item(pk)
-                messages.success(request, "آیتم پاک شد.")
-            return redirect("panel:shop")
         except GameError as exc:
             messages.error(request, str(exc))
-            if action not in ("pack", "item"):
-                return redirect("panel:shop")
-            typed[action] = {**request.POST.dict(), "id": pk}   # show the form again with what was typed
+        return redirect("panel:shop")
+    return render(request, "panel/shop.html", {"page": "shop", "prices": shop.prices(), "minimum": botconfig.get_buy_min()})
 
-    pack = typed.get("pack") or PurchasePack.objects.filter(pk=request.GET.get("pack") if (request.GET.get("pack") or "").isdigit() else 0).values().first() or {"id": 0}
-    item = typed.get("item")
-    if item is None:
-        item = ShopItem.objects.filter(pk=request.GET.get("item") if (request.GET.get("item") or "").isdigit() else 0).values().first() or {"id": 0, "offer_period_limit": 1}
-        ends = item.get("offer_ends_at")
+
+@staff_member_required(login_url="panel:login")
+def offers_panel(request):
+    """«پک‌ها و افرها»: every offer, shop item and pack as a card whose numbers are edited in place."""
+    from game import itemshop, purchase
+    from panel import shop
+
+    if request.method == "POST":
+        action, pk = _post_action(request), _int(request, "id")
+        at = f"{'pack' if 'pack' in action else 'item'}-{pk}"
+        try:
+            if action == "quick_item":
+                messages.success(request, f"«{shop.quick_item(pk, request.POST).title}» ذخیره شد.")
+            elif action == "quick_pack":
+                messages.success(request, f"«{shop.quick_pack(pk, request.POST)['title']}» ذخیره شد.")
+            elif action == "toggle_item":
+                messages.success(request, "افر روشن شد." if itemshop.toggle_item(pk) else "افر خاموش شد.")
+            elif action == "toggle_pack":
+                messages.success(request, "پک روشن شد." if purchase.toggle_pack(pk)["active"] else "پک خاموش شد.")
+            elif action == "copy_item":
+                item = shop.copy_item(pk)
+                messages.success(request, "کپی ساخته شد و خاموشه. تغییرش بده و روشنش کن.")
+                return redirect("panel:offer_item", item.pk)
+            elif action == "delete_item":
+                itemshop.delete_item(pk)
+                messages.success(request, "افر پاک شد.")
+            elif action == "delete_pack":
+                purchase.delete_pack(pk)
+                messages.success(request, "پک پاک شد.")
+        except GameError as exc:
+            messages.error(request, str(exc))
+        return redirect(reverse("panel:offers") + f"#{at}")
+
+    rows = shop.offers()
+    groups = [("all", "همه", len(rows))] + [(k, label, sum(o["group"] == k for o in rows)) for k, label in shop.GROUPS]
+    return render(request, "panel/offers.html", {
+        "page": "offers", "offers": rows, "groups": [g for g in groups if g[2] or g[0] == "all"],
+        "on": sum(o["active"] for o in rows), "halls": shop.halls(),
+    })
+
+
+@staff_member_required(login_url="panel:login")
+def offer_item(request, pk: int):
+    """The full form of one offer or shop item (0 = a new one)."""
+    from bio_lab.models import ShopItem
+    from panel import shop
+
+    item = None
+    if request.method == "POST":
+        try:
+            row = shop.save_item(pk, request.POST, _local_dt(request.POST.get("offer_ends_at")))
+            messages.success(request, f"«{row.title}» ذخیره شد.")
+            return redirect(reverse("panel:offers") + f"#item-{row.pk}")
+        except GameError as exc:
+            messages.error(request, str(exc))
+            item = {**request.POST.dict(), "id": pk, "is_active": request.POST.get("active") != "0"}   # what was typed stays
+    elif pk:
+        item = ShopItem.objects.filter(pk=pk).values().first()
+        if item is None:
+            messages.error(request, "این افر پیدا نشد.")
+            return redirect("panel:offers")
+        ends = item["offer_ends_at"]
         item["offer_ends_at"] = timezone.localtime(ends).strftime("%Y-%m-%dT%H:%M") if ends else ""
-        item["contents"] = item.pop("contents_json", "[]")
+        item["contents"] = item.pop("contents_json")
+    else:
+        item = {"id": 0, "is_active": True, "offer_period_limit": 1, "offer_cadence": "daily", "contents": json.dumps(shop.STARTER)}
     try:
         contents = json.loads(item.get("contents") or "[]")
     except ValueError:
         contents = []
-    return render(request, "panel/shop.html", {
-        "page": "shop", "prices": shop.prices(), "minimum": botconfig.get_buy_min(), "packs": purchase.list_all_packs(), "p": pack,
-        "items": shop.items(), "i": item, "contents": contents, "kinds": shop.content_kinds(), "cadences": shop.CADENCES,
-        "arts": shop.ART_LABELS.items(),
+    return render(request, "panel/offer_item.html", {
+        "page": "offers", "i": item, "contents": contents, "kinds": shop.content_kinds(), "cadences": shop.CADENCES,
+        "arts": shop.ART_LABELS.items(), "halls": shop.halls(),
     })
+
+
+@staff_member_required(login_url="panel:login")
+def offer_pack(request, pk: int):
+    """The form of one fixed gold / diamond / DNA pack (0 = a new one)."""
+    from bio_lab.models import PurchasePack
+    from panel import shop
+
+    if request.method == "POST":
+        try:
+            row = shop.save_pack(pk, request.POST)
+            messages.success(request, f"پک «{row['title']}» ذخیره شد.")
+            return redirect(reverse("panel:offers") + f"#pack-{row['id']}")
+        except GameError as exc:
+            messages.error(request, str(exc))
+            pack = {**request.POST.dict(), "id": pk}
+    else:
+        pack = PurchasePack.objects.filter(pk=pk).values().first() if pk else {"id": 0}
+        if pack is None:
+            messages.error(request, "این پک پیدا نشد.")
+            return redirect("panel:offers")
+    return render(request, "panel/offer_pack.html", {"page": "offers", "p": pack})
 
 
 # --- black market auctions -------------------------------------------------

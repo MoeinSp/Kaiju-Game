@@ -1,4 +1,4 @@
-"""«فروشگاه» in the web panel: free-amount prices, buy packs and shop items (owner, 2026-12-25).
+"""«پک‌ها و افرها» and «قیمت‌ها» in the web panel (owner, 2026-12-25 and 2027-01-01).
 
 The bot's admin menu edits the same rows (game/purchase.py, game/itemshop.py); this only reads the
 forms and checks every value, so a typo can't publish a broken product.
@@ -6,6 +6,8 @@ forms and checks every value, so a typo can't publish a broken product.
 from __future__ import annotations
 
 import json
+
+from django.db import transaction
 
 from bio_lab.models import PurchasePack, ShopItem
 from game import botconfig, constants, itemshop, purchase
@@ -63,7 +65,7 @@ def content_kinds() -> list[dict]:
         {"type": "creature_pick", "label": "هیولای دلخواه (انتخاب با بازیکن)", "fields": [["rarity", "کمیابی", t["rarity"], "mythic"], ["count", "تعداد", None, 1]]},
         {"type": "creature", "label": "هیولا", "fields": [["rarity", "کمیابی", t["rarity"], "mythic"], ["element", "عنصر", t["element"], ""], ["name", "اسم (اختیاری)", None, ""]]},
         {"type": "equipment", "label": "تجهیزات", "fields": [["slot", "نوع", t["slot"], ""], ["rarity", "کمیابی", t["rarity"], "legendary"], ["name", "اسم (اختیاری)", None, ""]]},
-        {"type": "xp_capsule", "label": "غذای تجربه", "fields": [["tier", "نوع", t["xp_capsule"], ""], ["count", "تعداد", None, 1]]},
+        {"type": "xp_capsule", "label": "غذای هیولا", "fields": [["tier", "نوع", t["xp_capsule"], ""], ["count", "تعداد", None, 1]]},
         {"type": "energy", "label": "انرژی کامل", "fields": []},
     ]
 
@@ -168,6 +170,8 @@ def save_item(pk: int, post, ends_at) -> ShopItem:
         is_offer=bool(post.get("is_offer")), offer_ends_at=ends_at,
         offer_discount=number(post.get("offer_discount"), "برچسب تخفیف", high=90), offer_art=art,
     )
+    if post.get("active") in ("0", "1"):
+        values["is_active"] = post.get("active") == "1"
     for k, v in values.items():
         setattr(item, k, v)
     if item.pk:
@@ -177,10 +181,101 @@ def save_item(pk: int, post, ends_at) -> ShopItem:
     return item
 
 
-def items() -> list[dict]:
+# ── «پک‌ها و افرها»: the list with its quick edit ────────────────────────────────
+GROUPS = (("daily", "روزانه"), ("weekly", "هفتگی"), ("special", "پیشنهاد ویژه"), ("always", "همیشه توی فروشگاه"), ("pack", "پک طلا و الماس"))
+PRICES = (("price_toman", "تومان"), ("price_diamonds", "الماس"), ("price_coins", "طلا"))
+COUNTED = ("amount", "count", "days")   # the number of a component; it has at most one
+# a new offer starts with a little of everything (paid_offers.EXTRAS has the reason)
+STARTER = [{"type": "coins", "amount": 1_000_000}, {"type": "speedup", "minutes": 60, "count": 2}, {"type": "xp_capsule", "tier": "large", "count": 2}]
+
+
+def halls() -> list[list]:
+    """[[main hall level, its share of an offer's gold and DNA]], for the editor's preview."""
+    return [[n, constants.offer_hall_scale(n)] for n in range(1, constants.building_max_level(constants.MAIN_BUILDING) + 1)]
+
+
+def _lines(contents: list[dict]) -> list[dict]:
+    """A component as one line of a card: its name, and its number when it has one."""
+    kinds = {k["type"]: k for k in content_kinds()}
     out = []
-    for it in ShopItem.objects.order_by("-is_active", "offer_cadence", "sort_order", "id"):
-        contents = json.loads(it.contents_json or "[]")
-        out.append({"row": it, "price": itemshop.price_text(it), "contents": itemshop.content_summary(contents),
-                    "where": dict(CADENCES).get(it.offer_cadence or "", it.offer_cadence)})
+    for at, c in enumerate(contents):
+        kind, field = kinds.get(c.get("type")), next((f for f in COUNTED if f in c), None)
+        if kind is None or field is None:
+            out.append({"label": itemshop.content_summary([c])})
+            continue
+        picked = [dict(choices).get(str(c.get(name) or "")) for name, _l, choices, _d in kind["fields"] if choices]
+        out.append({"at": at, "type": c["type"], "value": c[field], "days": field == "days",
+                    "label": " · ".join([kind["label"], *filter(None, picked)])})
     return out
+
+
+def offers() -> list[dict]:
+    """Every offer, shop item and pack as a card, the ones that are on first."""
+    from django.db.models import Count, Sum
+
+    from bio_lab.models import PurchaseRequest, ShopItemPurchase
+    from game import paid_offers
+
+    paid = PurchaseRequest.objects.filter(status="approved")
+    sold = dict(ShopItemPurchase.objects.values_list("item_id").annotate(Sum("count")))
+    sold.update(paid.filter(shop_item__isnull=False).order_by().values_list("shop_item_id").annotate(Count("id")))
+    live = {it.id for cadence in ("daily", "weekly") for it in paid_offers.live_items(cadence)}
+    out = []
+    for it in ShopItem.objects.order_by("-is_active", "sort_order", "id"):
+        group = it.offer_cadence or ("special" if it.is_offer else "always")
+        out.append({"kind": "item", "id": it.id, "title": it.title, "emoji": it.emoji, "active": it.is_active, "group": group,
+                    "live": it.id in live, "ends": it.offer_ends_at, "discount": it.offer_discount, "sold": sold.get(it.id, 0),
+                    "lines": _lines(json.loads(it.contents_json or "[]")),
+                    "prices": [{"name": k, "label": label, "value": getattr(it, k)} for k, label in PRICES if getattr(it, k)]})
+    for p in PurchasePack.objects.order_by("-active", "sort_order", "id"):
+        out.append({"kind": "pack", "id": p.id, "title": p.title, "emoji": p.emoji, "active": p.active, "group": "pack", "discount": p.discount_percent,
+                    "lines": [{"at": k, "type": k, "value": getattr(p, k), "label": AMOUNTS[k]} for k in ("coins", "diamonds", "dna") if getattr(p, k)],
+                    "prices": [{"name": "price_toman", "label": "تومان", "value": p.price_toman}]})
+    names = dict(GROUPS)
+    for o in out:
+        o["place"] = names.get(o["group"], o["group"])
+    return sorted(out, key=lambda o: not o["active"])
+
+
+def quick_item(pk: int, post) -> ShopItem:
+    """Only the numbers of a card: amounts and price. `t0`, `t1`… say which component each number was
+    typed for, so a page left open from before another edit can't put a number on the wrong one."""
+    with transaction.atomic():
+        item = ShopItem.objects.select_for_update().filter(pk=pk).first()
+        if item is None:
+            raise GameError("این افر پیدا نشد.")
+        contents = json.loads(item.contents_json or "[]")
+        lines = [ln for ln in _lines(contents) if "at" in ln]
+        if [post.get(f"t{ln['at']}") for ln in lines] != [ln["type"] for ln in lines] or f"t{len(contents)}" in post:
+            raise GameError("محتوای این افر عوض شده؛ عددها رو دوباره بنویس.")
+        for ln in lines:
+            row = contents[ln["at"]]
+            field = next(f for f in COUNTED if f in row)
+            top = MAX_AMOUNT if field == "amount" else 3650 if field == "days" else 1000
+            row[field] = number(post.get(f"n{ln['at']}"), ln["label"], low=1, high=top)
+        item.contents_json = json.dumps(contents, ensure_ascii=False)
+        for k, label in PRICES:
+            if getattr(item, k):
+                setattr(item, k, number(post.get(k), f"قیمت ({label})", low=1, high=1_000_000_000))
+        item.save(update_fields=["contents_json", *(k for k, _l in PRICES)])
+    return item
+
+
+def quick_pack(pk: int, post) -> dict:
+    p = PurchasePack.objects.filter(pk=pk).first()
+    if p is None:
+        raise GameError("این پک پیدا نشد.")
+    amounts = {k: number(post.get(f"n{k}"), AMOUNTS[k], low=1) if getattr(p, k) else 0 for k in ("coins", "diamonds", "dna")}
+    return purchase.update_pack(pk, title=p.title, emoji=p.emoji, discount_percent=p.discount_percent,
+                                price_toman=number(post.get("price_toman"), "قیمت", low=1, high=1_000_000_000), **amounts)
+
+
+def copy_item(pk: int) -> ShopItem:
+    """A switched-off copy to start a new offer from."""
+    item = ShopItem.objects.filter(pk=pk).first()
+    if item is None:
+        raise GameError("این افر پیدا نشد.")
+    item.pk, item._state.adding = None, True
+    item.title, item.is_active = f"{item.title[:58]} (کپی)", False
+    item.save()
+    return item

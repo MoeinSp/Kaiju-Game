@@ -1,0 +1,82 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}پک‌ها و افرها — پنل Kaiju Legends{% endblock %}
+{% block head %}{% include "panel/_offers_css.html" %}{% endblock %}
+{% block content %}
+{% localize off %}
+<div class="page-head">
+  <div><h2>پک‌ها و افرها</h2><p class="lead">{{ on }} تا روشن از {{ offers|length }} تا. عدد رو همین‌جا عوض کن و ذخیره رو بزن.</p></div>
+  <div class="of-top"><a class="btn blue" href="{% url 'panel:offer_item' 0 %}">افر جدید</a><a class="btn" href="{% url 'panel:offer_pack' 0 %}">پک طلا و الماس جدید</a></div>
+</div>
+<div class="of-tabs" id="of-tabs">
+  {% for key, label, n in groups %}<button type="button" data-g="{{ key }}"{% if key == 'all' %} class="on"{% endif %}>{{ label }} <b>{{ n }}</b></button>{% endfor %}
+</div>
+<p class="hint">طلا و دی‌ان‌ای افرهای تومانی و پیشنهادهای ویژه برای بالاترین سطح تالاره (سطح {{ halls|length }}). تالار 1 نصفش رو می‌گیره و هر سطح بیشتر می‌شه. پک‌های طلا و الماس برای همه یکیه.</p>
+
+{% if not offers %}<div class="card"><p class="hint">هنوز چیزی نساختی. با «افر جدید» شروع کن.</p></div>{% endif %}
+<div class="of-grid">
+{% for o in offers %}
+<div class="card of-card{% if not o.active %} off{% endif %}" id="{{ o.kind }}-{{ o.id }}" data-g="{{ o.group }}">
+  <div class="of-head"><i>{{ o.emoji }}</i><div><b>{{ o.title }}</b>
+    <div class="of-pills">
+      <span class="pill {% if o.active %}on{% else %}off{% endif %}">{% if o.active %}روشن{% else %}خاموش{% endif %}</span>
+      <span class="pill">{{ o.place }}</span>
+      {% if o.live %}<span class="pill on">الان توی فروشگاه</span>{% endif %}
+      {% if o.discount %}<span class="pill">برچسب {{ o.discount }}٪</span>{% endif %}
+      {% if o.ends %}<span class="pill">تا {{ o.ends|date:"m/d H:i" }}</span>{% endif %}
+      {% if o.sold %}<span class="pill">{{ o.sold|num }} فروش</span>{% endif %}
+    </div></div></div>
+  <form method="post" class="of-quick">
+    {% csrf_token %}<input type="hidden" name="action" value="quick_{{ o.kind }}"><input type="hidden" name="id" value="{{ o.id }}">
+    {% for ln in o.lines %}
+    <label class="of-line"><span>{{ ln.label }}{% if ln.days %} (روز){% endif %}</span>
+      {% if ln.type %}{% if o.kind == 'item' %}<input type="hidden" name="t{{ ln.at }}" value="{{ ln.type }}">{% endif %}<input name="n{{ ln.at }}" value="{{ ln.value }}" data-n inputmode="numeric" dir="ltr" required autocomplete="off">{% endif %}
+    </label>
+    {% endfor %}
+    {% for p in o.prices %}
+    <label class="of-line price"><span>قیمت ({{ p.label }})</span><input name="{{ p.name }}" value="{{ p.value }}" data-n inputmode="numeric" dir="ltr" required autocomplete="off"></label>
+    {% endfor %}
+    <button class="green of-save" hidden>ذخیره</button>
+  </form>
+  <div class="of-foot">
+    <a class="btn" href="{% if o.kind == 'item' %}{% url 'panel:offer_item' o.id %}{% else %}{% url 'panel:offer_pack' o.id %}{% endif %}">ویرایش کامل</a>
+    <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ o.id }}">
+      <button name="action" value="toggle_{{ o.kind }}">{% if o.active %}خاموش کن{% else %}روشن کن{% endif %}</button>
+      {% if o.kind == 'item' %}<button name="action" value="copy_item">کپی</button>{% endif %}
+      <button name="action" value="delete_{{ o.kind }}" onclick="return confirm('«{{ o.title|escapejs }}» پاک بشه؟ برگشت نداره. اگه شاید بعداً لازمش داشته باشی، خاموشش کن.')">حذف</button>
+    </form>
+  </div>
+</div>
+{% endfor %}
+</div>
+{% endlocalize %}
+{% include "panel/_offers_num.html" %}
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll("#of-tabs button")), cards = [].slice.call(document.querySelectorAll(".of-card"));
+  function show(g) {
+    if (!tabs.some(function (t) { return t.dataset.g === g; })) g = "all";
+    tabs.forEach(function (t) { t.classList.toggle("on", t.dataset.g === g); });
+    cards.forEach(function (c) { c.hidden = g !== "all" && c.dataset.g !== g; });
+    try { sessionStorage.setItem("of-tab", g); } catch (e) {}
+  }
+  tabs.forEach(function (t) { t.onclick = function () { show(t.dataset.g); }; });
+  var last = "all";
+  try { last = sessionStorage.getItem("of-tab") || "all"; } catch (e) {}
+  var at = location.hash && document.getElementById(location.hash.slice(1));
+  show(at && at.dataset.g !== last ? "all" : last);
+  if (at) at.scrollIntoView({ block: "center" });
+  var dirty = new Set();
+  document.querySelectorAll(".of-quick").forEach(function (f) {
+    var inputs = [].slice.call(f.querySelectorAll("[data-n]")), was = inputs.map(function (n) { return n.value; }), save = f.querySelector(".of-save");
+    f.addEventListener("input", function () {
+      var changed = inputs.some(function (n, i) { return n.value !== was[i]; });
+      save.hidden = !changed;
+      dirty[changed ? "add" : "delete"](f);
+    });
+    f.addEventListener("submit", function () { dirty.delete(f); });
+  });
+  window.addEventListener("beforeunload", function (e) { if (dirty.size) e.preventDefault(); });   // numbers typed on another card
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}پک طلا و الماس — پنل Kaiju Legends{% endblock %}
+{% block head %}{% include "panel/_offers_css.html" %}{% endblock %}
+{% block content %}
+{% localize off %}
+<div class="fo">
+<h2>{% if p.id %}ویرایش پک «{{ p.title }}»{% else %}پک طلا و الماس جدید{% endif %}</h2>
+<p class="lead">مقدارش برای همه یکیه و به تالار ربطی نداره. برای چیزهای دیگه (کارت، جعبه، هسته و …) <a href="{% url 'panel:offer_item' 0 %}">افر بساز</a>.</p>
+<form method="post">
+  {% csrf_token %}
+  <div class="card">
+    <h3>محتوا</h3>
+    <div class="fo-grid">
+      <label>طلا<input name="coins" inputmode="numeric" dir="ltr" data-n value="{{ p.coins|default:'' }}"></label>
+      <label>الماس<input name="diamonds" inputmode="numeric" dir="ltr" data-n value="{{ p.diamonds|default:'' }}"></label>
+      <label>دی‌ان‌ای<input name="dna" inputmode="numeric" dir="ltr" data-n value="{{ p.dna|default:'' }}"></label>
+    </div>
+  </div>
+  <div class="card">
+    <h3>اسم و قیمت</h3>
+    <div class="fo-grid">
+      <label>اسم<input name="title" maxlength="64" required value="{{ p.title|default:'' }}"></label>
+      <label>ایموجی<input name="emoji" maxlength="8" value="{{ p.emoji|default:'🎁' }}"></label>
+      <label>قیمت (تومان)<input name="price_toman" inputmode="numeric" dir="ltr" data-n required value="{{ p.price_toman|default:'' }}"></label>
+      <label>برچسب تخفیف (٪)<input name="discount_percent" inputmode="numeric" dir="ltr" data-n value="{{ p.discount_percent|default:'' }}" placeholder="0"><small>فقط نمایشیه؛ قیمت رو عوض نمی‌کنه.</small></label>
+      <label>ترتیب<input name="sort_order" inputmode="numeric" dir="ltr" value="{{ p.sort_order|default_if_none:'' }}"><small>عدد کمتر، بالاتر</small></label>
+    </div>
+  </div>
+  <div class="fo-save"><button class="blue">{% if p.id %}ذخیره{% else %}ساخت پک{% endif %}</button><a href="{% url 'panel:offers' %}">انصراف</a></div>
+</form>
+</div>
+{% endlocalize %}
+{% include "panel/_offers_num.html" %}
+{% endblock %}

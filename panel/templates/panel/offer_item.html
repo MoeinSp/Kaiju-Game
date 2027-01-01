@@ -1,0 +1,135 @@
+{% extends "panel/base.html" %}
+{% load panel_fmt l10n %}
+{% block title %}افر — پنل Kaiju Legends{% endblock %}
+{% block head %}{% include "panel/_offers_css.html" %}{% endblock %}
+{% block content %}
+{% localize off %}
+<div class="fo">
+<h2>{% if i.id %}ویرایش «{{ i.title }}»{% else %}افر جدید{% endif %}</h2>
+<p class="lead">سفارش‌هایی که قبل از ذخیره ثبت شدن، همون محتوای قبلی رو می‌گیرن.</p>
+<form method="post" id="fo">
+  {% csrf_token %}<input type="hidden" name="contents">
+  <div class="card">
+    <h3>محتوا</h3>
+    <p class="hint" id="fo-note">طلا و دی‌ان‌ای رو برای بالاترین سطح تالار بنویس. بقیه‌ی چیزها برای همه یکیه.</p>
+    <div id="fo-list"></div>
+    <div class="fo-add"><select id="fo-kind" aria-label="نوع محتوا"></select><button type="button" id="fo-plus">اضافه کن</button></div>
+    <div class="scroll"><table class="fo-halls" id="fo-halls"></table></div>
+  </div>
+
+  <div class="card">
+    <h3>اسم و قیمت</h3>
+    <div class="fo-grid">
+      <label>اسم<input name="title" maxlength="64" required value="{{ i.title|default:'' }}"></label>
+      <label>ایموجی<input name="emoji" maxlength="8" value="{{ i.emoji|default:'🎁' }}"></label>
+      <label>قیمت (تومان)<input name="price_toman" inputmode="numeric" dir="ltr" data-n value="{{ i.price_toman|default:'' }}"></label>
+      <label>وضعیت<select name="active"><option value="1">روشن</option><option value="0"{% if not i.is_active %} selected{% endif %}>خاموش</option></select></label>
+    </div>
+    <details class="fo-more" style="margin-top:14px"{% if i.price_diamonds or i.price_coins %} open{% endif %}><summary>فروش با الماس یا طلای بازی</summary>
+      <div class="fo-grid">
+        <label>قیمت (الماس)<input name="price_diamonds" inputmode="numeric" dir="ltr" data-n value="{{ i.price_diamonds|default:'' }}"></label>
+        <label>قیمت (طلا)<input name="price_coins" inputmode="numeric" dir="ltr" data-n value="{{ i.price_coins|default:'' }}"></label>
+      </div>
+      <small>اگه اینا رو پر می‌کنی، قیمت تومانی رو خالی بذار.</small>
+    </details>
+  </div>
+
+  <div class="card">
+    <h3>کجا فروخته بشه؟</h3>
+    <div class="fo-places">
+      <label><input type="radio" name="offer_cadence" value="daily"{% if i.offer_cadence == 'daily' %} checked{% endif %}><span>افر روزانه<small>نوبتی بین افرهای روزانه می‌چرخه</small></span></label>
+      <label><input type="radio" name="offer_cadence" value="weekly"{% if i.offer_cadence == 'weekly' %} checked{% endif %}><span>افر هفتگی<small>نوبتی بین افرهای هفتگی می‌چرخه</small></span></label>
+      <label><input type="radio" name="offer_cadence" value=""{% if not i.offer_cadence %} checked{% endif %}><span>همیشه توی فروشگاه<small>تا وقتی روشنه دیده می‌شه</small></span></label>
+    </div>
+    <label class="fo-check"><input type="checkbox" name="is_offer" value="1" id="fo-special"{% if i.is_offer %} checked{% endif %}><span>پیشنهاد ویژه باشه<br><small>توی مینی‌اپ خودش بالا میاد و روی صفحه‌ی خونه دیده می‌شه</small></span></label>
+    <div class="fo-grid">
+      <label data-when="period">هر نفر در هر نوبت چند بار؟<input name="offer_period_limit" inputmode="numeric" dir="ltr" value="{{ i.offer_period_limit|default:1 }}"></label>
+      <label>هر نفر کلاً چند بار؟<input name="max_per_user" inputmode="numeric" dir="ltr" value="{{ i.max_per_user|default:'' }}" placeholder="نامحدود"></label>
+      <label>پایان (به وقت تهران)<input type="datetime-local" name="offer_ends_at" value="{{ i.offer_ends_at|default:'' }}"><small>خالی = بی‌پایان</small></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <details class="fo-more"><summary>ظاهر و ترتیب</summary>
+      <div class="fo-grid">
+        <label>برچسب تخفیف (٪)<input name="offer_discount" inputmode="numeric" dir="ltr" data-n value="{{ i.offer_discount|default:'' }}" placeholder="0"><small>فقط نمایشیه؛ قیمت رو عوض نمی‌کنه.</small></label>
+        <label>عکس<select name="offer_art"><option value="">خودکار</option>{% for k, label in arts %}<option value="{{ k }}"{% if k == i.offer_art %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>توضیح<input name="description" maxlength="256" value="{{ i.description|default:'' }}"></label>
+        <label>ترتیب<input name="sort_order" inputmode="text" dir="ltr" value="{{ i.sort_order|default_if_none:'' }}"><small>عدد کمتر، بالاتر. زیر صفر = افر روزانه یا هفتگی که همیشه هست.</small></label>
+      </div>
+    </details>
+  </div>
+  <div class="fo-save"><button class="blue">{% if i.id %}ذخیره{% else %}ساخت افر{% endif %}</button><a href="{% url 'panel:offers' %}">انصراف</a></div>
+</form>
+</div>
+{% endlocalize %}
+{{ kinds|json_script:"fo-kinds" }}
+{{ contents|json_script:"fo-contents" }}
+{{ halls|json_script:"fo-scale" }}
+{% include "panel/_offers_num.html" %}
+<script>
+(function () {
+  var read = function (id) { return JSON.parse(document.getElementById(id).textContent); }, $ = function (id) { return document.getElementById(id); };
+  var kinds = read("fo-kinds"), rows = read("fo-contents"), scale = read("fo-scale"), form = $("fo"), list = $("fo-list"), pick = $("fo-kind"), table = $("fo-halls");
+  var kindOf = function (t) { return kinds.filter(function (k) { return k.type === t; })[0]; };
+  function el(tag, props, kids) {
+    var n = Object.assign(document.createElement(tag), props || {});
+    (kids || []).forEach(function (k) { n.append(k); });
+    return n;
+  }
+  function input(row, f) {
+    var name = f[0], now = row[name] == null ? "" : String(row[name]), n;
+    if (f[2]) {
+      n = el("select", {}, f[2].map(function (c) { return el("option", { value: c[0], textContent: c[1] }); }));
+      n.value = now;
+    } else {
+      n = el("input", { value: now, dir: name === "name" ? "auto" : "ltr", autocomplete: "off" });
+      if (name !== "name") { n.inputMode = "numeric"; n.dataset.n = ""; window.ofNum(n); }
+    }
+    n.addEventListener("input", function () { row[name] = name === "name" || f[2] ? n.value : window.ofNum(n); halls(); });
+    return n;
+  }
+  /* what each main hall gets; the same rule as game.itemshop.at_hall */
+  function halls() {
+    var deal = form.elements.price_toman.value || $("fo-special").checked;
+    var parts = deal ? rows.filter(function (r) { return (r.type === "coins" || r.type === "dna") && Number(r.amount); }) : [];
+    $("fo-note").hidden = !deal;
+    table.replaceChildren();
+    if (!parts.length) return;
+    table.append(el("tr", {}, [el("th", { textContent: "تالار" })].concat(scale.map(function (s) { return el("th", { textContent: s[0] }); }))));
+    parts.forEach(function (r) {
+      table.append(el("tr", {}, [el("td", { textContent: kindOf(r.type).label })].concat(scale.map(function (s) {
+        return el("td", { className: "num", textContent: Math.max(1, Math.round(Number(r.amount) * s[1])).toLocaleString("en-US") });
+      }))));
+    });
+  }
+  function draw() {
+    list.replaceChildren.apply(list, rows.map(function (row, at) {
+      var kind = kindOf(row.type);
+      var fields = kind ? kind.fields.map(function (f) { return el("label", { textContent: f[1] }, [input(row, f)]); }) : [el("small", { textContent: "این مورد فقط قابل حذفه." })];
+      var del = el("button", { type: "button", textContent: "حذف" });
+      del.onclick = function () { rows.splice(at, 1); draw(); };
+      return el("div", { className: "fo-row" }, [el("b", { textContent: kind ? kind.label : row.type })].concat(fields, [del]));
+    }));
+    halls();
+  }
+  kinds.forEach(function (k) { pick.append(el("option", { value: k.type, textContent: k.label })); });
+  $("fo-plus").onclick = function () {
+    var kind = kindOf(pick.value), row = { type: kind.type };
+    kind.fields.forEach(function (f) { row[f[0]] = f[2] && !f[2].some(function (c) { return c[0] === String(f[3]); }) ? f[2][0][0] : f[3]; });
+    rows.push(row); draw();
+    var last = list.lastChild.querySelector("input,select");
+    if (last) { last.focus(); if (last.select) last.select(); }
+  };
+  function places() {
+    var c = form.elements.offer_cadence.value;
+    form.querySelector("[data-when=period]").hidden = !c;
+    halls();
+  }
+  form.addEventListener("change", places);
+  form.elements.price_toman.addEventListener("input", halls);
+  form.onsubmit = function () { form.elements.contents.value = JSON.stringify(rows); };
+  draw(); places();
+})();
+</script>
+{% endblock %}
