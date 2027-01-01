@@ -98,7 +98,7 @@ class AimTests(TestCase):
         academy = CombatAcademy.objects.create(user=self.u, stones=83, studies=studies)
         offer = self.offer()
         self.assertEqual([(m["id"], m["rank"]) for m in offer["skills"]], [(k, 5) for k in deck])
-        self.assertEqual((offer["radius"], offer["core"], offer["speed"]), (30.75, 16.94, 64))
+        self.assertEqual((offer["radius"], offer["core"], offer["speed"]), (34.44, 16.94, 64))
         first = aim.wave(self.u, offer["token"], 0)
         result = self.finish(self.finish(first))
         self.assertEqual(result["reward"]["stones"], 2)
@@ -161,6 +161,26 @@ class AimTests(TestCase):
         self.assertEqual(aim.score_shots(s,[[0,206,160]]*3),[0,0,0])
 
 
+    def test_a_shot_counts_where_the_player_saw_the_target(self):
+        """The screen shows the target, and reports the finger, a few frames late (owner 2027-01-01)."""
+        for wave in (0, 1):
+            s = dict(game="aim", wave=wave, speed=100, energy=False, radius=28, core=11, grace=False)
+            s["targets"] = aim.targets(s)
+            for late in (0, 30, 60, 90):
+                shots = [[700, *map(round, aim.position(t, 700 - late))] for t in s["targets"]]
+                self.assertEqual(aim.score_shots(s, shots), [3]*3, late)
+            # far behind is still a miss, and nothing counts before the target gets there
+            line = dict(phase=-1380, offset=-1076, direction=1, opens=0, closes=800, ratio=78, rate=34_500)   # mid-field at 400
+            s["targets"] = [line]*3
+            for late in (-150, 250):
+                x, y = map(round, aim.position(line, 400 - late))
+                self.assertEqual(aim.score_shots(s, [[400, x, y]]*3), [0]*3, late)
+
+    def test_a_faster_target_is_never_easier(self):
+        arcs = [aim.seen({"rate": r})*r for r in (24_900, 34_500, 60_000, 200_000, 624_900)]
+        self.assertEqual(aim.seen({"rate": 18_000}), 90)
+        self.assertLessEqual(max(arcs), 90*34_500)
+
     def test_focus_slows_one_target(self):
         target = dict(phase=0, offset=0, direction=1, opens=400, closes=800, ratio=78, rate=15500)
         s = dict(radius=25, core=11, grace=False, targets=[target]*3)
@@ -198,8 +218,9 @@ class AimTests(TestCase):
     def test_pulse_boundaries_and_focus(self):
         target = dict(phase=0, offset=0, direction=1, opens=400, closes=800, rate=0, ratio=78)
         s = dict(radius=25, core=11, grace=False, targets=[target]*3)
-        shots = [[ms, 200, 160] for ms in (399, 400, 800)]
-        self.assertEqual(aim.score_shots(s, shots, [1, 0]), [1, 2, 1])
+        shots = [[ms, 200, 160] for ms in (399, 400, 889)]
+        self.assertEqual(aim.score_shots(s, shots, [1, 0]), [1, 2, 2])
+        self.assertEqual(aim.score_shots(s, [[890, 200, 160]]*3), [1]*3)   # gold a moment ago still counts, not later
         for ms in (0, 400, 800):
             self.assertEqual(aim.score_shots(s, [[ms, 180, 160]]*3), [3]*3)
 

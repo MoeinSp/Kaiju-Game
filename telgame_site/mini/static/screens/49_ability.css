@@ -54,6 +54,7 @@ body.aim-open :is(#view,#hud,#tabs,#topbar) *::after{animation-play-state:paused
 .aim-clock i{transform:scaleX(0)}
 .aim-window{position:absolute;inset-block:0;background:#ffbc46;opacity:.85}
 .aim-duel:not(.aim-live) .aim-clock{visibility:hidden}
+.aim-mark{position:absolute;opacity:0;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;background:#ff4d3d;box-shadow:0 0 0 1px #0009;pointer-events:none}
 .aim-flash{position:absolute;opacity:0;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;text-align:center}
 .aim-value{display:block;font:bold 24px/64px DuelVazir,sans-serif;text-shadow:0 2px 3px #000}
 .aim-ripple{position:absolute;inset:0;opacity:0;border:2px solid currentColor;border-radius:50%}

@@ -55,7 +55,7 @@ def course(match, wave):
         else:
             angles = [a for a in range(0, 360, 45) if not targets or a != targets[-1]["angle"]]
             targets.append(dict(angle=rng.choice(angles), speed=100, flight=round(280 + 740*ease - 30*i*ease)))
-    return dict(game=match.game, radius=max(least[0], round(24*size, 2)), core=max(least[1], round(10*size, 2)),
+    return dict(game=match.game, radius=max(least[0], round((27 if match.game == "aim" else 24)*size, 2)), core=max(least[1], round(10*size, 2)),
                 grace=False, energy=False, slot=slot, active=active, targets=targets)
 
 

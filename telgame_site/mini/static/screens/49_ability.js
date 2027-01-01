@@ -20,7 +20,7 @@
   }
   const trials={
     aim:{name:"نشانه‌گیری",turn:"شلیک",focus:"هدف",hint:"مرکز 3 · حلقهٔ طلایی 2 · آبی 1",
-      intro:"6 شلیک داری. مرکز همیشه 3 امتیازه. حلقهٔ آبی 1 و طلایی 2 امتیاز داره. هر موج یک‌بار با تمرکز هدف رو کند کن."},
+      intro:"6 شلیک داری. همون جایی که هدف رو می‌بینی بزن. مرکز همیشه 3 امتیازه. حلقهٔ آبی 1 و طلایی 2 امتیاز داره. هر موج یک‌بار با تمرکز هدف رو کند کن."},
     orbit:{name:"قفل مداری",turn:"قفل",focus:"عقربه",hint:"وقتی نوک عقربه به طلایی رسید بزن",
       intro:"وقتی نوک عقربه به قوس رنگی رسید، هر جای میدان بزن. طلایی 3 و آبی 2 امتیازه. تمرکز یک بار در هر موج نزدیک قوس عقربه رو کند می‌کنه."},
     slash:{name:"برش شهاب",turn:"برش",focus:"شهاب",hint:"قبل از خط قرمز در جهت فلش بکش",
@@ -34,15 +34,25 @@
   function locate(t,ms,i,focus){
     return position(t,elapsed(t,ms,i,focus));
   }
+  // The twin of aim._grade: a shot counts against every place the target had in the last moments,
+  // because the screen shows it, and reports the finger, a few frames late.
+  function seen(t){return Math.floor(Math.min(90,90*34500/t.rate))}
+  function closest(t,ms,i,focus,x,y){
+    let best=null;
+    for(let k=0,back=seen(t);k<=back;k+=10){
+      const [u,v]=locate(t,Math.max(0,ms-k),i,focus),d=Math.hypot(u-x,v-y);
+      if(!best||d<best.d)best={d,x:u,y:v};
+    }
+    return best;
+  }
   function score(s,shot,i,focus){
     if(!shot)return 0;
     const [ms,x,y]=shot,t=s.targets[i],time=elapsed(t,ms,i,focus);
     let distance,limit;
     if(s.game==="aim"){
-      const [u,v]=position(t,time);
-      distance=Math.hypot(u-x,v-y);limit=s.radius;
+      distance=closest(t,ms,i,focus,x,y).d;limit=s.radius;
       if(distance<=s.core)return 3;
-      if(distance<=limit)return ms>=t.opens&&ms<t.closes?2:1;
+      if(distance<=limit)return ms>=t.opens&&ms-seen(t)<t.closes?2:1;
     }else{
       let delta;
       if(s.game==="orbit")delta=(time-t.cross)*t.rate;
@@ -75,7 +85,7 @@
       K.toast("برای بازی مرورگر به‌روز لازم داری.","err");return Promise.resolve();
     }
     return K.abilityDuel({versus:true,game:match.game,token:match.code,field:match.field,
-      radius:24,core:10,skills:[],resumed:match.me.started,score:match.me.score,lives:match.me.lives,scores:match.players.filter(p=>!p.mine).map(p=>p.score)});
+      radius:match.game==="aim"?27:24,core:10,skills:[],resumed:match.me.started,score:match.me.score,lives:match.me.lives,scores:match.players.filter(p=>!p.mine).map(p=>p.score)});
   };
   K.abilityDuel=function(initial,fight){
     const versus=!!initial?.versus;
@@ -98,7 +108,7 @@
         '<div class="aim-board"><div class="aim-stage" aria-label="'+trial.hint+'">'+boardArt+
         '<div class="aim-marker"><canvas></canvas>'+(!orbit&&!slash?'<canvas class="aim-gold"></canvas>':'')+'</div>'+
         '<div class="aim-flash"><i class="aim-ripple"></i><b class="aim-value" dir="ltr"></b></div>'+
-        '<div class="trial-spark"><i></i><i></i></div><div class="trial-burst"><i></i><i></i><i></i><i></i></div><div class="trial-combo" hidden></div>'+
+        '<i class="aim-mark"></i><div class="trial-spark"><i></i><i></i></div><div class="trial-burst"><i></i><i></i><i></i><i></i></div><div class="trial-combo" hidden></div>'+
         '<div class="aim-final" hidden></div></div><div class="aim-clock"><i></i><b class="aim-window"></b></div></div>'+
         '<button class="aim-focus" disabled>تمرکز · کند کردن هدف</button>'+
         '<div class="aim-panel"><h3></h3><div data-msg aria-live="polite"></div><button data-start></button></div>'+
@@ -326,6 +336,7 @@
           drag={id:e.pointerId,x,y};board.setPointerCapture(e.pointerId);return;
         }
         const shot=[ms,x,y];
+        let near=false,aside=0;
         if(slash){
           if(!drag||drag.id!==e.pointerId)return;
           shot.push(drag.x,drag.y);drag=null;
@@ -338,12 +349,20 @@
         const value=score(s,shot,slot,focus),earned=record(slot,value);
         if(orbit){
           motion.cancel();marker.style.transform=pose(s.targets[slot],ms);
-        }else marker.style.visibility="hidden";
+        }else if(slash)marker.style.visibility="hidden";
+        else{   // the target stops where the shot met it, with the shot on it: a miss explains itself
+          const met=closest(s.targets[slot],ms,slot,focus,x,y),mark=$(".aim-mark");
+          motion.cancel();marker.style.transform=transform(met.x,met.y);
+          near=!value&&met.d<=s.radius+16;
+          if(!value)aside=y<met.y?-26:26;   // the word goes outward: both the mark and the target stay in view
+          mark.style.left=x/3.6+"%";mark.style.top=y/3.2+"%";
+          run(mark,[{opacity:1},{opacity:1,offset:.7},{opacity:0}],420,performance.now());
+        }
         slow.disabled=true;
         label.textContent=value?"+"+earned:"خطا";
         flash.style.color=["#ff846b","#a9d8ff","#61fff1","#ffdd78"][value];
         flash.style.left=orbit?"50%":Math.min(92,Math.max(8,x/3.6))+"%";
-        flash.style.top=orbit?"50%":Math.max(11,y/3.2)+"%";
+        flash.style.top=orbit?"50%":Math.min(92,Math.max(11,(y+aside)/3.2))+"%";
         run(flash,[{opacity:1,transform:"scale(.8)"},{opacity:1,transform:"scale(1)",offset:.25},
           {opacity:0,transform:lite?"scale(1)":"translateY(-13px) scale(1.2)"}],340,performance.now());
         if(value&&!lite){
@@ -352,7 +371,7 @@
         }
         const words=orbit?["خارج از قوس","استقامت","قفل شد","قفل طلایی!"]:
           slash?["برش ناموفق","استقامت","برش موفق","برش دقیق!"]:["خطا","اصابت","ضربهٔ طلایی","وسط هدف!"];
-        title.textContent=words[value];
+        title.textContent=near?"نزدیک بود!":words[value];
         sound(value===3?(orbit?"mirror":slash?"break":"nova"):value?"hit":"miss");
         if(value)K.haptic(value===3?"ok":"light");
       }

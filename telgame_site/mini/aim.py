@@ -16,6 +16,12 @@ WAVE_MS = SLOT_MS * PER_WAVE
 # offers a retry of the same wave, so one lost answer must still leave time to play and send it.
 GRACE_MS = 120_000
 GOAL = 12
+# A phone shows the target a few frames late and reports the finger later still, so a shot exactly on
+# the target a player SEES used to land behind it: on a usual phone a third of them missed (owner
+# 2027-01-01). A shot therefore counts against every place the target had in the last SEEN_MS.
+# Past the speed of the last solo shot the window shrinks with speed: a faster target is never easier.
+SEEN_MS = 90
+SEEN_RATE = 34_500
 GAMES = ("aim", "orbit", "slash")
 # Percentage points, applied to the base radii or speed. The loadout is frozen at offer time.
 PERKS = {
@@ -62,7 +68,8 @@ def prepare(state):
             stats[key] += amount
         skills.append(dict(id=move["id"], name=move["name"], rank=move["rank"], icon=move["icon"], desc=desc))
     state.update(game=game, wave=0, score=0, reward=None, skills=skills, goal=GOAL,
-                 radius=round(25 * (1 + stats["radius"]/100), 2),
+                 # the cap keeps the drawn rings inside their texture (49_ability.js paint)
+                 radius=min(37, round((28 if game == "aim" else 25) * (1 + stats["radius"]/100), 2)),
                  core=round(11 * (1 + stats["core"]/100), 2),
                  speed=100 - stats["speed"], grace="survival" in studies,
                  energy="energy" in studies)
@@ -110,20 +117,30 @@ def position(target, ms):
             160 + 91 * math.sin(target["offset"]/1000 + a * target["ratio"]/100))
 
 
+def seen(target):
+    """How far back (ms) a shot at this target still counts."""
+    return int(min(SEEN_MS, SEEN_MS * SEEN_RATE / max(1, target["rate"])))
+
+
 def _grade(s, target, shot, focus_ms):
     """Return points and whether this was close enough for the one-time save."""
     ms, x, y = shot[:3]
-    elapsed = ms
-    if focus_ms is not None:
-        if ms < focus_ms:
-            raise GameError("تمرکز بعد از حرکت معتبر نیست.")
+    if focus_ms is not None and ms < focus_ms:
+        raise GameError("تمرکز بعد از حرکت معتبر نیست.")
+
+    def moved(at):
+        if focus_ms is None:
+            return at
         # Delay braking until the needle approaches the arc so it can still reach it.
         onset = max(focus_ms, target.get("cross", 0) - target.get("lead", 185))
-        elapsed -= max(0, ms - onset) * .65
+        return at - max(0, at - onset) * .65
+
+    elapsed = moved(ms)
     game = s.get("game", "aim")
     if game == "aim":
-        d = math.dist(position(target, elapsed), (x, y))
-        golden = target["opens"] <= ms < target["closes"]
+        back = seen(target)
+        d = min(math.dist(position(target, moved(max(0, ms - k))), (x, y)) for k in range(0, back + 1, 10))
+        golden = target["opens"] <= ms and ms - back < target["closes"]
         if d <= s["core"]:
             return 3, False
         if d <= s["radius"]:
